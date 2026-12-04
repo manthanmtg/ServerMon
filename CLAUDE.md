@@ -143,6 +143,8 @@ Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 | `SERVERMON_NETWORK_MOCK`              | No       | Set to `1` to mock network speedtests                        |
 | `SERVERMON_DOCKER_MOCK`               | No       | Set to `1` to mock Docker operations                         |
 | `SERVERMON_DATABASES_ROOT`            | No       | Host data root for Databases module instances                |
+| `SERVERMON_WAHA_ROOT`                 | No       | Host data root for WAHA instance session stores (default: /var/lib/servermon/waha) |
+| `SERVERMON_WAHA_MOCK`                 | No       | Set to `1` to mock the WAHA API                              |
 | `SERVERMON_APPS_ROOT`                 | No       | Host data root for Apps module releases                      |
 | `SERVERMON_UPDATES_MOCK`              | No       | Set to `1` to mock system updates                            |
 | `SERVERMON_AUTO_UPDATE_CONFIG`        | No       | Path to auto-update config JSON                              |
@@ -203,8 +205,8 @@ Concise map of major directories, commands, and key files. Update this section w
 
 ## `src/` Layout
 
-- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, self-service, services, terminal, updates, users, security/system health, etc.)
-- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, security, self-service, services, updates, users)
+- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, self-service, services, terminal, updates, users, waha, security/system health, etc.)
+- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/analytics/` — internal usage analytics and recent event history
 - `src/app/api/system/` — system-level actions (diagnostics, reboot, update history)
@@ -230,7 +232,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/lib/endpoints/` — executors for custom API logic (scripts, webhooks, logic handlers)
 - `src/lib/certificates/`, `src/lib/ports/`, `src/lib/memory/`, `src/lib/security/` — service-layer logic for certificates, ports, memory monitoring, and security management
 - `src/models/` — Mongoose schemas
-- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, certificates, crons, disk, firewall, health, nginx, network, hardware, self-service, endpoints, users, services, security, ports, memory, guide, etc.)
+- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, certificates, crons, disk, firewall, health, nginx, network, hardware, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
 - `src/modules/apps/ui/components/AppsOperationLogsDialog.tsx` — expanded live and historical Apps operation log viewer
 - `src/models/NetworkSpeedtestResult.ts`, `src/models/NetworkSpeedtestSettings.ts`, `src/models/NetworkAlert.ts`, `src/models/NetworkStatAggregate.ts` — persisted Network module data
 - `src/models/CustomEndpoint.ts`, `src/models/EndpointExecutionLog.ts` — persisted endpoint configuration and execution history
@@ -319,6 +321,17 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/models/ManagedDatabase.ts` — persisted database metadata, credentials, data path, exposure mode, container state, operation logs, and explorer sidecar state
 - `src/app/api/modules/databases/` — Databases API routes for authenticated list/create/update/delete, deploy, runtime actions, explorer start/stop, and explorer proxying
 - `src/app/databases/` — Databases module page route and explorer route wrapped in `ProShell`
+
+### WAHA Instances
+
+- `src/modules/waha/`, `src/app/waha/` — WAHA (WhatsApp HTTP API) instance management: registry
+  (connect existing or guided Docker deploy), session management with QR pairing, health and
+  container enrichment, and dashboard access via redirect/proxy
+- `src/lib/waha/` — pure WAHA REST client (mockable via `SERVERMON_WAHA_MOCK`), docker
+  enrichment, deploy orchestration, and registry service
+- `src/models/WahaInstance.ts` — persisted instances with managed-deployment metadata
+- `src/app/api/modules/waha/` — admin-guarded routes: instances CRUD/test/deploy, sessions +
+  actions, dashboard redirect/proxy
 
 ### AI & Automation
 
