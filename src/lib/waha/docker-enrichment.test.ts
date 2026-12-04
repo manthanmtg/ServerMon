@@ -1,0 +1,48 @@
+/** @vitest-environment node */
+import { describe, expect, it } from 'vitest';
+import { findWahaContainer, parseDockerPsOutput, DockerCommandRunner } from './docker-enrichment';
+
+const PS_OUTPUT = [
+  '{"ID":"abc123","Names":"servermon-waha-primary","Image":"devlikeapro/waha:latest","State":"running","Status":"Up 2 hours","Ports":"127.0.0.1:3000->3000/tcp","CreatedAt":"2026-12-01 10:00:00 +0000 UTC"}',
+  '{"ID":"def456","Names":"other-app","Image":"nginx:latest","State":"running","Status":"Up 3 days","Ports":"","CreatedAt":"2026-11-01 10:00:00 +0000 UTC"}',
+].join('\n');
+
+const NON_WAHA_OUTPUT =
+  '{"ID":"def456","Names":"other-app","Image":"nginx:latest","State":"running","Status":"Up 3 days","Ports":"","CreatedAt":"2026-11-01 10:00:00 +0000 UTC"}';
+
+function runner(output: string, code = 0): DockerCommandRunner {
+  return { run: async () => ({ code, output }) };
+}
+
+describe('parseDockerPsOutput', () => {
+  it('parses NDJSON lines and skips garbage', () => {
+    const lines = parseDockerPsOutput(`${PS_OUTPUT}\nnot-json`);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].Names).toBe('servermon-waha-primary');
+  });
+});
+
+describe('findWahaContainer', () => {
+  it('matches by configured container name', async () => {
+    const info = await findWahaContainer('servermon-waha-primary', runner(PS_OUTPUT));
+    expect(info.containerFound).toBe(true);
+    expect(info.state).toBe('running');
+    expect(info.status).toBe('Up 2 hours');
+  });
+
+  it('falls back to the WAHA image prefix', async () => {
+    const info = await findWahaContainer('does-not-exist', runner(PS_OUTPUT));
+    expect(info.containerFound).toBe(true);
+    expect(info.state).toBe('running');
+  });
+
+  it('reports not found when nothing matches', async () => {
+    const info = await findWahaContainer(undefined, runner(NON_WAHA_OUTPUT));
+    expect(info).toEqual({ containerFound: false });
+  });
+
+  it('degrades to not-found when docker fails', async () => {
+    const info = await findWahaContainer('x', runner('docker: command not found', 127));
+    expect(info.containerFound).toBe(false);
+  });
+});
