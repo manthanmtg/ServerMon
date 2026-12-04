@@ -9,7 +9,7 @@ const { mockFindById, mockMkdir, mockToDTO } = vi.hoisted(() => ({
   mockToDTO: vi.fn(),
 }));
 
-vi.mock('@/lib/db', () => ({ connectDB: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('node:fs/promises', () => ({ mkdir: mockMkdir }));
 vi.mock('@/models/WahaInstance', () => ({
   default: { findById: mockFindById },

@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { z } from 'zod';
-import { connectDB } from '@/lib/db';
+import connectDB from '@/lib/db';
 import WahaInstance, { IWahaInstance, maskApiKey } from '@/models/WahaInstance';
 import type {
   WahaInstanceDTO, WahaSession, WahaSessionAction, WahaSessionsSnapshot,
@@ -105,35 +105,36 @@ export async function listWahaInstances(): Promise<WahaInstanceDTO[]> {
 }
 
 export async function createWahaInstance(
-  input: z.infer<typeof WahaCreateSchema>
+  input: z.input<typeof WahaCreateSchema>
 ): Promise<WahaInstanceDTO & { apiKey?: string }> {
   await connectDB();
-  if (input.mode === 'connect') {
-    const slug = await uniqueWahaSlug(sanitizeWahaSlug(input.name));
+  const parsed = WahaCreateSchema.parse(input);
+  if (parsed.mode === 'connect') {
+    const slug = await uniqueWahaSlug(sanitizeWahaSlug(parsed.name));
     const doc = await WahaInstance.create({
-      name: input.name,
+      name: parsed.name,
       slug,
-      baseUrl: input.baseUrl,
-      apiKey: input.apiKey,
-      notes: input.notes,
-      containerName: input.containerName,
+      baseUrl: parsed.baseUrl,
+      apiKey: parsed.apiKey,
+      notes: parsed.notes,
+      containerName: parsed.containerName,
     });
     return toWahaInstanceDTO(doc as IWahaInstance);
   }
-  const slug = await uniqueWahaSlug(sanitizeWahaSlug(input.name));
-  const bindAddress = input.bindAll ? '0.0.0.0' : '127.0.0.1';
+  const slug = await uniqueWahaSlug(sanitizeWahaSlug(parsed.name));
+  const bindAddress = parsed.bindAll ? '0.0.0.0' : '127.0.0.1';
   const apiKey = generateWahaApiKey();
   const doc = await WahaInstance.create({
-    name: input.name,
+    name: parsed.name,
     slug,
-    baseUrl: bindAddress === '0.0.0.0' ? getLanBaseUrl(input.port) : `http://127.0.0.1:${input.port}`,
+    baseUrl: bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
     apiKey,
-    notes: input.notes,
+    notes: parsed.notes,
     deployment: {
       managed: true,
       bindAddress,
-      port: input.port,
-      imageTag: input.imageTag,
+      port: parsed.port,
+      imageTag: parsed.imageTag,
       status: 'pending',
       logs: [],
     },

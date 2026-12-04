@@ -11,7 +11,7 @@ const { mockFindOne, mockFindById, mockCreate, mockRm, mockMkdir, mockHealth } =
   mockHealth: vi.fn(),
 }));
 
-vi.mock('@/lib/db', () => ({ connectDB: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('node:fs/promises', () => ({ rm: mockRm, mkdir: mockMkdir }));
 vi.mock('@/lib/waha/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/waha/client')>();

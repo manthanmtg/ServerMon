@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
-import { connectDB } from '@/lib/db';
-import WahaInstance, { IWahaInstance } from '@/models/WahaInstance';
+import connectDB from '@/lib/db';
+import WahaInstance from '@/models/WahaInstance';
 import type { WahaInstanceDTO } from '@/modules/waha/types';
 import { resilientFetch } from '@/lib/fetch-utils';
 import { DockerCommandRunner, defaultDockerCommandRunner } from './docker-enrichment';
