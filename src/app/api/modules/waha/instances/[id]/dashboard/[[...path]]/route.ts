@@ -99,15 +99,22 @@ async function proxyDashboardRequest(
     upstream.headers.forEach((value, key) => {
       if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) headers.set(key, value);
     });
+    // Round-trip mapping: a proxy sub-path segment P maps to upstream
+    // /dashboard/P. So the browser URL for an upstream location is
+    // proxyBasePath + (pathname relative to the upstream /dashboard root) —
+    // never proxyBasePath + '/dashboard/...', which would map back to
+    // upstream /dashboard/dashboard/... (one level too deep).
     const location = upstream.headers.get('location');
     if (location) {
       try {
         const resolved = new URL(location, upstreamUrl);
         if (resolved.origin === new URL(base).origin) {
-          headers.set(
-            'location',
-            `${proxyBasePath}/${resolved.pathname.replace(/^\//, '')}${resolved.search}`
-          );
+          // Same-origin upstream: strip a leading /dashboard (path-segment
+          // boundary aware) so /dashboard/Y -> {proxyBasePath}/Y. Pathnames
+          // without that prefix are passed through best-effort, keeping the
+          // full resolved path under the proxy base.
+          const strippedPathname = resolved.pathname.replace(/^\/dashboard(?=\/|$)/, '');
+          headers.set('location', `${proxyBasePath}${strippedPathname}${resolved.search}`);
         }
       } catch (error) {
         log.debug('Ignoring unparseable redirect Location', error);
@@ -117,11 +124,10 @@ async function proxyDashboardRequest(
     const contentType = headers.get('content-type') ?? '';
     if (contentType.includes('text/html')) {
       // HTML must be buffered to inject <base href>; everything else streams.
+      // The base href is the proxy root, so relative dashboard URLs resolve to
+      // proxy segments that map back to upstream /dashboard/<segment>.
       const html = await upstream.text();
-      const injected = html.replace(
-        /<head([^>]*)>/i,
-        `<head$1><base href="${proxyBasePath}/dashboard/">`
-      );
+      const injected = html.replace(/<head([^>]*)>/i, `<head$1><base href="${proxyBasePath}/">`);
       return new Response(injected, { status: upstream.status, headers });
     }
     return new Response(upstream.body, {

@@ -109,7 +109,7 @@ describe('dashboard route', () => {
     const headers = (call[1] as { headers: Headers }).headers;
     expect(headers.get('x-api-key')).toBe('secret-key-1234');
     const text = await res.text();
-    expect(text).toContain('<base href="/api/modules/waha/instances/inst-1/dashboard/dashboard/">');
+    expect(text).toContain('<base href="/api/modules/waha/instances/inst-1/dashboard/">');
   });
 
   it('returns 404 for a missing instance', async () => {
@@ -167,6 +167,8 @@ describe('dashboard route', () => {
     expect(String(mockFetch.mock.calls[0][0])).toBe('http://127.0.0.1:3000/dashboard/assets?x=1');
   });
 
+  // Mapping: proxy sub-path segment P ↔ upstream /dashboard/P. The upstream
+  // Location must be rewritten back to proxyBasePath + (path after /dashboard).
   it('rewrites same-origin upstream redirect locations to the proxy base', async () => {
     findByIdResolves(makeInstance());
     mockFetch.mockResolvedValue(
@@ -178,8 +180,38 @@ describe('dashboard route', () => {
     const res = await GET(new Request('http://localhost/x'), {
       params: Promise.resolve({ id: 'inst-1', path: ['a'] }),
     });
+    expect(res.headers.get('location')).toBe('/api/modules/waha/instances/inst-1/dashboard/other');
+  });
+
+  it('rewrites nested redirect locations and preserves the query string', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:3000/dashboard/assets/app.js?v=2' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['a'] }),
+    });
     expect(res.headers.get('location')).toBe(
-      '/api/modules/waha/instances/inst-1/dashboard/dashboard/other'
+      '/api/modules/waha/instances/inst-1/dashboard/assets/app.js?v=2'
+    );
+  });
+
+  it('rewrites redirect locations outside the upstream /dashboard root best-effort', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:3000/other-place' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['a'] }),
+    });
+    expect(res.headers.get('location')).toBe(
+      '/api/modules/waha/instances/inst-1/dashboard/other-place'
     );
   });
 
