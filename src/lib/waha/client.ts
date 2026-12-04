@@ -88,21 +88,27 @@ async function wahaRequestJson<T>(
   return data;
 }
 
-export async function wahaHealth(opts: WahaClientOptions): Promise<boolean> {
+export interface WahaHealthResult {
+  ok: boolean;
+  status?: number;
+}
+
+export async function wahaHealth(opts: WahaClientOptions): Promise<WahaHealthResult> {
   if (isWahaMockMode()) return mockWahaHealth();
   const base = normalizeWahaBaseUrl(opts.baseUrl);
   const response = await resilientFetch(`${base}/health`, {
     headers: buildHeaders(opts.apiKey),
     timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
   });
-  return response.ok;
+  return { ok: response.ok, status: response.status };
 }
 
 export async function wahaListSessions(opts: WahaClientOptions): Promise<WahaSession[]> {
   if (isWahaMockMode()) return mockWahaListSessions();
   const data = await wahaRequestJson<WahaApiSession[]>(opts, '/api/sessions');
   if (!Array.isArray(data)) {
-    throw new WahaHttpError(200, 'WAHA /api/sessions returned an invalid response');
+    // 0 = non-HTTP validation failure
+    throw new WahaHttpError(0, 'WAHA /api/sessions returned an invalid response');
   }
   return data.map(normalizeWahaSession);
 }

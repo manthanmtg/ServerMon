@@ -114,4 +114,28 @@ describe('deployWahaInstance', () => {
     );
     await expect(deployWahaInstance('inst-1', { run: vi.fn() })).rejects.toThrow(/port/i);
   });
+
+  it('refuses a concurrent deploy while one is already in progress', async () => {
+    findByIdResolves(
+      makeDoc({
+        deployment: { managed: true, port: 3000, status: 'deploying', logs: [] },
+        updatedAt: new Date(),
+      })
+    );
+    await expect(deployWahaInstance('inst-1', { run: vi.fn() })).rejects.toThrow(
+      /already in progress/i
+    );
+  });
+
+  it('self-heals a stale deploying state older than 45s and completes', async () => {
+    const doc = makeDoc({
+      deployment: { managed: true, port: 3000, status: 'deploying', logs: [] },
+      updatedAt: new Date(Date.now() - 10 * 60_000),
+    });
+    findByIdResolves(doc);
+    const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    await deployWahaInstance('inst-1', { run: runMock }, { healthFetcher: fetcher });
+    expect(doc.deployment?.status).toBe('running');
+  });
 });

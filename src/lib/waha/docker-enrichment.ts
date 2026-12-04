@@ -1,7 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createLogger } from '@/lib/logger';
 import type { WahaContainerInfo } from '@/modules/waha/types';
 import { WAHA_IMAGE } from './paths';
+
+const log = createLogger('lib:waha');
 
 const execFileAsync = promisify(execFile);
 
@@ -59,7 +62,10 @@ export async function findWahaContainer(
   const notFound: WahaContainerInfo = { containerFound: false };
   try {
     const result = await runner.run(['ps', '-a', '--format', '{{json .}}']);
-    if (result.code !== 0) return notFound;
+    if (result.code !== 0) {
+      log.warn(`docker ps failed with code ${result.code}: ${result.output.trim().slice(0, 200)}`);
+      return notFound;
+    }
     const lines = parseDockerPsOutput(result.output);
     const match =
       (containerName ? lines.find((line) => line.Names === containerName) : undefined) ??
@@ -72,7 +78,8 @@ export async function findWahaContainer(
       startedAt: match.CreatedAt,
       ports: match.Ports,
     };
-  } catch {
+  } catch (error: unknown) {
+    log.warn(`docker ps enrichment failed: ${error instanceof Error ? error.message : String(error)}`);
     return notFound;
   }
 }

@@ -9,8 +9,8 @@ const mockSessions: WahaSession[] = [
   { name: 'broken', status: 'FAILED', rawStatus: 'FAILED', reason: 'Mocked failure' },
 ];
 
-export function mockWahaHealth(): boolean {
-  return true;
+export function mockWahaHealth(): { ok: boolean; status?: number } {
+  return { ok: true, status: 200 };
 }
 
 export function mockWahaListSessions(): WahaSession[] {

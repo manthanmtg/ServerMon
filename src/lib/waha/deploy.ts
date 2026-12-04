@@ -61,6 +61,12 @@ export async function deployWahaInstance(
   }
   const port = instance.deployment.port;
   if (!port) throw new Error('Deploy port is not configured');
+  // Concurrent-deploy guard: a fresh 'deploying' status means another deploy is
+  // running. Stale states (older than 45s, e.g. a crashed process) self-heal.
+  const updatedAtMs = instance.updatedAt instanceof Date ? instance.updatedAt.getTime() : 0;
+  if (instance.deployment.status === 'deploying' && Date.now() - updatedAtMs < 45_000) {
+    throw new Error('A WAHA deploy is already in progress for this instance');
+  }
   const logs = [...(instance.deployment.logs ?? [])];
   const log = (message: string) => {
     logs.push(`[${new Date().toISOString()}] ${message}`);

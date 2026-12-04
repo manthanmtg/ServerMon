@@ -1,6 +1,12 @@
 /** @vitest-environment node */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findWahaContainer, parseDockerPsOutput, DockerCommandRunner } from './docker-enrichment';
+
+const { mockLogWarn } = vi.hoisted(() => ({ mockLogWarn: vi.fn() }));
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ info: vi.fn(), warn: mockLogWarn, error: vi.fn(), debug: vi.fn() }),
+}));
 
 const PS_OUTPUT = [
   '{"ID":"abc123","Names":"servermon-waha-primary","Image":"devlikeapro/waha:latest","State":"running","Status":"Up 2 hours","Ports":"127.0.0.1:3000->3000/tcp","CreatedAt":"2026-12-01 10:00:00 +0000 UTC"}',
@@ -41,8 +47,9 @@ describe('findWahaContainer', () => {
     expect(info).toEqual({ containerFound: false });
   });
 
-  it('degrades to not-found when docker fails', async () => {
+  it('degrades to not-found and warns when docker fails', async () => {
     const info = await findWahaContainer('x', runner('docker: command not found', 127));
     expect(info.containerFound).toBe(false);
+    expect(mockLogWarn).toHaveBeenCalledOnce();
   });
 });

@@ -2,24 +2,46 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IWahaInstance } from '@/models/WahaInstance';
 
-const { mockFindOne, mockFindById, mockCreate, mockRm, mockMkdir, mockHealth } = vi.hoisted(() => ({
+const {
+  mockFindOne, mockFindById, mockFind, mockCreate, mockUpdateOne, mockRm, mockMkdir,
+  mockHealth, mockListSessions, mockQrImage, mockSessionAction, mockFindContainer,
+} = vi.hoisted(() => ({
   mockFindOne: vi.fn(),
   mockFindById: vi.fn(),
+  mockFind: vi.fn(),
   mockCreate: vi.fn(),
+  mockUpdateOne: vi.fn(),
   mockRm: vi.fn(),
   mockMkdir: vi.fn(),
   mockHealth: vi.fn(),
+  mockListSessions: vi.fn(),
+  mockQrImage: vi.fn(),
+  mockSessionAction: vi.fn(),
+  mockFindContainer: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('node:fs/promises', () => ({ rm: mockRm, mkdir: mockMkdir }));
 vi.mock('@/lib/waha/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/waha/client')>();
-  return { ...actual, wahaHealth: mockHealth };
+  return {
+    ...actual,
+    wahaHealth: mockHealth,
+    wahaListSessions: mockListSessions,
+    wahaQrImage: mockQrImage,
+    wahaSessionAction: mockSessionAction,
+  };
+});
+vi.mock('./docker-enrichment', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./docker-enrichment')>();
+  return { ...actual, findWahaContainer: mockFindContainer };
 });
 
 vi.mock('@/models/WahaInstance', () => ({
-  default: { findOne: mockFindOne, findById: mockFindById, create: mockCreate },
+  default: {
+    findOne: mockFindOne, findById: mockFindById, create: mockCreate,
+    find: mockFind, updateOne: mockUpdateOne,
+  },
   maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
 }));
 
@@ -28,6 +50,9 @@ import {
   checkWahaInstanceHealth,
   createWahaInstance,
   deleteWahaInstance,
+  getWahaInstanceSessions,
+  listWahaInstances,
+  runWahaSessionAction,
   updateWahaInstance,
 } from './service';
 import type { DockerCommandRunner } from './docker-enrichment';
@@ -52,6 +77,19 @@ function findByIdResolves(doc: IWahaInstance | null): void {
   mockFindById.mockReturnValue(chain);
 }
 
+/** Makes find() mockable for the `.sort().select().lean()` chain in listWahaInstances. */
+function findResolves(docs: IWahaInstance[]): void {
+  const chain = Promise.resolve(docs) as Promise<IWahaInstance[]> & {
+    sort: () => typeof chain;
+    select: () => typeof chain;
+    lean: () => Promise<IWahaInstance[]>;
+  };
+  chain.sort = () => chain;
+  chain.select = () => chain;
+  chain.lean = () => chain;
+  mockFind.mockReturnValue(chain);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   const nullChain = Promise.resolve(null) as Promise<unknown> & {
@@ -61,6 +99,8 @@ beforeEach(() => {
   mockFindOne.mockReturnValue(nullChain);
   mockRm.mockResolvedValue(undefined);
   mockMkdir.mockResolvedValue(undefined);
+  mockUpdateOne.mockResolvedValue(undefined);
+  mockFindContainer.mockResolvedValue({ containerFound: false });
 });
 
 describe('WahaCreateSchema', () => {
@@ -71,6 +111,16 @@ describe('WahaCreateSchema', () => {
   it('rejects unknown modes and bad ports', () => {
     expect(() => WahaCreateSchema.parse({ mode: 'other', name: 'A' })).toThrow();
     expect(() => WahaCreateSchema.parse({ mode: 'deploy', name: 'A', port: 99999 })).toThrow();
+  });
+});
+
+describe('listWahaInstances', () => {
+  it('returns DTOs with masked keys and no raw key', async () => {
+    findResolves([makeDoc()]);
+    const dtos = await listWahaInstances();
+    expect(dtos).toHaveLength(1);
+    expect(dtos[0].apiKeyMasked).toBe('••••1234');
+    expect(dtos[0]).not.toHaveProperty('apiKey');
   });
 });
 
@@ -151,8 +201,127 @@ describe('deleteWahaInstance', () => {
     });
     doc.deleteOne = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
-    await deleteWahaInstance('inst-1', { run: vi.fn() });
+    await deleteWahaInstance('inst-1', {
+      run: vi.fn().mockResolvedValue({ code: 0, output: '' }),
+    });
     expect(mockRm).not.toHaveBeenCalled();
+  });
+
+  it('keeps sibling-prefix data paths outside the WAHA root', async () => {
+    const doc = makeDoc({
+      deployment: {
+        managed: true, port: 3000, status: 'failed',
+        dataPath: '/var/lib/servermon/waha-backup/primary/sessions',
+      },
+    });
+    doc.deleteOne = vi.fn().mockResolvedValue(doc);
+    findByIdResolves(doc);
+    const result = await deleteWahaInstance('inst-1', {
+      run: vi.fn().mockResolvedValue({ code: 0, output: '' }),
+    });
+    expect(mockRm).not.toHaveBeenCalled();
+    expect(result.message).not.toContain('and data');
+  });
+
+  it('reports container removal failure honestly', async () => {
+    const doc = makeDoc({
+      containerName: 'servermon-waha-primary',
+      deployment: { managed: true, port: 3000, status: 'failed', dataPath: '/var/lib/servermon/waha/primary/sessions' },
+    });
+    doc.deleteOne = vi.fn().mockResolvedValue(doc);
+    findByIdResolves(doc);
+    const result = await deleteWahaInstance('inst-1', {
+      run: vi.fn().mockResolvedValue({ code: 1, output: 'Cannot connect to the Docker daemon' }),
+    });
+    expect(result.message).toContain('container removal failed');
+    expect(result.message).not.toContain(' and container servermon-waha-primary');
+    expect(mockRm).toHaveBeenCalledOnce();
+  });
+});
+
+describe('getWahaInstanceSessions', () => {
+  it('returns a healthy snapshot and records state via updateOne', async () => {
+    const doc = makeDoc({ containerName: 'servermon-waha-primary' });
+    findByIdResolves(doc);
+    mockListSessions.mockResolvedValue([{ name: 'default', status: 'WORKING', rawStatus: 'WORKING' }]);
+    mockFindContainer.mockResolvedValue({ containerFound: true, state: 'running', status: 'Up 2 hours' });
+    const snapshot = await getWahaInstanceSessions('inst-1');
+    expect(snapshot.healthy).toBe(true);
+    expect(snapshot.error).toBeUndefined();
+    expect(snapshot.sessions).toHaveLength(1);
+    expect(snapshot.instanceId).toBe('inst-1');
+    expect(snapshot.container).toMatchObject({ containerFound: true, state: 'running' });
+    expect(mockFindContainer).toHaveBeenCalledWith('servermon-waha-primary');
+    expect(mockUpdateOne).toHaveBeenCalledOnce();
+    const [filter, update] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown>; $unset?: Record<string, unknown> },
+    ];
+    expect(filter).toEqual({ _id: doc._id });
+    expect(update.$set.lastHealthy).toBe(true);
+    expect(update.$unset).toEqual({ lastError: 1 });
+    expect(update.$set.lastError).toBeUndefined();
+  });
+
+  it('records an unhealthy snapshot when listing sessions fails', async () => {
+    const doc = makeDoc({ containerName: 'servermon-waha-primary' });
+    findByIdResolves(doc);
+    mockListSessions.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    mockFindContainer.mockResolvedValue({ containerFound: false });
+    const snapshot = await getWahaInstanceSessions('inst-1');
+    expect(snapshot.healthy).toBe(false);
+    expect(snapshot.error).toContain('ECONNREFUSED');
+    expect(snapshot.sessions).toEqual([]);
+    const [, update] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown> },
+    ];
+    expect(update.$set.lastHealthy).toBe(false);
+    expect(update.$set.lastError).toContain('ECONNREFUSED');
+  });
+
+  it('skips container enrichment for connected instances without a container name', async () => {
+    const doc = makeDoc();
+    findByIdResolves(doc);
+    mockListSessions.mockResolvedValue([]);
+    const snapshot = await getWahaInstanceSessions('inst-1');
+    expect(snapshot.container).toEqual({ containerFound: false });
+    expect(mockFindContainer).not.toHaveBeenCalled();
+  });
+
+  it('enriches managed instances even without an explicit container name', async () => {
+    const doc = makeDoc({ deployment: { managed: true, port: 3000, status: 'running', logs: [] } });
+    findByIdResolves(doc);
+    mockListSessions.mockResolvedValue([]);
+    const snapshot = await getWahaInstanceSessions('inst-1');
+    expect(mockFindContainer).toHaveBeenCalledWith(undefined);
+    expect(snapshot.container).toEqual({ containerFound: false });
+  });
+});
+
+describe('runWahaSessionAction', () => {
+  it('returns a data URL QR image', async () => {
+    findByIdResolves(makeDoc());
+    mockQrImage.mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const result = await runWahaSessionAction('inst-1', 'default', 'qr');
+    expect(result.qr).toMatch(/^data:image\/png;base64,/);
+    expect(mockQrImage).toHaveBeenCalledOnce();
+  });
+
+  it('forwards start actions to the client and returns no qr', async () => {
+    findByIdResolves(makeDoc());
+    const result = await runWahaSessionAction('inst-1', 'default', 'start');
+    expect(mockSessionAction).toHaveBeenCalledOnce();
+    const [clientOptions, session, action] = mockSessionAction.mock.calls[0] as [
+      { baseUrl: string; apiKey: string },
+      string,
+      string,
+    ];
+    expect(clientOptions.baseUrl).toBe('http://127.0.0.1:3000');
+    expect(clientOptions.apiKey).toBe('secret-key-1234');
+    expect(session).toBe('default');
+    expect(action).toBe('start');
+    expect(result).toEqual({});
   });
 });
 
@@ -161,11 +330,22 @@ describe('checkWahaInstanceHealth', () => {
     const doc = makeDoc();
     doc.save = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
-    mockHealth.mockResolvedValue(true);
+    mockHealth.mockResolvedValue({ ok: true, status: 200 });
     const result = await checkWahaInstanceHealth('inst-1');
     expect(result.healthy).toBe(true);
     expect(doc.lastHealthy).toBe(true);
     expect(doc.save).toHaveBeenCalledOnce();
+  });
+
+  it('records the HTTP status when /health responds non-200', async () => {
+    const doc = makeDoc();
+    doc.save = vi.fn().mockResolvedValue(doc);
+    findByIdResolves(doc);
+    mockHealth.mockResolvedValue({ ok: false, status: 503 });
+    const result = await checkWahaInstanceHealth('inst-1');
+    expect(result.healthy).toBe(false);
+    expect(doc.lastHealthy).toBe(false);
+    expect(doc.lastError).toContain('HTTP 503');
   });
 
   it('records the error message on failure', async () => {

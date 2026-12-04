@@ -40,16 +40,16 @@ describe('wahaHealth', () => {
   it('requests /health with the API key header and trims the base URL', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(wahaHealth(opts)).resolves.toBe(true);
+    await expect(wahaHealth(opts)).resolves.toEqual({ ok: true, status: 200 });
     expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:3000/health');
     expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toEqual({
       'X-Api-Key': 'test-key',
     });
   });
 
-  it('returns false on 503', async () => {
+  it('reports ok false with the HTTP status on 503', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
-    await expect(wahaHealth(opts)).resolves.toBe(false);
+    await expect(wahaHealth(opts)).resolves.toEqual({ ok: false, status: 503 });
   });
 });
 
@@ -105,7 +105,7 @@ describe('mock mode', () => {
     vi.stubEnv('SERVERMON_WAHA_MOCK', '1');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    await expect(wahaHealth(opts)).resolves.toBe(true);
+    await expect(wahaHealth(opts)).resolves.toEqual({ ok: true, status: 200 });
     await expect(wahaListSessions(opts)).resolves.toHaveLength(3);
     await expect(wahaQrImage(opts, 'default')).resolves.toBeInstanceOf(Uint8Array);
     expect(fetchMock).not.toHaveBeenCalled();
