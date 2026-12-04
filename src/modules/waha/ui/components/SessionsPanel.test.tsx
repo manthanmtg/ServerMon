@@ -99,6 +99,17 @@ describe('SessionsPanel', () => {
     expect(screen.queryByText('Loading sessions…')).not.toBeInTheDocument();
   });
 
+  it('calls onClose from the header close button', async () => {
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <SessionsPanel instance={instance} onClose={onClose} />
+      </ToastProvider>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('logs out after confirmation and reloads the snapshot', async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);

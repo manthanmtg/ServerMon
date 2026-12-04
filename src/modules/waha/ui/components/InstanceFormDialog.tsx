@@ -19,6 +19,8 @@ interface InstanceFormDialogProps {
   onOpenChange: (open: boolean) => void;
   onSave: (values: InstanceFormValues, instance: WahaInstanceDTO | null) => Promise<void>;
   instance?: WahaInstanceDTO | null;
+  /** Seed for the name field in create mode (e.g. from the wizard connect handoff). */
+  initialName?: string;
 }
 
 const emptyValues: InstanceFormValues = {
@@ -34,6 +36,7 @@ export default function InstanceFormDialog({
   onOpenChange,
   onSave,
   instance,
+  initialName,
 }: InstanceFormDialogProps) {
   const [values, setValues] = useState<InstanceFormValues>(emptyValues);
   const [errors, setErrors] = useState<Partial<Record<keyof InstanceFormValues, string>>>({});
@@ -53,9 +56,9 @@ export default function InstanceFormDialog({
             notes: instance.notes ?? '',
             containerName: instance.containerName ?? '',
           }
-        : emptyValues
+        : { ...emptyValues, name: initialName ?? '' }
     );
-  }, [open, instance]);
+  }, [open, instance, initialName]);
 
   const set = (key: keyof InstanceFormValues) => (value: string) => {
     setSubmitError(null);

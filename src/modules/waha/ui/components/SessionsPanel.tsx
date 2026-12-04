@@ -17,6 +17,8 @@ import type {
 
 interface SessionsPanelProps {
   instance: WahaInstanceDTO;
+  /** Optional close handler; renders a Close button in the header when provided. */
+  onClose?: () => void;
 }
 
 const STATUS_VARIANTS: Record<WahaSessionStatus, BadgeVariant> = {
@@ -39,7 +41,7 @@ const STATUS_LABELS: Record<WahaSessionStatus, string> = {
   UNKNOWN: 'Unknown',
 };
 
-export default function SessionsPanel({ instance }: SessionsPanelProps) {
+export default function SessionsPanel({ instance, onClose }: SessionsPanelProps) {
   const { toast } = useToast();
   const [snapshot, setSnapshot] = useState<WahaSessionsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,17 +144,26 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">Sessions — {instance.name}</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Sessions — {snapshot?.instanceName ?? instance.name}
+          </h3>
           <p className="text-xs text-muted-foreground">{containerText}</p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="Refresh sessions"
-          onClick={() => setReloadToken((token) => token + 1)}
-        >
-          Refresh
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label="Refresh sessions"
+            onClick={() => setReloadToken((token) => token + 1)}
+          >
+            Refresh
+          </Button>
+          {onClose && (
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+          )}
+        </div>
       </div>
 
       {snapshot && snapshot.healthy === false && (

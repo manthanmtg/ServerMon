@@ -17,8 +17,10 @@ function WahaPageInner() {
   const { toast } = useToast();
   const [instances, setInstances] = useState<WahaInstanceDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<WahaInstanceDTO | null>(null);
+  const [pendingConnectName, setPendingConnectName] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [selected, setSelected] = useState<WahaInstanceDTO | null>(null);
   const [deleting, setDeleting] = useState<WahaInstanceDTO | null>(null);
@@ -41,10 +43,13 @@ function WahaPageInner() {
   const refresh = useCallback(async () => {
     try {
       await loadInstances();
+      setLoadError(null);
     } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      setLoadError(message);
       toast({
         title: 'Failed to load WAHA instances',
-        description: error instanceof Error ? error.message : String(error),
+        description: message,
         variant: 'destructive',
       });
     } finally {
@@ -78,12 +83,14 @@ function WahaPageInner() {
           notes: values.notes || undefined,
           containerName: values.containerName || undefined,
         };
-    const response = await fetch(
+    const response = await resilientFetch(
       instance ? `/api/modules/waha/instances/${instance.id}` : '/api/modules/waha/instances',
       {
         method: instance ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 0,
       }
     );
     const data = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -94,17 +101,25 @@ function WahaPageInner() {
     toast({ title: instance ? 'Instance updated' : 'Instance connected', variant: 'success' });
     setFormOpen(false);
     setEditing(null);
+    setPendingConnectName('');
     await refresh();
   };
 
   const handleToggleEnabled = async (instance: WahaInstanceDTO) => {
-    const response = await fetch(`/api/modules/waha/instances/${instance.id}`, {
+    const response = await resilientFetch(`/api/modules/waha/instances/${instance.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: !instance.enabled }),
+      timeout: REQUEST_TIMEOUT_MS,
+      retries: 0,
     });
+    const data = (await response.json().catch(() => null)) as { error?: string } | null;
     if (!response.ok) {
-      toast({ title: 'Failed to update instance', variant: 'destructive' });
+      toast({
+        title: 'Failed to update instance',
+        description: data?.error,
+        variant: 'destructive',
+      });
       return;
     }
     await refresh();
@@ -114,8 +129,10 @@ function WahaPageInner() {
     if (!deleting || deletingBusy) return;
     setDeletingBusy(true);
     try {
-      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, {
+      const response = await resilientFetch(`/api/modules/waha/instances/${deleting.id}`, {
         method: 'DELETE',
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 0,
       });
       const data = (await response.json().catch(() => null)) as {
         message?: string;
@@ -164,7 +181,13 @@ function WahaPageInner() {
       <InstanceTable
         instances={instances}
         loading={loading}
-        onSessions={setSelected}
+        error={loadError}
+        onRetry={() => {
+          void refresh();
+        }}
+        onSessions={(instance) =>
+          setSelected((prev) => (prev?.id === instance.id ? null : instance))
+        }
         onEdit={(instance) => {
           setEditing(instance);
           setFormOpen(true);
@@ -179,13 +202,17 @@ function WahaPageInner() {
         onDeployWizard={() => setWizardOpen(true)}
       />
 
-      {selected && <SessionsPanel instance={selected} />}
+      {selected && <SessionsPanel instance={selected} onClose={() => setSelected(null)} />}
 
       <InstanceFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setPendingConnectName('');
+        }}
         onSave={handleSave}
         instance={editing}
+        initialName={editing ? undefined : pendingConnectName}
       />
 
       <CreateInstanceWizard
@@ -194,8 +221,9 @@ function WahaPageInner() {
         onCompleted={() => {
           void refresh();
         }}
-        onRequestConnect={() => {
+        onRequestConnect={(name) => {
           setEditing(null);
+          setPendingConnectName(name);
           setFormOpen(true);
         }}
       />

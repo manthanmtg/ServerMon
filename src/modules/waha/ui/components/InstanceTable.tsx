@@ -15,6 +15,9 @@ interface InstanceTableProps {
   onOpenDashboard: (instance: WahaInstanceDTO) => void;
   onCreate: () => void;
   onDeployWizard: () => void;
+  /** Load failure message; when set, replaces the list with a retryable alert. */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 function healthBadge(instance: WahaInstanceDTO): {
@@ -36,7 +39,25 @@ export default function InstanceTable({
   onOpenDashboard,
   onCreate,
   onDeployWizard,
+  error,
+  onRetry,
 }: InstanceTableProps) {
+  if (error) {
+    return (
+      <div
+        role="alert"
+        data-testid="instances-error"
+        className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+      >
+        <p>{error}</p>
+        {onRetry && (
+          <Button size="sm" variant="outline" className="mt-3" onClick={onRetry}>
+            Retry
+          </Button>
+        )}
+      </div>
+    );
+  }
   if (loading) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="instances-loading">

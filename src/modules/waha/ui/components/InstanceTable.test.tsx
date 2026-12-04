@@ -41,6 +41,23 @@ it('shows an empty state', () => {
   expect(screen.getByText(/no waha instances/i)).toBeInTheDocument();
 });
 
+it('renders a retryable error state instead of the list', () => {
+  const onRetry = vi.fn();
+  render(
+    <InstanceTable
+      instances={[instance]}
+      loading={false}
+      error="DB down"
+      onRetry={onRetry}
+      {...handlers}
+    />
+  );
+  expect(screen.getByTestId('instances-error')).toHaveTextContent('DB down');
+  expect(screen.queryByText('Primary')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
 it('emits sessions and delete actions', () => {
   render(<InstanceTable instances={[instance]} loading={false} {...handlers} />);
   fireEvent.click(screen.getByRole('button', { name: /sessions/i }));

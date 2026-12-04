@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { ToastProvider } from '@/components/ui/toast';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import WahaPage from './WahaPage';
+
+const fetchMock = vi.fn();
+
+const jsonResponse = (body: unknown, status = 200) => ({
+  ok: status < 400,
+  status,
+  json: async () => body,
+});
 
 const instances = [
   {
@@ -20,37 +27,45 @@ const instances = [
   },
 ];
 
+const snapshot = {
+  instanceId: 'inst-1',
+  instanceName: 'Primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  sessions: [{ name: 'default', status: 'WORKING' }],
+  container: { containerFound: false },
+  healthy: true,
+  checkedAt: '2026-12-04T00:00:00Z',
+};
+
+/** Mutable payload for the instances list endpoint so tests can force failures. */
+let instancesPayload: { ok: boolean; status: number; body: unknown };
+
 beforeEach(() => {
-  global.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+  vi.clearAllMocks();
+  instancesPayload = { ok: true, status: 200, body: { instances } };
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/sessions/actions')) {
-      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      return Promise.resolve(jsonResponse({}));
     }
     if (url.includes('/sessions')) {
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          instanceId: 'inst-1',
-          instanceName: 'Primary',
-          baseUrl: 'http://127.0.0.1:3000',
-          sessions: [{ name: 'default', status: 'WORKING' }],
-          container: { containerFound: false },
-          healthy: true,
-          checkedAt: '2026-12-04T00:00:00Z',
-        }),
-      });
+      return Promise.resolve(jsonResponse(snapshot));
     }
-    return Promise.resolve({ ok: true, status: 200, json: async () => ({ instances }) });
-  }) as unknown as typeof fetch;
+    if (init?.method === 'DELETE') {
+      return Promise.resolve(jsonResponse({ message: 'Removed WAHA instance Primary' }));
+    }
+    if (init?.method === 'PATCH') {
+      return Promise.resolve(jsonResponse({ instance: instances[0] }));
+    }
+    if (init?.method === 'POST') {
+      return Promise.resolve(jsonResponse({ instance: instances[0] }, 201));
+    }
+    return Promise.resolve(jsonResponse(instancesPayload.body, instancesPayload.status));
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
 });
 
-const renderPage = () =>
-  render(
-    <ToastProvider>
-      <WahaPage />
-    </ToastProvider>
-  );
+const renderPage = () => render(<WahaPage />);
 
 describe('WahaPage', () => {
   it('renders the instance list', async () => {
@@ -61,8 +76,16 @@ describe('WahaPage', () => {
 
   it('opens the sessions panel when Sessions is clicked', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: /sessions/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessions' }));
     expect(await screen.findByText(/Sessions — Primary/i)).toBeInTheDocument();
+  });
+
+  it('closes the sessions panel when Sessions is clicked again', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessions' }));
+    expect(await screen.findByText(/Sessions — Primary/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions' }));
+    expect(screen.queryByText(/Sessions — Primary/i)).not.toBeInTheDocument();
   });
 
   it('opens the dashboard via the API redirect target', async () => {
@@ -74,5 +97,45 @@ describe('WahaPage', () => {
       '_blank',
       'noopener'
     );
+  });
+
+  it('shows a retryable load error instead of the list and recovers on retry', async () => {
+    instancesPayload = { ok: false, status: 500, body: { error: 'DB down' } };
+    renderPage();
+    const alert = await screen.findByTestId('instances-error');
+    expect(alert).toHaveTextContent('DB down');
+    instancesPayload = { ok: true, status: 200, body: { instances } };
+    fireEvent.click(within(alert).getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('Primary')).toBeInTheDocument();
+    expect(screen.queryByTestId('instances-error')).not.toBeInTheDocument();
+  });
+
+  it('deletes a connected instance after confirmation, closes the panel, and refreshes', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessions' }));
+    expect(await screen.findByText(/Sessions — Primary/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/The WAHA server itself is untouched\./i)).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+    );
+
+    expect(await screen.findByText('Removed WAHA instance Primary')).toBeInTheDocument();
+    await waitFor(() => {
+      const deleteIndex = fetchMock.mock.calls.findIndex(
+        (call) => String(call[0]).endsWith('/instances/inst-1') && call[1]?.method === 'DELETE'
+      );
+      expect(deleteIndex).toBeGreaterThan(-1);
+      const refreshedAfterDelete = fetchMock.mock.calls.some(
+        (call, index) =>
+          index > deleteIndex &&
+          String(call[0]).endsWith('/api/modules/waha/instances') &&
+          !call[1]?.method
+      );
+      expect(refreshedAfterDelete).toBe(true);
+    });
+    expect(screen.queryByText(/Sessions — Primary/i)).not.toBeInTheDocument();
   });
 });

@@ -13,8 +13,8 @@ interface CreateInstanceWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCompleted: () => void;
-  /** Called when the connect path finishes naming; parent opens the connect dialog. */
-  onRequestConnect?: () => void;
+  /** Called when the connect path finishes naming; parent opens the connect dialog seeded with the name. */
+  onRequestConnect?: (name: string) => void;
   /** Poll interval for deployment status, in ms. */
   pollIntervalMs?: number;
 }
@@ -194,7 +194,7 @@ export default function CreateInstanceWizard({
 
   const submitConnect = () => {
     if (onRequestConnect) {
-      onRequestConnect();
+      onRequestConnect(name.trim());
     }
     onOpenChange(false);
   };

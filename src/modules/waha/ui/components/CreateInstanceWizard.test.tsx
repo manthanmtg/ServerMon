@@ -159,7 +159,7 @@ describe('CreateInstanceWizard', () => {
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 
-  it('connect mode hands off to the connect dialog via onRequestConnect', () => {
+  it('connect mode hands off to the connect dialog via onRequestConnect with the name', () => {
     const onRequestConnect = vi.fn();
     render(
       <CreateInstanceWizard
@@ -174,6 +174,7 @@ describe('CreateInstanceWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
     fireEvent.click(screen.getByRole('button', { name: /create instance/i }));
     expect(onRequestConnect).toHaveBeenCalledTimes(1);
+    expect(onRequestConnect).toHaveBeenCalledWith('Legacy');
   });
 
   it('stops polling after the cap and reports a still-pending deployment', async () => {

@@ -56,6 +56,26 @@ describe('InstanceFormDialog', () => {
     expect(values.name).toBe('Primary');
   });
 
+  it('seeds the name from initialName in create mode', () => {
+    render(
+      <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} initialName="Legacy" />
+    );
+    expect(screen.getByLabelText(/name/i)).toHaveValue('Legacy');
+  });
+
+  it('ignores initialName when editing an instance', () => {
+    render(
+      <InstanceFormDialog
+        open
+        onOpenChange={() => {}}
+        onSave={vi.fn()}
+        instance={instance}
+        initialName="Legacy"
+      />
+    );
+    expect(screen.getByLabelText(/name/i)).toHaveValue('Primary');
+  });
+
   it('shows validation errors for missing fields', async () => {
     const onSave = vi.fn();
     render(<InstanceFormDialog open onOpenChange={() => {}} onSave={onSave} />);
