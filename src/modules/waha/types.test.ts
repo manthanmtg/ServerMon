@@ -48,5 +48,6 @@ describe('waha types', () => {
     };
     expect(Object.keys(dto)).not.toContain('apiKey');
     expect(dto.apiKeyMasked).toBe('••••ab12');
+    expect(JSON.stringify(dto)).not.toContain('"apiKey"');
   });
 });

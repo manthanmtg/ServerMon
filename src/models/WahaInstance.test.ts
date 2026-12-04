@@ -20,6 +20,12 @@ describe('WahaInstanceZodSchema', () => {
     ).toThrow();
   });
 
+  it('rejects a baseUrl that is not a URL', () => {
+    expect(() =>
+      WahaInstanceZodSchema.parse({ name: 'x', slug: 'x', baseUrl: 'not a url', apiKey: 'k' })
+    ).toThrow();
+  });
+
   it('accepts a managed deployment sub-document', () => {
     const parsed = WahaInstanceZodSchema.parse({
       name: 'Deployed', slug: 'deployed', baseUrl: 'http://127.0.0.1:3001', apiKey: 'k',

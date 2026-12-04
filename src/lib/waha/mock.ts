@@ -14,7 +14,7 @@ export function mockWahaHealth(): boolean {
 }
 
 export function mockWahaListSessions(): WahaSession[] {
-  return mockSessions;
+  return mockSessions.map((session) => ({ ...session }));
 }
 
 export function mockWahaSessionAction(session: string, action: WahaSessionAction): void {

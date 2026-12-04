@@ -22,7 +22,7 @@ export const WahaInstanceZodSchema = z.object({
     .max(120)
     .trim()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  baseUrl: z.string().min(1).max(500),
+  baseUrl: z.string().url().max(500),
   apiKey: z.string().min(1).max(500),
   enabled: z.boolean().default(true),
   notes: z.string().max(500).optional(),
@@ -33,6 +33,10 @@ export const WahaInstanceZodSchema = z.object({
   lastError: z.string().max(1000).optional(),
 });
 
+/**
+ * Raw parsed document shape; contains the raw apiKey — never send to clients.
+ * Use WahaInstanceDTO from @/modules/waha/types for API responses.
+ */
 export type IWahaInstanceDTO = z.infer<typeof WahaInstanceZodSchema>;
 
 export interface IWahaInstanceDeployment {
@@ -67,7 +71,7 @@ const WahaInstanceSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     slug: { type: String, required: true, unique: true, index: true, trim: true },
     baseUrl: { type: String, required: true, maxlength: 500 },
-    apiKey: { type: String, required: true, maxlength: 500 },
+    apiKey: { type: String, required: true, maxlength: 500, select: false },
     enabled: { type: Boolean, default: true },
     notes: { type: String, maxlength: 500 },
     containerName: { type: String, maxlength: 120 },

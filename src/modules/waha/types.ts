@@ -32,13 +32,15 @@ export interface WahaSessionsSnapshot {
 
 export type WahaSessionAction = 'start' | 'stop' | 'restart' | 'logout' | 'qr';
 
+export type WahaDeploymentStatus = 'pending' | 'deploying' | 'running' | 'failed';
+
 export interface WahaDeploymentDTO {
   managed: boolean;
   bindAddress?: string;
   port?: number;
   imageTag?: string;
   dataPath?: string;
-  status?: 'pending' | 'deploying' | 'running' | 'failed';
+  status?: WahaDeploymentStatus;
   logs?: string[];
   deployedAt?: string | null;
 }

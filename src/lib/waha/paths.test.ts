@@ -24,9 +24,18 @@ describe('paths helpers', () => {
     expect(getWahaDataPath('primary', '/opt/waha-data')).toBe('/opt/waha-data/primary/sessions');
   });
 
+  it('getWahaDataPath sanitizes traversal attempts', () => {
+    expect(getWahaDataPath('../../etc/passwd', '/opt/waha')).toBe('/opt/waha/etc-passwd/sessions');
+  });
+
   it('sanitizeWahaSlug lowercases and dashes', () => {
     expect(sanitizeWahaSlug('My WAHA Server!')).toBe('my-waha-server');
     expect(sanitizeWahaSlug('   ')).toBe('waha');
+  });
+
+  it('sanitizeWahaSlug truncation cannot end with a dash', () => {
+    expect(sanitizeWahaSlug('a'.repeat(70) + '-')).toMatch(/[a-z0-9]$/);
+    expect(sanitizeWahaSlug('a'.repeat(63) + '-' + 'b'.repeat(10))).not.toMatch(/-$/);
   });
 
   it('getWahaContainerName prefixes with servermon-waha-', () => {
@@ -64,11 +73,40 @@ describe('paths helpers', () => {
     expect(request.args).toContain('0.0.0.0:3000:3000');
   });
 
+  it('buildWahaDockerRunRequest rejects out-of-range ports', () => {
+    expect(() =>
+      buildWahaDockerRunRequest({ slug: 'x', port: 70000, apiKey: 'k' })
+    ).toThrow('Invalid WAHA port: 70000');
+  });
+
+  it('buildWahaDockerRunRequest rejects non-integer ports', () => {
+    expect(() =>
+      buildWahaDockerRunRequest({ slug: 'x', port: Number.NaN, apiKey: 'k' })
+    ).toThrow('Invalid WAHA port');
+  });
+
   it('redactDockerArgs masks the API key env value', () => {
     const request = buildWahaDockerRunRequest({ slug: 'x', port: 3000, apiKey: 'topsecret' });
     const redacted = redactDockerArgs(request.args);
     expect(redacted.join(' ')).not.toContain('topsecret');
     expect(redacted).toContain('WHATSAPP_API_KEY=********');
+  });
+
+  it('redactDockerArgs masks secret-like env vars structurally', () => {
+    expect(redactDockerArgs(['-e', 'FOO_TOKEN=hunter2'])).toEqual(['-e', 'FOO_TOKEN=********']);
+    expect(redactDockerArgs(['-e', 'MY_DB_PASSWORD=letmein'])).toEqual([
+      '-e',
+      'MY_DB_PASSWORD=********',
+    ]);
+  });
+
+  it('redactDockerArgs passes non-secret args through unchanged', () => {
+    expect(redactDockerArgs(['-p', '127.0.0.1:3000:3000', '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS'])).toEqual([
+      '-p',
+      '127.0.0.1:3000:3000',
+      '-e',
+      'WHATSAPP_DEFAULT_ENGINE=WEBJS',
+    ]);
   });
 
   it('getLanBaseUrl falls back to localhost', () => {
