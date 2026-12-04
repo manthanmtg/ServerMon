@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 import connectDB from '@/lib/db';

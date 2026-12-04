@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { requireAdmin } from '../../route';
 import { checkWahaInstanceHealth } from '@/lib/waha/service';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('api:waha:test');
 
 export async function POST(
-  _request: NextRequest,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
