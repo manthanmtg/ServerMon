@@ -1,0 +1,126 @@
+'use client';
+
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import type { WahaInstanceDTO } from '@/modules/waha/types';
+
+interface InstanceTableProps {
+  instances: WahaInstanceDTO[];
+  loading: boolean;
+  onSessions: (instance: WahaInstanceDTO) => void;
+  onEdit: (instance: WahaInstanceDTO) => void;
+  onDelete: (instance: WahaInstanceDTO) => void;
+  onToggleEnabled: (instance: WahaInstanceDTO) => void;
+  onOpenDashboard: (instance: WahaInstanceDTO) => void;
+  onCreate: () => void;
+  onDeployWizard: () => void;
+}
+
+function healthBadge(instance: WahaInstanceDTO): {
+  label: string;
+  variant: 'success' | 'warning' | 'destructive' | 'secondary';
+} {
+  if (instance.lastHealthy === true) return { label: 'Healthy', variant: 'success' };
+  if (instance.lastHealthy === false) return { label: 'Unreachable', variant: 'destructive' };
+  return { label: 'Unknown', variant: 'secondary' };
+}
+
+export default function InstanceTable({
+  instances,
+  loading,
+  onSessions,
+  onEdit,
+  onDelete,
+  onToggleEnabled,
+  onOpenDashboard,
+  onCreate,
+  onDeployWizard,
+}: InstanceTableProps) {
+  if (loading) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="instances-loading">
+        Loading instances…
+      </p>
+    );
+  }
+  if (instances.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border p-8 text-center">
+        <p className="text-sm text-muted-foreground">No WAHA instances yet.</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button size="sm" onClick={onCreate}>
+            Connect existing
+          </Button>
+          <Button size="sm" variant="outline" onClick={onDeployWizard}>
+            Deploy new container
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <tr>
+            <th className="px-4 py-3">Instance</th>
+            <th className="px-4 py-3">URL</th>
+            <th className="px-4 py-3">Key</th>
+            <th className="px-4 py-3">Health</th>
+            <th className="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {instances.map((row) => {
+            const health = healthBadge(row);
+            return (
+              <tr key={row.id} className="border-t border-border">
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{row.name}</span>
+                    {row.deployment?.managed ? (
+                      <Badge variant="default">Managed</Badge>
+                    ) : (
+                      <Badge variant="outline">Connected</Badge>
+                    )}
+                    {!row.enabled && <Badge variant="warning">Disabled</Badge>}
+                    {row.deployment?.status === 'deploying' && (
+                      <Badge variant="secondary">Deploying…</Badge>
+                    )}
+                    {row.deployment?.status === 'failed' && (
+                      <Badge variant="destructive">Deploy failed</Badge>
+                    )}
+                  </div>
+                </td>
+                <td className="px-4 py-3 font-mono text-xs">{row.baseUrl}</td>
+                <td className="px-4 py-3 font-mono text-xs">{row.apiKeyMasked}</td>
+                <td className="px-4 py-3">
+                  <Badge variant={health.variant}>{health.label}</Badge>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="outline" onClick={() => onSessions(row)}>
+                      Sessions
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => onOpenDashboard(row)}>
+                      Dashboard
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onToggleEnabled(row)}>
+                      {row.enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
+                      Edit
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => onDelete(row)}>
+                      Delete
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
