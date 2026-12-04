@@ -1,0 +1,274 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/Dialog';
+import ConfirmationModal from '@/components/ui/ConfirmationModal';
+import { useToast } from '@/components/ui/toast';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
+import type {
+  WahaInstanceDTO,
+  WahaSession,
+  WahaSessionAction,
+  WahaSessionStatus,
+  WahaSessionsSnapshot,
+} from '@/modules/waha/types';
+
+interface SessionsPanelProps {
+  instance: WahaInstanceDTO;
+}
+
+const STATUS_VARIANTS: Record<WahaSessionStatus, BadgeVariant> = {
+  WORKING: 'success',
+  SCAN_QR: 'warning',
+  NEEDS_PASSKEY: 'warning',
+  STARTING: 'secondary',
+  STOPPED: 'outline',
+  FAILED: 'destructive',
+  UNKNOWN: 'outline',
+};
+
+const STATUS_LABELS: Record<WahaSessionStatus, string> = {
+  WORKING: 'Working',
+  SCAN_QR: 'Scan QR',
+  NEEDS_PASSKEY: 'Needs passkey',
+  STARTING: 'Starting',
+  STOPPED: 'Stopped',
+  FAILED: 'Failed',
+  UNKNOWN: 'Unknown',
+};
+
+export default function SessionsPanel({ instance }: SessionsPanelProps) {
+  const { toast } = useToast();
+  const [snapshot, setSnapshot] = useState<WahaSessionsSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busySession, setBusySession] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [logoutSession, setLogoutSession] = useState<WahaSession | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    const load = async () => {
+      try {
+        const res = await resilientFetch(`/api/modules/waha/instances/${instance.id}/sessions`, {
+          cache: 'no-store',
+          timeout: 10_000,
+          retries: 1,
+          retryDelay: 300,
+          retryOnStatuses: [502, 503, 504],
+        });
+        const data = await safeJson<WahaSessionsSnapshot>(res);
+        if (!active) return;
+        if (!res.ok || !data) {
+          const message = data?.error ?? 'Failed to load sessions.';
+          setLoadError(message);
+          toast({ title: 'Failed to load sessions', description: message, variant: 'destructive' });
+          return;
+        }
+        setSnapshot(data);
+      } catch (err) {
+        if (!active) return;
+        const message = err instanceof Error ? err.message : 'Failed to load sessions.';
+        setLoadError(message);
+        toast({ title: 'Failed to load sessions', description: message, variant: 'destructive' });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [instance.id, reloadToken, toast]);
+
+  const runAction = async (session: WahaSession, action: WahaSessionAction) => {
+    setBusySession(session.name);
+    try {
+      const res = await resilientFetch(`/api/modules/waha/instances/${instance.id}/sessions/actions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: session.name, action }),
+        cache: 'no-store',
+        timeout: 10_000,
+      });
+      const data = await safeJson<{ qr?: string; error?: string }>(res);
+      if (!res.ok) {
+        const message = data?.error ?? `Failed to ${action} the session.`;
+        toast({ title: `Failed to ${action} the session`, description: message, variant: 'destructive' });
+        return;
+      }
+      if (data?.qr) {
+        setQrDataUrl(data.qr);
+        return;
+      }
+      toast({
+        title: `Session ${action} accepted`,
+        description: `${session.name} — the WAHA server accepted the request.`,
+        variant: 'success',
+      });
+      setReloadToken((token) => token + 1);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : `Failed to ${action} the session.`;
+      toast({ title: `Failed to ${action} the session`, description: message, variant: 'destructive' });
+    } finally {
+      setBusySession(null);
+    }
+  };
+
+  const containerText = snapshot
+    ? snapshot.container.containerFound
+      ? `${snapshot.container.state ?? 'unknown'} — ${snapshot.container.status ?? 'no status reported'}`
+      : 'Container not found'
+    : 'Container status unavailable';
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">Sessions — {instance.name}</h3>
+          <p className="text-xs text-muted-foreground">{containerText}</p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label="Refresh sessions"
+          onClick={() => setReloadToken((token) => token + 1)}
+        >
+          Refresh
+        </Button>
+      </div>
+
+      {snapshot && snapshot.healthy === false && (
+        <div
+          role="alert"
+          className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground"
+        >
+          {snapshot.error ?? 'The WAHA instance is unreachable.'}
+        </div>
+      )}
+
+      {loadError && (
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      )}
+
+      {loading && <p className="text-sm text-muted-foreground">Loading sessions…</p>}
+
+      {!loading && snapshot && snapshot.sessions.length === 0 && (
+        <p className="text-sm text-muted-foreground">No WhatsApp sessions on this instance yet.</p>
+      )}
+
+      {!loading && snapshot && snapshot.sessions.length > 0 && (
+        <ul className="space-y-3">
+          {snapshot.sessions.map((session) => (
+            <li key={session.name} className="rounded-lg border border-border bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-foreground">{session.name}</span>
+                    <Badge variant={STATUS_VARIANTS[session.status]}>{STATUS_LABELS[session.status]}</Badge>
+                  </div>
+                  {session.reason && <p className="mt-1 text-xs text-destructive">{session.reason}</p>}
+                  {session.rawStatus && (
+                    <p className="mt-1 text-xs text-muted-foreground">Raw status: {session.rawStatus}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Start ${session.name}`}
+                    loading={busySession === session.name}
+                    onClick={() => void runAction(session, 'start')}
+                  >
+                    Start
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Stop ${session.name}`}
+                    loading={busySession === session.name}
+                    onClick={() => void runAction(session, 'stop')}
+                  >
+                    Stop
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Restart session ${session.name}`}
+                    loading={busySession === session.name}
+                    onClick={() => void runAction(session, 'restart')}
+                  >
+                    Restart
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Log out ${session.name}`}
+                    loading={busySession === session.name}
+                    onClick={() => setLogoutSession(session)}
+                  >
+                    Logout
+                  </Button>
+                  {(session.status === 'SCAN_QR' || session.status === 'NEEDS_PASSKEY') && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={`Show QR ${session.name}`}
+                      loading={busySession === session.name}
+                      onClick={() => void runAction(session, 'qr')}
+                    >
+                      Show QR
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog
+        open={qrDataUrl !== null}
+        onOpenChange={(open) => {
+          if (!open) setQrDataUrl(null);
+        }}
+        title="Scan QR code"
+        description="Open WhatsApp on your phone, go to Linked devices, and scan this code."
+        size="sm"
+      >
+        {qrDataUrl && (
+          <div className="flex flex-col items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- data URL returned by our own API; next/image adds no value for inline base64 */}
+            <img
+              src={qrDataUrl}
+              alt="WhatsApp QR code"
+              className="h-64 w-64 rounded-lg border border-border bg-background"
+            />
+          </div>
+        )}
+      </Dialog>
+
+      <ConfirmationModal
+        isOpen={logoutSession !== null}
+        title={`Log out ${logoutSession?.name ?? 'session'}`}
+        message="Logging out removes the WhatsApp session and deletes the stored credentials on the WAHA server. You will need to scan a new QR code to use it again."
+        confirmLabel="Log out"
+        variant="danger"
+        isLoading={busySession === logoutSession?.name}
+        onConfirm={() => {
+          const session = logoutSession;
+          setLogoutSession(null);
+          if (session) void runAction(session, 'logout');
+        }}
+        onCancel={() => setLogoutSession(null)}
+      />
+    </section>
+  );
+}
