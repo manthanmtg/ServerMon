@@ -30,7 +30,10 @@ describe('CreateInstanceWizard', () => {
   it('walks mode → identity → container → review and submits deploy', async () => {
     fetchMock
       .mockResolvedValueOnce(
-        jsonResponse({ instance: { id: 'inst-1', apiKey: 'newkey123', name: 'Waha', slug: 'waha' } }, 201)
+        jsonResponse(
+          { instance: { id: 'inst-1', apiKey: 'newkey123', name: 'Waha', slug: 'waha' } },
+          201
+        )
       )
       .mockResolvedValue(jsonResponse({ accepted: true }, 202));
     renderWizard();
@@ -46,7 +49,11 @@ describe('CreateInstanceWizard', () => {
     const createCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/instances'));
     expect(createCall).toBeDefined();
     expect(JSON.parse(createCall![1].body as string)).toEqual({
-      mode: 'deploy', name: 'Waha', port: 3001, bindAll: false, notes: '',
+      mode: 'deploy',
+      name: 'Waha',
+      port: 3001,
+      bindAll: false,
+      notes: '',
     });
     expect(
       fetchMock.mock.calls.some((c) => String(c[0]).includes('/instances/inst-1/deploy'))
@@ -65,9 +72,22 @@ describe('CreateInstanceWizard', () => {
       .mockResolvedValue(jsonResponse({ accepted: true }, 202))
       .mockResolvedValue(
         jsonResponse({
-          instances: [{ id: 'inst-1', name: 'Waha', slug: 'waha', enabled: true, apiKeyMasked: 'x',
-            deployment: { managed: true, status: 'failed' }, lastHealthAt: null, lastHealthy: false,
-            lastError: null, createdAt: '', updatedAt: '', baseUrl: 'http://x' }],
+          instances: [
+            {
+              id: 'inst-1',
+              name: 'Waha',
+              slug: 'waha',
+              enabled: true,
+              apiKeyMasked: 'x',
+              deployment: { managed: true, status: 'failed' },
+              lastHealthAt: null,
+              lastHealthy: false,
+              lastError: null,
+              createdAt: '',
+              updatedAt: '',
+              baseUrl: 'http://x',
+            },
+          ],
         })
       );
     renderWizard();
@@ -110,9 +130,22 @@ describe('CreateInstanceWizard', () => {
       .mockResolvedValueOnce(jsonResponse({ accepted: true }, 202))
       .mockResolvedValue(
         jsonResponse({
-          instances: [{ id: 'inst-1', name: 'Waha', slug: 'waha', enabled: true, apiKeyMasked: 'x',
-            deployment: { managed: true, status: 'running' }, lastHealthAt: null, lastHealthy: true,
-            lastError: null, createdAt: '', updatedAt: '', baseUrl: 'http://x' }],
+          instances: [
+            {
+              id: 'inst-1',
+              name: 'Waha',
+              slug: 'waha',
+              enabled: true,
+              apiKeyMasked: 'x',
+              deployment: { managed: true, status: 'running' },
+              lastHealthAt: null,
+              lastHealthy: true,
+              lastError: null,
+              createdAt: '',
+              updatedAt: '',
+              baseUrl: 'http://x',
+            },
+          ],
         })
       );
     const onCompleted = vi.fn();
@@ -157,10 +190,9 @@ describe('CreateInstanceWizard', () => {
       />
     );
     walkToDeploy();
-    await waitFor(
-      () => expect(screen.getByText(/still pending/i)).toBeInTheDocument(),
-      { timeout: 5000 }
-    );
+    await waitFor(() => expect(screen.getByText(/still pending/i)).toBeInTheDocument(), {
+      timeout: 5000,
+    });
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 });

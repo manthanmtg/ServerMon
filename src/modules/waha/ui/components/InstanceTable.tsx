@@ -64,11 +64,21 @@ export default function InstanceTable({
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
           <tr>
-            <th scope="col" className="px-4 py-3">Instance</th>
-            <th scope="col" className="px-4 py-3">URL</th>
-            <th scope="col" className="px-4 py-3">Key</th>
-            <th scope="col" className="px-4 py-3">Health</th>
-            <th scope="col" className="px-4 py-3 text-right">Actions</th>
+            <th scope="col" className="px-4 py-3">
+              Instance
+            </th>
+            <th scope="col" className="px-4 py-3">
+              URL
+            </th>
+            <th scope="col" className="px-4 py-3">
+              Key
+            </th>
+            <th scope="col" className="px-4 py-3">
+              Health
+            </th>
+            <th scope="col" className="px-4 py-3 text-right">
+              Actions
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -86,7 +96,8 @@ export default function InstanceTable({
                       <Badge variant="outline">Connected</Badge>
                     )}
                     {!row.enabled && <Badge variant="warning">Disabled</Badge>}
-                    {(row.deployment?.status === 'deploying' || row.deployment?.status === 'failed') && (
+                    {(row.deployment?.status === 'deploying' ||
+                      row.deployment?.status === 'failed') && (
                       <Badge variant={deployBadge.variant}>{deployBadge.label}</Badge>
                     )}
                   </div>

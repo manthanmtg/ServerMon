@@ -69,7 +69,9 @@ export async function findWahaContainer(
     const lines = parseDockerPsOutput(result.output);
     const match =
       (containerName ? lines.find((line) => line.Names === containerName) : undefined) ??
-      lines.find((line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`));
+      lines.find(
+        (line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`)
+      );
     if (!match) return notFound;
     return {
       containerFound: true,
@@ -79,7 +81,9 @@ export async function findWahaContainer(
       ports: match.Ports,
     };
   } catch (error: unknown) {
-    log.warn(`docker ps enrichment failed: ${error instanceof Error ? error.message : String(error)}`);
+    log.warn(
+      `docker ps enrichment failed: ${error instanceof Error ? error.message : String(error)}`
+    );
     return notFound;
   }
 }

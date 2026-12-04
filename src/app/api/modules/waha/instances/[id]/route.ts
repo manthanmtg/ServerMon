@@ -1,20 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { requireAdmin } from '../route';
-import {
-  WahaUpdateSchema,
-  deleteWahaInstance,
-  updateWahaInstance,
-} from '@/lib/waha/service';
+import { WahaUpdateSchema, deleteWahaInstance, updateWahaInstance } from '@/lib/waha/service';
 
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:waha:instance');
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     if (!(await requireAdmin())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -38,10 +31,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     if (!(await requireAdmin())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

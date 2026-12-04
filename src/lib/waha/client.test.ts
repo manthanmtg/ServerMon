@@ -21,14 +21,16 @@ describe('normalizeWahaSession', () => {
   it('maps WAHA statuses to normalized union', () => {
     expect(normalizeWahaSession({ name: 'a', status: 'SCAN_QR_CODE' }).status).toBe('SCAN_QR');
     expect(normalizeWahaSession({ name: 'a', status: 'WORKING' }).status).toBe('WORKING');
-    expect(
-      normalizeWahaSession({ name: 'a', status: 'PASSKEY_REQUIRED' }).status
-    ).toBe('NEEDS_PASSKEY');
+    expect(normalizeWahaSession({ name: 'a', status: 'PASSKEY_REQUIRED' }).status).toBe(
+      'NEEDS_PASSKEY'
+    );
   });
 
   it('passes through unknown statuses and setError reason', () => {
     const normalized = normalizeWahaSession({
-      name: 'a', status: 'FUTURE_STATUS', setError: 'banned',
+      name: 'a',
+      status: 'FUTURE_STATUS',
+      setError: 'banned',
     });
     expect(normalized.status).toBe('UNKNOWN');
     expect(normalized.rawStatus).toBe('FUTURE_STATUS');
@@ -68,7 +70,10 @@ describe('wahaListSessions', () => {
   });
 
   it('throws WahaHttpError on 401', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"message":"nope"}', { status: 401 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{"message":"nope"}', { status: 401 }))
+    );
     await expect(wahaListSessions(opts)).rejects.toBeInstanceOf(WahaHttpError);
   });
 
@@ -83,7 +88,9 @@ describe('wahaSessionAction', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     await wahaSessionAction(opts, 'default', 'start');
-    expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:3000/api/sessions/default/start');
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      'http://127.0.0.1:3000/api/sessions/default/start'
+    );
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
   });
 });
@@ -96,7 +103,9 @@ describe('wahaQrImage', () => {
     );
     const bytes = await wahaQrImage(opts, 'default');
     expect(Array.from(bytes)).toEqual([1, 2, 3]);
-    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('/api/default/auth/qr?format=image');
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain(
+      '/api/default/auth/qr?format=image'
+    );
   });
 });
 

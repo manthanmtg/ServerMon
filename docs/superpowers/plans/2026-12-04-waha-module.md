@@ -11,6 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-04-waha-module-design.md`
 
 **Conventions (apply to every task):**
+
 - Never use `any`, `console.log`, `@ts-ignore`. Use `unknown` + type guards.
 - Tests colocated (`*.test.ts(x)`). Route/lib tests start with `/** @vitest-environment node */`.
 - Run a single test file with `pnpm vitest run <path>`.
@@ -20,23 +21,23 @@
 
 ## File Structure
 
-| File | Responsibility |
-| --- | --- |
-| `src/modules/waha/types.ts` | Shared domain types (session status union, DTOs, snapshots) |
-| `src/models/WahaInstance.ts` | Mongoose schema + DTO/mask helpers |
-| `src/lib/waha/paths.ts` | Slug/container-name/data-path/root/api-key/docker-run-args helpers |
-| `src/lib/waha/mock.ts` | Deterministic fixtures for `SERVERMON_WAHA_MOCK=1` |
-| `src/lib/waha/client.ts` | Pure WAHA REST client (health, sessions, actions, QR) |
-| `src/lib/waha/docker-enrichment.ts` | Container lookup via `docker ps` with injectable runner |
-| `src/lib/waha/deploy.ts` | Health polling + `deployWahaInstance` orchestration |
-| `src/lib/waha/service.ts` | Registry CRUD, DTO mapping, session snapshot/actions, delete cleanup |
+| File                                    | Responsibility                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------- |
+| `src/modules/waha/types.ts`             | Shared domain types (session status union, DTOs, snapshots)             |
+| `src/models/WahaInstance.ts`            | Mongoose schema + DTO/mask helpers                                      |
+| `src/lib/waha/paths.ts`                 | Slug/container-name/data-path/root/api-key/docker-run-args helpers      |
+| `src/lib/waha/mock.ts`                  | Deterministic fixtures for `SERVERMON_WAHA_MOCK=1`                      |
+| `src/lib/waha/client.ts`                | Pure WAHA REST client (health, sessions, actions, QR)                   |
+| `src/lib/waha/docker-enrichment.ts`     | Container lookup via `docker ps` with injectable runner                 |
+| `src/lib/waha/deploy.ts`                | Health polling + `deployWahaInstance` orchestration                     |
+| `src/lib/waha/service.ts`               | Registry CRUD, DTO mapping, session snapshot/actions, delete cleanup    |
 | `src/app/api/modules/waha/instances/**` | Admin-guarded routes (CRUD, test, deploy, sessions, actions, dashboard) |
-| `src/modules/waha/module.ts` | Module definition |
-| `src/modules/waha/ui/WahaPage.tsx` | Page shell + orchestration |
-| `src/modules/waha/ui/components/*.tsx` | InstanceTable, InstanceFormDialog, CreateInstanceWizard, SessionsPanel |
-| `src/app/waha/page.tsx` | App Router page wrapped in `ProShell` |
-| `src/components/layout/navigation.ts` | Nav entry (modify) |
-| `module_ideas/waha.md`, `CLAUDE.md` | Docs (modify/create) |
+| `src/modules/waha/module.ts`            | Module definition                                                       |
+| `src/modules/waha/ui/WahaPage.tsx`      | Page shell + orchestration                                              |
+| `src/modules/waha/ui/components/*.tsx`  | InstanceTable, InstanceFormDialog, CreateInstanceWizard, SessionsPanel  |
+| `src/app/waha/page.tsx`                 | App Router page wrapped in `ProShell`                                   |
+| `src/components/layout/navigation.ts`   | Nav entry (modify)                                                      |
+| `module_ideas/waha.md`, `CLAUDE.md`     | Docs (modify/create)                                                    |
 
 ---
 
@@ -45,6 +46,7 @@
 ### Task 1: Module domain types
 
 **Files:**
+
 - Create: `src/modules/waha/types.ts`
 - Test: `src/modules/waha/types.test.ts`
 
@@ -53,23 +55,26 @@
 ```ts
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
-import {
-  WAHA_SESSION_STATUSES,
-  WahaSession,
-  WahaSessionsSnapshot,
-  WahaInstanceDTO,
-} from './types';
+import { WAHA_SESSION_STATUSES, WahaSession, WahaSessionsSnapshot, WahaInstanceDTO } from './types';
 
 describe('waha types', () => {
   it('exposes the normalized session status union', () => {
     expect(WAHA_SESSION_STATUSES).toEqual([
-      'STOPPED', 'STARTING', 'SCAN_QR', 'NEEDS_PASSKEY', 'WORKING', 'FAILED', 'UNKNOWN',
+      'STOPPED',
+      'STARTING',
+      'SCAN_QR',
+      'NEEDS_PASSKEY',
+      'WORKING',
+      'FAILED',
+      'UNKNOWN',
     ]);
   });
 
   it('WahaSession captures name, status, rawStatus and reason', () => {
     const session: WahaSession = {
-      name: 'default', status: 'SCAN_QR', rawStatus: 'SCAN_QR_CODE',
+      name: 'default',
+      status: 'SCAN_QR',
+      rawStatus: 'SCAN_QR_CODE',
     };
     expect(session.name).toBe('default');
     expect(session.status).toBe('SCAN_QR');
@@ -94,10 +99,18 @@ describe('waha types', () => {
 
   it('WahaInstanceDTO masks the API key', () => {
     const dto: WahaInstanceDTO = {
-      id: '1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-      apiKeyMasked: '••••ab12', enabled: true,
-      deployment: null, lastHealthAt: null, lastHealthy: null, lastError: null,
-      createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z',
+      id: '1',
+      name: 'Primary',
+      slug: 'primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKeyMasked: '••••ab12',
+      enabled: true,
+      deployment: null,
+      lastHealthAt: null,
+      lastHealthy: null,
+      lastError: null,
+      createdAt: '2026-12-04T00:00:00.000Z',
+      updatedAt: '2026-12-04T00:00:00.000Z',
     };
     expect(Object.keys(dto)).not.toContain('apiKey');
     expect(dto.apiKeyMasked).toBe('••••ab12');
@@ -116,7 +129,13 @@ Expected: FAIL (cannot resolve `./types`)
 // src/modules/waha/types.ts
 
 export const WAHA_SESSION_STATUSES = [
-  'STOPPED', 'STARTING', 'SCAN_QR', 'NEEDS_PASSKEY', 'WORKING', 'FAILED', 'UNKNOWN',
+  'STOPPED',
+  'STARTING',
+  'SCAN_QR',
+  'NEEDS_PASSKEY',
+  'WORKING',
+  'FAILED',
+  'UNKNOWN',
 ] as const;
 
 export type WahaSessionStatus = (typeof WAHA_SESSION_STATUSES)[number];
@@ -195,6 +214,7 @@ git commit -m "Add WAHA module domain types"
 ### Task 2: WahaInstance model
 
 **Files:**
+
 - Create: `src/models/WahaInstance.ts`
 - Test: `src/models/WahaInstance.test.ts`
 
@@ -203,15 +223,15 @@ git commit -m "Add WAHA module domain types"
 ```ts
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
-import {
-  WahaInstanceZodSchema,
-  maskApiKey,
-} from './WahaInstance';
+import { WahaInstanceZodSchema, maskApiKey } from './WahaInstance';
 
 describe('WahaInstanceZodSchema', () => {
   it('accepts a valid connect-mode instance', () => {
     const parsed = WahaInstanceZodSchema.parse({
-      name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret',
+      name: 'Primary',
+      slug: 'primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKey: 'secret',
     });
     expect(parsed.enabled).toBe(true);
     expect(parsed.slug).toBe('primary');
@@ -225,7 +245,10 @@ describe('WahaInstanceZodSchema', () => {
 
   it('accepts a managed deployment sub-document', () => {
     const parsed = WahaInstanceZodSchema.parse({
-      name: 'Deployed', slug: 'deployed', baseUrl: 'http://127.0.0.1:3001', apiKey: 'k',
+      name: 'Deployed',
+      slug: 'deployed',
+      baseUrl: 'http://127.0.0.1:3001',
+      apiKey: 'k',
       deployment: { managed: true, port: 3001, status: 'pending', logs: [] },
     });
     expect(parsed.deployment?.managed).toBe(true);
@@ -372,6 +395,7 @@ git commit -m "Add WahaInstance model with deployment sub-document"
 ### Task 3: Path/deploy-request helpers (`paths.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/paths.ts`
 - Test: `src/lib/waha/paths.test.ts`
 
@@ -419,26 +443,39 @@ describe('paths helpers', () => {
 
   it('buildWahaDockerRunRequest builds the docker run argv', () => {
     const request = buildWahaDockerRunRequest({
-      slug: 'primary', port: 3000, apiKey: 'secret', imageTag: 'latest',
+      slug: 'primary',
+      port: 3000,
+      apiKey: 'secret',
+      imageTag: 'latest',
       dataPath: '/var/lib/servermon/waha/primary/sessions',
     });
     expect(request.containerName).toBe('servermon-waha-primary');
     expect(request.image).toBe(`${WAHA_IMAGE}:latest`);
     expect(request.args).toEqual([
-      'run', '-d',
-      '--name', 'servermon-waha-primary',
-      '--restart', 'unless-stopped',
-      '-p', '127.0.0.1:3000:3000',
-      '-v', '/var/lib/servermon/waha/primary/sessions:/app/.sessions',
-      '-e', 'WHATSAPP_API_KEY=secret',
-      '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS',
+      'run',
+      '-d',
+      '--name',
+      'servermon-waha-primary',
+      '--restart',
+      'unless-stopped',
+      '-p',
+      '127.0.0.1:3000:3000',
+      '-v',
+      '/var/lib/servermon/waha/primary/sessions:/app/.sessions',
+      '-e',
+      'WHATSAPP_API_KEY=secret',
+      '-e',
+      'WHATSAPP_DEFAULT_ENGINE=WEBJS',
       `${WAHA_IMAGE}:latest`,
     ]);
   });
 
   it('buildWahaDockerRunRequest honors 0.0.0.0 bind address', () => {
     const request = buildWahaDockerRunRequest({
-      slug: 'primary', port: 3000, apiKey: 'secret', bindAddress: '0.0.0.0',
+      slug: 'primary',
+      port: 3000,
+      apiKey: 'secret',
+      bindAddress: '0.0.0.0',
     });
     expect(request.args).toContain('-p');
     expect(request.args).toContain('0.0.0.0:3000:3000');
@@ -523,22 +560,27 @@ export function buildWahaDockerRunRequest(input: {
   const dataPath = input.dataPath ?? getWahaDataPath(sanitizeWahaSlug(input.slug));
   const bindAddress = input.bindAddress ?? WAHA_DEFAULT_BIND_ADDRESS;
   const args = [
-    'run', '-d',
-    '--name', containerName,
-    '--restart', 'unless-stopped',
-    '-p', `${bindAddress}:${input.port}:${WAHA_INTERNAL_PORT}`,
-    '-v', `${dataPath}:/app/.sessions`,
-    '-e', `WHATSAPP_API_KEY=${input.apiKey}`,
-    '-e', `WHATSAPP_DEFAULT_ENGINE=${WAHA_DEFAULT_ENGINE}`,
+    'run',
+    '-d',
+    '--name',
+    containerName,
+    '--restart',
+    'unless-stopped',
+    '-p',
+    `${bindAddress}:${input.port}:${WAHA_INTERNAL_PORT}`,
+    '-v',
+    `${dataPath}:/app/.sessions`,
+    '-e',
+    `WHATSAPP_API_KEY=${input.apiKey}`,
+    '-e',
+    `WHATSAPP_DEFAULT_ENGINE=${WAHA_DEFAULT_ENGINE}`,
     image,
   ];
   return { containerName, image, args, dataPath, port: input.port };
 }
 
 export function redactDockerArgs(args: string[]): string[] {
-  return args.map((arg) =>
-    /^WHATSAPP_API_KEY=/.test(arg) ? 'WHATSAPP_API_KEY=********' : arg
-  );
+  return args.map((arg) => (/^WHATSAPP_API_KEY=/.test(arg) ? 'WHATSAPP_API_KEY=********' : arg));
 }
 
 export function getLanBaseUrl(port: number): string {
@@ -571,6 +613,7 @@ git commit -m "Add WAHA path and docker run request helpers"
 ### Task 4: WAHA mock fixtures (`mock.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/mock.ts`
 
 - [ ] **Step 1: Write the implementation** (pure fixtures; covered indirectly by client mock-mode tests)
@@ -619,6 +662,7 @@ git commit -m "Add WAHA mock fixtures for SERVERMON_WAHA_MOCK"
 ### Task 5: WAHA REST client (`client.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/client.ts`
 - Test: `src/lib/waha/client.test.ts`
 
@@ -648,14 +692,16 @@ describe('normalizeWahaSession', () => {
   it('maps WAHA statuses to normalized union', () => {
     expect(normalizeWahaSession({ name: 'a', status: 'SCAN_QR_CODE' }).status).toBe('SCAN_QR');
     expect(normalizeWahaSession({ name: 'a', status: 'WORKING' }).status).toBe('WORKING');
-    expect(
-      normalizeWahaSession({ name: 'a', status: 'PASSKEY_REQUIRED' }).status
-    ).toBe('NEEDS_PASSKEY');
+    expect(normalizeWahaSession({ name: 'a', status: 'PASSKEY_REQUIRED' }).status).toBe(
+      'NEEDS_PASSKEY'
+    );
   });
 
   it('passes through unknown statuses and setError reason', () => {
     const normalized = normalizeWahaSession({
-      name: 'a', status: 'FUTURE_STATUS', setError: 'banned',
+      name: 'a',
+      status: 'FUTURE_STATUS',
+      setError: 'banned',
     });
     expect(normalized.status).toBe('UNKNOWN');
     expect(normalized.rawStatus).toBe('FUTURE_STATUS');
@@ -695,7 +741,10 @@ describe('wahaListSessions', () => {
   });
 
   it('throws WahaHttpError on 401', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"message":"nope"}', { status: 401 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{"message":"nope"}', { status: 401 }))
+    );
     await expect(wahaListSessions(opts)).rejects.toBeInstanceOf(WahaHttpError);
   });
 
@@ -710,7 +759,9 @@ describe('wahaSessionAction', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     await wahaSessionAction(opts, 'default', 'start');
-    expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:3000/api/sessions/default/start');
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      'http://127.0.0.1:3000/api/sessions/default/start'
+    );
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
   });
 });
@@ -723,7 +774,9 @@ describe('wahaQrImage', () => {
     );
     const bytes = await wahaQrImage(opts, 'default');
     expect(Array.from(bytes)).toEqual([1, 2, 3]);
-    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('/api/default/auth/qr?format=image');
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain(
+      '/api/default/auth/qr?format=image'
+    );
   });
 });
 
@@ -864,11 +917,10 @@ export async function wahaSessionAction(
   action: Exclude<WahaSessionAction, 'qr'>
 ): Promise<void> {
   if (isWahaMockMode()) return mockWahaSessionAction(session, action);
-  await wahaRequestJson(
-    opts,
-    `/api/sessions/${encodeURIComponent(session)}/${action}`,
-    { method: 'POST', body: {} }
-  );
+  await wahaRequestJson(opts, `/api/sessions/${encodeURIComponent(session)}/${action}`, {
+    method: 'POST',
+    body: {},
+  });
 }
 
 export async function wahaQrImage(opts: WahaClientOptions, session: string): Promise<Uint8Array> {
@@ -905,6 +957,7 @@ git commit -m "Add WAHA REST client with mock mode"
 ### Task 6: Docker enrichment (`docker-enrichment.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/docker-enrichment.ts`
 - Test: `src/lib/waha/docker-enrichment.test.ts`
 
@@ -1032,7 +1085,9 @@ export async function findWahaContainer(
     const lines = parseDockerPsOutput(result.output);
     const match =
       (containerName ? lines.find((line) => line.Names === containerName) : undefined) ??
-      lines.find((line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`));
+      lines.find(
+        (line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`)
+      );
     if (!match) return notFound;
     return {
       containerFound: true,
@@ -1064,6 +1119,7 @@ git commit -m "Add WAHA docker container enrichment"
 ### Task 7: Registry service (`service.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/service.ts`
 - Test: `src/lib/waha/service.test.ts`
 
@@ -1108,10 +1164,19 @@ import type { DockerCommandRunner } from './docker-enrichment';
 function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
   return {
     _id: { toString: () => 'inst-1' },
-    name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret-key-1234',
-    enabled: true, notes: undefined, containerName: undefined, deployment: undefined,
-    lastHealthAt: undefined, lastHealthy: undefined, lastError: undefined,
-    createdAt: new Date('2026-12-04T00:00:00Z'), updatedAt: new Date('2026-12-04T00:00:00Z'),
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKey: 'secret-key-1234',
+    enabled: true,
+    notes: undefined,
+    containerName: undefined,
+    deployment: undefined,
+    lastHealthAt: undefined,
+    lastHealthy: undefined,
+    lastError: undefined,
+    createdAt: new Date('2026-12-04T00:00:00Z'),
+    updatedAt: new Date('2026-12-04T00:00:00Z'),
     ...overrides,
   } as unknown as IWahaInstance;
 }
@@ -1125,7 +1190,9 @@ beforeEach(() => {
 
 describe('WahaCreateSchema', () => {
   it('accepts connect and deploy modes', () => {
-    expect(WahaCreateSchema.parse({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }).mode).toBe('connect');
+    expect(
+      WahaCreateSchema.parse({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }).mode
+    ).toBe('connect');
     expect(WahaCreateSchema.parse({ mode: 'deploy', name: 'A', port: 3000 }).mode).toBe('deploy');
   });
   it('rejects unknown modes and bad ports', () => {
@@ -1138,7 +1205,10 @@ describe('createWahaInstance (connect)', () => {
   it('creates a connected instance and masks the key in the DTO', async () => {
     mockCreate.mockResolvedValue(makeDoc());
     const dto = await createWahaInstance({
-      mode: 'connect', name: 'Primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret-key-1234',
+      mode: 'connect',
+      name: 'Primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKey: 'secret-key-1234',
     });
     expect(dto.apiKeyMasked).toBe('••••1234');
     expect(dto).not.toHaveProperty('apiKey');
@@ -1155,7 +1225,12 @@ describe('createWahaInstance (deploy)', () => {
     });
     const dto = await createWahaInstance({ mode: 'deploy', name: 'Waha', port: 3000 });
     const deployment = stored?.deployment as { managed: boolean; port: number; status: string };
-    expect(deployment).toMatchObject({ managed: true, port: 3000, status: 'pending', bindAddress: '127.0.0.1' });
+    expect(deployment).toMatchObject({
+      managed: true,
+      port: 3000,
+      status: 'pending',
+      bindAddress: '127.0.0.1',
+    });
     expect((stored as { baseUrl: string }).baseUrl).toBe('http://127.0.0.1:3000');
     expect(dto.apiKey).toMatch(/^[a-f0-9]{48}$/);
   });
@@ -1207,14 +1282,22 @@ describe('deleteWahaInstance', () => {
   it('removes container and data for managed instances', async () => {
     const doc = makeDoc({
       containerName: 'servermon-waha-primary',
-      deployment: { managed: true, port: 3000, status: 'running', dataPath: '/var/lib/servermon/waha/primary/sessions' },
+      deployment: {
+        managed: true,
+        port: 3000,
+        status: 'running',
+        dataPath: '/var/lib/servermon/waha/primary/sessions',
+      },
     });
     doc.deleteOne = vi.fn().mockResolvedValue(doc);
     mockFindById.mockResolvedValue(doc);
     const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
     const result = await deleteWahaInstance('inst-1', { run: runMock });
     expect(runMock).toHaveBeenCalledWith(['rm', '-f', 'servermon-waha-primary']);
-    expect(mockRm).toHaveBeenCalledWith('/var/lib/servermon/waha/primary/sessions', { recursive: true, force: true });
+    expect(mockRm).toHaveBeenCalledWith('/var/lib/servermon/waha/primary/sessions', {
+      recursive: true,
+      force: true,
+    });
     expect(result.message).toContain('container');
   });
 
@@ -1268,7 +1351,10 @@ import { z } from 'zod';
 import { connectDB } from '@/lib/db';
 import WahaInstance, { IWahaInstance, maskApiKey } from '@/models/WahaInstance';
 import type {
-  WahaInstanceDTO, WahaSession, WahaSessionAction, WahaSessionsSnapshot,
+  WahaInstanceDTO,
+  WahaSession,
+  WahaSessionAction,
+  WahaSessionsSnapshot,
 } from '@/modules/waha/types';
 import { wahaHealth, wahaListSessions, wahaQrImage, wahaSessionAction } from './client';
 import {
@@ -1277,8 +1363,12 @@ import {
   findWahaContainer,
 } from './docker-enrichment';
 import {
-  generateWahaApiKey, getLanBaseUrl, getWahaContainerName, getWahaDataPath,
-  getWahaRoot, sanitizeWahaSlug,
+  generateWahaApiKey,
+  getLanBaseUrl,
+  getWahaContainerName,
+  getWahaDataPath,
+  getWahaRoot,
+  sanitizeWahaSlug,
 } from './paths';
 
 const ConnectSchema = z.object({
@@ -1388,7 +1478,8 @@ export async function createWahaInstance(
   const doc = await WahaInstance.create({
     name: input.name,
     slug,
-    baseUrl: bindAddress === '0.0.0.0' ? getLanBaseUrl(input.port) : `http://127.0.0.1:${input.port}`,
+    baseUrl:
+      bindAddress === '0.0.0.0' ? getLanBaseUrl(input.port) : `http://127.0.0.1:${input.port}`,
     apiKey,
     notes: input.notes,
     deployment: {
@@ -1530,6 +1621,7 @@ git commit -m "Add WAHA instance registry service"
 ### Task 8: Deploy orchestration (`deploy.ts`)
 
 **Files:**
+
 - Create: `src/lib/waha/deploy.ts`
 - Test: `src/lib/waha/deploy.test.ts`
 
@@ -1560,10 +1652,18 @@ import { waitForWahaHealth, deployWahaInstance } from './deploy';
 function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
   return {
     _id: { toString: () => 'inst-1' },
-    name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-    apiKey: 'secret-key-1234', enabled: true, containerName: undefined,
-    deployment: undefined, lastHealthAt: undefined, lastHealthy: undefined,
-    lastError: undefined, createdAt: new Date(), updatedAt: new Date(),
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKey: 'secret-key-1234',
+    enabled: true,
+    containerName: undefined,
+    deployment: undefined,
+    lastHealthAt: undefined,
+    lastHealthy: undefined,
+    lastError: undefined,
+    createdAt: new Date(),
+    updatedAt: new Date(),
     save: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as IWahaInstance;
@@ -1796,6 +1896,7 @@ Route conventions for all tasks in this phase: `export const dynamic = 'force-dy
 ### Task 9: Instances list + create route
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/route.ts`
 - Test: `src/app/api/modules/waha/instances/route.test.ts`
 
@@ -1880,7 +1981,9 @@ describe('POST /api/modules/waha/instances', () => {
 
   it('returns 401 without an admin session', async () => {
     mockGetSession.mockResolvedValue(null);
-    const res = await POST(makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }));
+    const res = await POST(
+      makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' })
+    );
     expect(res.status).toBe(401);
   });
 });
@@ -1898,11 +2001,7 @@ Expected: FAIL (route not found)
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
-import {
-  WahaCreateSchema,
-  createWahaInstance,
-  listWahaInstances,
-} from '@/lib/waha/service';
+import { WahaCreateSchema, createWahaInstance, listWahaInstances } from '@/lib/waha/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -1966,6 +2065,7 @@ git commit -m "Add WAHA instances list and create routes"
 ### Task 10: Instance update + delete route
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/[id]/route.ts`
 - Test: `src/app/api/modules/waha/instances/[id]/route.test.ts`
 
@@ -1988,7 +2088,9 @@ vi.mock('@/lib/logger', () => ({
 vi.mock('@/lib/waha/service', () => ({
   WahaUpdateSchema: {
     safeParse: vi.fn((input: unknown) =>
-      input && typeof input === 'object' ? { success: true, data: input } : { success: false, error: { flatten: () => ({ fieldErrors: {} }) } }
+      input && typeof input === 'object'
+        ? { success: true, data: input }
+        : { success: false, error: { flatten: () => ({ fieldErrors: {} }) } }
     ),
   },
   updateWahaInstance: mockUpdate,
@@ -2008,7 +2110,11 @@ describe('PATCH /api/modules/waha/instances/[id]', () => {
   it('updates and returns the DTO', async () => {
     mockUpdate.mockResolvedValue({ id: 'inst-1', enabled: false });
     const res = await PATCH(
-      new Request('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ enabled: false }), headers: { 'Content-Type': 'application/json' } }),
+      new Request('http://localhost/x', {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: false }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
       { params }
     );
     expect(res.status).toBe(200);
@@ -2018,13 +2124,17 @@ describe('PATCH /api/modules/waha/instances/[id]', () => {
 
   it('returns 404 when the instance is missing', async () => {
     mockUpdate.mockRejectedValue(new Error('WAHA instance not found'));
-    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), { params });
+    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), {
+      params,
+    });
     expect(res.status).toBe(404);
   });
 
   it('returns 401 without an admin session', async () => {
     mockGetSession.mockResolvedValue(null);
-    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), { params });
+    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), {
+      params,
+    });
     expect(res.status).toBe(401);
   });
 });
@@ -2051,11 +2161,7 @@ Expected: FAIL (route not found)
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
-import {
-  WahaUpdateSchema,
-  deleteWahaInstance,
-  updateWahaInstance,
-} from '@/lib/waha/service';
+import { WahaUpdateSchema, deleteWahaInstance, updateWahaInstance } from '@/lib/waha/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -2090,7 +2196,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
     if (!(await requireAdmin())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -2115,7 +2224,7 @@ Expected: PASS (4 tests)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add "src/app/api/modules/waha/instances/[id]" 
+git add "src/app/api/modules/waha/instances/[id]"
 git commit -m "Add WAHA instance update and delete routes"
 ```
 
@@ -2124,6 +2233,7 @@ git commit -m "Add WAHA instance update and delete routes"
 ### Task 11: Test-connection route
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/[id]/test/route.ts`
 - Test: `src/app/api/modules/waha/instances/[id]/test/route.test.ts`
 
@@ -2225,6 +2335,7 @@ git commit -m "Add WAHA test connection route"
 ### Task 12: Deploy route (202 + status polling via list)
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/[id]/deploy/route.ts`
 - Test: `src/app/api/modules/waha/instances/[id]/deploy/route.test.ts`
 
@@ -2322,6 +2433,7 @@ git commit -m "Add WAHA background deploy route"
 ### Task 13: Sessions + session actions routes
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/[id]/sessions/route.ts`
 - Test: `src/app/api/modules/waha/instances/[id]/sessions/route.test.ts`
 - Create: `src/app/api/modules/waha/instances/[id]/sessions/actions/route.ts`
@@ -2357,9 +2469,13 @@ beforeEach(() => {
 describe('GET .../sessions', () => {
   it('returns the sessions snapshot', async () => {
     mockSnapshot.mockResolvedValue({
-      instanceId: 'inst-1', instanceName: 'Primary', baseUrl: 'http://127.0.0.1:3000',
+      instanceId: 'inst-1',
+      instanceName: 'Primary',
+      baseUrl: 'http://127.0.0.1:3000',
       sessions: [{ name: 'default', status: 'WORKING' }],
-      container: { containerFound: false }, healthy: true, checkedAt: '2026-12-04T00:00:00Z',
+      container: { containerFound: false },
+      healthy: true,
+      checkedAt: '2026-12-04T00:00:00Z',
     });
     const res = await GET(new Request('http://localhost/x'), { params });
     expect(res.status).toBe(200);
@@ -2539,6 +2655,7 @@ git commit -m "Add WAHA sessions snapshot and session action routes"
 ### Task 14: Dashboard route (redirect + best-effort proxy)
 
 **Files:**
+
 - Create: `src/app/api/modules/waha/instances/[id]/dashboard/[[...path]]/route.ts`
 - Test: `src/app/api/modules/waha/instances/[id]/dashboard/[[...path]]/route.test.ts`
 
@@ -2565,11 +2682,18 @@ vi.mock('@/lib/fetch-utils', () => ({ resilientFetch: mockFetch }));
 
 const { default: WahaInstance } = await import('@/models/WahaInstance');
 vi.mock('@/models/WahaInstance', () => ({
-  default: { findById: vi.fn().mockResolvedValue({
-    _id: { toString: () => 'inst-1' },
-    name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret-key-1234',
-    enabled: true, createdAt: new Date(), updatedAt: new Date(),
-  }) },
+  default: {
+    findById: vi.fn().mockResolvedValue({
+      _id: { toString: () => 'inst-1' },
+      name: 'Primary',
+      slug: 'primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKey: 'secret-key-1234',
+      enabled: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }),
+  },
   maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
 }));
 
@@ -2589,9 +2713,12 @@ it('redirects to the instance dashboard when no path is given', async () => {
 });
 
 it('streams a proxied request with the API key injected', async () => {
-  mockFetch.mockResolvedValue(new Response('<html><head></head><body>ok</body></html>', {
-    status: 200, headers: { 'content-type': 'text/html' },
-  }));
+  mockFetch.mockResolvedValue(
+    new Response('<html><head></head><body>ok</body></html>', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+    })
+  );
   const res = await GET(new Request('http://localhost/x'), {
     params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }),
   });
@@ -2642,9 +2769,19 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('api:waha:dashboard');
 
 const HOP_BY_HOP_HEADERS = new Set([
-  'connection', 'content-encoding', 'content-length', 'host', 'keep-alive',
-  'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade',
-  'content-security-policy', 'x-frame-options',
+  'connection',
+  'content-encoding',
+  'content-length',
+  'host',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'content-security-policy',
+  'x-frame-options',
 ]);
 
 async function requireAdmin(): Promise<boolean> {
@@ -2761,6 +2898,7 @@ git commit -m "Add WAHA dashboard redirect and proxy route"
 ### Task 15: Module definition
 
 **Files:**
+
 - Create: `src/modules/waha/module.ts`
 - Test: `src/modules/waha/module.test.ts`
 
@@ -2817,7 +2955,8 @@ export const wahaModule: Module = {
   id: 'waha-instances',
   name: 'WAHA Instances',
   version: '1.0.0',
-  description: 'Manage WAHA (WhatsApp HTTP API) Docker instances, WhatsApp sessions, and dashboards.',
+  description:
+    'Manage WAHA (WhatsApp HTTP API) Docker instances, WhatsApp sessions, and dashboards.',
   routes: [
     {
       path: '/waha',
@@ -2854,6 +2993,7 @@ git commit -m "Add WAHA instances module definition"
 ### Task 16: InstanceTable component
 
 **Files:**
+
 - Create: `src/modules/waha/ui/components/InstanceTable.tsx`
 - Test: `src/modules/waha/ui/components/InstanceTable.test.tsx`
 
@@ -2867,16 +3007,27 @@ import type { WahaInstanceDTO } from '@/modules/waha/types';
 import InstanceTable from './InstanceTable';
 
 const instance: WahaInstanceDTO = {
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true,
+  id: 'inst-1',
+  name: 'Primary',
+  slug: 'primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  apiKeyMasked: '••••1234',
+  enabled: true,
   deployment: { managed: true, port: 3000, status: 'running', logs: [] },
-  lastHealthy: true, lastHealthAt: null, lastError: null,
-  createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z',
+  lastHealthy: true,
+  lastHealthAt: null,
+  lastError: null,
+  createdAt: '2026-12-04T00:00:00Z',
+  updatedAt: '2026-12-04T00:00:00Z',
 };
 
 const handlers = {
-  onSessions: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(),
-  onToggleEnabled: vi.fn(), onOpenDashboard: vi.fn(), onCreate: vi.fn(),
+  onSessions: vi.fn(),
+  onEdit: vi.fn(),
+  onDelete: vi.fn(),
+  onToggleEnabled: vi.fn(),
+  onOpenDashboard: vi.fn(),
+  onCreate: vi.fn(),
   onDeployWizard: vi.fn(),
 };
 
@@ -2929,25 +3080,44 @@ interface InstanceTableProps {
   onDeployWizard: () => void;
 }
 
-function healthBadge(instance: WahaInstanceDTO): { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' } {
+function healthBadge(instance: WahaInstanceDTO): {
+  label: string;
+  variant: 'success' | 'warning' | 'destructive' | 'secondary';
+} {
   if (instance.lastHealthy === true) return { label: 'Healthy', variant: 'success' };
   if (instance.lastHealthy === false) return { label: 'Unreachable', variant: 'destructive' };
   return { label: 'Unknown', variant: 'secondary' };
 }
 
 export default function InstanceTable({
-  instances, loading, onSessions, onEdit, onDelete, onToggleEnabled, onOpenDashboard, onCreate, onDeployWizard,
+  instances,
+  loading,
+  onSessions,
+  onEdit,
+  onDelete,
+  onToggleEnabled,
+  onOpenDashboard,
+  onCreate,
+  onDeployWizard,
 }: InstanceTableProps) {
   if (loading) {
-    return <p className="text-sm text-muted-foreground" data-testid="instances-loading">Loading instances…</p>;
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="instances-loading">
+        Loading instances…
+      </p>
+    );
   }
   if (instances.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-8 text-center">
         <p className="text-sm text-muted-foreground">No WAHA instances yet.</p>
         <div className="mt-4 flex justify-center gap-2">
-          <Button size="sm" onClick={onCreate}>Connect existing</Button>
-          <Button size="sm" variant="outline" onClick={onDeployWizard}>Deploy new container</Button>
+          <Button size="sm" onClick={onCreate}>
+            Connect existing
+          </Button>
+          <Button size="sm" variant="outline" onClick={onDeployWizard}>
+            Deploy new container
+          </Button>
         </div>
       </div>
     );
@@ -2972,24 +3142,42 @@ export default function InstanceTable({
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{instance.name}</span>
-                    {instance.deployment?.managed ? <Badge variant="default">Managed</Badge> : <Badge variant="outline">Connected</Badge>}
+                    {instance.deployment?.managed ? (
+                      <Badge variant="default">Managed</Badge>
+                    ) : (
+                      <Badge variant="outline">Connected</Badge>
+                    )}
                     {!instance.enabled && <Badge variant="warning">Disabled</Badge>}
-                    {instance.deployment?.status === 'deploying' && <Badge variant="secondary">Deploying…</Badge>}
-                    {instance.deployment?.status === 'failed' && <Badge variant="destructive">Deploy failed</Badge>}
+                    {instance.deployment?.status === 'deploying' && (
+                      <Badge variant="secondary">Deploying…</Badge>
+                    )}
+                    {instance.deployment?.status === 'failed' && (
+                      <Badge variant="destructive">Deploy failed</Badge>
+                    )}
                   </div>
                 </td>
                 <td className="px-4 py-3 font-mono text-xs">{instance.baseUrl}</td>
                 <td className="px-4 py-3 font-mono text-xs">{instance.apiKeyMasked}</td>
-                <td className="px-4 py-3"><Badge variant={health.variant}>{health.label}</Badge></td>
+                <td className="px-4 py-3">
+                  <Badge variant={health.variant}>{health.label}</Badge>
+                </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
-                    <Button size="sm" variant="outline" onClick={() => onSessions(instance)}>Sessions</Button>
-                    <Button size="sm" variant="outline" onClick={() => onOpenDashboard(instance)}>Dashboard</Button>
+                    <Button size="sm" variant="outline" onClick={() => onSessions(instance)}>
+                      Sessions
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => onOpenDashboard(instance)}>
+                      Dashboard
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => onToggleEnabled(instance)}>
                       {instance.enabled ? 'Disable' : 'Enable'}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => onEdit(instance)}>Edit</Button>
-                    <Button size="sm" variant="destructive" onClick={() => onDelete(instance)}>Delete</Button>
+                    <Button size="sm" variant="ghost" onClick={() => onEdit(instance)}>
+                      Edit
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => onDelete(instance)}>
+                      Delete
+                    </Button>
                   </div>
                 </td>
               </tr>
@@ -3019,6 +3207,7 @@ git commit -m "Add WAHA instance table component"
 ### Task 17: InstanceFormDialog (connect mode)
 
 **Files:**
+
 - Create: `src/modules/waha/ui/components/InstanceFormDialog.tsx`
 - Test: `src/modules/waha/ui/components/InstanceFormDialog.test.tsx`
 
@@ -3031,10 +3220,20 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import InstanceFormDialog, { type InstanceFormValues } from './InstanceFormDialog';
 
 const instance = {
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true, notes: 'note', containerName: 'c1',
-  deployment: null, lastHealthAt: null, lastHealthy: null, lastError: null,
-  createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z',
+  id: 'inst-1',
+  name: 'Primary',
+  slug: 'primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  apiKeyMasked: '••••1234',
+  enabled: true,
+  notes: 'note',
+  containerName: 'c1',
+  deployment: null,
+  lastHealthAt: null,
+  lastHealthy: null,
+  lastError: null,
+  createdAt: '2026-12-04T00:00:00Z',
+  updatedAt: '2026-12-04T00:00:00Z',
 };
 
 describe('InstanceFormDialog', () => {
@@ -3044,12 +3243,20 @@ describe('InstanceFormDialog', () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<InstanceFormDialog open onOpenChange={() => {}} onSave={onSave} />);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Primary' } });
-    fireEvent.change(screen.getByLabelText(/base url/i), { target: { value: 'http://127.0.0.1:3000' } });
+    fireEvent.change(screen.getByLabelText(/base url/i), {
+      target: { value: 'http://127.0.0.1:3000' },
+    });
     fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        { name: 'Primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret', notes: '', containerName: '' },
+        {
+          name: 'Primary',
+          baseUrl: 'http://127.0.0.1:3000',
+          apiKey: 'secret',
+          notes: '',
+          containerName: '',
+        },
         null
       )
     );
@@ -3108,9 +3315,20 @@ interface InstanceFormDialogProps {
   instance?: WahaInstanceDTO | null;
 }
 
-const emptyValues: InstanceFormValues = { name: '', baseUrl: '', apiKey: '', notes: '', containerName: '' };
+const emptyValues: InstanceFormValues = {
+  name: '',
+  baseUrl: '',
+  apiKey: '',
+  notes: '',
+  containerName: '',
+};
 
-export default function InstanceFormDialog({ open, onOpenChange, onSave, instance }: InstanceFormDialogProps) {
+export default function InstanceFormDialog({
+  open,
+  onOpenChange,
+  onSave,
+  instance,
+}: InstanceFormDialogProps) {
   const [values, setValues] = useState<InstanceFormValues>(emptyValues);
   const [errors, setErrors] = useState<Partial<Record<keyof InstanceFormValues, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -3221,8 +3439,12 @@ export default function InstanceFormDialog({ open, onOpenChange, onSave, instanc
         </div>
       </div>
       <div className="mt-5 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button onClick={handleSubmit} loading={busy}>Save</Button>
+        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} loading={busy}>
+          Save
+        </Button>
       </div>
     </Dialog>
   );
@@ -3246,6 +3468,7 @@ git commit -m "Add WAHA connect-instance form dialog"
 ### Task 18: CreateInstanceWizard (deploy mode)
 
 **Files:**
+
 - Create: `src/modules/waha/ui/components/CreateInstanceWizard.tsx`
 - Test: `src/modules/waha/ui/components/CreateInstanceWizard.test.tsx`
 
@@ -3275,15 +3498,16 @@ beforeEach(() => {
 });
 
 const renderWizard = () =>
-  render(
-    <CreateInstanceWizard open onOpenChange={() => {}} onCompleted={() => {}} />
-  );
+  render(<CreateInstanceWizard open onOpenChange={() => {}} onCompleted={() => {}} />);
 
 describe('CreateInstanceWizard', () => {
   it('walks mode → identity → container → review and submits deploy', async () => {
     fetchMock
       .mockResolvedValueOnce(
-        jsonResponse({ instance: { id: 'inst-1', apiKey: 'newkey123', name: 'Waha', slug: 'waha' } }, 201)
+        jsonResponse(
+          { instance: { id: 'inst-1', apiKey: 'newkey123', name: 'Waha', slug: 'waha' } },
+          201
+        )
       )
       .mockResolvedValue(jsonResponse({ accepted: true }, 202));
     renderWizard();
@@ -3299,7 +3523,11 @@ describe('CreateInstanceWizard', () => {
     const createCall = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/instances'));
     expect(createCall).toBeDefined();
     expect(JSON.parse((createCall![1] as RequestInit).body as string)).toEqual({
-      mode: 'deploy', name: 'Waha', port: 3001, bindAll: false, notes: '',
+      mode: 'deploy',
+      name: 'Waha',
+      port: 3001,
+      bindAll: false,
+      notes: '',
     });
     expect(
       fetchMock.mock.calls.some((c) => String(c[0]).includes('/instances/inst-1/deploy'))
@@ -3318,9 +3546,22 @@ describe('CreateInstanceWizard', () => {
       .mockResolvedValue(jsonResponse({ accepted: true }, 202))
       .mockResolvedValue(
         jsonResponse({
-          instances: [{ id: 'inst-1', name: 'Waha', slug: 'waha', enabled: true, apiKeyMasked: 'x',
-            deployment: { managed: true, status: 'failed' }, lastHealthAt: null, lastHealthy: false,
-            lastError: null, createdAt: '', updatedAt: '', baseUrl: 'http://x' }],
+          instances: [
+            {
+              id: 'inst-1',
+              name: 'Waha',
+              slug: 'waha',
+              enabled: true,
+              apiKeyMasked: 'x',
+              deployment: { managed: true, status: 'failed' },
+              lastHealthAt: null,
+              lastHealthy: false,
+              lastError: null,
+              createdAt: '',
+              updatedAt: '',
+              baseUrl: 'http://x',
+            },
+          ],
         })
       );
     renderWizard();
@@ -3371,15 +3612,28 @@ interface WizardValues {
   imageTag: string;
 }
 
-const initial: WizardValues = { mode: 'deploy', name: '', notes: '', port: '3000', bindAll: false, imageTag: '' };
+const initial: WizardValues = {
+  mode: 'deploy',
+  name: '',
+  notes: '',
+  port: '3000',
+  bindAll: false,
+  imageTag: '',
+};
 
-export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }: CreateInstanceWizardProps) {
+export default function CreateInstanceWizard({
+  open,
+  onOpenChange,
+  onCompleted,
+}: CreateInstanceWizardProps) {
   const toast = useToast();
   const [step, setStep] = useState<WizardStep>('mode');
   const [values, setValues] = useState<WizardValues>(initial);
   const [busy, setBusy] = useState(false);
   const [generatedApiKey, setGeneratedApiKey] = useState<string | null>(null);
-  const [deployStatus, setDeployStatus] = useState<'pending' | 'deploying' | 'running' | 'failed'>('pending');
+  const [deployStatus, setDeployStatus] = useState<'pending' | 'deploying' | 'running' | 'failed'>(
+    'pending'
+  );
   const pollRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -3403,16 +3657,15 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
 
   const patch = (partial: Partial<WizardValues>) => setValues((prev) => ({ ...prev, ...partial }));
 
-  const startDeploy = useCallback(
-    async (instanceId: string) => {
-      const response = await fetch(`/api/modules/waha/instances/${instanceId}/deploy`, { method: 'POST' });
-      if (!response.ok) {
-        const data = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || 'Failed to start deploy');
-      }
-    },
-    []
-  );
+  const startDeploy = useCallback(async (instanceId: string) => {
+    const response = await fetch(`/api/modules/waha/instances/${instanceId}/deploy`, {
+      method: 'POST',
+    });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(data?.error || 'Failed to start deploy');
+    }
+  }, []);
 
   const pollUntilDone = useCallback(
     (instanceId: string) => {
@@ -3421,7 +3674,9 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
         polls += 1;
         try {
           const response = await fetch('/api/modules/waha/instances', { cache: 'no-store' });
-          const data = (await response.json()) as { instances?: Array<WahaInstanceDTO & { apiKey?: string }> };
+          const data = (await response.json()) as {
+            instances?: Array<WahaInstanceDTO & { apiKey?: string }>;
+          };
           const found = data.instances?.find((i) => i.id === instanceId);
           const status = found?.deployment?.status;
           if (status === 'running' || status === 'failed' || polls > 20) {
@@ -3460,9 +3715,10 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
             : undefined
         ),
       });
-      const createData = (await createResponse.json().catch(() => null)) as
-        | { instance?: WahaInstanceDTO & { apiKey?: string }; error?: string }
-        | null;
+      const createData = (await createResponse.json().catch(() => null)) as {
+        instance?: WahaInstanceDTO & { apiKey?: string };
+        error?: string;
+      } | null;
       if (!createResponse.ok || !createData?.instance) {
         throw new Error(createData?.error || 'Failed to create instance');
       }
@@ -3496,17 +3752,24 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
         <div className="grid gap-3">
           <button
             type="button"
-            onClick={() => { patch({ mode: 'deploy' }); setStep('identity'); }}
+            onClick={() => {
+              patch({ mode: 'deploy' });
+              setStep('identity');
+            }}
             className="min-h-[44px] rounded-lg border border-border p-4 text-left hover:bg-muted/50"
           >
             <span className="font-medium">Deploy new container</span>
             <p className="text-xs text-muted-foreground">
-              ServerMon provisions a WAHA Docker container with a persistent session store and generated API key.
+              ServerMon provisions a WAHA Docker container with a persistent session store and
+              generated API key.
             </p>
           </button>
           <button
             type="button"
-            onClick={() => { patch({ mode: 'connect' }); setStep('identity'); }}
+            onClick={() => {
+              patch({ mode: 'connect' });
+              setStep('identity');
+            }}
             className="min-h-[44px] rounded-lg border border-border p-4 text-left hover:bg-muted/50"
           >
             <span className="font-medium">Connect existing instance</span>
@@ -3555,19 +3818,31 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
             Expose on all interfaces (0.0.0.0) so browsers on your network can open the dashboard
           </label>
           <p className="text-xs text-muted-foreground">
-            A persistent session store is created under <code>SERVERMON_WAHA_ROOT</code> and an API key is generated for you.
+            A persistent session store is created under <code>SERVERMON_WAHA_ROOT</code> and an API
+            key is generated for you.
           </p>
         </div>
       )}
 
       {step === 'review' && (
         <div className="space-y-3 text-sm">
-          <p><span className="text-muted-foreground">Mode:</span> {values.mode === 'deploy' ? 'Deploy new container' : 'Connect existing'}</p>
-          <p><span className="text-muted-foreground">Name:</span> {values.name}</p>
+          <p>
+            <span className="text-muted-foreground">Mode:</span>{' '}
+            {values.mode === 'deploy' ? 'Deploy new container' : 'Connect existing'}
+          </p>
+          <p>
+            <span className="text-muted-foreground">Name:</span> {values.name}
+          </p>
           {values.mode === 'deploy' && (
             <>
-              <p><span className="text-muted-foreground">Port:</span> {values.port} (bind {values.bindAll ? '0.0.0.0' : '127.0.0.1'})</p>
-              <p><span className="text-muted-foreground">Image:</span> devlikeapro/waha:{values.imageTag || 'latest'}</p>
+              <p>
+                <span className="text-muted-foreground">Port:</span> {values.port} (bind{' '}
+                {values.bindAll ? '0.0.0.0' : '127.0.0.1'})
+              </p>
+              <p>
+                <span className="text-muted-foreground">Image:</span> devlikeapro/waha:
+                {values.imageTag || 'latest'}
+              </p>
             </>
           )}
         </div>
@@ -3576,14 +3851,24 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
       {step === 'progress' && (
         <div className="space-y-3 text-sm">
           <div className="flex items-center gap-2">
-            <Badge variant={deployStatus === 'running' ? 'success' : deployStatus === 'failed' ? 'destructive' : 'secondary'}>
+            <Badge
+              variant={
+                deployStatus === 'running'
+                  ? 'success'
+                  : deployStatus === 'failed'
+                    ? 'destructive'
+                    : 'secondary'
+              }
+            >
               {deployStatus}
             </Badge>
           </div>
           {generatedApiKey && (
             <div>
               <p className="font-medium">Generated API key (shown once)</p>
-              <code className="mt-1 block break-all rounded bg-muted px-2 py-1 text-xs">{generatedApiKey}</code>
+              <code className="mt-1 block break-all rounded bg-muted px-2 py-1 text-xs">
+                {generatedApiKey}
+              </code>
               <Button
                 size="sm"
                 variant="outline"
@@ -3598,14 +3883,21 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <Button onClick={() => onOpenChange(false)}>{deployStatus === 'failed' ? 'Close' : 'Done'}</Button>
+            <Button onClick={() => onOpenChange(false)}>
+              {deployStatus === 'failed' ? 'Close' : 'Done'}
+            </Button>
           </div>
         </div>
       )}
 
       {step !== 'mode' && step !== 'progress' && (
         <div className="mt-5 flex justify-between gap-2">
-          <Button variant="outline" onClick={() => setStep(step === 'review' ? 'container' : step === 'container' ? 'identity' : 'mode')}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              setStep(step === 'review' ? 'container' : step === 'container' ? 'identity' : 'mode')
+            }
+          >
             Back
           </Button>
           {step === 'review' ? (
@@ -3614,7 +3906,15 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
             </Button>
           ) : (
             <Button
-              onClick={() => setStep(step === 'identity' ? (values.mode === 'deploy' ? 'container' : 'review') : 'review')}
+              onClick={() =>
+                setStep(
+                  step === 'identity'
+                    ? values.mode === 'deploy'
+                      ? 'container'
+                      : 'review'
+                    : 'review'
+                )
+              }
               disabled={step === 'identity' && !values.name.trim()}
             >
               Next
@@ -3624,7 +3924,9 @@ export default function CreateInstanceWizard({ open, onOpenChange, onCompleted }
       )}
       {step === 'mode' && (
         <div className="mt-4 flex justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
         </div>
       )}
     </Dialog>
@@ -3649,6 +3951,7 @@ git commit -m "Add WAHA deploy wizard"
 ### Task 19: SessionsPanel with QR dialog
 
 **Files:**
+
 - Create: `src/modules/waha/ui/components/SessionsPanel.tsx`
 - Test: `src/modules/waha/ui/components/SessionsPanel.test.tsx`
 
@@ -3663,20 +3966,31 @@ import type { WahaInstanceDTO } from '@/modules/waha/types';
 import SessionsPanel from './SessionsPanel';
 
 const instance: WahaInstanceDTO = {
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true, deployment: null,
-  lastHealthAt: null, lastHealthy: null, lastError: null,
-  createdAt: '', updatedAt: '',
+  id: 'inst-1',
+  name: 'Primary',
+  slug: 'primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  apiKeyMasked: '••••1234',
+  enabled: true,
+  deployment: null,
+  lastHealthAt: null,
+  lastHealthy: null,
+  lastError: null,
+  createdAt: '',
+  updatedAt: '',
 };
 
 const snapshot = {
-  instanceId: 'inst-1', instanceName: 'Primary', baseUrl: 'http://127.0.0.1:3000',
+  instanceId: 'inst-1',
+  instanceName: 'Primary',
+  baseUrl: 'http://127.0.0.1:3000',
   sessions: [
     { name: 'default', status: 'WORKING' },
     { name: 'sandbox', status: 'SCAN_QR', rawStatus: 'SCAN_QR_CODE' },
   ],
   container: { containerFound: true, state: 'running', status: 'Up 2 hours' },
-  healthy: true, checkedAt: '2026-12-04T00:00:00Z',
+  healthy: true,
+  checkedAt: '2026-12-04T00:00:00Z',
 };
 
 const fetchMock = vi.fn();
@@ -3687,7 +4001,9 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('/sessions/actions')) {
-      return Promise.resolve(new Response(JSON.stringify({ qr: 'data:image/png;base64,AAA' }), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ qr: 'data:image/png;base64,AAA' }), { status: 200 })
+      );
     }
     return Promise.resolve(new Response(JSON.stringify(snapshot), { status: 200 }));
   });
@@ -3696,7 +4012,11 @@ beforeEach(() => {
 const renderPanel = async () => {
   let result!: ReturnType<typeof render>;
   await import('@testing-library/react').then(({ render: r }) => {
-    result = r(<ToastProvider><SessionsPanel instance={instance} /></ToastProvider>);
+    result = r(
+      <ToastProvider>
+        <SessionsPanel instance={instance} />
+      </ToastProvider>
+    );
   });
   return result;
 };
@@ -3747,10 +4067,17 @@ import { ConfirmationModal } from '@/components/ui/ConfirmationModal';
 import { useToast } from '@/components/ui/toast';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type {
-  WahaInstanceDTO, WahaSession, WahaSessionAction, WahaSessionStatus, WahaSessionsSnapshot,
+  WahaInstanceDTO,
+  WahaSession,
+  WahaSessionAction,
+  WahaSessionStatus,
+  WahaSessionsSnapshot,
 } from '@/modules/waha/types';
 
-const STATUS_VARIANTS: Record<WahaSessionStatus, 'success' | 'warning' | 'destructive' | 'secondary' | 'outline'> = {
+const STATUS_VARIANTS: Record<
+  WahaSessionStatus,
+  'success' | 'warning' | 'destructive' | 'secondary' | 'outline'
+> = {
   WORKING: 'success',
   SCAN_QR: 'warning',
   NEEDS_PASSKEY: 'warning',
@@ -3815,7 +4142,10 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session: session.name, action }),
       });
-      const data = (await response.json().catch(() => null)) as { qr?: string; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as {
+        qr?: string;
+        error?: string;
+      } | null;
       if (!response.ok) throw new Error(data?.error || `Failed to ${action} session`);
       if (data?.qr) {
         setQr(data.qr);
@@ -3835,16 +4165,29 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
   };
 
   return (
-    <section aria-label={`WAHA sessions for ${instance.name}`} className="space-y-4 rounded-lg border border-border p-4">
+    <section
+      aria-label={`WAHA sessions for ${instance.name}`}
+      className="space-y-4 rounded-lg border border-border p-4"
+    >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">Sessions — {instance.name}</h2>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {snapshot?.container.containerFound ? (
-            <span>Container: {snapshot.container.status ?? snapshot.container.state ?? 'unknown'}</span>
+            <span>
+              Container: {snapshot.container.status ?? snapshot.container.state ?? 'unknown'}
+            </span>
           ) : (
             <span>Container status unavailable</span>
           )}
-          <Button size="sm" variant="outline" onClick={() => { void loadSessions(); }}>Refresh</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              void loadSessions();
+            }}
+          >
+            Refresh
+          </Button>
         </div>
       </div>
 
@@ -3869,19 +4212,44 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
             </div>
             {session.reason && <p className="mt-1 text-xs text-destructive">{session.reason}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={busySession === session.name} onClick={() => void runAction(session, 'start')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busySession === session.name}
+                onClick={() => void runAction(session, 'start')}
+              >
                 Start {session.name}
               </Button>
-              <Button size="sm" variant="outline" disabled={busySession === session.name} onClick={() => void runAction(session, 'stop')}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busySession === session.name}
+                onClick={() => void runAction(session, 'stop')}
+              >
                 Stop
               </Button>
-              <Button size="sm" variant="ghost" disabled={busySession === session.name} onClick={() => void runAction(session, 'restart')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busySession === session.name}
+                onClick={() => void runAction(session, 'restart')}
+              >
                 Restart
               </Button>
-              <Button size="sm" variant="outline" disabled={busySession === session.name} onClick={() => setConfirmLogout(session)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busySession === session.name}
+                onClick={() => setConfirmLogout(session)}
+              >
                 Logout
               </Button>
-              <Button size="sm" variant="ghost" disabled={busySession === session.name} onClick={() => void runAction(session, 'qr')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busySession === session.name}
+                onClick={() => void runAction(session, 'qr')}
+              >
                 Show QR
               </Button>
             </div>
@@ -3893,8 +4261,14 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         {qr && (
           <div className="flex flex-col items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- data URL from WAHA QR endpoint */}
-            <img src={qr} alt="WhatsApp QR code" className="max-w-full rounded-lg border border-border" />
-            <p className="text-xs text-muted-foreground">Open WhatsApp on your phone and scan this code.</p>
+            <img
+              src={qr}
+              alt="WhatsApp QR code"
+              className="max-w-full rounded-lg border border-border"
+            />
+            <p className="text-xs text-muted-foreground">
+              Open WhatsApp on your phone and scan this code.
+            </p>
           </div>
         )}
       </Dialog>
@@ -3934,6 +4308,7 @@ git commit -m "Add WAHA sessions panel with QR dialog"
 ### Task 20: Page shell (`WahaPage.tsx`)
 
 **Files:**
+
 - Create: `src/modules/waha/ui/WahaPage.tsx`
 - Test: `src/modules/waha/ui/WahaPage.test.tsx`
 
@@ -3946,20 +4321,38 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { ToastProvider } from '@/components/ui/toast';
 import WahaPage from './WahaPage';
 
-const instances = [{
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true, deployment: null,
-  lastHealthAt: null, lastHealthy: true, lastError: null,
-  createdAt: '', updatedAt: '',
-}];
+const instances = [
+  {
+    id: 'inst-1',
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKeyMasked: '••••1234',
+    enabled: true,
+    deployment: null,
+    lastHealthAt: null,
+    lastHealthy: true,
+    lastError: null,
+    createdAt: '',
+    updatedAt: '',
+  },
+];
 
 beforeEach(() => {
   global.fetch = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify({ instances }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    new Response(JSON.stringify({ instances }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
   );
 });
 
-const renderPage = () => render(<ToastProvider><WahaPage /></ToastProvider>);
+const renderPage = () =>
+  render(
+    <ToastProvider>
+      <WahaPage />
+    </ToastProvider>
+  );
 
 describe('WahaPage', () => {
   it('renders the instance list', async () => {
@@ -3969,7 +4362,9 @@ describe('WahaPage', () => {
   });
 
   it('opens the sessions panel when Sessions is clicked', async () => {
-    const { default: SessionPanelMock } = await vi.importActual<typeof import('./components/SessionsPanel')>('./components/SessionsPanel');
+    const { default: SessionPanelMock } = await vi.importActual<
+      typeof import('./components/SessionsPanel')
+    >('./components/SessionsPanel');
     expect(SessionPanelMock).toBeDefined();
     renderPage();
     const sessionsButton = await screen.findByRole('button', { name: /sessions/i });
@@ -3991,7 +4386,8 @@ describe('WahaPage', () => {
 
 function fireEventClickDashboard(): void {
   // eslint-disable-next-line @typescript-eslint/no-var-requires -- test helper
-  const testingLibrary = require('@testing-library/react') as typeof import('@testing-library/react');
+  const testingLibrary =
+    require('@testing-library/react') as typeof import('@testing-library/react');
   const buttons = testingLibrary.screen.getAllByRole('button', { name: /dashboard/i });
   testingLibrary.fireEvent.click(buttons[0]);
 }
@@ -4122,8 +4518,13 @@ function WahaPageInner() {
     if (!deleting || deletingBusy) return;
     setDeletingBusy(true);
     try {
-      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, { method: 'DELETE' });
-      const data = (await response.json().catch(() => null)) as { message?: string; error?: string } | null;
+      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, {
+        method: 'DELETE',
+      });
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+        error?: string;
+      } | null;
       if (!response.ok) throw new Error(data?.error || 'Failed to delete instance');
       toast({ title: data?.message || 'Instance removed', variant: 'success' });
       if (selected?.id === deleting.id) setSelected(null);
@@ -4150,8 +4551,17 @@ function WahaPageInner() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Connect existing</Button>
-          <Button variant="outline" onClick={() => setWizardOpen(true)}>Deploy new container</Button>
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            Connect existing
+          </Button>
+          <Button variant="outline" onClick={() => setWizardOpen(true)}>
+            Deploy new container
+          </Button>
         </div>
       </div>
 
@@ -4159,11 +4569,17 @@ function WahaPageInner() {
         instances={instances}
         loading={loading}
         onSessions={setSelected}
-        onEdit={(instance) => { setEditing(instance); setFormOpen(true); }}
+        onEdit={(instance) => {
+          setEditing(instance);
+          setFormOpen(true);
+        }}
         onDelete={setDeleting}
         onToggleEnabled={handleToggleEnabled}
         onOpenDashboard={openDashboard}
-        onCreate={() => { setEditing(null); setFormOpen(true); }}
+        onCreate={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
         onDeployWizard={() => setWizardOpen(true)}
       />
 
@@ -4230,6 +4646,7 @@ git commit -m "Add WAHA page shell"
 ### Task 21: App Router page
 
 **Files:**
+
 - Create: `src/app/waha/page.tsx`
 
 - [ ] **Step 1: Write the implementation** (mirrors `src/app/network/page.tsx`)
@@ -4273,6 +4690,7 @@ git commit -m "Add WAHA module page route"
 ### Task 22: Navigation entry
 
 **Files:**
+
 - Modify: `src/components/layout/navigation.ts`
 
 - [ ] **Step 1: Add the import**
@@ -4304,6 +4722,7 @@ git commit -m "Add WAHA entry to sidebar navigation"
 ### Task 23: Docs + env variables
 
 **Files:**
+
 - Create: `module_ideas/waha.md`
 - Modify: `CLAUDE.md` (Environment Variables table + Workspace Index)
 
@@ -4341,14 +4760,15 @@ and open the WAHA dashboard.
 ## Managed deployment
 
 Docker run (built by `src/lib/waha/paths.ts`):
-
 ```
+
 docker run -d --name servermon-waha-<slug> --restart unless-stopped \
-  -p <bind>:<port>:3000 \
-  -v <root>/<slug>/sessions:/app/.sessions \
-  -e WHATSAPP_API_KEY=<generated> \
-  -e WHATSAPP_DEFAULT_ENGINE=WEBJS \
-  devlikeapro/waha:<tag>
+ -p <bind>:<port>:3000 \
+ -v <root>/<slug>/sessions:/app/.sessions \
+ -e WHATSAPP_API_KEY=<generated> \
+ -e WHATSAPP_DEFAULT_ENGINE=WEBJS \
+ devlikeapro/waha:<tag>
+
 ```
 
 Deleting a managed instance removes the container and its data path

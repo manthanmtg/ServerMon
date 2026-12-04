@@ -4,7 +4,10 @@ import { z } from 'zod';
 import connectDB from '@/lib/db';
 import WahaInstance, { IWahaInstance, maskApiKey } from '@/models/WahaInstance';
 import type {
-  WahaInstanceDTO, WahaSession, WahaSessionAction, WahaSessionsSnapshot,
+  WahaInstanceDTO,
+  WahaSession,
+  WahaSessionAction,
+  WahaSessionsSnapshot,
 } from '@/modules/waha/types';
 import { wahaHealth, wahaListSessions, wahaQrImage, wahaSessionAction } from './client';
 import {
@@ -13,8 +16,12 @@ import {
   findWahaContainer,
 } from './docker-enrichment';
 import {
-  generateWahaApiKey, getLanBaseUrl, getWahaContainerName, getWahaDataPath,
-  getWahaRoot, sanitizeWahaSlug,
+  generateWahaApiKey,
+  getLanBaseUrl,
+  getWahaContainerName,
+  getWahaDataPath,
+  getWahaRoot,
+  sanitizeWahaSlug,
 } from './paths';
 
 const ConnectSchema = z.object({
@@ -130,7 +137,8 @@ export async function createWahaInstance(
   const doc = await WahaInstance.create({
     name: parsed.name,
     slug,
-    baseUrl: bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
+    baseUrl:
+      bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
     apiKey,
     notes: parsed.notes,
     deployment: {
@@ -235,9 +243,10 @@ export async function getWahaInstanceSessions(id: string): Promise<WahaSessionsS
   // an explicit container name, or a locally managed deployment. Otherwise a
   // remote connected instance would misattribute whatever local WAHA container
   // happens to exist.
-  const container = doc.containerName || doc.deployment?.managed
-    ? await findWahaContainer(doc.containerName)
-    : { containerFound: false };
+  const container =
+    doc.containerName || doc.deployment?.managed
+      ? await findWahaContainer(doc.containerName)
+      : { containerFound: false };
   // Targeted update instead of doc.save(): a monitoring read must not clobber
   // concurrent edits made to other fields by the admin UI.
   const now = new Date();

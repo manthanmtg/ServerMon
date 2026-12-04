@@ -59,13 +59,20 @@ export function buildWahaDockerRunRequest(input: {
   const dataPath = input.dataPath ?? getWahaDataPath(input.slug);
   const bindAddress = input.bindAddress ?? WAHA_DEFAULT_BIND_ADDRESS;
   const args = [
-    'run', '-d',
-    '--name', containerName,
-    '--restart', 'unless-stopped',
-    '-p', `${bindAddress}:${input.port}:${WAHA_INTERNAL_PORT}`,
-    '-v', `${dataPath}:/app/.sessions`,
-    '-e', `WHATSAPP_API_KEY=${input.apiKey}`,
-    '-e', `WHATSAPP_DEFAULT_ENGINE=${WAHA_DEFAULT_ENGINE}`,
+    'run',
+    '-d',
+    '--name',
+    containerName,
+    '--restart',
+    'unless-stopped',
+    '-p',
+    `${bindAddress}:${input.port}:${WAHA_INTERNAL_PORT}`,
+    '-v',
+    `${dataPath}:/app/.sessions`,
+    '-e',
+    `WHATSAPP_API_KEY=${input.apiKey}`,
+    '-e',
+    `WHATSAPP_DEFAULT_ENGINE=${WAHA_DEFAULT_ENGINE}`,
     image,
   ];
   return { containerName, image, args, dataPath, port: input.port };

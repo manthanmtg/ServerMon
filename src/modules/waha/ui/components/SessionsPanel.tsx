@@ -90,17 +90,24 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
   const runAction = async (session: WahaSession, action: WahaSessionAction) => {
     setBusySession(session.name);
     try {
-      const res = await resilientFetch(`/api/modules/waha/instances/${instance.id}/sessions/actions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session: session.name, action }),
-        cache: 'no-store',
-        timeout: 10_000,
-      });
+      const res = await resilientFetch(
+        `/api/modules/waha/instances/${instance.id}/sessions/actions`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session: session.name, action }),
+          cache: 'no-store',
+          timeout: 10_000,
+        }
+      );
       const data = await safeJson<{ qr?: string; error?: string }>(res);
       if (!res.ok || !data) {
         const message = data?.error ?? `Failed to ${action} the session.`;
-        toast({ title: `Failed to ${action} the session`, description: message, variant: 'destructive' });
+        toast({
+          title: `Failed to ${action} the session`,
+          description: message,
+          variant: 'destructive',
+        });
         return;
       }
       if (data?.qr) {
@@ -115,7 +122,11 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
       setReloadToken((token) => token + 1);
     } catch (err) {
       const message = err instanceof Error ? err.message : `Failed to ${action} the session.`;
-      toast({ title: `Failed to ${action} the session`, description: message, variant: 'destructive' });
+      toast({
+        title: `Failed to ${action} the session`,
+        description: message,
+        variant: 'destructive',
+      });
     } finally {
       setBusySession(null);
     }
@@ -173,11 +184,17 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-foreground">{session.name}</span>
-                    <Badge variant={STATUS_VARIANTS[session.status]}>{STATUS_LABELS[session.status]}</Badge>
+                    <Badge variant={STATUS_VARIANTS[session.status]}>
+                      {STATUS_LABELS[session.status]}
+                    </Badge>
                   </div>
-                  {session.reason && <p className="mt-1 text-xs text-destructive">{session.reason}</p>}
+                  {session.reason && (
+                    <p className="mt-1 text-xs text-destructive">{session.reason}</p>
+                  )}
                   {session.rawStatus && (
-                    <p className="mt-1 text-xs text-muted-foreground">Raw status: {session.rawStatus}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Raw status: {session.rawStatus}
+                    </p>
                   )}
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">

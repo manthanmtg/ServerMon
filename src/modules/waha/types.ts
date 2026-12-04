@@ -1,5 +1,11 @@
 export const WAHA_SESSION_STATUSES = [
-  'STOPPED', 'STARTING', 'SCAN_QR', 'NEEDS_PASSKEY', 'WORKING', 'FAILED', 'UNKNOWN',
+  'STOPPED',
+  'STARTING',
+  'SCAN_QR',
+  'NEEDS_PASSKEY',
+  'WORKING',
+  'FAILED',
+  'UNKNOWN',
 ] as const;
 
 export type WahaSessionStatus = (typeof WAHA_SESSION_STATUSES)[number];

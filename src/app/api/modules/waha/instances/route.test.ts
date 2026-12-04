@@ -78,7 +78,9 @@ describe('POST /api/modules/waha/instances', () => {
 
   it('returns 401 without an admin session', async () => {
     mockGetSession.mockResolvedValue(null);
-    const res = await POST(makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }));
+    const res = await POST(
+      makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' })
+    );
     expect(res.status).toBe(401);
   });
 
@@ -86,7 +88,9 @@ describe('POST /api/modules/waha/instances', () => {
     mockCreate.mockRejectedValue(
       new Error('E11000 duplicate key error collection: wahainstances index: slug_1 dup key')
     );
-    const res = await POST(makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }));
+    const res = await POST(
+      makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' })
+    );
     expect(res.status).toBe(409);
     const json = await res.json();
     expect(json.error).toBe('A WAHA instance with that name already exists');

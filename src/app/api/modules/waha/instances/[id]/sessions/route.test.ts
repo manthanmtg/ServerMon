@@ -54,9 +54,7 @@ describe('GET .../sessions', () => {
   });
 
   it('maps a WahaHttpError status code to the response', async () => {
-    mockSnapshot.mockRejectedValue(
-      new WahaHttpError(404, 'WAHA /api/sessions failed: HTTP 404')
-    );
+    mockSnapshot.mockRejectedValue(new WahaHttpError(404, 'WAHA /api/sessions failed: HTTP 404'));
     const res = await GET(new Request('http://localhost/x'), { params });
     expect(res.status).toBe(404);
   });

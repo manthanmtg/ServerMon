@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
-import {
-  WahaCreateSchema,
-  createWahaInstance,
-  listWahaInstances,
-} from '@/lib/waha/service';
+import { WahaCreateSchema, createWahaInstance, listWahaInstances } from '@/lib/waha/service';
 
 export const dynamic = 'force-dynamic';
 

@@ -53,24 +53,24 @@ dashboard from the ServerMon UI.
 
 Flat Mongoose model + Zod schema (AlertChannel pattern):
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| `name` | string, required | Display name |
-| `slug` | string, unique index | URL-safe identity |
-| `baseUrl` | string, required | e.g. `http://localhost:3000` |
-| `apiKey` | string, required | WAHA `X-Api-Key`; masked in API responses |
-| `enabled` | boolean | Module ignores disabled instances |
-| `notes` | string | Free text |
-| `containerName` | string, optional | Docker enrichment target |
-| `deployment` | sub-doc, optional | Present for managed instances |
-| `deployment.managed` | boolean | true = deployed by ServerMon |
-| `deployment.port` | number | Host port mapped to container |
-| `deployment.imageTag` | string | Pinned WAHA image version |
-| `deployment.dataPath` | string | Persistent host path for session store |
-| `deployment.environment` | mixed | Non-secret env used at deploy time |
-| `lastHealthAt` | Date | Last successful `/health` check |
-| `lastHealthy` | boolean | Result of last check |
-| `lastError` | string | Last transport/health error |
+| Field                    | Type                 | Notes                                     |
+| ------------------------ | -------------------- | ----------------------------------------- |
+| `name`                   | string, required     | Display name                              |
+| `slug`                   | string, unique index | URL-safe identity                         |
+| `baseUrl`                | string, required     | e.g. `http://localhost:3000`              |
+| `apiKey`                 | string, required     | WAHA `X-Api-Key`; masked in API responses |
+| `enabled`                | boolean              | Module ignores disabled instances         |
+| `notes`                  | string               | Free text                                 |
+| `containerName`          | string, optional     | Docker enrichment target                  |
+| `deployment`             | sub-doc, optional    | Present for managed instances             |
+| `deployment.managed`     | boolean              | true = deployed by ServerMon              |
+| `deployment.port`        | number               | Host port mapped to container             |
+| `deployment.imageTag`    | string               | Pinned WAHA image version                 |
+| `deployment.dataPath`    | string               | Persistent host path for session store    |
+| `deployment.environment` | mixed                | Non-secret env used at deploy time        |
+| `lastHealthAt`           | Date                 | Last successful `/health` check           |
+| `lastHealthy`            | boolean              | Result of last check                      |
+| `lastError`              | string               | Last transport/health error               |
 
 DTO rules: `apiKey` is replaced with `apiKeyMasked` (e.g. `sk-…abc123`) in every API
 response. The plaintext key is only read server-side by the WAHA client and the dashboard
@@ -95,7 +95,7 @@ confirmation; deleting a connected instance removes only the registry entry.
   Never throws into the session flow.
 - **`deploy.ts`** — deploy logic for the wizard (Databases-module pattern):
   Docker command construction (`docker run -d --name <containerName> -p <port>:3000
-  -e WHATSAPP_API_KEY=… -v <dataPath>:/app/.sessions devlikeapro/waha:<imageTag>`),
+-e WHATSAPP_API_KEY=… -v <dataPath>:/app/.sessions devlikeapro/waha:<imageTag>`),
   persistent host data path helpers under `SERVERMON_WAHA_ROOT`, health polling with
   deadline, generated API key creation, async status model for polling.
 
@@ -104,16 +104,16 @@ confirmation; deleting a connected instance removes only the registry entry.
 All routes: `getSession()` authentication, `export const dynamic = 'force-dynamic'`,
 try/catch with `{ error }` responses, `createLogger('api:waha:*')`, Zod-validated inputs.
 
-| Route | Methods | Purpose |
-| --- | --- | --- |
-| `instances/route.ts` | GET, POST | List (masked keys), create (connect or managed shell) |
-| `instances/[id]/route.ts` | PATCH, DELETE | Update, delete (managed ⇒ container+data cleanup) |
-| `instances/[id]/test/route.ts` | POST | Test connection; refreshes health snapshot |
-| `instances/[id]/deploy/route.ts` | POST | Start deploy for managed instance |
-| `instances/[id]/deploy/status/route.ts` | GET | Deploy progress/logs polling |
-| `instances/[id]/sessions/route.ts` | GET | Live sessions + Docker enrichment |
-| `instances/[id]/sessions/actions/route.ts` | POST | `{ session, action: start\|stop\|logout\|qr }` |
-| `instances/[id]/dashboard/[[...path]]/route.ts` | GET | Proxied dashboard passthrough |
+| Route                                           | Methods       | Purpose                                               |
+| ----------------------------------------------- | ------------- | ----------------------------------------------------- |
+| `instances/route.ts`                            | GET, POST     | List (masked keys), create (connect or managed shell) |
+| `instances/[id]/route.ts`                       | PATCH, DELETE | Update, delete (managed ⇒ container+data cleanup)     |
+| `instances/[id]/test/route.ts`                  | POST          | Test connection; refreshes health snapshot            |
+| `instances/[id]/deploy/route.ts`                | POST          | Start deploy for managed instance                     |
+| `instances/[id]/deploy/status/route.ts`         | GET           | Deploy progress/logs polling                          |
+| `instances/[id]/sessions/route.ts`              | GET           | Live sessions + Docker enrichment                     |
+| `instances/[id]/sessions/actions/route.ts`      | POST          | `{ session, action: start\|stop\|logout\|qr }`        |
+| `instances/[id]/dashboard/[[...path]]/route.ts` | GET           | Proxied dashboard passthrough                         |
 
 ### Dashboard support
 
@@ -160,51 +160,55 @@ Connect-existing mode: URL + API key + Test Connection, then register.
 
 ## Files To Change
 
-| File | Action | Change |
-| --- | --- | --- |
-| `src/models/WahaInstance.ts` | Create | Mongoose + Zod schema, DTO + masking helpers |
-| `src/lib/waha/client.ts` | Create | Pure WAHA REST client with mock mode + tests |
-| `src/lib/waha/docker-enrichment.ts` | Create | Container lookup/health via Docker lib + tests |
-| `src/lib/waha/deploy.ts` | Create | Docker deploy construction, data paths, health polling + tests |
-| `src/app/api/modules/waha/instances/**` | Create | Routes per table above + route tests |
-| `src/modules/waha/module.ts` | Create | Module definition + `module.test.ts` |
-| `src/modules/waha/types.ts` | Create | Shared types + tests |
-| `src/modules/waha/ui/**` | Create | Page shell + components + component tests |
-| `src/app/waha/page.tsx` | Create | Page route wrapped in `<ProShell>` |
-| `src/components/layout/ProShell.tsx` | Modify | Add WAHA nav entry |
-| `CLAUDE.md` | Modify | Env table (`SERVERMON_WAHA_ROOT`, `SERVERMON_WAHA_MOCK`), workspace index entry |
-| `module_ideas/waha.md` | Create | Product spec summary |
+| File                                    | Action | Change                                                                          |
+| --------------------------------------- | ------ | ------------------------------------------------------------------------------- |
+| `src/models/WahaInstance.ts`            | Create | Mongoose + Zod schema, DTO + masking helpers                                    |
+| `src/lib/waha/client.ts`                | Create | Pure WAHA REST client with mock mode + tests                                    |
+| `src/lib/waha/docker-enrichment.ts`     | Create | Container lookup/health via Docker lib + tests                                  |
+| `src/lib/waha/deploy.ts`                | Create | Docker deploy construction, data paths, health polling + tests                  |
+| `src/app/api/modules/waha/instances/**` | Create | Routes per table above + route tests                                            |
+| `src/modules/waha/module.ts`            | Create | Module definition + `module.test.ts`                                            |
+| `src/modules/waha/types.ts`             | Create | Shared types + tests                                                            |
+| `src/modules/waha/ui/**`                | Create | Page shell + components + component tests                                       |
+| `src/app/waha/page.tsx`                 | Create | Page route wrapped in `<ProShell>`                                              |
+| `src/components/layout/ProShell.tsx`    | Modify | Add WAHA nav entry                                                              |
+| `CLAUDE.md`                             | Modify | Env table (`SERVERMON_WAHA_ROOT`, `SERVERMON_WAHA_MOCK`), workspace index entry |
+| `module_ideas/waha.md`                  | Create | Product spec summary                                                            |
 
 ## Implementation Phases
 
 ### Phase 1: Model + lib foundation
+
 - `src/models/WahaInstance.ts`, `src/lib/waha/client.ts`, `docker-enrichment.ts`,
   `deploy.ts` with colocated Vitest coverage (mocked fetch / Docker).
 - Dependencies: none.
 
 ### Phase 2: API routes
+
 - Instances CRUD, test, deploy + status, sessions, actions, dashboard proxy; route tests.
 - Dependencies: Phase 1.
 
 ### Phase 3: UI
+
 - `module.ts`, `types.ts`, page shell, InstanceTable, InstanceFormDialog,
   CreateInstanceWizard, SessionsPanel, QR dialog; component tests.
 - Dependencies: Phase 2.
 
 ### Phase 4: Registration & docs
+
 - Nav entry, page route, `module_ideas/waha.md`, CLAUDE.md updates; run `pnpm check`.
 - Dependencies: Phase 3.
 
 ## Testing Plan
 
-| Test | File or Command | Purpose |
-| --- | --- | --- |
-| Unit (client, normalization, masking) | `src/lib/waha/*.test.ts` | WAHA client correctness + secret handling |
-| Unit (deploy construction, data paths) | `src/lib/waha/deploy.test.ts` | Safe command construction, path guards |
-| Route tests | `src/app/api/modules/waha/**` | Auth, validation, error shapes, masking |
-| Component tests | `src/modules/waha/ui/**/*.test.tsx` | Wizard flow, session actions, QR dialog |
-| Module registration | `src/modules/waha/module.test.ts` | Module contract like Network |
-| Gate | `pnpm check` | Release contract, lint, typecheck, build, tests |
+| Test                                   | File or Command                     | Purpose                                         |
+| -------------------------------------- | ----------------------------------- | ----------------------------------------------- |
+| Unit (client, normalization, masking)  | `src/lib/waha/*.test.ts`            | WAHA client correctness + secret handling       |
+| Unit (deploy construction, data paths) | `src/lib/waha/deploy.test.ts`       | Safe command construction, path guards          |
+| Route tests                            | `src/app/api/modules/waha/**`       | Auth, validation, error shapes, masking         |
+| Component tests                        | `src/modules/waha/ui/**/*.test.tsx` | Wizard flow, session actions, QR dialog         |
+| Module registration                    | `src/modules/waha/module.test.ts`   | Module contract like Network                    |
+| Gate                                   | `pnpm check`                        | Release contract, lint, typecheck, build, tests |
 
 ## Edge Cases
 

@@ -22,10 +22,18 @@ import { waitForWahaHealth, deployWahaInstance } from './deploy';
 function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
   return {
     _id: { toString: () => 'inst-1' },
-    name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-    apiKey: 'secret-key-1234', enabled: true, containerName: undefined,
-    deployment: undefined, lastHealthAt: undefined, lastHealthy: undefined,
-    lastError: undefined, createdAt: new Date(), updatedAt: new Date(),
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKey: 'secret-key-1234',
+    enabled: true,
+    containerName: undefined,
+    deployment: undefined,
+    lastHealthAt: undefined,
+    lastHealthy: undefined,
+    lastError: undefined,
+    createdAt: new Date(),
+    updatedAt: new Date(),
     save: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as IWahaInstance;
@@ -109,9 +117,7 @@ describe('deployWahaInstance', () => {
   });
 
   it('rejects deploying an instance without a port', async () => {
-    findByIdResolves(
-      makeDoc({ deployment: { managed: true, status: 'pending', logs: [] } })
-    );
+    findByIdResolves(makeDoc({ deployment: { managed: true, status: 'pending', logs: [] } }));
     await expect(deployWahaInstance('inst-1', { run: vi.fn() })).rejects.toThrow(/port/i);
   });
 

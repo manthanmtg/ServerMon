@@ -3,12 +3,22 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ToastProvider } from '@/components/ui/toast';
 import WahaPage from './WahaPage';
 
-const instances = [{
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true, deployment: null,
-  lastHealthAt: null, lastHealthy: true, lastError: null,
-  createdAt: '', updatedAt: '',
-}];
+const instances = [
+  {
+    id: 'inst-1',
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKeyMasked: '••••1234',
+    enabled: true,
+    deployment: null,
+    lastHealthAt: null,
+    lastHealthy: true,
+    lastError: null,
+    createdAt: '',
+    updatedAt: '',
+  },
+];
 
 beforeEach(() => {
   global.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
@@ -18,11 +28,16 @@ beforeEach(() => {
     }
     if (url.includes('/sessions')) {
       return Promise.resolve({
-        ok: true, status: 200,
+        ok: true,
+        status: 200,
         json: async () => ({
-          instanceId: 'inst-1', instanceName: 'Primary', baseUrl: 'http://127.0.0.1:3000',
+          instanceId: 'inst-1',
+          instanceName: 'Primary',
+          baseUrl: 'http://127.0.0.1:3000',
           sessions: [{ name: 'default', status: 'WORKING' }],
-          container: { containerFound: false }, healthy: true, checkedAt: '2026-12-04T00:00:00Z',
+          container: { containerFound: false },
+          healthy: true,
+          checkedAt: '2026-12-04T00:00:00Z',
         }),
       });
     }
@@ -30,7 +45,12 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 
-const renderPage = () => render(<ToastProvider><WahaPage /></ToastProvider>);
+const renderPage = () =>
+  render(
+    <ToastProvider>
+      <WahaPage />
+    </ToastProvider>
+  );
 
 describe('WahaPage', () => {
   it('renders the instance list', async () => {

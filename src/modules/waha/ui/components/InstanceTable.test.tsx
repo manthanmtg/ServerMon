@@ -4,16 +4,27 @@ import type { WahaInstanceDTO } from '@/modules/waha/types';
 import InstanceTable from './InstanceTable';
 
 const instance: WahaInstanceDTO = {
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true,
+  id: 'inst-1',
+  name: 'Primary',
+  slug: 'primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  apiKeyMasked: '••••1234',
+  enabled: true,
   deployment: { managed: true, port: 3000, status: 'running', logs: [] },
-  lastHealthy: true, lastHealthAt: null, lastError: null,
-  createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z',
+  lastHealthy: true,
+  lastHealthAt: null,
+  lastError: null,
+  createdAt: '2026-12-04T00:00:00Z',
+  updatedAt: '2026-12-04T00:00:00Z',
 };
 
 const handlers = {
-  onSessions: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(),
-  onToggleEnabled: vi.fn(), onOpenDashboard: vi.fn(), onCreate: vi.fn(),
+  onSessions: vi.fn(),
+  onEdit: vi.fn(),
+  onDelete: vi.fn(),
+  onToggleEnabled: vi.fn(),
+  onOpenDashboard: vi.fn(),
+  onCreate: vi.fn(),
   onDeployWizard: vi.fn(),
 };
 

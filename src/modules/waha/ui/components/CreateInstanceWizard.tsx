@@ -118,7 +118,9 @@ export default function CreateInstanceWizard({
       if (runId !== runIdRef.current || completed) return;
       if (polls >= MAX_POLLS) {
         completed = true;
-        setDeployError('Deployment is still pending. Check the instance list for the latest status.');
+        setDeployError(
+          'Deployment is still pending. Check the instance list for the latest status.'
+        );
         onCompleted();
         return;
       }
@@ -148,7 +150,10 @@ export default function CreateInstanceWizard({
           notes: notes.trim(),
         }),
       });
-      const created = await safeJson<{ instance?: { id?: string; apiKey?: string }; error?: string }>(createRes);
+      const created = await safeJson<{
+        instance?: { id?: string; apiKey?: string };
+        error?: string;
+      }>(createRes);
       const newId = created?.instance?.id;
       if (!createRes.ok || !newId) {
         setErrors({ submit: created?.error ?? 'Failed to create the instance record.' });
@@ -172,7 +177,8 @@ export default function CreateInstanceWizard({
       runIdRef.current += 1;
       startPolling(newId);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create and deploy the instance.';
+      const message =
+        err instanceof Error ? err.message : 'Failed to create and deploy the instance.';
       if (createdId) {
         // Creation succeeded but deployment failed to start: signal on the progress
         // screen instead of leaving the wizard polling silently.
@@ -319,7 +325,8 @@ export default function CreateInstanceWizard({
           />
           {mode === 'connect' && (
             <p className="text-xs text-muted-foreground">
-              After naming the instance you&apos;ll enter the base URL and API key in the connect dialog.
+              After naming the instance you&apos;ll enter the base URL and API key in the connect
+              dialog.
             </p>
           )}
         </div>
@@ -342,7 +349,10 @@ export default function CreateInstanceWizard({
             value={imageTag}
             onChange={(event) => setImageTag(event.target.value)}
           />
-          <label htmlFor="waha-bind-all" className="flex min-h-[44px] items-center gap-2 text-sm text-foreground">
+          <label
+            htmlFor="waha-bind-all"
+            className="flex min-h-[44px] items-center gap-2 text-sm text-foreground"
+          >
             <input
               id="waha-bind-all"
               type="checkbox"
@@ -358,7 +368,8 @@ export default function CreateInstanceWizard({
             onChange={(event) => setNotes(event.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            The container data directory uses SERVERMON_WAHA_ROOT and an API key is generated for you.
+            The container data directory uses SERVERMON_WAHA_ROOT and an API key is generated for
+            you.
           </p>
         </div>
       )}
@@ -403,10 +414,15 @@ export default function CreateInstanceWizard({
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <Badge variant={badge.variant}>{badge.label}</Badge>
-            {instanceId && <span className="text-xs text-muted-foreground font-mono">{instanceId}</span>}
+            {instanceId && (
+              <span className="text-xs text-muted-foreground font-mono">{instanceId}</span>
+            )}
           </div>
           {deployError && (
-            <p role="alert" className="rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
+            <p
+              role="alert"
+              className="rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
+            >
               {deployError}
             </p>
           )}
@@ -416,7 +432,9 @@ export default function CreateInstanceWizard({
                 One-time API key — copy it now, it won&apos;t be shown again
               </p>
               <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">{oneTimeKey}</code>
+                <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
+                  {oneTimeKey}
+                </code>
                 <Button size="sm" variant="outline" onClick={() => void copyKey()}>
                   {copied ? 'Copied' : copyError ? 'Copy failed' : 'Copy key'}
                 </Button>

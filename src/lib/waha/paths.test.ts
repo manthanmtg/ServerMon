@@ -48,41 +48,54 @@ describe('paths helpers', () => {
 
   it('buildWahaDockerRunRequest builds the docker run argv', () => {
     const request = buildWahaDockerRunRequest({
-      slug: 'primary', port: 3000, apiKey: 'secret', imageTag: 'latest',
+      slug: 'primary',
+      port: 3000,
+      apiKey: 'secret',
+      imageTag: 'latest',
       dataPath: '/var/lib/servermon/waha/primary/sessions',
     });
     expect(request.containerName).toBe('servermon-waha-primary');
     expect(request.image).toBe(`${WAHA_IMAGE}:latest`);
     expect(request.args).toEqual([
-      'run', '-d',
-      '--name', 'servermon-waha-primary',
-      '--restart', 'unless-stopped',
-      '-p', '127.0.0.1:3000:3000',
-      '-v', '/var/lib/servermon/waha/primary/sessions:/app/.sessions',
-      '-e', 'WHATSAPP_API_KEY=secret',
-      '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS',
+      'run',
+      '-d',
+      '--name',
+      'servermon-waha-primary',
+      '--restart',
+      'unless-stopped',
+      '-p',
+      '127.0.0.1:3000:3000',
+      '-v',
+      '/var/lib/servermon/waha/primary/sessions:/app/.sessions',
+      '-e',
+      'WHATSAPP_API_KEY=secret',
+      '-e',
+      'WHATSAPP_DEFAULT_ENGINE=WEBJS',
       `${WAHA_IMAGE}:latest`,
     ]);
   });
 
   it('buildWahaDockerRunRequest honors 0.0.0.0 bind address', () => {
     const request = buildWahaDockerRunRequest({
-      slug: 'primary', port: 3000, apiKey: 'secret', bindAddress: '0.0.0.0',
+      slug: 'primary',
+      port: 3000,
+      apiKey: 'secret',
+      bindAddress: '0.0.0.0',
     });
     expect(request.args).toContain('-p');
     expect(request.args).toContain('0.0.0.0:3000:3000');
   });
 
   it('buildWahaDockerRunRequest rejects out-of-range ports', () => {
-    expect(() =>
-      buildWahaDockerRunRequest({ slug: 'x', port: 70000, apiKey: 'k' })
-    ).toThrow('Invalid WAHA port: 70000');
+    expect(() => buildWahaDockerRunRequest({ slug: 'x', port: 70000, apiKey: 'k' })).toThrow(
+      'Invalid WAHA port: 70000'
+    );
   });
 
   it('buildWahaDockerRunRequest rejects non-integer ports', () => {
-    expect(() =>
-      buildWahaDockerRunRequest({ slug: 'x', port: Number.NaN, apiKey: 'k' })
-    ).toThrow('Invalid WAHA port');
+    expect(() => buildWahaDockerRunRequest({ slug: 'x', port: Number.NaN, apiKey: 'k' })).toThrow(
+      'Invalid WAHA port'
+    );
   });
 
   it('redactDockerArgs masks the API key env value', () => {
@@ -101,12 +114,9 @@ describe('paths helpers', () => {
   });
 
   it('redactDockerArgs passes non-secret args through unchanged', () => {
-    expect(redactDockerArgs(['-p', '127.0.0.1:3000:3000', '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS'])).toEqual([
-      '-p',
-      '127.0.0.1:3000:3000',
-      '-e',
-      'WHATSAPP_DEFAULT_ENGINE=WEBJS',
-    ]);
+    expect(
+      redactDockerArgs(['-p', '127.0.0.1:3000:3000', '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS'])
+    ).toEqual(['-p', '127.0.0.1:3000:3000', '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS']);
   });
 
   it('getLanBaseUrl falls back to localhost', () => {

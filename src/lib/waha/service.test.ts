@@ -3,8 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IWahaInstance } from '@/models/WahaInstance';
 
 const {
-  mockFindOne, mockFindById, mockFind, mockCreate, mockUpdateOne, mockRm, mockMkdir,
-  mockHealth, mockListSessions, mockQrImage, mockSessionAction, mockFindContainer,
+  mockFindOne,
+  mockFindById,
+  mockFind,
+  mockCreate,
+  mockUpdateOne,
+  mockRm,
+  mockMkdir,
+  mockHealth,
+  mockListSessions,
+  mockQrImage,
+  mockSessionAction,
+  mockFindContainer,
 } = vi.hoisted(() => ({
   mockFindOne: vi.fn(),
   mockFindById: vi.fn(),
@@ -39,8 +49,11 @@ vi.mock('./docker-enrichment', async (importOriginal) => {
 
 vi.mock('@/models/WahaInstance', () => ({
   default: {
-    findOne: mockFindOne, findById: mockFindById, create: mockCreate,
-    find: mockFind, updateOne: mockUpdateOne,
+    findOne: mockFindOne,
+    findById: mockFindById,
+    create: mockCreate,
+    find: mockFind,
+    updateOne: mockUpdateOne,
   },
   maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
 }));
@@ -60,10 +73,19 @@ import type { DockerCommandRunner } from './docker-enrichment';
 function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
   return {
     _id: { toString: () => 'inst-1' },
-    name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret-key-1234',
-    enabled: true, notes: undefined, containerName: undefined, deployment: undefined,
-    lastHealthAt: undefined, lastHealthy: undefined, lastError: undefined,
-    createdAt: new Date('2026-12-04T00:00:00Z'), updatedAt: new Date('2026-12-04T00:00:00Z'),
+    name: 'Primary',
+    slug: 'primary',
+    baseUrl: 'http://127.0.0.1:3000',
+    apiKey: 'secret-key-1234',
+    enabled: true,
+    notes: undefined,
+    containerName: undefined,
+    deployment: undefined,
+    lastHealthAt: undefined,
+    lastHealthy: undefined,
+    lastError: undefined,
+    createdAt: new Date('2026-12-04T00:00:00Z'),
+    updatedAt: new Date('2026-12-04T00:00:00Z'),
     ...overrides,
   } as unknown as IWahaInstance;
 }
@@ -105,7 +127,9 @@ beforeEach(() => {
 
 describe('WahaCreateSchema', () => {
   it('accepts connect and deploy modes', () => {
-    expect(WahaCreateSchema.parse({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }).mode).toBe('connect');
+    expect(
+      WahaCreateSchema.parse({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }).mode
+    ).toBe('connect');
     expect(WahaCreateSchema.parse({ mode: 'deploy', name: 'A', port: 3000 }).mode).toBe('deploy');
   });
   it('rejects unknown modes and bad ports', () => {
@@ -128,7 +152,10 @@ describe('createWahaInstance (connect)', () => {
   it('creates a connected instance and masks the key in the DTO', async () => {
     mockCreate.mockResolvedValue(makeDoc());
     const dto = await createWahaInstance({
-      mode: 'connect', name: 'Primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret-key-1234',
+      mode: 'connect',
+      name: 'Primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKey: 'secret-key-1234',
     });
     expect(dto.apiKeyMasked).toBe('••••1234');
     expect(dto).not.toHaveProperty('apiKey');
@@ -145,7 +172,12 @@ describe('createWahaInstance (deploy)', () => {
     });
     const dto = await createWahaInstance({ mode: 'deploy', name: 'Waha', port: 3000 });
     const deployment = stored?.deployment as { managed: boolean; port: number; status: string };
-    expect(deployment).toMatchObject({ managed: true, port: 3000, status: 'pending', bindAddress: '127.0.0.1' });
+    expect(deployment).toMatchObject({
+      managed: true,
+      port: 3000,
+      status: 'pending',
+      bindAddress: '127.0.0.1',
+    });
     expect((stored as { baseUrl: string }).baseUrl).toBe('http://127.0.0.1:3000');
     expect(dto.apiKey).toMatch(/^[a-f0-9]{48}$/);
   });
@@ -184,14 +216,22 @@ describe('deleteWahaInstance', () => {
   it('removes container and data for managed instances', async () => {
     const doc = makeDoc({
       containerName: 'servermon-waha-primary',
-      deployment: { managed: true, port: 3000, status: 'running', dataPath: '/var/lib/servermon/waha/primary/sessions' },
+      deployment: {
+        managed: true,
+        port: 3000,
+        status: 'running',
+        dataPath: '/var/lib/servermon/waha/primary/sessions',
+      },
     });
     doc.deleteOne = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
     const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
     const result = await deleteWahaInstance('inst-1', { run: runMock });
     expect(runMock).toHaveBeenCalledWith(['rm', '-f', 'servermon-waha-primary']);
-    expect(mockRm).toHaveBeenCalledWith('/var/lib/servermon/waha/primary/sessions', { recursive: true, force: true });
+    expect(mockRm).toHaveBeenCalledWith('/var/lib/servermon/waha/primary/sessions', {
+      recursive: true,
+      force: true,
+    });
     expect(result.message).toContain('container');
   });
 
@@ -210,7 +250,9 @@ describe('deleteWahaInstance', () => {
   it('keeps sibling-prefix data paths outside the WAHA root', async () => {
     const doc = makeDoc({
       deployment: {
-        managed: true, port: 3000, status: 'failed',
+        managed: true,
+        port: 3000,
+        status: 'failed',
         dataPath: '/var/lib/servermon/waha-backup/primary/sessions',
       },
     });
@@ -226,7 +268,12 @@ describe('deleteWahaInstance', () => {
   it('reports container removal failure honestly', async () => {
     const doc = makeDoc({
       containerName: 'servermon-waha-primary',
-      deployment: { managed: true, port: 3000, status: 'failed', dataPath: '/var/lib/servermon/waha/primary/sessions' },
+      deployment: {
+        managed: true,
+        port: 3000,
+        status: 'failed',
+        dataPath: '/var/lib/servermon/waha/primary/sessions',
+      },
     });
     doc.deleteOne = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
@@ -243,8 +290,14 @@ describe('getWahaInstanceSessions', () => {
   it('returns a healthy snapshot and records state via updateOne', async () => {
     const doc = makeDoc({ containerName: 'servermon-waha-primary' });
     findByIdResolves(doc);
-    mockListSessions.mockResolvedValue([{ name: 'default', status: 'WORKING', rawStatus: 'WORKING' }]);
-    mockFindContainer.mockResolvedValue({ containerFound: true, state: 'running', status: 'Up 2 hours' });
+    mockListSessions.mockResolvedValue([
+      { name: 'default', status: 'WORKING', rawStatus: 'WORKING' },
+    ]);
+    mockFindContainer.mockResolvedValue({
+      containerFound: true,
+      state: 'running',
+      status: 'Up 2 hours',
+    });
     const snapshot = await getWahaInstanceSessions('inst-1');
     expect(snapshot.healthy).toBe(true);
     expect(snapshot.error).toBeUndefined();

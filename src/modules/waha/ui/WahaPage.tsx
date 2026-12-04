@@ -114,8 +114,13 @@ function WahaPageInner() {
     if (!deleting || deletingBusy) return;
     setDeletingBusy(true);
     try {
-      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, { method: 'DELETE' });
-      const data = (await response.json().catch(() => null)) as { message?: string; error?: string } | null;
+      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, {
+        method: 'DELETE',
+      });
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+        error?: string;
+      } | null;
       if (!response.ok) throw new Error(data?.error || 'Failed to delete instance');
       toast({ title: data?.message || 'Instance removed', variant: 'success' });
       if (selected?.id === deleting.id) setSelected(null);
@@ -142,8 +147,17 @@ function WahaPageInner() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Connect existing</Button>
-          <Button variant="outline" onClick={() => setWizardOpen(true)}>Deploy new container</Button>
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            Connect existing
+          </Button>
+          <Button variant="outline" onClick={() => setWizardOpen(true)}>
+            Deploy new container
+          </Button>
         </div>
       </div>
 
@@ -151,11 +165,17 @@ function WahaPageInner() {
         instances={instances}
         loading={loading}
         onSessions={setSelected}
-        onEdit={(instance) => { setEditing(instance); setFormOpen(true); }}
+        onEdit={(instance) => {
+          setEditing(instance);
+          setFormOpen(true);
+        }}
         onDelete={setDeleting}
         onToggleEnabled={handleToggleEnabled}
         onOpenDashboard={openDashboard}
-        onCreate={() => { setEditing(null); setFormOpen(true); }}
+        onCreate={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
         onDeployWizard={() => setWizardOpen(true)}
       />
 
@@ -171,8 +191,13 @@ function WahaPageInner() {
       <CreateInstanceWizard
         open={wizardOpen}
         onOpenChange={setWizardOpen}
-        onCompleted={() => { void refresh(); }}
-        onRequestConnect={() => { setEditing(null); setFormOpen(true); }}
+        onCompleted={() => {
+          void refresh();
+        }}
+        onRequestConnect={() => {
+          setEditing(null);
+          setFormOpen(true);
+        }}
       />
 
       <ConfirmationModal
@@ -187,7 +212,9 @@ function WahaPageInner() {
         variant="danger"
         isLoading={deletingBusy}
         onCancel={() => setDeleting(null)}
-        onConfirm={() => { void confirmDelete(); }}
+        onConfirm={() => {
+          void confirmDelete();
+        }}
       />
     </div>
   );

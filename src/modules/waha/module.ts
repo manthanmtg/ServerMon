@@ -4,7 +4,8 @@ export const wahaModule: Module = {
   id: 'waha-instances',
   name: 'WAHA Instances',
   version: '1.0.0',
-  description: 'Manage WAHA (WhatsApp HTTP API) Docker instances, WhatsApp sessions, and dashboards.',
+  description:
+    'Manage WAHA (WhatsApp HTTP API) Docker instances, WhatsApp sessions, and dashboards.',
   routes: [
     {
       path: '/waha',

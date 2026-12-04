@@ -119,11 +119,10 @@ export async function wahaSessionAction(
   action: Exclude<WahaSessionAction, 'qr'>
 ): Promise<void> {
   if (isWahaMockMode()) return mockWahaSessionAction(session, action);
-  await wahaRequestJson(
-    opts,
-    `/api/sessions/${encodeURIComponent(session)}/${action}`,
-    { method: 'POST', body: {} }
-  );
+  await wahaRequestJson(opts, `/api/sessions/${encodeURIComponent(session)}/${action}`, {
+    method: 'POST',
+    body: {},
+  });
 }
 
 export async function wahaQrImage(opts: WahaClientOptions, session: string): Promise<Uint8Array> {

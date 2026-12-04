@@ -3,10 +3,20 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import InstanceFormDialog, { type InstanceFormValues } from './InstanceFormDialog';
 
 const instance = {
-  id: 'inst-1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-  apiKeyMasked: '••••1234', enabled: true, notes: 'note', containerName: 'c1',
-  deployment: null, lastHealthAt: null, lastHealthy: null, lastError: null,
-  createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z',
+  id: 'inst-1',
+  name: 'Primary',
+  slug: 'primary',
+  baseUrl: 'http://127.0.0.1:3000',
+  apiKeyMasked: '••••1234',
+  enabled: true,
+  notes: 'note',
+  containerName: 'c1',
+  deployment: null,
+  lastHealthAt: null,
+  lastHealthy: null,
+  lastError: null,
+  createdAt: '2026-12-04T00:00:00Z',
+  updatedAt: '2026-12-04T00:00:00Z',
 };
 
 describe('InstanceFormDialog', () => {
@@ -16,12 +26,20 @@ describe('InstanceFormDialog', () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<InstanceFormDialog open onOpenChange={() => {}} onSave={onSave} />);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Primary' } });
-    fireEvent.change(screen.getByLabelText(/base url/i), { target: { value: 'http://127.0.0.1:3000' } });
+    fireEvent.change(screen.getByLabelText(/base url/i), {
+      target: { value: 'http://127.0.0.1:3000' },
+    });
     fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        { name: 'Primary', baseUrl: 'http://127.0.0.1:3000', apiKey: 'secret', notes: '', containerName: '' },
+        {
+          name: 'Primary',
+          baseUrl: 'http://127.0.0.1:3000',
+          apiKey: 'secret',
+          notes: '',
+          containerName: '',
+        },
         null
       )
     );
@@ -58,10 +76,15 @@ describe('InstanceFormDialog', () => {
   });
 
   it('shows a submit error when save fails and clears it on retry', async () => {
-    const onSave = vi.fn().mockRejectedValueOnce(new Error('Network down')).mockResolvedValue(undefined);
+    const onSave = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValue(undefined);
     render(<InstanceFormDialog open onOpenChange={() => {}} onSave={onSave} />);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Primary' } });
-    fireEvent.change(screen.getByLabelText(/base url/i), { target: { value: 'http://127.0.0.1:3000' } });
+    fireEvent.change(screen.getByLabelText(/base url/i), {
+      target: { value: 'http://127.0.0.1:3000' },
+    });
     fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Network down');

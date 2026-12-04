@@ -21,7 +21,13 @@ interface InstanceFormDialogProps {
   instance?: WahaInstanceDTO | null;
 }
 
-const emptyValues: InstanceFormValues = { name: '', baseUrl: '', apiKey: '', notes: '', containerName: '' };
+const emptyValues: InstanceFormValues = {
+  name: '',
+  baseUrl: '',
+  apiKey: '',
+  notes: '',
+  containerName: '',
+};
 
 export default function InstanceFormDialog({
   open,

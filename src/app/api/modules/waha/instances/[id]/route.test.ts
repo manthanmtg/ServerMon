@@ -60,19 +60,17 @@ describe('PATCH /api/modules/waha/instances/[id]', () => {
 
   it('returns 404 when the instance is missing', async () => {
     mockUpdate.mockRejectedValue(new Error('WAHA instance not found'));
-    const res = await PATCH(
-      new Request('http://localhost/x', { method: 'PATCH', body: '{}' }),
-      { params }
-    );
+    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), {
+      params,
+    });
     expect(res.status).toBe(404);
   });
 
   it('returns 401 without an admin session', async () => {
     mockGetSession.mockResolvedValue(null);
-    const res = await PATCH(
-      new Request('http://localhost/x', { method: 'PATCH', body: '{}' }),
-      { params }
-    );
+    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), {
+      params,
+    });
     expect(res.status).toBe(401);
   });
 });

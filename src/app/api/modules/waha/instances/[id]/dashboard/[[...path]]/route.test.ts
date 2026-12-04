@@ -164,9 +164,7 @@ describe('dashboard route', () => {
     await GET(new Request('http://localhost/x?x=1'), {
       params: Promise.resolve({ id: 'inst-1', path: ['assets'] }),
     });
-    expect(String(mockFetch.mock.calls[0][0])).toBe(
-      'http://127.0.0.1:3000/dashboard/assets?x=1'
-    );
+    expect(String(mockFetch.mock.calls[0][0])).toBe('http://127.0.0.1:3000/dashboard/assets?x=1');
   });
 
   it('rewrites same-origin upstream redirect locations to the proxy base', async () => {

@@ -1,22 +1,25 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
-import {
-  WAHA_SESSION_STATUSES,
-  WahaSession,
-  WahaSessionsSnapshot,
-  WahaInstanceDTO,
-} from './types';
+import { WAHA_SESSION_STATUSES, WahaSession, WahaSessionsSnapshot, WahaInstanceDTO } from './types';
 
 describe('waha types', () => {
   it('exposes the normalized session status union', () => {
     expect(WAHA_SESSION_STATUSES).toEqual([
-      'STOPPED', 'STARTING', 'SCAN_QR', 'NEEDS_PASSKEY', 'WORKING', 'FAILED', 'UNKNOWN',
+      'STOPPED',
+      'STARTING',
+      'SCAN_QR',
+      'NEEDS_PASSKEY',
+      'WORKING',
+      'FAILED',
+      'UNKNOWN',
     ]);
   });
 
   it('WahaSession captures name, status, rawStatus and reason', () => {
     const session: WahaSession = {
-      name: 'default', status: 'SCAN_QR', rawStatus: 'SCAN_QR_CODE',
+      name: 'default',
+      status: 'SCAN_QR',
+      rawStatus: 'SCAN_QR_CODE',
     };
     expect(session.name).toBe('default');
     expect(session.status).toBe('SCAN_QR');
@@ -41,10 +44,18 @@ describe('waha types', () => {
 
   it('WahaInstanceDTO masks the API key', () => {
     const dto: WahaInstanceDTO = {
-      id: '1', name: 'Primary', slug: 'primary', baseUrl: 'http://127.0.0.1:3000',
-      apiKeyMasked: '••••ab12', enabled: true,
-      deployment: null, lastHealthAt: null, lastHealthy: null, lastError: null,
-      createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z',
+      id: '1',
+      name: 'Primary',
+      slug: 'primary',
+      baseUrl: 'http://127.0.0.1:3000',
+      apiKeyMasked: '••••ab12',
+      enabled: true,
+      deployment: null,
+      lastHealthAt: null,
+      lastHealthy: null,
+      lastError: null,
+      createdAt: '2026-12-04T00:00:00.000Z',
+      updatedAt: '2026-12-04T00:00:00.000Z',
     };
     expect(Object.keys(dto)).not.toContain('apiKey');
     expect(dto.apiKeyMasked).toBe('••••ab12');
