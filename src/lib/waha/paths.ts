@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const WAHA_IMAGE = 'devlikeapro/waha';
-export const WAHA_DEFAULT_IMAGE_TAG = 'latest';
-export const WAHA_INTERNAL_PORT = 3000;
-export const WAHA_DEFAULT_ENGINE = 'WEBJS';
-export const WAHA_DEFAULT_BIND_ADDRESS = '127.0.0.1';
+const WAHA_DEFAULT_IMAGE_TAG = 'latest';
+const WAHA_INTERNAL_PORT = 3000;
+const WAHA_DEFAULT_ENGINE = 'WEBJS';
+const WAHA_DEFAULT_BIND_ADDRESS = '127.0.0.1';
 
 export function getWahaRoot(): string {
   return process.env.SERVERMON_WAHA_ROOT || '/var/lib/servermon/waha';

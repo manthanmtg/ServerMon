@@ -33,12 +33,6 @@ export const WahaInstanceZodSchema = z.object({
   lastError: z.string().max(1000).optional(),
 });
 
-/**
- * Raw parsed document shape; contains the raw apiKey — never send to clients.
- * Use WahaInstanceDTO from @/modules/waha/types for API responses.
- */
-export type IWahaInstanceDTO = z.infer<typeof WahaInstanceZodSchema>;
-
 export interface IWahaInstanceDeployment {
   managed: boolean;
   bindAddress?: string;

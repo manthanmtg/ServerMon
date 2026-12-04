@@ -1,6 +1,11 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import InstanceFormDialog, { type InstanceFormValues } from './InstanceFormDialog';
+
+const originalFetch = global.fetch;
+afterEach(() => {
+  global.fetch = originalFetch;
+});
 
 const instance = {
   id: 'inst-1',
@@ -61,6 +66,52 @@ describe('InstanceFormDialog', () => {
       <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} initialName="Legacy" />
     );
     expect(screen.getByLabelText(/name/i)).toHaveValue('Legacy');
+  });
+
+  it('does not offer a connection test in create mode', () => {
+    render(<InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument();
+  });
+
+  it('tests the connection in edit mode and renders a healthy result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ healthy: true }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    render(
+      <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(await screen.findByText('Connection healthy')).toBeInTheDocument();
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/modules/waha/instances/inst-1/test');
+  });
+
+  it('renders the error when the connection test request fails', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => ({ error: 'WAHA unreachable' }),
+    }) as unknown as typeof fetch;
+    render(
+      <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(await screen.findByText('WAHA unreachable')).toBeInTheDocument();
+  });
+
+  it('renders the error when the instance responds but is unhealthy', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ healthy: false, error: 'HTTP 503' }),
+    }) as unknown as typeof fetch;
+    render(
+      <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
   });
 
   it('ignores initialName when editing an instance', () => {

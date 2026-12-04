@@ -39,12 +39,18 @@ const snapshot = {
 
 /** Mutable payload for the instances list endpoint so tests can force failures. */
 let instancesPayload: { ok: boolean; status: number; body: unknown };
+/** Mutable payload for the per-instance health test endpoint. */
+let testEndpointPayload: { ok: boolean; status: number; body: unknown };
 
 beforeEach(() => {
   vi.clearAllMocks();
   instancesPayload = { ok: true, status: 200, body: { instances } };
+  testEndpointPayload = { ok: true, status: 200, body: { healthy: true } };
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.endsWith('/test')) {
+      return Promise.resolve(jsonResponse(testEndpointPayload.body, testEndpointPayload.status));
+    }
     if (url.includes('/sessions/actions')) {
       return Promise.resolve(jsonResponse({}));
     }
@@ -137,5 +143,35 @@ describe('WahaPage', () => {
       expect(refreshedAfterDelete).toBe(true);
     });
     expect(screen.queryByText(/Sessions — Primary/i)).not.toBeInTheDocument();
+  });
+
+  it('verifies a newly connected instance right after save', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect existing' }));
+    fireEvent.change(await screen.findByLabelText(/name/i), { target: { value: 'New' } });
+    fireEvent.change(screen.getByLabelText(/base url/i), {
+      target: { value: 'http://127.0.0.1:3000' },
+    });
+    fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(await screen.findByText('Instance connected — healthy')).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        (call) => String(call[0]).endsWith('/instances/inst-1/test') && call[1]?.method === 'POST'
+      )
+    ).toBe(true);
+  });
+
+  it('toasts an unreachable warning when the post-save verification fails', async () => {
+    testEndpointPayload = { ok: true, status: 200, body: { healthy: false, error: 'HTTP 503' } };
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect existing' }));
+    fireEvent.change(await screen.findByLabelText(/name/i), { target: { value: 'New' } });
+    fireEvent.change(screen.getByLabelText(/base url/i), {
+      target: { value: 'http://127.0.0.1:3000' },
+    });
+    fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    expect(await screen.findByText('Connected but unreachable: HTTP 503')).toBeInTheDocument();
   });
 });

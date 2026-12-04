@@ -91,7 +91,10 @@ describe('deployWahaInstance', () => {
     expect(runArgs).toContain('servermon-waha-primary');
     expect(mockMkdir).toHaveBeenCalled();
     expect(doc.deployment?.status).toBe('running');
-    expect(doc.deployment?.logs?.join('\n')).not.toContain('secret-key-1234');
+    const logs = doc.deployment?.logs?.join('\n') ?? '';
+    expect(logs).toContain('Running: docker run');
+    expect(logs).toContain('WHATSAPP_API_KEY=********');
+    expect(logs).not.toContain('secret-key-1234');
     expect(result).toEqual({ id: 'inst-1' });
   });
 

@@ -49,11 +49,11 @@ export function normalizeWahaSession(session: WahaApiSession): WahaSession {
   };
 }
 
-export function isWahaMockMode(): boolean {
+function isWahaMockMode(): boolean {
   return process.env.SERVERMON_WAHA_MOCK === '1';
 }
 
-export function normalizeWahaBaseUrl(baseUrl: string): string {
+function normalizeWahaBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '');
 }
 

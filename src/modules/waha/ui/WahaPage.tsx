@@ -93,7 +93,10 @@ function WahaPageInner() {
         retries: 0,
       }
     );
-    const data = (await response.json().catch(() => null)) as { error?: string } | null;
+    const data = (await response.json().catch(() => null)) as {
+      error?: string;
+      instance?: WahaInstanceDTO;
+    } | null;
     if (!response.ok) {
       toast({ title: 'Failed to save instance', description: data?.error, variant: 'destructive' });
       return;
@@ -102,7 +105,36 @@ function WahaPageInner() {
     setFormOpen(false);
     setEditing(null);
     setPendingConnectName('');
+    // Spec flow: URL + API key + Test Connection, then register. In create
+    // (connect) mode there is no id to test before saving, so verify
+    // immediately after registration instead.
+    if (!instance && data?.instance) {
+      await verifyNewInstance(data.instance.id);
+    }
     await refresh();
+  };
+
+  const verifyNewInstance = async (id: string) => {
+    try {
+      const testResponse = await resilientFetch(`/api/modules/waha/instances/${id}/test`, {
+        method: 'POST',
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 0,
+      });
+      const testData = (await testResponse.json().catch(() => null)) as {
+        healthy?: boolean;
+        error?: string;
+      } | null;
+      if (testResponse.ok && testData?.healthy) {
+        toast({ title: 'Instance connected — healthy', variant: 'success' });
+      } else {
+        const error = testData?.error || `HTTP ${testResponse.status}`;
+        toast({ title: `Connected but unreachable: ${error}`, variant: 'warning' });
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      toast({ title: `Connected but unreachable: ${message}`, variant: 'warning' });
+    }
   };
 
   const handleToggleEnabled = async (instance: WahaInstanceDTO) => {

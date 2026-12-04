@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { WahaInstanceDTO } from '@/modules/waha/types';
 
 export interface InstanceFormValues {
@@ -31,6 +32,10 @@ const emptyValues: InstanceFormValues = {
   containerName: '',
 };
 
+type ConnectionTestResult = { ok: true } | { ok: false; error: string };
+
+const TEST_TIMEOUT_MS = 8_000;
+
 export default function InstanceFormDialog({
   open,
   onOpenChange,
@@ -42,11 +47,14 @@ export default function InstanceFormDialog({
   const [errors, setErrors] = useState<Partial<Record<keyof InstanceFormValues, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setSubmitError(null);
+    setTestResult(null);
     setValues(
       instance
         ? {
@@ -104,6 +112,38 @@ export default function InstanceFormDialog({
     }
   };
 
+  const handleTestConnection = async () => {
+    if (!instance || testBusy) return;
+    setTestResult(null);
+    setTestBusy(true);
+    try {
+      const response = await resilientFetch(`/api/modules/waha/instances/${instance.id}/test`, {
+        method: 'POST',
+        timeout: TEST_TIMEOUT_MS,
+        retries: 0,
+      });
+      const data = await safeJson<{ healthy?: boolean; error?: string }>(response);
+      if (!response.ok) {
+        throw new Error(data?.error || `Connection test failed (HTTP ${response.status})`);
+      }
+      if (data?.healthy) {
+        setTestResult({ ok: true });
+      } else {
+        setTestResult({
+          ok: false,
+          error: data?.error || 'Instance did not respond with a healthy status',
+        });
+      }
+    } catch (error: unknown) {
+      setTestResult({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Connection test failed',
+      });
+    } finally {
+      setTestBusy(false);
+    }
+  };
+
   return (
     <Dialog
       open={open}
@@ -115,6 +155,18 @@ export default function InstanceFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
+          {instance && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                void handleTestConnection();
+              }}
+              loading={testBusy}
+              disabled={busy || testBusy}
+            >
+              Test connection
+            </Button>
+          )}
           <Button onClick={handleSubmit} loading={busy}>
             Save
           </Button>
@@ -157,6 +209,12 @@ export default function InstanceFormDialog({
         {submitError && (
           <p role="alert" className="text-sm text-destructive">
             {submitError}
+          </p>
+        )}
+        {testResult?.ok && <p className="text-sm text-success">Connection healthy</p>}
+        {!testResult?.ok && testResult !== null && (
+          <p role="alert" className="text-sm text-destructive">
+            {testResult.error}
           </p>
         )}
       </div>

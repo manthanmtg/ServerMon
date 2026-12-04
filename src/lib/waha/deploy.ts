@@ -4,7 +4,7 @@ import WahaInstance from '@/models/WahaInstance';
 import type { WahaInstanceDTO } from '@/modules/waha/types';
 import { resilientFetch } from '@/lib/fetch-utils';
 import { DockerCommandRunner, defaultDockerCommandRunner } from './docker-enrichment';
-import { buildWahaDockerRunRequest, getWahaDataPath } from './paths';
+import { buildWahaDockerRunRequest, getWahaDataPath, redactDockerArgs } from './paths';
 import { toWahaInstanceDTO } from './service';
 
 const sleep = (ms: number): Promise<void> =>
@@ -96,6 +96,9 @@ export async function deployWahaInstance(
     const pull = await runner.run(['pull', request.image], 180_000);
     if (pull.code !== 0) throw new Error(`docker pull failed: ${pull.output.trim()}`);
     log(`Starting container ${request.containerName}`);
+    // Echo the redacted command so docker daemon arg echoes can't leak the
+    // WAHA API key into the deployment logs.
+    log(`Running: docker ${redactDockerArgs(request.args).join(' ')}`);
     const run = await runner.run(request.args, 60_000);
     if (run.code !== 0) throw new Error(`docker run failed: ${run.output.trim()}`);
     log('Waiting for WAHA health check');
