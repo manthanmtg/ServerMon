@@ -47,6 +47,7 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
   const [busySession, setBusySession] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [logoutSession, setLogoutSession] = useState<WahaSession | null>(null);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         if (!res.ok || !data) {
           const message = data?.error ?? 'Failed to load sessions.';
           setLoadError(message);
-          toast({ title: 'Failed to load sessions', description: message, variant: 'destructive' });
+          toast({ title: 'Failed to load sessions', variant: 'destructive' });
           return;
         }
         setSnapshot(data);
@@ -75,7 +76,7 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         if (!active) return;
         const message = err instanceof Error ? err.message : 'Failed to load sessions.';
         setLoadError(message);
-        toast({ title: 'Failed to load sessions', description: message, variant: 'destructive' });
+        toast({ title: 'Failed to load sessions', variant: 'destructive' });
       } finally {
         if (active) setLoading(false);
       }
@@ -97,7 +98,7 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         timeout: 10_000,
       });
       const data = await safeJson<{ qr?: string; error?: string }>(res);
-      if (!res.ok) {
+      if (!res.ok || !data) {
         const message = data?.error ?? `Failed to ${action} the session.`;
         toast({ title: `Failed to ${action} the session`, description: message, variant: 'destructive' });
         return;
@@ -261,11 +262,15 @@ export default function SessionsPanel({ instance }: SessionsPanelProps) {
         message="Logging out removes the WhatsApp session and deletes the stored credentials on the WAHA server. You will need to scan a new QR code to use it again."
         confirmLabel="Log out"
         variant="danger"
-        isLoading={busySession === logoutSession?.name}
+        isLoading={logoutBusy}
         onConfirm={() => {
           const session = logoutSession;
-          setLogoutSession(null);
-          if (session) void runAction(session, 'logout');
+          if (!session) return;
+          setLogoutBusy(true);
+          void runAction(session, 'logout').finally(() => {
+            setLogoutBusy(false);
+            setLogoutSession(null);
+          });
         }}
         onCancel={() => setLogoutSession(null)}
       />

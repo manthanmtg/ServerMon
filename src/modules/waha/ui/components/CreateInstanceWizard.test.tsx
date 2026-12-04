@@ -17,6 +17,15 @@ beforeEach(() => {
 const renderWizard = () =>
   render(<CreateInstanceWizard open onOpenChange={() => {}} onCompleted={() => {}} />);
 
+const walkToDeploy = () => {
+  fireEvent.click(screen.getByRole('button', { name: /deploy new container/i }));
+  fireEvent.change(screen.getByLabelText(/instance name/i), { target: { value: 'Waha' } });
+  fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
+  fireEvent.change(screen.getByLabelText(/host port/i), { target: { value: '3001' } });
+  fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
+  fireEvent.click(screen.getByRole('button', { name: /create & deploy/i }));
+};
+
 describe('CreateInstanceWizard', () => {
   it('walks mode → identity → container → review and submits deploy', async () => {
     fetchMock
@@ -69,5 +78,89 @@ describe('CreateInstanceWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
     fireEvent.click(screen.getByRole('button', { name: /create & deploy/i }));
     await waitFor(() => expect(screen.getByText(/deploy failed/i)).toBeInTheDocument());
+  });
+
+  it('surfaces a deploy error when the deploy request fails after creation', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
+      .mockResolvedValueOnce(jsonResponse({ error: 'Deploy endpoint exploded' }, 500));
+    const onCompleted = vi.fn();
+    render(<CreateInstanceWizard open onOpenChange={() => {}} onCompleted={onCompleted} />);
+    walkToDeploy();
+    await waitFor(() => expect(screen.getByText('Deploy endpoint exploded')).toBeInTheDocument());
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls).toHaveLength(2);
+  });
+
+  it('surfaces a deploy error when the deploy request throws after creation', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
+      .mockRejectedValueOnce(new Error('Network unreachable'));
+    const onCompleted = vi.fn();
+    render(<CreateInstanceWizard open onOpenChange={() => {}} onCompleted={onCompleted} />);
+    walkToDeploy();
+    await waitFor(() => expect(screen.getByText('Network unreachable')).toBeInTheDocument());
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls).toHaveLength(2);
+  });
+
+  it('polls until running, signals completion, and stops polling', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
+      .mockResolvedValueOnce(jsonResponse({ accepted: true }, 202))
+      .mockResolvedValue(
+        jsonResponse({
+          instances: [{ id: 'inst-1', name: 'Waha', slug: 'waha', enabled: true, apiKeyMasked: 'x',
+            deployment: { managed: true, status: 'running' }, lastHealthAt: null, lastHealthy: true,
+            lastError: null, createdAt: '', updatedAt: '', baseUrl: 'http://x' }],
+        })
+      );
+    const onCompleted = vi.fn();
+    render(<CreateInstanceWizard open onOpenChange={() => {}} onCompleted={onCompleted} />);
+    walkToDeploy();
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    const callsAfterRunning = fetchMock.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fetchMock.mock.calls.length).toBe(callsAfterRunning);
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it('connect mode hands off to the connect dialog via onRequestConnect', () => {
+    const onRequestConnect = vi.fn();
+    render(
+      <CreateInstanceWizard
+        open
+        onOpenChange={() => {}}
+        onCompleted={() => {}}
+        onRequestConnect={onRequestConnect}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /connect existing/i }));
+    fireEvent.change(screen.getByLabelText(/instance name/i), { target: { value: 'Legacy' } });
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /create instance/i }));
+    expect(onRequestConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops polling after the cap and reports a still-pending deployment', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
+      .mockResolvedValue(jsonResponse({ accepted: true }, 202));
+    const onCompleted = vi.fn();
+    render(
+      <CreateInstanceWizard
+        open
+        onOpenChange={() => {}}
+        onCompleted={onCompleted}
+        pollIntervalMs={10}
+      />
+    );
+    walkToDeploy();
+    await waitFor(
+      () => expect(screen.getByText(/still pending/i)).toBeInTheDocument(),
+      { timeout: 5000 }
+    );
+    expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 });

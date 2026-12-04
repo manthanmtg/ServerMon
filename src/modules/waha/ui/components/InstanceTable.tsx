@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { WahaInstanceDTO } from '@/modules/waha/types';
+import { deployStatusBadge } from '../status-badges';
 
 interface InstanceTableProps {
   instances: WahaInstanceDTO[];
@@ -73,6 +74,7 @@ export default function InstanceTable({
         <tbody>
           {instances.map((row) => {
             const health = healthBadge(row);
+            const deployBadge = deployStatusBadge(row.deployment?.status);
             return (
               <tr key={row.id} className="border-t border-border">
                 <td className="px-4 py-3">
@@ -84,11 +86,8 @@ export default function InstanceTable({
                       <Badge variant="outline">Connected</Badge>
                     )}
                     {!row.enabled && <Badge variant="warning">Disabled</Badge>}
-                    {row.deployment?.status === 'deploying' && (
-                      <Badge variant="secondary">Deploying…</Badge>
-                    )}
-                    {row.deployment?.status === 'failed' && (
-                      <Badge variant="destructive">Deploy failed</Badge>
+                    {(row.deployment?.status === 'deploying' || row.deployment?.status === 'failed') && (
+                      <Badge variant={deployBadge.variant}>{deployBadge.label}</Badge>
                     )}
                   </div>
                 </td>

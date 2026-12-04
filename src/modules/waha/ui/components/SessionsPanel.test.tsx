@@ -61,4 +61,65 @@ describe('SessionsPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: /show qr/i }));
     await waitFor(() => expect(screen.getByRole('img', { name: /qr code/i })).toBeInTheDocument());
   });
+
+  it('shows an inline error and clears loading when the snapshot fails to load', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sessions/actions')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      }
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({ error: 'WAHA unreachable' }) });
+    });
+    renderPanel();
+    expect(await screen.findByText('WAHA unreachable')).toBeInTheDocument();
+    expect(screen.queryByText('Loading sessions…')).not.toBeInTheDocument();
+  });
+
+  it('logs out after confirmation and reloads the snapshot', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sessions/actions')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => snapshot });
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: /log out default/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^log out$/i }));
+    await waitFor(() => {
+      const actionCalls = fetchMock.mock.calls.filter((c) => String(c[0]).includes('/sessions/actions'));
+      expect(actionCalls).toHaveLength(1);
+      expect(JSON.parse(actionCalls[0]![1].body as string)).toMatchObject({
+        session: 'default',
+        action: 'logout',
+      });
+    });
+    await waitFor(() => {
+      const listCalls = fetchMock.mock.calls.filter((c) => !String(c[0]).includes('/sessions/actions'));
+      expect(listCalls.length).toBeGreaterThanOrEqual(2);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^log out$/i })).not.toBeInTheDocument()
+    );
+  });
+
+  it('treats an unparseable action response as a failure without reloading', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sessions/actions')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => null });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => snapshot });
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: /start default/i }));
+    await waitFor(() => {
+      const actionCalls = fetchMock.mock.calls.filter((c) => String(c[0]).includes('/sessions/actions'));
+      expect(actionCalls).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const listCalls = fetchMock.mock.calls.filter((c) => !String(c[0]).includes('/sessions/actions'));
+    expect(listCalls).toHaveLength(1);
+    expect(screen.getAllByText(/failed to start the session/i).length).toBeGreaterThan(0);
+  });
 });

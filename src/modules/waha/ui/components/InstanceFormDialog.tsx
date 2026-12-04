@@ -31,11 +31,13 @@ export default function InstanceFormDialog({
 }: InstanceFormDialogProps) {
   const [values, setValues] = useState<InstanceFormValues>(emptyValues);
   const [errors, setErrors] = useState<Partial<Record<keyof InstanceFormValues, string>>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
+    setSubmitError(null);
     setValues(
       instance
         ? {
@@ -49,8 +51,10 @@ export default function InstanceFormDialog({
     );
   }, [open, instance]);
 
-  const set = (key: keyof InstanceFormValues) => (value: string) =>
+  const set = (key: keyof InstanceFormValues) => (value: string) => {
+    setSubmitError(null);
     setValues((prev) => ({ ...prev, [key]: value }));
+  };
 
   const validate = (): boolean => {
     const next: Partial<Record<keyof InstanceFormValues, string>> = {};
@@ -69,7 +73,8 @@ export default function InstanceFormDialog({
   };
 
   const handleSubmit = async () => {
-    if (!validate() || busy) return;
+    if (busy) return;
+    if (!validate()) return;
     setBusy(true);
     try {
       await onSave(
@@ -82,6 +87,9 @@ export default function InstanceFormDialog({
         },
         instance ?? null
       );
+      setSubmitError(null);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to save the instance.');
     } finally {
       setBusy(false);
     }
@@ -137,6 +145,11 @@ export default function InstanceFormDialog({
           value={values.notes}
           onChange={(event) => set('notes')(event.target.value)}
         />
+        {submitError && (
+          <p role="alert" className="text-sm text-destructive">
+            {submitError}
+          </p>
+        )}
       </div>
     </Dialog>
   );

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { WahaDeploymentStatus, WahaInstanceDTO } from '@/modules/waha/types';
+import { deployStatusBadge } from '../status-badges';
 
 interface CreateInstanceWizardProps {
   open: boolean;
@@ -23,13 +24,6 @@ type WizardStep = 'mode' | 'identity' | 'container' | 'review' | 'progress';
 
 const MAX_POLLS = 20;
 const DEFAULT_IMAGE = 'devlikeapro/waha:latest';
-
-const statusBadge: Record<WahaDeploymentStatus, { label: string; variant: 'secondary' | 'success' | 'destructive' }> = {
-  pending: { label: 'Queued', variant: 'secondary' },
-  deploying: { label: 'Deploying', variant: 'secondary' },
-  running: { label: 'Running', variant: 'success' },
-  failed: { label: 'Deploy failed', variant: 'destructive' },
-};
 
 export default function CreateInstanceWizard({
   open,
@@ -52,6 +46,7 @@ export default function CreateInstanceWizard({
   const [deployStatus, setDeployStatus] = useState<WahaDeploymentStatus>('pending');
   const [deployError, setDeployError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   const runIdRef = useRef(0);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,6 +71,7 @@ export default function CreateInstanceWizard({
     setDeployStatus('pending');
     setDeployError(null);
     setCopied(false);
+    setCopyError(false);
   };
 
   useEffect(() => {
@@ -138,6 +134,7 @@ export default function CreateInstanceWizard({
     if (submitting) return;
     setSubmitting(true);
     setErrors({});
+    let createdId: string | null = null;
     try {
       const createRes = await resilientFetch('/api/modules/waha/instances', {
         method: 'POST',
@@ -155,9 +152,9 @@ export default function CreateInstanceWizard({
       const newId = created?.instance?.id;
       if (!createRes.ok || !newId) {
         setErrors({ submit: created?.error ?? 'Failed to create the instance record.' });
-        setSubmitting(false);
         return;
       }
+      createdId = newId;
       setInstanceId(newId);
       setOneTimeKey(created?.instance?.apiKey ?? null);
       setDeployStatus('pending');
@@ -170,15 +167,20 @@ export default function CreateInstanceWizard({
         const deployError = await safeJson<{ error?: string }>(deployRes);
         setDeployError(deployError?.error ?? 'Failed to start the container deployment.');
         onCompleted();
-        setSubmitting(false);
         return;
       }
       runIdRef.current += 1;
       startPolling(newId);
     } catch (err) {
-      setErrors({
-        submit: err instanceof Error ? err.message : 'Failed to create and deploy the instance.',
-      });
+      const message = err instanceof Error ? err.message : 'Failed to create and deploy the instance.';
+      if (createdId) {
+        // Creation succeeded but deployment failed to start: signal on the progress
+        // screen instead of leaving the wizard polling silently.
+        setDeployError(message);
+        onCompleted();
+      } else {
+        setErrors({ submit: message });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -215,15 +217,19 @@ export default function CreateInstanceWizard({
     setStep('review');
   };
 
-  const copyKey = () => {
+  const copyKey = async () => {
     if (!oneTimeKey) return;
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(oneTimeKey);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(oneTimeKey);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setCopyError(true);
     }
-    setCopied(true);
   };
 
-  const badge = statusBadge[deployStatus];
+  const badge = deployStatusBadge(deployStatus);
 
   const titles: Record<WizardStep, string> = {
     mode: 'Add a WAHA instance',
@@ -411,8 +417,8 @@ export default function CreateInstanceWizard({
               </p>
               <div className="mt-2 flex items-center gap-2">
                 <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">{oneTimeKey}</code>
-                <Button size="sm" variant="outline" onClick={copyKey}>
-                  {copied ? 'Copied' : 'Copy key'}
+                <Button size="sm" variant="outline" onClick={() => void copyKey()}>
+                  {copied ? 'Copied' : copyError ? 'Copy failed' : 'Copy key'}
                 </Button>
               </div>
             </div>
