@@ -1,0 +1,202 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import ConfirmationModal from '@/components/ui/ConfirmationModal';
+import { ToastProvider, useToast } from '@/components/ui/toast';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
+import type { WahaInstanceDTO } from '@/modules/waha/types';
+import InstanceTable from './components/InstanceTable';
+import InstanceFormDialog, { InstanceFormValues } from './components/InstanceFormDialog';
+import CreateInstanceWizard from './components/CreateInstanceWizard';
+import SessionsPanel from './components/SessionsPanel';
+
+const REQUEST_TIMEOUT_MS = 8_000;
+
+function WahaPageInner() {
+  const { toast } = useToast();
+  const [instances, setInstances] = useState<WahaInstanceDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<WahaInstanceDTO | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [selected, setSelected] = useState<WahaInstanceDTO | null>(null);
+  const [deleting, setDeleting] = useState<WahaInstanceDTO | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  const loadInstances = useCallback(async () => {
+    const response = await resilientFetch('/api/modules/waha/instances', {
+      cache: 'no-store',
+      timeout: REQUEST_TIMEOUT_MS,
+      retries: 1,
+      retryDelay: 300,
+      retryOnStatuses: [502, 503, 504],
+    });
+    const data = await safeJson<{ instances?: WahaInstanceDTO[]; error?: string }>(response);
+    if (!response.ok) throw new Error(data?.error || 'Failed to load WAHA instances');
+    if (!data?.instances) throw new Error('WAHA API returned an invalid response');
+    setInstances(data.instances);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      await loadInstances();
+    } catch (error: unknown) {
+      toast({
+        title: 'Failed to load WAHA instances',
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [loadInstances, toast]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const openDashboard = (instance: WahaInstanceDTO) => {
+    window.open(`/api/modules/waha/instances/${instance.id}/dashboard`, '_blank', 'noopener');
+  };
+
+  const handleSave = async (values: InstanceFormValues, instance: WahaInstanceDTO | null) => {
+    const payload = instance
+      ? {
+          name: values.name,
+          baseUrl: values.baseUrl,
+          enabled: instance.enabled,
+          notes: values.notes || undefined,
+          containerName: values.containerName || undefined,
+          ...(values.apiKey ? { apiKey: values.apiKey } : {}),
+        }
+      : {
+          mode: 'connect' as const,
+          name: values.name,
+          baseUrl: values.baseUrl,
+          apiKey: values.apiKey,
+          notes: values.notes || undefined,
+          containerName: values.containerName || undefined,
+        };
+    const response = await fetch(
+      instance ? `/api/modules/waha/instances/${instance.id}` : '/api/modules/waha/instances',
+      {
+        method: instance ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      toast({ title: 'Failed to save instance', description: data?.error, variant: 'destructive' });
+      return;
+    }
+    toast({ title: instance ? 'Instance updated' : 'Instance connected', variant: 'success' });
+    setFormOpen(false);
+    setEditing(null);
+    await refresh();
+  };
+
+  const handleToggleEnabled = async (instance: WahaInstanceDTO) => {
+    const response = await fetch(`/api/modules/waha/instances/${instance.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !instance.enabled }),
+    });
+    if (!response.ok) {
+      toast({ title: 'Failed to update instance', variant: 'destructive' });
+      return;
+    }
+    await refresh();
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting || deletingBusy) return;
+    setDeletingBusy(true);
+    try {
+      const response = await fetch(`/api/modules/waha/instances/${deleting.id}`, { method: 'DELETE' });
+      const data = (await response.json().catch(() => null)) as { message?: string; error?: string } | null;
+      if (!response.ok) throw new Error(data?.error || 'Failed to delete instance');
+      toast({ title: data?.message || 'Instance removed', variant: 'success' });
+      if (selected?.id === deleting.id) setSelected(null);
+      setDeleting(null);
+      await refresh();
+    } catch (error: unknown) {
+      toast({
+        title: 'Failed to delete instance',
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">WAHA Instances</h1>
+          <p className="text-sm text-muted-foreground">
+            Manage WhatsApp HTTP API instances, sessions, and dashboards.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Connect existing</Button>
+          <Button variant="outline" onClick={() => setWizardOpen(true)}>Deploy new container</Button>
+        </div>
+      </div>
+
+      <InstanceTable
+        instances={instances}
+        loading={loading}
+        onSessions={setSelected}
+        onEdit={(instance) => { setEditing(instance); setFormOpen(true); }}
+        onDelete={setDeleting}
+        onToggleEnabled={handleToggleEnabled}
+        onOpenDashboard={openDashboard}
+        onCreate={() => { setEditing(null); setFormOpen(true); }}
+        onDeployWizard={() => setWizardOpen(true)}
+      />
+
+      {selected && <SessionsPanel instance={selected} />}
+
+      <InstanceFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSave={handleSave}
+        instance={editing}
+      />
+
+      <CreateInstanceWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        onCompleted={() => { void refresh(); }}
+        onRequestConnect={() => { setEditing(null); setFormOpen(true); }}
+      />
+
+      <ConfirmationModal
+        isOpen={deleting !== null}
+        title={`Delete ${deleting?.name ?? 'instance'}?`}
+        message={
+          deleting?.deployment?.managed
+            ? 'This is a ServerMon-managed deployment. Deleting removes the Docker container AND its persistent session data.'
+            : 'This removes the instance from ServerMon. The WAHA server itself is untouched.'
+        }
+        confirmLabel="Delete"
+        variant="danger"
+        isLoading={deletingBusy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => { void confirmDelete(); }}
+      />
+    </div>
+  );
+}
+
+export default function WahaPage() {
+  return (
+    <ToastProvider>
+      <WahaPageInner />
+    </ToastProvider>
+  );
+}
