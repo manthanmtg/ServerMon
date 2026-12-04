@@ -185,7 +185,6 @@ export default function CreateInstanceWizard({
   };
 
   const submitConnect = () => {
-    runIdRef.current += 1;
     if (onRequestConnect) {
       onRequestConnect();
     }
