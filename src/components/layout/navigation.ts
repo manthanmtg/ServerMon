@@ -15,6 +15,7 @@ import {
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  MessageCircle,
   Monitor,
   Package,
   Server,
@@ -86,6 +87,7 @@ export const navGroups: NavGroup[] = [
       { label: 'Apps', href: '/apps', icon: Boxes },
       { label: 'Databases', href: '/databases', icon: Database },
       { label: 'EnvVars', href: '/env-vars', icon: KeyRound },
+      { label: 'WAHA', href: '/waha', icon: MessageCircle },
     ],
   },
 ];
