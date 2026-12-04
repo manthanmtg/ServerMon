@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
-import { getSession } from '@/lib/session';
+import { requireAdmin } from '../../../route';
 import connectDB from '@/lib/db';
 import { resilientFetch } from '@/lib/fetch-utils';
 import WahaInstance, { IWahaInstance } from '@/models/WahaInstance';
@@ -27,10 +27,16 @@ const HOP_BY_HOP_HEADERS = new Set([
   'x-frame-options',
 ]);
 
-async function requireAdmin(): Promise<boolean> {
-  const session = (await getSession()) as { user?: { role?: string } } | null;
-  return Boolean(session?.user?.role === 'admin');
-}
+// Request side: additionally strip anything that could leak the ServerMon
+// session to a remote third-party WAHA server (cookie/authorization), and
+// accept-encoding because undici negotiates its own encoding.
+const REQUEST_STRIPPED_HEADERS = new Set([
+  ...HOP_BY_HOP_HEADERS,
+  'x-api-key',
+  'cookie',
+  'authorization',
+  'accept-encoding',
+]);
 
 async function loadInstance(id: string): Promise<IWahaInstance | null> {
   await connectDB();
@@ -42,7 +48,7 @@ async function loadInstance(id: string): Promise<IWahaInstance | null> {
 function proxyHeaders(request: Request, apiKey: string): Headers {
   const headers = new Headers();
   request.headers.forEach((value, key) => {
-    if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase()) && key.toLowerCase() !== 'x-api-key') {
+    if (!REQUEST_STRIPPED_HEADERS.has(key.toLowerCase())) {
       headers.set(key, value);
     }
   });
@@ -71,6 +77,12 @@ async function proxyDashboardRequest(
     // dashboard to keep a stable bookmarkable ServerMon URL.
     if (path.length === 0) {
       return NextResponse.redirect(`${base}/dashboard`, 307);
+    }
+
+    // Path segments come from the URL; reject dot segments so they can never
+    // escape the upstream /dashboard prefix after joining.
+    if (path.some((segment) => segment === '.' || segment === '..')) {
+      return NextResponse.json({ error: 'Invalid path' }, { status: 400 });
     }
 
     const requestUrl = new URL(request.url);

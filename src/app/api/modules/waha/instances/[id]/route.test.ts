@@ -11,20 +11,14 @@ vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
-vi.mock('@/lib/waha/service', () => ({
-  WahaUpdateSchema: {
-    safeParse: vi.fn((input: unknown) =>
-      input && typeof input === 'object'
-        ? { success: true, data: input }
-        : {
-            success: false,
-            error: { flatten: () => ({ fieldErrors: {} }) },
-          }
-    ),
-  },
-  updateWahaInstance: mockUpdate,
-  deleteWahaInstance: mockDelete,
-}));
+vi.mock('@/lib/waha/service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/waha/service')>();
+  return {
+    ...actual,
+    updateWahaInstance: mockUpdate,
+    deleteWahaInstance: mockDelete,
+  };
+});
 
 import { DELETE, PATCH } from './route';
 
@@ -49,6 +43,19 @@ describe('PATCH /api/modules/waha/instances/[id]', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.instance.enabled).toBe(false);
+  });
+
+  it('returns 400 when the payload fails schema validation', async () => {
+    const res = await PATCH(
+      new Request('http://localhost/x', {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: 'yes' }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      { params }
+    );
+    expect(res.status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('returns 404 when the instance is missing', async () => {

@@ -32,7 +32,7 @@ export async function PATCH(
     return NextResponse.json({ instance });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to update WAHA instance';
-    log.error('Failed to update WAHA instance', message);
+    log.error('Failed to update WAHA instance', error);
     const status = message.includes('not found') ? 404 : 500;
     return NextResponse.json({ error: message }, { status });
   }
@@ -51,7 +51,7 @@ export async function DELETE(
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to delete WAHA instance';
-    log.error('Failed to delete WAHA instance', message);
+    log.error('Failed to delete WAHA instance', error);
     const status = message.includes('not found') ? 404 : 500;
     return NextResponse.json({ error: message }, { status });
   }

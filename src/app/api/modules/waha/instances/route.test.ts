@@ -81,4 +81,15 @@ describe('POST /api/modules/waha/instances', () => {
     const res = await POST(makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }));
     expect(res.status).toBe(401);
   });
+
+  it('returns 409 on duplicate-key conflicts without leaking internals', async () => {
+    mockCreate.mockRejectedValue(
+      new Error('E11000 duplicate key error collection: wahainstances index: slug_1 dup key')
+    );
+    const res = await POST(makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' }));
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.error).toBe('A WAHA instance with that name already exists');
+    expect(JSON.stringify(json)).not.toContain('E11000');
+  });
 });

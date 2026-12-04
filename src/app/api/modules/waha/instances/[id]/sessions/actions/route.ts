@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { requireAdmin } from '../../../route';
+import { WahaHttpError } from '@/lib/waha/client';
 import { runWahaSessionAction } from '@/lib/waha/service';
 
 export const dynamic = 'force-dynamic';
@@ -34,9 +35,17 @@ export async function POST(
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to run WAHA session action';
-    log.error('WAHA session action failed', message);
-    // Instance lookups 404; WAHA client failures surface as 502 Bad Gateway.
-    const status = message.includes('not found') ? 404 : 502;
+    log.error('WAHA session action failed', error);
+    // Prefer the typed WAHA client status; instance lookups still map via
+    // message text, and any other upstream failure is a bad gateway.
+    const status =
+      error instanceof WahaHttpError
+        ? error.statusCode === 404
+          ? 404
+          : 502
+        : message.includes('not found')
+          ? 404
+          : 502;
     return NextResponse.json({ error: message }, { status });
   }
 }

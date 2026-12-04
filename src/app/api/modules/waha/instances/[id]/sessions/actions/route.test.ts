@@ -12,6 +12,8 @@ vi.mock('@/lib/logger', () => ({
 }));
 vi.mock('@/lib/waha/service', () => ({ runWahaSessionAction: mockRunAction }));
 
+import { WahaHttpError } from '@/lib/waha/client';
+
 import { POST } from './route';
 
 const params = Promise.resolve({ id: 'inst-1' });
@@ -53,5 +55,13 @@ describe('POST .../sessions/actions', () => {
     mockRunAction.mockRejectedValue(new Error('WAHA /api/sessions/default/start failed: HTTP 500'));
     const res = await POST(makeRequest({ session: 'default', action: 'start' }), { params });
     expect(res.status).toBe(502);
+  });
+
+  it('maps a WahaHttpError status code to the response', async () => {
+    mockRunAction.mockRejectedValue(
+      new WahaHttpError(404, 'WAHA /api/sessions/default/start failed: HTTP 404')
+    );
+    const res = await POST(makeRequest({ session: 'default', action: 'start' }), { params });
+    expect(res.status).toBe(404);
   });
 });

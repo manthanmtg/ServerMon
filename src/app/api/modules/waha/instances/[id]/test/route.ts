@@ -20,7 +20,7 @@ export async function POST(
     return NextResponse.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to check WAHA health';
-    log.error('WAHA health check failed', message);
+    log.error('WAHA health check failed', error);
     const status = message.includes('not found') ? 404 : 500;
     return NextResponse.json({ error: message }, { status });
   }

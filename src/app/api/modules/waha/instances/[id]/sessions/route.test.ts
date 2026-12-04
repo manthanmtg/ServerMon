@@ -12,6 +12,8 @@ vi.mock('@/lib/logger', () => ({
 }));
 vi.mock('@/lib/waha/service', () => ({ getWahaInstanceSessions: mockSnapshot }));
 
+import { WahaHttpError } from '@/lib/waha/client';
+
 import { GET } from './route';
 
 const params = Promise.resolve({ id: 'inst-1' });
@@ -47,6 +49,14 @@ describe('GET .../sessions', () => {
 
   it('maps not-found to 404', async () => {
     mockSnapshot.mockRejectedValue(new Error('WAHA instance not found'));
+    const res = await GET(new Request('http://localhost/x'), { params });
+    expect(res.status).toBe(404);
+  });
+
+  it('maps a WahaHttpError status code to the response', async () => {
+    mockSnapshot.mockRejectedValue(
+      new WahaHttpError(404, 'WAHA /api/sessions failed: HTTP 404')
+    );
     const res = await GET(new Request('http://localhost/x'), { params });
     expect(res.status).toBe(404);
   });

@@ -15,6 +15,13 @@ vi.mock('@/lib/logger', () => ({
 }));
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/fetch-utils', () => ({ resilientFetch: mockFetch }));
+// The parent instances route is imported for requireAdmin; stub its heavy
+// service dependencies.
+vi.mock('@/lib/waha/service', () => ({
+  WahaCreateSchema: { safeParse: vi.fn() },
+  createWahaInstance: vi.fn(),
+  listWahaInstances: vi.fn(),
+}));
 vi.mock('@/models/WahaInstance', () => ({
   default: { findById: mockFindById },
   maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
@@ -119,5 +126,86 @@ describe('dashboard route', () => {
       params: Promise.resolve({ id: 'inst-1', path: [] }),
     });
     expect(res.status).toBe(401);
+  });
+
+  it('does not forward the ServerMon session cookie or authorization header', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } })
+    );
+    const res = await GET(
+      new Request('http://localhost/x', {
+        headers: { cookie: 'servermon-session=xyz', authorization: 'Bearer x' },
+      }),
+      { params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }) }
+    );
+    expect(res.status).toBe(200);
+    const headers = (mockFetch.mock.calls[0][1] as { headers: Headers }).headers;
+    expect(headers.get('cookie')).toBeNull();
+    expect(headers.get('authorization')).toBeNull();
+    expect(headers.get('accept-encoding')).toBeNull();
+    expect(headers.get('x-api-key')).toBe('secret-key-1234');
+  });
+
+  it('rejects dot-segment path traversal with 400', async () => {
+    findByIdResolves(makeInstance());
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['..', 'foo'] }),
+    });
+    expect(res.status).toBe(400);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('forwards query strings to the upstream URL', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } })
+    );
+    await GET(new Request('http://localhost/x?x=1'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets'] }),
+    });
+    expect(String(mockFetch.mock.calls[0][0])).toBe(
+      'http://127.0.0.1:3000/dashboard/assets?x=1'
+    );
+  });
+
+  it('rewrites same-origin upstream redirect locations to the proxy base', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:3000/dashboard/other' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['a'] }),
+    });
+    expect(res.headers.get('location')).toBe(
+      '/api/modules/waha/instances/inst-1/dashboard/dashboard/other'
+    );
+  });
+
+  it('streams non-HTML responses unchanged', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('binary-bytes', {
+        status: 200,
+        headers: { 'content-type': 'application/javascript' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['app.js'] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('binary-bytes');
+  });
+
+  it('returns 502 when the upstream fetch fails', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockRejectedValue(new Error('boom'));
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets'] }),
+    });
+    expect(res.status).toBe(502);
   });
 });

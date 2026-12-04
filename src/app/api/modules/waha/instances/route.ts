@@ -45,8 +45,16 @@ export async function POST(request: Request) {
     const instance = await createWahaInstance(parsed.data);
     return NextResponse.json({ instance }, { status: 201 });
   } catch (error) {
-    log.error('Failed to create WAHA instance', error);
     const message = error instanceof Error ? error.message : 'Failed to create WAHA instance';
+    log.error('Failed to create WAHA instance', error);
+    // Slug/name collisions surface as mongo duplicate-key errors; map them to
+    // 409 with a generic message so raw driver internals never reach clients.
+    if (/duplicate key|E11000/i.test(message)) {
+      return NextResponse.json(
+        { error: 'A WAHA instance with that name already exists' },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
