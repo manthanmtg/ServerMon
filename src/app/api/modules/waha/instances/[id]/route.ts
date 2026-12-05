@@ -46,7 +46,13 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to delete WAHA instance';
     log.error('Failed to delete WAHA instance', error);
-    const status = message.includes('not found') ? 404 : 500;
+    // 409 for a failed container removal: the row/data were NOT deleted, so the
+    // message is actionable for the admin rather than an internal error.
+    const status = message.includes('not found')
+      ? 404
+      : message.includes('Container removal failed')
+        ? 409
+        : 500;
     // Generic 500 message: raw driver/internal error text never reaches clients.
     return NextResponse.json(
       { error: status === 500 ? 'Failed to delete WAHA instance' : message },

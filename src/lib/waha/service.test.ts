@@ -77,6 +77,7 @@ function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
     slug: 'primary',
     baseUrl: 'http://127.0.0.1:3000',
     apiKey: 'secret-key-1234',
+    keyLast4: '1234',
     enabled: true,
     notes: undefined,
     containerName: undefined,
@@ -99,17 +100,20 @@ function findByIdResolves(doc: IWahaInstance | null): void {
   mockFindById.mockReturnValue(chain);
 }
 
-/** Makes find() mockable for the `.sort().select().lean()` chain in listWahaInstances. */
-function findResolves(docs: IWahaInstance[]): void {
+/** Makes find() mockable for the `.sort().lean()` chain in listWahaInstances. */
+function findResolves(docs: IWahaInstance[]): {
+  select: ReturnType<typeof vi.fn>;
+} {
   const chain = Promise.resolve(docs) as Promise<IWahaInstance[]> & {
     sort: () => typeof chain;
     select: () => typeof chain;
     lean: () => Promise<IWahaInstance[]>;
   };
   chain.sort = () => chain;
-  chain.select = () => chain;
+  chain.select = vi.fn(() => chain);
   chain.lean = () => chain;
   mockFind.mockReturnValue(chain);
+  return chain as unknown as { select: ReturnType<typeof vi.fn> };
 }
 
 beforeEach(() => {
@@ -216,16 +220,19 @@ describe('containerName validation', () => {
 
 describe('listWahaInstances', () => {
   it('returns DTOs with masked keys and no raw key', async () => {
-    findResolves([makeDoc()]);
+    const chain = findResolves([makeDoc()]);
     const dtos = await listWahaInstances();
     expect(dtos).toHaveLength(1);
+    // The mask is derived from keyLast4 stored at write time.
     expect(dtos[0].apiKeyMasked).toBe('••••1234');
     expect(dtos[0]).not.toHaveProperty('apiKey');
+    // Raw keys must never be pulled into memory just for masking.
+    expect(chain.select).not.toHaveBeenCalled();
   });
 });
 
 describe('createWahaInstance (connect)', () => {
-  it('creates a connected instance and masks the key in the DTO', async () => {
+  it('creates a connected instance, stores keyLast4, and masks the key in the DTO', async () => {
     mockCreate.mockResolvedValue(makeDoc());
     const dto = await createWahaInstance({
       mode: 'connect',
@@ -236,6 +243,8 @@ describe('createWahaInstance (connect)', () => {
     expect(dto.apiKeyMasked).toBe('••••1234');
     expect(dto).not.toHaveProperty('apiKey');
     expect(dto.slug).toBe('primary');
+    const payload = mockCreate.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.keyLast4).toBe('1234');
   });
 });
 
@@ -256,6 +265,7 @@ describe('createWahaInstance (deploy)', () => {
     });
     expect((stored as { baseUrl: string }).baseUrl).toBe('http://127.0.0.1:3000');
     expect(dto.apiKey).toMatch(/^[a-f0-9]{48}$/);
+    expect(stored?.keyLast4).toBe((dto.apiKey as string).slice(-4));
   });
 });
 
@@ -269,6 +279,15 @@ describe('updateWahaInstance', () => {
     expect(doc.notes).toBe('hi');
     expect(doc.save).toHaveBeenCalledOnce();
     expect(dto.enabled).toBe(false);
+  });
+  it('updates keyLast4 when the apiKey changes', async () => {
+    const doc = makeDoc();
+    doc.save = vi.fn().mockResolvedValue(doc);
+    findByIdResolves(doc);
+    const dto = await updateWahaInstance('inst-1', { apiKey: 'rotated-key-9999' });
+    expect(doc.apiKey).toBe('rotated-key-9999');
+    expect(doc.keyLast4).toBe('9999');
+    expect(dto.apiKeyMasked).toBe('••••9999');
   });
   it('throws when the instance does not exist', async () => {
     findByIdResolves(null);
@@ -343,7 +362,30 @@ describe('deleteWahaInstance', () => {
     expect(result.message).not.toContain('and data');
   });
 
-  it('reports container removal failure honestly', async () => {
+  it('aborts the delete when container removal fails', async () => {
+    const doc = makeDoc({
+      containerName: 'servermon-waha-primary',
+      deployment: {
+        managed: true,
+        port: 3000,
+        status: 'failed',
+        dataPath: '/var/lib/servermon/waha/primary/sessions',
+      },
+    });
+    doc.deleteOne = vi.fn().mockResolvedValue(doc);
+    findByIdResolves(doc);
+    await expect(
+      deleteWahaInstance('inst-1', {
+        run: vi.fn().mockResolvedValue({ code: 1, output: 'Cannot connect to the Docker daemon' }),
+      })
+    ).rejects.toThrow(/Container removal failed: Cannot connect to the Docker daemon/);
+    // Nothing may be deleted when the container removal failed: no data dir
+    // rm, no row deletion — otherwise a running container is orphaned.
+    expect(mockRm).not.toHaveBeenCalled();
+    expect(doc.deleteOne).not.toHaveBeenCalled();
+  });
+
+  it('proceeds when docker reports the container is already gone', async () => {
     const doc = makeDoc({
       containerName: 'servermon-waha-primary',
       deployment: {
@@ -356,11 +398,11 @@ describe('deleteWahaInstance', () => {
     doc.deleteOne = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
     const result = await deleteWahaInstance('inst-1', {
-      run: vi.fn().mockResolvedValue({ code: 1, output: 'Cannot connect to the Docker daemon' }),
+      run: vi.fn().mockResolvedValue({ code: 1, output: 'Error: No such container: x' }),
     });
-    expect(result.message).toContain('container removal failed');
-    expect(result.message).not.toContain(' and container servermon-waha-primary');
+    expect(result.message).toContain(' and container servermon-waha-primary');
     expect(mockRm).toHaveBeenCalledOnce();
+    expect(doc.deleteOne).toHaveBeenCalledOnce();
   });
 });
 
@@ -457,36 +499,48 @@ describe('runWahaSessionAction', () => {
 });
 
 describe('checkWahaInstanceHealth', () => {
-  it('records healthy state', async () => {
+  it('records healthy state via a targeted updateOne', async () => {
     const doc = makeDoc();
-    doc.save = vi.fn().mockResolvedValue(doc);
     findByIdResolves(doc);
     mockHealth.mockResolvedValue({ ok: true, status: 200 });
     const result = await checkWahaInstanceHealth('inst-1');
     expect(result.healthy).toBe(true);
-    expect(doc.lastHealthy).toBe(true);
-    expect(doc.save).toHaveBeenCalledOnce();
+    expect(mockUpdateOne).toHaveBeenCalledOnce();
+    const [filter, update] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown>; $unset?: Record<string, unknown> },
+    ];
+    expect(filter).toEqual({ _id: doc._id });
+    expect(update.$set.lastHealthy).toBe(true);
+    expect(update.$set.lastHealthAt).toBeInstanceOf(Date);
+    expect(update.$unset).toEqual({ lastError: 1 });
   });
 
   it('records the HTTP status when /health responds non-200', async () => {
-    const doc = makeDoc();
-    doc.save = vi.fn().mockResolvedValue(doc);
-    findByIdResolves(doc);
+    findByIdResolves(makeDoc());
     mockHealth.mockResolvedValue({ ok: false, status: 503 });
     const result = await checkWahaInstanceHealth('inst-1');
     expect(result.healthy).toBe(false);
-    expect(doc.lastHealthy).toBe(false);
-    expect(doc.lastError).toContain('HTTP 503');
+    expect(mockUpdateOne).toHaveBeenCalledOnce();
+    const [, update] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown> },
+    ];
+    expect(update.$set.lastHealthy).toBe(false);
+    expect(update.$set.lastError).toContain('HTTP 503');
   });
 
   it('records the error message on failure', async () => {
-    const doc = makeDoc();
-    doc.save = vi.fn().mockResolvedValue(doc);
-    findByIdResolves(doc);
+    findByIdResolves(makeDoc());
     mockHealth.mockRejectedValue(new Error('connect ECONNREFUSED'));
     const result = await checkWahaInstanceHealth('inst-1');
     expect(result.healthy).toBe(false);
     expect(result.error).toContain('ECONNREFUSED');
-    expect(doc.lastError).toContain('ECONNREFUSED');
+    const [, update] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown> },
+    ];
+    expect(update.$set.lastHealthy).toBe(false);
+    expect(update.$set.lastError).toContain('ECONNREFUSED');
   });
 });

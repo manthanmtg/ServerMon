@@ -36,10 +36,15 @@ describe('findWahaContainer', () => {
     expect(info.status).toBe('Up 2 hours');
   });
 
-  it('falls back to the WAHA image prefix', async () => {
-    const info = await findWahaContainer('does-not-exist', runner(PS_OUTPUT));
+  it('falls back to the WAHA image prefix only when no container name is configured', async () => {
+    const info = await findWahaContainer(undefined, runner(PS_OUTPUT));
     expect(info.containerFound).toBe(true);
     expect(info.state).toBe('running');
+  });
+
+  it('does not misattribute a foreign container when the configured name is missing', async () => {
+    const info = await findWahaContainer('does-not-exist', runner(PS_OUTPUT));
+    expect(info).toEqual({ containerFound: false });
   });
 
   it('reports not found when nothing matches', async () => {

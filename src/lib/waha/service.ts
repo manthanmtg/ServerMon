@@ -73,7 +73,7 @@ export function toWahaInstanceDTO(
     name: doc.name,
     slug: doc.slug,
     baseUrl: doc.baseUrl,
-    apiKeyMasked: maskApiKey(doc.apiKey ?? ''),
+    apiKeyMasked: doc.keyLast4 ? `••••${doc.keyLast4}` : maskApiKey(doc.apiKey ?? ''),
     enabled: doc.enabled,
     notes: doc.notes,
     containerName: doc.containerName,
@@ -115,7 +115,8 @@ export async function listWahaInstances(): Promise<WahaInstanceDTO[]> {
   await connectDB();
   const docs = await WahaInstance.find()
     .sort({ createdAt: 1 })
-    .select('+apiKey')
+    // No +apiKey here: raw keys never enter memory just for masking; keyLast4
+    // (stored at write time) provides the mask.
     .lean<IWahaInstance[]>();
   return docs.map((doc) => toWahaInstanceDTO(doc));
 }
@@ -132,6 +133,7 @@ export async function createWahaInstance(
       slug,
       baseUrl: parsed.baseUrl,
       apiKey: parsed.apiKey,
+      keyLast4: parsed.apiKey.slice(-4),
       notes: parsed.notes,
       containerName: parsed.containerName,
     });
@@ -146,6 +148,7 @@ export async function createWahaInstance(
     baseUrl:
       bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
     apiKey,
+    keyLast4: apiKey.slice(-4),
     notes: parsed.notes,
     deployment: {
       managed: true,
@@ -169,7 +172,10 @@ export async function updateWahaInstance(
   if (!doc) throw new Error('WAHA instance not found');
   if (parsed.name !== undefined) doc.name = parsed.name;
   if (parsed.baseUrl !== undefined) doc.baseUrl = parsed.baseUrl;
-  if (parsed.apiKey !== undefined) doc.apiKey = parsed.apiKey;
+  if (parsed.apiKey !== undefined) {
+    doc.apiKey = parsed.apiKey;
+    doc.keyLast4 = parsed.apiKey.slice(-4);
+  }
   if (parsed.enabled !== undefined) doc.enabled = parsed.enabled;
   if (parsed.notes !== undefined) doc.notes = parsed.notes ?? undefined;
   if (parsed.containerName !== undefined) doc.containerName = parsed.containerName ?? undefined;
@@ -188,11 +194,15 @@ export async function deleteWahaInstance(
   if (doc.deployment?.managed) {
     const containerName = doc.containerName ?? getWahaContainerName(doc.slug);
     const containerResult = await runner.run(['rm', '-f', '--', containerName]);
-    if (containerResult.code === 0 || /No such container/i.test(containerResult.output)) {
-      message += ` and container ${containerName}`;
-    } else {
-      message += ' (container removal failed: daemon error)';
+    // A failed `docker rm -f` (other than "No such container") means the
+    // container may still be running with --restart unless-stopped. Aborting
+    // before deleting the row/data dir keeps it recoverable instead of orphaned.
+    if (containerResult.code !== 0 && !/No such container/i.test(containerResult.output)) {
+      throw new Error(
+        `Container removal failed: ${containerResult.output.trim() || 'docker error'}`
+      );
     }
+    message += ` and container ${containerName}`;
     const dataPath = doc.deployment.dataPath ?? getWahaDataPath(doc.slug);
     // path.relative guard: `startsWith` alone accepts sibling prefixes such as
     // /var/lib/servermon/waha-backup.
@@ -215,19 +225,31 @@ export async function checkWahaInstanceHealth(
   try {
     const health = await wahaHealth({ baseUrl: doc.baseUrl, apiKey: doc.apiKey ?? '' });
     const healthy = health.ok;
-    doc.lastHealthy = healthy;
-    doc.lastHealthAt = new Date();
-    doc.lastError = healthy
+    const lastError = healthy
       ? undefined
       : 'WAHA /health did not respond with 200' + (health.status ? ` (HTTP ${health.status})` : '');
-    await doc.save();
+    // Targeted update instead of doc.save(): a monitoring read must not clobber
+    // concurrent edits made to other fields by the admin UI.
+    const now = new Date();
+    if (healthy) {
+      await WahaInstance.updateOne(
+        { _id: doc._id },
+        { $set: { lastHealthy: true, lastHealthAt: now }, $unset: { lastError: 1 } }
+      );
+    } else {
+      await WahaInstance.updateOne(
+        { _id: doc._id },
+        { $set: { lastHealthy: false, lastHealthAt: now, lastError } }
+      );
+    }
     return { healthy };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    doc.lastHealthy = false;
-    doc.lastHealthAt = new Date();
-    doc.lastError = message;
-    await doc.save();
+    const now = new Date();
+    await WahaInstance.updateOne(
+      { _id: doc._id },
+      { $set: { lastHealthy: false, lastHealthAt: now, lastError: message } }
+    );
     return { healthy: false, error: message };
   }
 }

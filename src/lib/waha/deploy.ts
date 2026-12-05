@@ -48,6 +48,12 @@ export interface WahaDeployPollOverrides {
   healthFetcher?: (url: string, init?: RequestInit) => Promise<Response>;
 }
 
+// Concurrent-deploy guard, made atomic: a single conditional updateOne claims
+// the deploy (two concurrent POSTs — exactly one matches) and re-admits a stale
+// stuck 'deploying' (e.g. a crashed process) after the worst-case window of a
+// full deploy: 180s pull + 60s run + health poll margin.
+const STALE_DEPLOY_MS = 6 * 60_000;
+
 export async function deployWahaInstance(
   id: string,
   runner: DockerCommandRunner = defaultDockerCommandRunner,
@@ -61,19 +67,29 @@ export async function deployWahaInstance(
   }
   const port = instance.deployment.port;
   if (!port) throw new Error('Deploy port is not configured');
-  // Concurrent-deploy guard: a fresh 'deploying' status means another deploy is
-  // running. Stale states (older than 45s, e.g. a crashed process) self-heal.
-  const updatedAtMs = instance.updatedAt instanceof Date ? instance.updatedAt.getTime() : 0;
-  if (instance.deployment.status === 'deploying' && Date.now() - updatedAtMs < 45_000) {
-    throw new Error('A WAHA deploy is already in progress for this instance');
-  }
   const logs = [...(instance.deployment.logs ?? [])];
   const log = (message: string) => {
     logs.push(`[${new Date().toISOString()}] ${message}`);
   };
+  log('Deployment started');
+  const claim = await WahaInstance.updateOne(
+    {
+      _id: instance._id,
+      $or: [
+        { 'deployment.status': { $ne: 'deploying' } },
+        { updatedAt: { $lt: new Date(Date.now() - STALE_DEPLOY_MS) } },
+      ],
+    },
+    { $set: { 'deployment.status': 'deploying', 'deployment.logs': logs.slice(-200) } }
+  );
+  if (!claim.matchedCount) {
+    throw new Error('A WAHA deploy is already in progress for this instance');
+  }
+  // Keep the in-memory doc consistent for the returned DTO; persistence below
+  // goes through targeted updates so a long deploy never clobbers concurrent
+  // admin edits (rename/disable) the way a full doc.save() would.
   instance.deployment.status = 'deploying';
   instance.deployment.logs = logs.slice(-200);
-  await instance.save();
 
   try {
     const dataPath = instance.deployment.dataPath ?? getWahaDataPath(instance.slug);
@@ -107,19 +123,45 @@ export async function deployWahaInstance(
       attempts: 30,
       intervalMs: 1000,
     });
+    const now = new Date();
     instance.deployment.status = 'running';
-    instance.deployment.deployedAt = new Date();
+    instance.deployment.deployedAt = now;
     instance.lastHealthy = true;
-    instance.lastHealthAt = new Date();
+    instance.lastHealthAt = now;
     instance.lastError = undefined;
+    instance.deployment.logs = logs.slice(-200);
     log('WAHA is healthy');
+    await WahaInstance.updateOne(
+      { _id: instance._id },
+      {
+        $set: {
+          'deployment.status': 'running',
+          'deployment.deployedAt': now,
+          lastHealthy: true,
+          lastHealthAt: now,
+          containerName: request.containerName,
+          'deployment.dataPath': dataPath,
+          'deployment.logs': logs.slice(-200),
+        },
+        $unset: { lastError: 1 },
+      }
+    );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Deploy failed';
     log(`Deploy failed: ${message}`);
     instance.deployment.status = 'failed';
     instance.lastError = message;
+    instance.deployment.logs = logs.slice(-200);
+    await WahaInstance.updateOne(
+      { _id: instance._id },
+      {
+        $set: {
+          'deployment.status': 'failed',
+          lastError: message,
+          'deployment.logs': logs.slice(-200),
+        },
+      }
+    );
   }
-  instance.deployment.logs = logs.slice(-200);
-  await instance.save();
   return toWahaInstanceDTO(instance);
 }

@@ -94,6 +94,16 @@ describe('DELETE /api/modules/waha/instances/[id]', () => {
     expect((await res.json()).message).toContain('Removed');
   });
 
+  it('returns 409 with the actionable message when container removal fails', async () => {
+    mockDelete.mockRejectedValue(
+      new Error('Container removal failed: Cannot connect to the Docker daemon')
+    );
+    const res = await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), { params });
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.error).toContain('Container removal failed');
+  });
+
   it('returns 500 with a generic message on unexpected failure', async () => {
     mockDelete.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
     const res = await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), { params });

@@ -31,6 +31,9 @@ export const WahaInstanceZodSchema = z.object({
   apiKey: z.string().min(1).max(500),
   enabled: z.boolean().default(true),
   notes: z.string().max(500).optional(),
+  // Last 4 chars of the API key, stored at write time so list endpoints can
+  // mask without selecting the raw key. Not secret — no select:false.
+  keyLast4: z.string().max(4).optional(),
   // Container names must never start with a dash (docker argv flag confusion).
   containerName: z
     .string()
@@ -59,6 +62,7 @@ export interface IWahaInstance extends Document {
   slug: string;
   baseUrl: string;
   apiKey: string;
+  keyLast4?: string;
   enabled: boolean;
   notes?: string;
   containerName?: string;
@@ -76,6 +80,7 @@ const WahaInstanceSchema = new Schema(
     slug: { type: String, required: true, unique: true, index: true, trim: true },
     baseUrl: { type: String, required: true, maxlength: 500 },
     apiKey: { type: String, required: true, maxlength: 500, select: false },
+    keyLast4: { type: String, maxlength: 4 },
     enabled: { type: Boolean, default: true },
     notes: { type: String, maxlength: 500 },
     containerName: { type: String, maxlength: 120 },

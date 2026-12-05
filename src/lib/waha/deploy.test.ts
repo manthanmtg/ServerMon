@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IWahaInstance } from '@/models/WahaInstance';
 import { DockerCommandRunner } from './docker-enrichment';
 
-const { mockFindById, mockMkdir, mockToDTO } = vi.hoisted(() => ({
+const { mockFindById, mockMkdir, mockToDTO, mockUpdateOne } = vi.hoisted(() => ({
   mockFindById: vi.fn(),
   mockMkdir: vi.fn(),
   mockToDTO: vi.fn(),
+  mockUpdateOne: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('node:fs/promises', () => ({ mkdir: mockMkdir }));
 vi.mock('@/models/WahaInstance', () => ({
-  default: { findById: mockFindById },
+  default: { findById: mockFindById, updateOne: mockUpdateOne },
   maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
 }));
 vi.mock('./service', () => ({ toWahaInstanceDTO: mockToDTO }));
@@ -42,6 +43,7 @@ function makeDoc(overrides: Partial<IWahaInstance> = {}): IWahaInstance {
 beforeEach(() => {
   vi.clearAllMocks();
   mockMkdir.mockResolvedValue(undefined);
+  mockUpdateOne.mockResolvedValue({ matchedCount: 1 });
   mockToDTO.mockImplementation((doc: IWahaInstance) => ({ id: String(doc._id) }));
 });
 
@@ -124,19 +126,58 @@ describe('deployWahaInstance', () => {
     await expect(deployWahaInstance('inst-1', { run: vi.fn() })).rejects.toThrow(/port/i);
   });
 
-  it('refuses a concurrent deploy while one is already in progress', async () => {
+  it('refuses a concurrent deploy when the atomic claim does not match', async () => {
     findByIdResolves(
       makeDoc({
         deployment: { managed: true, port: 3000, status: 'deploying', logs: [] },
         updatedAt: new Date(),
       })
     );
-    await expect(deployWahaInstance('inst-1', { run: vi.fn() })).rejects.toThrow(
+    mockUpdateOne.mockResolvedValue({ matchedCount: 0 });
+    const runMock = vi.fn();
+    await expect(deployWahaInstance('inst-1', { run: runMock })).rejects.toThrow(
       /already in progress/i
     );
+    expect(runMock).not.toHaveBeenCalled();
+    // The losing claim issued exactly the atomic claim attempt (nothing matched,
+    // so nothing was written) and never reached a final status write.
+    expect(mockUpdateOne).toHaveBeenCalledTimes(1);
+    expect(mockUpdateOne.mock.calls[0][0]).toHaveProperty('$or');
   });
 
-  it('self-heals a stale deploying state older than 45s and completes', async () => {
+  it('claims the deploy atomically with an $or filter before any status write', async () => {
+    const doc = makeDoc({
+      containerName: 'servermon-waha-primary',
+      deployment: { managed: true, port: 3000, status: 'pending', logs: [] },
+    });
+    findByIdResolves(doc);
+    const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    await deployWahaInstance('inst-1', { run: runMock }, { healthFetcher: fetcher });
+    expect(mockUpdateOne).toHaveBeenCalledTimes(2);
+    const [claimFilter, claimUpdate] = mockUpdateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown> },
+    ];
+    expect(claimFilter.$or).toEqual([
+      { 'deployment.status': { $ne: 'deploying' } },
+      { updatedAt: { $lt: expect.any(Date) } },
+    ]);
+    expect(claimUpdate.$set['deployment.status']).toBe('deploying');
+    const [, finalUpdate] = mockUpdateOne.mock.calls[1] as [
+      Record<string, unknown>,
+      {
+        $set: Record<string, unknown>;
+        $unset?: Record<string, unknown>;
+      },
+    ];
+    expect(finalUpdate.$set['deployment.status']).toBe('running');
+    expect(finalUpdate.$unset).toEqual({ lastError: 1 });
+    // Full-save clobber path must be gone: targeted updates only.
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  it('self-heals a stale deploying state older than the worst-case window and completes', async () => {
     const doc = makeDoc({
       deployment: { managed: true, port: 3000, status: 'deploying', logs: [] },
       updatedAt: new Date(Date.now() - 10 * 60_000),
@@ -145,6 +186,23 @@ describe('deployWahaInstance', () => {
     const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     await deployWahaInstance('inst-1', { run: runMock }, { healthFetcher: fetcher });
+    expect(mockUpdateOne.mock.calls[0][0]).toMatchObject({ _id: doc._id });
     expect(doc.deployment?.status).toBe('running');
+  });
+
+  it('persists computed containerName and dataPath in the final success update', async () => {
+    const doc = makeDoc({
+      deployment: { managed: true, port: 3000, status: 'pending', logs: [] },
+    });
+    findByIdResolves(doc);
+    const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    await deployWahaInstance('inst-1', { run: runMock }, { healthFetcher: fetcher });
+    const [, finalUpdate] = mockUpdateOne.mock.calls[1] as [
+      Record<string, unknown>,
+      { $set: Record<string, unknown> },
+    ];
+    expect(finalUpdate.$set.containerName).toBe('servermon-waha-primary');
+    expect(finalUpdate.$set['deployment.dataPath']).toContain('/waha');
   });
 });

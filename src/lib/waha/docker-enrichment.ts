@@ -67,11 +67,15 @@ export async function findWahaContainer(
       return notFound;
     }
     const lines = parseDockerPsOutput(result.output);
-    const match =
-      (containerName ? lines.find((line) => line.Names === containerName) : undefined) ??
-      lines.find(
-        (line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`)
-      );
+    // When a container name is configured, match ONLY by exact name: a
+    // named-but-missing container must report not-found, never inherit the
+    // state of some other local WAHA container. The image-prefix fallback is
+    // only for instances without a configured name.
+    const match = containerName
+      ? lines.find((line) => line.Names === containerName)
+      : lines.find(
+          (line) => typeof line.Image === 'string' && line.Image.startsWith(`${WAHA_IMAGE}:`)
+        );
     if (!match) return notFound;
     return {
       containerFound: true,
