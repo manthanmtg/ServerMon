@@ -1,3 +1,4 @@
+import { browserModule } from './browser/module';
 import { pythonEnvironmentsModule } from './python-environments/module';
 import { scriptRunnerModule } from './script-runner/module';
 import { Module } from '@/types/module';
@@ -42,6 +43,7 @@ export const coreModules: Module[] = [
   logsModule,
   metricsModule,
   fileBrowserModule,
+  browserModule,
   dockerModule,
   guideModule,
   servicesModule,

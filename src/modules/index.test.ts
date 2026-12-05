@@ -97,8 +97,8 @@ describe('coreModules registry', () => {
     });
   });
 
-  it('includes exactly 32 modules', () => {
-    expect(coreModules).toHaveLength(32);
+  it('includes exactly 33 modules', () => {
+    expect(coreModules).toHaveLength(33);
   });
 
   it('every module with widgets has valid widget objects', () => {
