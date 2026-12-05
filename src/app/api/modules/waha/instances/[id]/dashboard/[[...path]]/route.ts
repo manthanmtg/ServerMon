@@ -9,6 +9,9 @@ export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:waha:dashboard');
 
+// Cap for proxied HTML that must be buffered for <base href> injection (5 MiB).
+const MAX_HTML_BUFFER_BYTES = 5_000_000;
+
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'content-encoding',
@@ -21,9 +24,11 @@ const HOP_BY_HOP_HEADERS = new Set([
   'trailer',
   'transfer-encoding',
   'upgrade',
-  // Frame-busting / CSP headers must not survive the proxy or the dashboard
-  // would refuse to render inside ServerMon's iframe.
+  // Frame-busting / CSP headers must not survive the proxy: upstream CSP/XFO
+  // would refuse to render inside ServerMon's iframe, and upstream set-cookie
+  // would plant (or toss) cookies on ServerMon's own origin.
   'content-security-policy',
+  'set-cookie',
   'x-frame-options',
 ]);
 
@@ -126,8 +131,20 @@ async function proxyDashboardRequest(
       // HTML must be buffered to inject <base href>; everything else streams.
       // The base href is the proxy root, so relative dashboard URLs resolve to
       // proxy segments that map back to upstream /dashboard/<segment>.
+      // Best-effort size guard: refuse to buffer a huge HTML body (when the
+      // upstream reports content-length). Without content-length we proceed —
+      // a streaming-read limit is out of scope here.
+      const contentLength = Number(upstream.headers.get('content-length'));
+      if (Number.isFinite(contentLength) && contentLength > MAX_HTML_BUFFER_BYTES) {
+        return NextResponse.json({ error: 'WAHA dashboard response too large' }, { status: 502 });
+      }
       const html = await upstream.text();
       const injected = html.replace(/<head([^>]*)>/i, `<head$1><base href="${proxyBasePath}/">`);
+      // Sandboxed preview: the injected HTML is served from ServerMon's own
+      // origin, so a compromised WAHA server must never be able to run scripts
+      // with the admin's cookies. `sandbox` (without allow-scripts) renders the
+      // document inert — the primary dashboard path is the 307 redirect above.
+      headers.set('content-security-policy', 'sandbox');
       return new Response(injected, { status: upstream.status, headers });
     }
     return new Response(upstream.body, {
@@ -136,9 +153,10 @@ async function proxyDashboardRequest(
       headers,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to proxy WAHA dashboard';
-    log.error('WAHA dashboard proxy failed', message);
-    return NextResponse.json({ error: message }, { status: 502 });
+    log.error('WAHA dashboard proxy failed', error);
+    // Generic message: raw transport/driver error text must never reach the
+    // client from this admin-origin proxy.
+    return NextResponse.json({ error: 'Failed to proxy WAHA dashboard' }, { status: 502 });
   }
 }
 

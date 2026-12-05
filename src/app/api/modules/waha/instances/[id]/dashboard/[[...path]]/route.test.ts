@@ -112,6 +112,52 @@ describe('dashboard route', () => {
     expect(text).toContain('<base href="/api/modules/waha/instances/inst-1/dashboard/">');
   });
 
+  it('serves proxied HTML with a script-blocking sandbox CSP', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('<html><head></head><body>ok</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }),
+    });
+    // `sandbox` with NO allow-scripts: the proxied view is an inert preview so
+    // upstream HTML can never execute same-origin with the admin's cookies.
+    expect(res.headers.get('content-security-policy')).toBe('sandbox');
+  });
+
+  it('strips upstream set-cookie headers from proxied responses', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('ok', {
+        status: 200,
+        headers: { 'content-type': 'text/plain', 'set-cookie': 'evil=1' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('returns 502 for an oversized HTML response', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('<html><head></head></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html', 'content-length': '6000000' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }),
+    });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe('WAHA dashboard response too large');
+  });
+
   it('returns 404 for a missing instance', async () => {
     findByIdResolves(null);
     const res = await GET(new Request('http://localhost/x'), {
@@ -230,12 +276,15 @@ describe('dashboard route', () => {
     expect(await res.text()).toBe('binary-bytes');
   });
 
-  it('returns 502 when the upstream fetch fails', async () => {
+  it('returns 502 with a generic message when the upstream fetch fails', async () => {
     findByIdResolves(makeInstance());
-    mockFetch.mockRejectedValue(new Error('boom'));
+    mockFetch.mockRejectedValue(new Error('CastError: malformed upstream response'));
     const res = await GET(new Request('http://localhost/x'), {
       params: Promise.resolve({ id: 'inst-1', path: ['assets'] }),
     });
     expect(res.status).toBe(502);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to proxy WAHA dashboard');
+    expect(JSON.stringify(json)).not.toContain('CastError');
   });
 });
