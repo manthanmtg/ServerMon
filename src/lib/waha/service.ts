@@ -2,7 +2,11 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import connectDB from '@/lib/db';
-import WahaInstance, { IWahaInstance, maskApiKey } from '@/models/WahaInstance';
+import WahaInstance, {
+  IWahaInstance,
+  WahaInstanceZodSchema,
+  maskApiKey,
+} from '@/models/WahaInstance';
 import type {
   WahaInstanceDTO,
   WahaSession,
@@ -128,37 +132,44 @@ export async function createWahaInstance(
   const parsed = WahaCreateSchema.parse(input);
   if (parsed.mode === 'connect') {
     const slug = await uniqueWahaSlug(sanitizeWahaSlug(parsed.name));
-    const doc = await WahaInstance.create({
-      name: parsed.name,
-      slug,
-      baseUrl: parsed.baseUrl,
-      apiKey: parsed.apiKey,
-      keyLast4: parsed.apiKey.slice(-4),
-      notes: parsed.notes,
-      containerName: parsed.containerName,
-    });
+    // WahaInstanceZodSchema.parse guards the write with the model's own
+    // constraints (baseUrl grammar, containerName argv safety, keyLast4 cap);
+    // the mongoose schema remains the persistence-layer backstop.
+    const doc = await WahaInstance.create(
+      WahaInstanceZodSchema.parse({
+        name: parsed.name,
+        slug,
+        baseUrl: parsed.baseUrl,
+        apiKey: parsed.apiKey,
+        keyLast4: parsed.apiKey.slice(-4),
+        notes: parsed.notes,
+        containerName: parsed.containerName,
+      })
+    );
     return toWahaInstanceDTO(doc as IWahaInstance);
   }
   const slug = await uniqueWahaSlug(sanitizeWahaSlug(parsed.name));
   const bindAddress = parsed.bindAll ? '0.0.0.0' : '127.0.0.1';
   const apiKey = generateWahaApiKey();
-  const doc = await WahaInstance.create({
-    name: parsed.name,
-    slug,
-    baseUrl:
-      bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
-    apiKey,
-    keyLast4: apiKey.slice(-4),
-    notes: parsed.notes,
-    deployment: {
-      managed: true,
-      bindAddress,
-      port: parsed.port,
-      imageTag: parsed.imageTag,
-      status: 'pending',
-      logs: [],
-    },
-  });
+  const doc = await WahaInstance.create(
+    WahaInstanceZodSchema.parse({
+      name: parsed.name,
+      slug,
+      baseUrl:
+        bindAddress === '0.0.0.0' ? getLanBaseUrl(parsed.port) : `http://127.0.0.1:${parsed.port}`,
+      apiKey,
+      keyLast4: apiKey.slice(-4),
+      notes: parsed.notes,
+      deployment: {
+        managed: true,
+        bindAddress,
+        port: parsed.port,
+        imageTag: parsed.imageTag,
+        status: 'pending',
+        logs: [],
+      },
+    })
+  );
   return toWahaInstanceDTO(doc as IWahaInstance, { includeApiKey: true });
 }
 

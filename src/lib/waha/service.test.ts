@@ -47,16 +47,20 @@ vi.mock('./docker-enrichment', async (importOriginal) => {
   return { ...actual, findWahaContainer: mockFindContainer };
 });
 
-vi.mock('@/models/WahaInstance', () => ({
-  default: {
-    findOne: mockFindOne,
-    findById: mockFindById,
-    create: mockCreate,
-    find: mockFind,
-    updateOne: mockUpdateOne,
-  },
-  maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
-}));
+vi.mock('@/models/WahaInstance', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/models/WahaInstance')>();
+  return {
+    ...actual,
+    default: {
+      findOne: mockFindOne,
+      findById: mockFindById,
+      create: mockCreate,
+      find: mockFind,
+      updateOne: mockUpdateOne,
+    },
+    maskApiKey: (key: string) => (key.length <= 4 ? '••••' : `••••${key.slice(-4)}`),
+  };
+});
 
 import {
   WahaCreateSchema,
@@ -245,6 +249,9 @@ describe('createWahaInstance (connect)', () => {
     expect(dto.slug).toBe('primary');
     const payload = mockCreate.mock.calls[0][0] as Record<string, unknown>;
     expect(payload.keyLast4).toBe('1234');
+    // The create payload is the Zod-parsed object (guard wired into the write
+    // path), so schema defaults such as `enabled` are applied before persisting.
+    expect(payload.enabled).toBe(true);
   });
 });
 

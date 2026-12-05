@@ -77,7 +77,17 @@ export interface IWahaInstance extends Document {
 const WahaInstanceSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
-    slug: { type: String, required: true, unique: true, index: true, trim: true },
+    // Persistence-layer backstop for the slug grammar (mirrored in
+    // WahaInstanceZodSchema): a slug like "Bad Slug!" must never persist even
+    // when written by a path that skipped the Zod guard.
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      index: true,
+      trim: true,
+      match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    },
     baseUrl: { type: String, required: true, maxlength: 500 },
     apiKey: { type: String, required: true, maxlength: 500, select: false },
     keyLast4: { type: String, maxlength: 4 },
