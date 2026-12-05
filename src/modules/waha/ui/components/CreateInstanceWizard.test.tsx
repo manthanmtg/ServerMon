@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import CreateInstanceWizard, { MAX_POLLS } from './CreateInstanceWizard';
 
 const fetchMock = vi.fn();
@@ -215,21 +215,39 @@ describe('CreateInstanceWizard', () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
       .mockResolvedValue(jsonResponse({ accepted: true }, 202));
-    const onCompleted = vi.fn();
-    render(
-      <CreateInstanceWizard
-        open
-        onOpenChange={() => {}}
-        onCompleted={onCompleted}
-        pollIntervalMs={10}
-      />
-    );
-    walkToDeploy();
-    await waitFor(() => expect(screen.getByText(/still pending/i)).toBeInTheDocument(), {
-      timeout: 5000,
-    });
-    expect(onCompleted).toHaveBeenCalledTimes(1);
-  });
+    // Fake timers: 90 polls at 10ms would take ~1s of real time with racy
+    // timing; advancing the fake clock makes the exhaustion deterministic.
+    vi.useFakeTimers();
+    try {
+      const onCompleted = vi.fn();
+      render(
+        <CreateInstanceWizard
+          open
+          onOpenChange={() => {}}
+          onCompleted={onCompleted}
+          pollIntervalMs={10}
+        />
+      );
+      walkToDeploy();
+      // Flush the create → deploy → first poll chain, then advance the fake
+      // clock until the terminal state. advanceTimersByTimeAsync also awaits
+      // pending promise flushes between advances; each advance is wrapped in
+      // act so React processes the polled state updates.
+      const advance = async (ms: number) => {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      };
+      await advance(0);
+      for (let i = 0; i < MAX_POLLS + 2 && !screen.queryByText(/still pending/i); i += 1) {
+        await advance(10);
+      }
+      expect(screen.getByText(/still pending/i)).toBeInTheDocument();
+      expect(onCompleted).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 15000);
 
   it('stops polling with a distinct message when the instance was deleted', async () => {
     fetchMock

@@ -82,7 +82,7 @@ ServerMon is a self-hosted server monitoring platform built with Next.js 16.1 (A
 1. Create `module.ts` with the `Module` interface.
 2. Create UI in `ui/` subfolder.
 3. Register the widget in `src/components/modules/ModuleWidgetRegistry.tsx`.
-4. Add the nav entry in `src/components/layout/ProShell.tsx` `navGroups`.
+4. Add the nav entry in `src/components/layout/navigation.ts` `navGroups`.
 5. Create the page route in `src/app/<name>/page.tsx` wrapped in `<ProShell>`.
 6. Run `pnpm check` to verify.
 
