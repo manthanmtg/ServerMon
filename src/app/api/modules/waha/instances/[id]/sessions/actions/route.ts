@@ -34,15 +34,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const message = error instanceof Error ? error.message : 'Failed to run WAHA session action';
     log.error('WAHA session action failed', error);
     // Prefer the typed WAHA client status; instance lookups still map via
-    // message text, and any other upstream failure is a bad gateway.
-    const status =
-      error instanceof WahaHttpError
-        ? error.statusCode === 404
-          ? 404
-          : 502
-        : message.includes('not found')
-          ? 404
-          : 502;
-    return NextResponse.json({ error: message }, { status });
+    // message text, and any other upstream failure is a bad gateway. The
+    // fallback path returns a generic message so raw internal error text
+    // (driver/transport strings) never reaches clients.
+    if (error instanceof WahaHttpError) {
+      return NextResponse.json(
+        { error: message },
+        { status: error.statusCode === 404 ? 404 : 502 }
+      );
+    }
+    const status = message.includes('not found') ? 404 : 502;
+    return NextResponse.json(
+      { error: status === 404 ? message : 'Failed to run WAHA session action' },
+      { status }
+    );
   }
 }

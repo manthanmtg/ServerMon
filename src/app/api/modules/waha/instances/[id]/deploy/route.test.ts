@@ -34,3 +34,12 @@ it('returns 401 without an admin session', async () => {
   const res = await POST(new Request('http://localhost/x', { method: 'POST' }), { params });
   expect(res.status).toBe(401);
 });
+
+it('returns 500 with a generic message on enqueue failure', async () => {
+  mockGetSession.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+  const res = await POST(new Request('http://localhost/x', { method: 'POST' }), { params });
+  expect(res.status).toBe(500);
+  const json = await res.json();
+  expect(json.error).toBe('Failed to enqueue WAHA deploy');
+  expect(JSON.stringify(json)).not.toContain('CastError');
+});

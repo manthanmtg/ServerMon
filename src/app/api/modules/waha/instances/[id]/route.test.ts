@@ -73,6 +73,17 @@ describe('PATCH /api/modules/waha/instances/[id]', () => {
     });
     expect(res.status).toBe(401);
   });
+
+  it('returns 500 with a generic message on unexpected failure', async () => {
+    mockUpdate.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+    const res = await PATCH(new Request('http://localhost/x', { method: 'PATCH', body: '{}' }), {
+      params,
+    });
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to update WAHA instance');
+    expect(JSON.stringify(json)).not.toContain('CastError');
+  });
 });
 
 describe('DELETE /api/modules/waha/instances/[id]', () => {
@@ -81,5 +92,14 @@ describe('DELETE /api/modules/waha/instances/[id]', () => {
     const res = await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), { params });
     expect(res.status).toBe(200);
     expect((await res.json()).message).toContain('Removed');
+  });
+
+  it('returns 500 with a generic message on unexpected failure', async () => {
+    mockDelete.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+    const res = await DELETE(new Request('http://localhost/x', { method: 'DELETE' }), { params });
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to delete WAHA instance');
+    expect(JSON.stringify(json)).not.toContain('CastError');
   });
 });

@@ -15,6 +15,9 @@ export interface WahaClientOptions {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+// Cap for the QR PNG body buffered into memory (2 MiB).
+const MAX_QR_BUFFER_BYTES = 2_000_000;
+
 export class WahaHttpError extends Error {
   statusCode: number;
   constructor(statusCode: number, message: string) {
@@ -67,6 +70,10 @@ async function wahaRequestJson<T>(
   init: { method?: string; body?: unknown } = {}
 ): Promise<T> {
   const base = normalizeWahaBaseUrl(opts.baseUrl);
+  // redirect: 'manual' — fetch only strips Authorization on cross-origin
+  // redirects, so a followed redirect would re-send our X-Api-Key to any
+  // redirect target. Manual redirects surface as opaqueredirect (status 0,
+  // ok=false) and fall through the normal failure paths.
   const response = await resilientFetch(`${base}${path}`, {
     method: init.method ?? 'GET',
     headers: {
@@ -74,6 +81,7 @@ async function wahaRequestJson<T>(
       ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    redirect: 'manual',
     timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
   });
   if (!response.ok) {
@@ -98,6 +106,7 @@ export async function wahaHealth(opts: WahaClientOptions): Promise<WahaHealthRes
   const base = normalizeWahaBaseUrl(opts.baseUrl);
   const response = await resilientFetch(`${base}/health`, {
     headers: buildHeaders(opts.apiKey),
+    redirect: 'manual',
     timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
   });
   return { ok: response.ok, status: response.status };
@@ -130,13 +139,24 @@ export async function wahaQrImage(opts: WahaClientOptions, session: string): Pro
   const base = normalizeWahaBaseUrl(opts.baseUrl);
   const response = await resilientFetch(
     `${base}/api/${encodeURIComponent(session)}/auth/qr?format=image`,
-    { headers: buildHeaders(opts.apiKey), timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS }
+    {
+      headers: buildHeaders(opts.apiKey),
+      redirect: 'manual',
+      timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
+    }
   );
   if (!response.ok) {
     throw new WahaHttpError(
       response.status,
       `WAHA QR for session ${session} failed: HTTP ${response.status}`
     );
+  }
+  // Best-effort size guard: refuse to buffer a huge QR body (when the upstream
+  // reports content-length). Without content-length we proceed — a
+  // streaming-read limit is out of scope here.
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_QR_BUFFER_BYTES) {
+    throw new WahaHttpError(response.status, 'WAHA QR response too large');
   }
   return new Uint8Array(await response.arrayBuffer());
 }

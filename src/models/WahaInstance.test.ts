@@ -26,6 +26,55 @@ describe('WahaInstanceZodSchema', () => {
     ).toThrow();
   });
 
+  it.each(['file:///etc/passwd', 'ws://x', 'javascript:alert(1)', 'http://user:pass@host'])(
+    'rejects unsafe baseUrl scheme or embedded credentials: %s',
+    (baseUrl) => {
+      expect(() =>
+        WahaInstanceZodSchema.parse({ name: 'x', slug: 'x', baseUrl, apiKey: 'k' })
+      ).toThrow();
+    }
+  );
+
+  it('accepts http(s) baseUrls', () => {
+    expect(() =>
+      WahaInstanceZodSchema.parse({
+        name: 'x',
+        slug: 'x',
+        baseUrl: 'http://127.0.0.1:3000',
+        apiKey: 'k',
+      })
+    ).not.toThrow();
+    expect(() =>
+      WahaInstanceZodSchema.parse({
+        name: 'x',
+        slug: 'x',
+        baseUrl: 'https://waha.example.com',
+        apiKey: 'k',
+      })
+    ).not.toThrow();
+  });
+
+  it('rejects container names that could be parsed as docker flags', () => {
+    expect(() =>
+      WahaInstanceZodSchema.parse({
+        name: 'x',
+        slug: 'x',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: '--volumes',
+      })
+    ).toThrow();
+    expect(() =>
+      WahaInstanceZodSchema.parse({
+        name: 'x',
+        slug: 'x',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: 'servermon-waha-primary',
+      })
+    ).not.toThrow();
+  });
+
   it('accepts a managed deployment sub-document', () => {
     const parsed = WahaInstanceZodSchema.parse({
       name: 'Deployed',

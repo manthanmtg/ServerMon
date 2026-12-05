@@ -64,4 +64,13 @@ describe('POST .../sessions/actions', () => {
     const res = await POST(makeRequest({ session: 'default', action: 'start' }), { params });
     expect(res.status).toBe(404);
   });
+
+  it('returns a generic message (not raw internals) on unexpected failure', async () => {
+    mockRunAction.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+    const res = await POST(makeRequest({ session: 'default', action: 'start' }), { params });
+    expect(res.status).toBe(502);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to run WAHA session action');
+    expect(JSON.stringify(json)).not.toContain('CastError');
+  });
 });

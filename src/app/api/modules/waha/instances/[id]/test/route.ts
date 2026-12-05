@@ -16,9 +16,13 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const result = await checkWahaInstanceHealth(id);
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to check WAHA health';
     log.error('WAHA health check failed', error);
+    const message = error instanceof Error ? error.message : 'Failed to check WAHA health';
     const status = message.includes('not found') ? 404 : 500;
-    return NextResponse.json({ error: message }, { status });
+    // Generic 500 message: raw driver/internal error text never reaches clients.
+    return NextResponse.json(
+      { error: status === 500 ? 'Failed to check WAHA health' : message },
+      { status }
+    );
   }
 }

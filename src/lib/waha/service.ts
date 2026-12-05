@@ -23,14 +23,20 @@ import {
   getWahaRoot,
   sanitizeWahaSlug,
 } from './paths';
+import { wahaBaseUrlSchema } from './url';
+
+// Container names are passed as argv elements to docker; a name like
+// `--volumes` would be parsed as a flag. Anchor the name to a leading
+// alphanumeric so it can never start with a dash.
+const WAHA_CONTAINER_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
 const ConnectSchema = z.object({
   mode: z.literal('connect'),
   name: z.string().min(1).max(120).trim(),
-  baseUrl: z.string().url().max(500),
+  baseUrl: wahaBaseUrlSchema,
   apiKey: z.string().min(1).max(500),
   notes: z.string().max(500).optional(),
-  containerName: z.string().max(120).optional(),
+  containerName: z.string().max(120).regex(WAHA_CONTAINER_NAME_REGEX).optional(),
 });
 
 const DeploySchema = z.object({
@@ -50,11 +56,11 @@ export const WahaCreateSchema = z.discriminatedUnion('mode', [ConnectSchema, Dep
 
 export const WahaUpdateSchema = z.object({
   name: z.string().min(1).max(120).trim().optional(),
-  baseUrl: z.string().url().max(500).optional(),
+  baseUrl: wahaBaseUrlSchema.optional(),
   apiKey: z.string().min(1).max(500).optional(),
   enabled: z.boolean().optional(),
   notes: z.string().max(500).nullable().optional(),
-  containerName: z.string().max(120).nullable().optional(),
+  containerName: z.string().max(120).regex(WAHA_CONTAINER_NAME_REGEX).nullable().optional(),
 });
 
 export function toWahaInstanceDTO(
@@ -181,7 +187,7 @@ export async function deleteWahaInstance(
   let message = `Removed WAHA instance ${doc.name}`;
   if (doc.deployment?.managed) {
     const containerName = doc.containerName ?? getWahaContainerName(doc.slug);
-    const containerResult = await runner.run(['rm', '-f', containerName]);
+    const containerResult = await runner.run(['rm', '-f', '--', containerName]);
     if (containerResult.code === 0 || /No such container/i.test(containerResult.output)) {
       message += ` and container ${containerName}`;
     } else {

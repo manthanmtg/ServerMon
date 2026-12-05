@@ -39,3 +39,12 @@ it('maps not-found to 404', async () => {
   const res = await POST(new Request('http://localhost/x', { method: 'POST' }), { params });
   expect(res.status).toBe(404);
 });
+
+it('returns 500 with a generic message on unexpected failure', async () => {
+  mockCheck.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+  const res = await POST(new Request('http://localhost/x', { method: 'POST' }), { params });
+  expect(res.status).toBe(500);
+  const json = await res.json();
+  expect(json.error).toBe('Failed to check WAHA health');
+  expect(JSON.stringify(json)).not.toContain('CastError');
+});

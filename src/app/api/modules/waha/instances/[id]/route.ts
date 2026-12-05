@@ -27,7 +27,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const message = error instanceof Error ? error.message : 'Failed to update WAHA instance';
     log.error('Failed to update WAHA instance', error);
     const status = message.includes('not found') ? 404 : 500;
-    return NextResponse.json({ error: message }, { status });
+    // Generic 500 message: raw driver/internal error text never reaches clients.
+    return NextResponse.json(
+      { error: status === 500 ? 'Failed to update WAHA instance' : message },
+      { status }
+    );
   }
 }
 
@@ -43,6 +47,10 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const message = error instanceof Error ? error.message : 'Failed to delete WAHA instance';
     log.error('Failed to delete WAHA instance', error);
     const status = message.includes('not found') ? 404 : 500;
-    return NextResponse.json({ error: message }, { status });
+    // Generic 500 message: raw driver/internal error text never reaches clients.
+    return NextResponse.json(
+      { error: status === 500 ? 'Failed to delete WAHA instance' : message },
+      { status }
+    );
   }
 }

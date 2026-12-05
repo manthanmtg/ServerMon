@@ -30,6 +30,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         : message.includes('not found')
           ? 404
           : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json(
+      { error: status === 500 ? 'Failed to fetch WAHA sessions' : message },
+      { status }
+    );
   }
 }

@@ -51,6 +51,7 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: message }, { status: 500 });
+    // Generic 500 message: raw driver/internal error text never reaches clients.
+    return NextResponse.json({ error: 'Failed to create WAHA instance' }, { status: 500 });
   }
 }

@@ -53,10 +53,13 @@ describe('GET /api/modules/waha/instances', () => {
     expect(JSON.stringify(json)).not.toContain('"apiKey"');
   });
 
-  it('returns 500 on service failure', async () => {
-    mockList.mockRejectedValue(new Error('db down'));
+  it('returns 500 with a generic message on service failure', async () => {
+    mockList.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
     const res = await GET();
     expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to list WAHA instances');
+    expect(JSON.stringify(json)).not.toContain('CastError');
   });
 });
 
@@ -95,5 +98,16 @@ describe('POST /api/modules/waha/instances', () => {
     const json = await res.json();
     expect(json.error).toBe('A WAHA instance with that name already exists');
     expect(JSON.stringify(json)).not.toContain('E11000');
+  });
+
+  it('returns 500 with a generic message on unexpected service failure', async () => {
+    mockCreate.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+    const res = await POST(
+      makeRequest({ mode: 'connect', name: 'A', baseUrl: 'http://x', apiKey: 'k' })
+    );
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to create WAHA instance');
+    expect(JSON.stringify(json)).not.toContain('CastError');
   });
 });

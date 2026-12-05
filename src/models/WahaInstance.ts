@@ -22,11 +22,21 @@ export const WahaInstanceZodSchema = z.object({
     .max(120)
     .trim()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  baseUrl: z.string().url().max(500),
+  // Same policy as src/lib/waha/url.ts (kept inline here): http(s) only,
+  // no embedded credentials (user:pass@), anchored from the scheme.
+  baseUrl: z
+    .string()
+    .regex(/^https?:\/\/(?!.*@)[^/\s]+/i)
+    .max(500),
   apiKey: z.string().min(1).max(500),
   enabled: z.boolean().default(true),
   notes: z.string().max(500).optional(),
-  containerName: z.string().max(120).optional(),
+  // Container names must never start with a dash (docker argv flag confusion).
+  containerName: z
+    .string()
+    .max(120)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/)
+    .optional(),
   deployment: WahaDeploymentZodSchema.optional(),
   lastHealthAt: z.date().optional(),
   lastHealthy: z.boolean().optional(),

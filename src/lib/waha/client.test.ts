@@ -120,3 +120,54 @@ describe('mock mode', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('redirect handling', () => {
+  // fetch only strips Authorization on cross-origin redirects, so a followed
+  // redirect would re-send our X-Api-Key to any redirect target. Every WAHA
+  // request must therefore use redirect: 'manual'.
+  it('always requests redirect: manual so the API key is never forwarded to redirect targets', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response('[]', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await wahaHealth(opts);
+    await wahaListSessions(opts);
+    await wahaSessionAction(opts, 'default', 'start');
+    await wahaQrImage(opts, 'default');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    for (const call of fetchMock.mock.calls) {
+      expect((call[1] as RequestInit).redirect).toBe('manual');
+    }
+  });
+});
+
+describe('wahaQrImage size cap', () => {
+  it('rejects an oversized QR response before buffering', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { 'content-length': '6000000' },
+        })
+      )
+    );
+    await expect(wahaQrImage(opts, 'default')).rejects.toThrow(/WAHA QR response too large/);
+  });
+
+  it('buffers normally-sized QR responses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { 'content-length': '3' },
+        })
+      )
+    );
+    await expect(wahaQrImage(opts, 'default')).resolves.toEqual(new Uint8Array([1, 2, 3]));
+  });
+});

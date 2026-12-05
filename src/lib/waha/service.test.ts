@@ -138,6 +138,82 @@ describe('WahaCreateSchema', () => {
   });
 });
 
+describe('baseUrl validation', () => {
+  it('accepts plain http(s) URLs', () => {
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'http://127.0.0.1:3000',
+        apiKey: 'k',
+      })
+    ).not.toThrow();
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'https://waha.example.com',
+        apiKey: 'k',
+      })
+    ).not.toThrow();
+  });
+
+  it.each([
+    'file:///etc/passwd',
+    'ws://127.0.0.1:3000',
+    'javascript:alert(1)',
+    'http://user:pass@host',
+  ])('rejects unsafe baseUrl %s', (baseUrl) => {
+    expect(() =>
+      WahaCreateSchema.parse({ mode: 'connect', name: 'A', baseUrl, apiKey: 'k' })
+    ).toThrow();
+  });
+});
+
+describe('containerName validation', () => {
+  it('accepts conventional docker container names', () => {
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: 'servermon-waha-primary_1.2',
+      })
+    ).not.toThrow();
+  });
+
+  it('rejects names that could be parsed as docker flags or argv tricks', () => {
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: '--volumes',
+      })
+    ).toThrow();
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: '-f',
+      })
+    ).toThrow();
+    expect(() =>
+      WahaCreateSchema.parse({
+        mode: 'connect',
+        name: 'A',
+        baseUrl: 'http://x',
+        apiKey: 'k',
+        containerName: 'name with spaces',
+      })
+    ).toThrow();
+  });
+});
+
 describe('listWahaInstances', () => {
   it('returns DTOs with masked keys and no raw key', async () => {
     findResolves([makeDoc()]);
@@ -227,7 +303,9 @@ describe('deleteWahaInstance', () => {
     findByIdResolves(doc);
     const runMock = vi.fn().mockResolvedValue({ code: 0, output: '' });
     const result = await deleteWahaInstance('inst-1', { run: runMock });
-    expect(runMock).toHaveBeenCalledWith(['rm', '-f', 'servermon-waha-primary']);
+    // `--` terminates docker's option parsing so a stored container name can
+    // never be interpreted as a flag.
+    expect(runMock).toHaveBeenCalledWith(['rm', '-f', '--', 'servermon-waha-primary']);
     expect(mockRm).toHaveBeenCalledWith('/var/lib/servermon/waha/primary/sessions', {
       recursive: true,
       force: true,

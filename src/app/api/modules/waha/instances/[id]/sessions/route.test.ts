@@ -58,4 +58,13 @@ describe('GET .../sessions', () => {
     const res = await GET(new Request('http://localhost/x'), { params });
     expect(res.status).toBe(404);
   });
+
+  it('returns 500 with a generic message on unexpected failure', async () => {
+    mockSnapshot.mockRejectedValue(new Error('CastError: malformed id "zzz" at path "_id"'));
+    const res = await GET(new Request('http://localhost/x'), { params });
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to fetch WAHA sessions');
+    expect(JSON.stringify(json)).not.toContain('CastError');
+  });
 });
