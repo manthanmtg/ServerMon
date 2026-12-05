@@ -70,7 +70,9 @@ describe('InstanceFormDialog', () => {
 
   it('does not offer a connection test in create mode', () => {
     render(<InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /test saved connection/i })
+    ).not.toBeInTheDocument();
   });
 
   it('tests the connection in edit mode and renders a healthy result', async () => {
@@ -83,9 +85,25 @@ describe('InstanceFormDialog', () => {
     render(
       <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    fireEvent.click(screen.getByRole('button', { name: /test saved connection/i }));
     expect(await screen.findByText('Connection healthy')).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/modules/waha/instances/inst-1/test');
+  });
+
+  it('disables the saved-connection test while a new API key is typed', () => {
+    render(
+      <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
+    );
+    const button = screen.getByRole('button', { name: /test saved connection/i });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute(
+      'title',
+      'Clear the API key field to test the stored connection'
+    );
+    fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: 'new-secret' } });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^api key/i), { target: { value: '' } });
+    expect(button).toBeEnabled();
   });
 
   it('renders the error when the connection test request fails', async () => {
@@ -97,7 +115,7 @@ describe('InstanceFormDialog', () => {
     render(
       <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    fireEvent.click(screen.getByRole('button', { name: /test saved connection/i }));
     expect(await screen.findByText('WAHA unreachable')).toBeInTheDocument();
   });
 
@@ -110,7 +128,7 @@ describe('InstanceFormDialog', () => {
     render(
       <InstanceFormDialog open onOpenChange={() => {}} onSave={vi.fn()} instance={instance} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /test connection/i }));
+    fireEvent.click(screen.getByRole('button', { name: /test saved connection/i }));
     expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
   });
 

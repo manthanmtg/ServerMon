@@ -70,9 +70,10 @@ function WahaPageInner() {
       ? {
           name: values.name,
           baseUrl: values.baseUrl,
-          enabled: instance.enabled,
-          notes: values.notes || undefined,
-          containerName: values.containerName || undefined,
+          // Nullable update schema: send null so cleared optional fields are
+          // actually cleared instead of silently keeping the stored value.
+          notes: values.notes || null,
+          containerName: values.containerName || null,
           ...(values.apiKey ? { apiKey: values.apiKey } : {}),
         }
       : {
@@ -134,6 +135,28 @@ function WahaPageInner() {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       toast({ title: `Connected but unreachable: ${message}`, variant: 'warning' });
+    }
+  };
+
+  const handleDeploy = async (instance: WahaInstanceDTO) => {
+    try {
+      const response = await resilientFetch(`/api/modules/waha/instances/${instance.id}/deploy`, {
+        method: 'POST',
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 0,
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error || `HTTP ${response.status}`);
+      }
+      toast({ title: 'Deploy queued', variant: 'default' });
+      await refresh();
+    } catch (error: unknown) {
+      toast({
+        title: 'Failed to queue deploy',
+        description: error instanceof Error ? error.message : String(error),
+        variant: 'destructive',
+      });
     }
   };
 
@@ -227,6 +250,9 @@ function WahaPageInner() {
         onDelete={setDeleting}
         onToggleEnabled={handleToggleEnabled}
         onOpenDashboard={openDashboard}
+        onDeploy={(instance) => {
+          void handleDeploy(instance);
+        }}
         onCreate={() => {
           setEditing(null);
           setFormOpen(true);

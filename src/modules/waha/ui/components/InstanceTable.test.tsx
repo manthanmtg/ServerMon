@@ -65,3 +65,50 @@ it('emits sessions and delete actions', () => {
   fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
   expect(handlers.onDelete).toHaveBeenCalledWith(instance);
 });
+
+it('shows a Deploy action and Pending badge for a managed pending row', () => {
+  const onDeploy = vi.fn();
+  const pendingRow: WahaInstanceDTO = {
+    ...instance,
+    deployment: { managed: true, port: 3000, status: 'pending', logs: [] },
+  };
+  render(
+    <InstanceTable instances={[pendingRow]} loading={false} onDeploy={onDeploy} {...handlers} />
+  );
+  expect(screen.getByText('Pending')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^deploy$/i }));
+  expect(onDeploy).toHaveBeenCalledWith(pendingRow);
+});
+
+it('shows a Deploy action for a managed failed row', () => {
+  const failedRow: WahaInstanceDTO = {
+    ...instance,
+    deployment: { managed: true, port: 3000, status: 'failed', logs: [] },
+  };
+  render(
+    <InstanceTable instances={[failedRow]} loading={false} onDeploy={() => {}} {...handlers} />
+  );
+  expect(screen.getByRole('button', { name: /^deploy$/i })).toBeInTheDocument();
+  expect(screen.getByText('Deploy failed')).toBeInTheDocument();
+});
+
+it('hides the Deploy action for non-retryable rows', () => {
+  // Managed + running, and unmanaged + failed: neither is retryable.
+  const runningRow: WahaInstanceDTO = { ...instance, deployment: instance.deployment };
+  const unmanagedFailedRow: WahaInstanceDTO = {
+    ...instance,
+    id: 'inst-2',
+    name: 'External',
+    deployment: { managed: false, status: 'failed' },
+  };
+  render(
+    <InstanceTable
+      instances={[runningRow, unmanagedFailedRow]}
+      loading={false}
+      onDeploy={() => {}}
+      {...handlers}
+    />
+  );
+  expect(screen.queryByRole('button', { name: /^deploy$/i })).not.toBeInTheDocument();
+  expect(screen.queryByText('Deploy failed')).toBeInTheDocument();
+});

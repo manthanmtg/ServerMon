@@ -15,6 +15,8 @@ interface InstanceTableProps {
   onOpenDashboard: (instance: WahaInstanceDTO) => void;
   onCreate: () => void;
   onDeployWizard: () => void;
+  /** Re-queue a managed deployment for a pending/failed row (optional). */
+  onDeploy?: (instance: WahaInstanceDTO) => void;
   /** Load failure message; when set, replaces the list with a retryable alert. */
   error?: string | null;
   onRetry?: () => void;
@@ -39,6 +41,7 @@ export default function InstanceTable({
   onOpenDashboard,
   onCreate,
   onDeployWizard,
+  onDeploy,
   error,
   onRetry,
 }: InstanceTableProps) {
@@ -106,6 +109,13 @@ export default function InstanceTable({
           {instances.map((row) => {
             const health = healthBadge(row);
             const deployBadge = deployStatusBadge(row.deployment?.status);
+            // A stuck (pending) or failed managed deploy currently forces the
+            // admin into the data-destroying Delete flow; surface a Deploy
+            // retry action so the deploy route can be re-run instead.
+            const canRetryDeploy =
+              Boolean(onDeploy) &&
+              Boolean(row.deployment?.managed) &&
+              (row.deployment?.status === 'pending' || row.deployment?.status === 'failed');
             return (
               <tr key={row.id} className="border-t border-border">
                 <td className="px-4 py-3">
@@ -117,7 +127,8 @@ export default function InstanceTable({
                       <Badge variant="outline">Connected</Badge>
                     )}
                     {!row.enabled && <Badge variant="warning">Disabled</Badge>}
-                    {(row.deployment?.status === 'deploying' ||
+                    {(row.deployment?.status === 'pending' ||
+                      row.deployment?.status === 'deploying' ||
                       row.deployment?.status === 'failed') && (
                       <Badge variant={deployBadge.variant}>{deployBadge.label}</Badge>
                     )}
@@ -130,6 +141,11 @@ export default function InstanceTable({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
+                    {canRetryDeploy && onDeploy && (
+                      <Button size="sm" variant="outline" onClick={() => onDeploy(row)}>
+                        Deploy
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => onSessions(row)}>
                       Sessions
                     </Button>

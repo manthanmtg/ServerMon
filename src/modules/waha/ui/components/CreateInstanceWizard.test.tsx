@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import CreateInstanceWizard from './CreateInstanceWizard';
+import CreateInstanceWizard, { MAX_POLLS } from './CreateInstanceWizard';
 
 const fetchMock = vi.fn();
 
@@ -209,6 +209,9 @@ describe('CreateInstanceWizard', () => {
   });
 
   it('stops polling after the cap and reports a still-pending deployment', async () => {
+    // A cold deploy pulls the image for minutes; 20 × 2s (40s) exhausted while
+    // the deploy was still pending, so the cap is 90 polls (~3 min at 2s).
+    expect(MAX_POLLS).toBe(90);
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
       .mockResolvedValue(jsonResponse({ accepted: true }, 202));
@@ -226,5 +229,45 @@ describe('CreateInstanceWizard', () => {
       timeout: 5000,
     });
     expect(onCompleted).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops polling with a distinct message when the instance was deleted', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
+      .mockResolvedValueOnce(jsonResponse({ accepted: true }, 202))
+      .mockResolvedValue(jsonResponse({ instances: [] }));
+    const onCompleted = vi.fn();
+    render(
+      <CreateInstanceWizard
+        open
+        onOpenChange={() => {}}
+        onCompleted={onCompleted}
+        pollIntervalMs={10}
+      />
+    );
+    walkToDeploy();
+    await waitFor(() => expect(screen.getByText('Instance was deleted')).toBeInTheDocument());
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/still pending/i)).not.toBeInTheDocument();
+  });
+
+  it('renders field errors from a failed create and stays on review', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: 'Validation failed', details: { port: ['Invalid port'] } }, 400)
+    );
+    renderWizard();
+    walkToDeploy();
+    await waitFor(() => expect(screen.getByText('port: Invalid port')).toBeInTheDocument());
+    expect(screen.getByText('Validation failed')).toBeInTheDocument();
+    // The wizard must not advance to the progress step on a failed create.
+    expect(screen.queryByText(/deployment in progress/i)).not.toBeInTheDocument();
+  });
+
+  it('shows a tag-only placeholder for the image field', () => {
+    renderWizard();
+    fireEvent.click(screen.getByRole('button', { name: /deploy new container/i }));
+    fireEvent.change(screen.getByLabelText(/instance name/i), { target: { value: 'Waha' } });
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }));
+    expect(screen.getByPlaceholderText('latest')).toBeInTheDocument();
   });
 });

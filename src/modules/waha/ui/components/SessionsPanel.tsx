@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/Dialog';
@@ -52,6 +52,14 @@ export default function SessionsPanel({ instance, onClose }: SessionsPanelProps)
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
+  // Latest-ref keeps the load effect's dependency list stable: the parent
+  // passes a fresh arrow each render and re-fetching on that change would
+  // loop.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -67,6 +75,13 @@ export default function SessionsPanel({ instance, onClose }: SessionsPanelProps)
         });
         const data = await safeJson<WahaSessionsSnapshot>(res);
         if (!active) return;
+        // The instance row was deleted while the panel was open: retries and
+        // actions would 404 forever, so close the panel instead.
+        if (res.status === 404) {
+          toast({ title: 'This instance was removed', variant: 'default' });
+          onCloseRef.current?.();
+          return;
+        }
         if (!res.ok || !data) {
           const message = data?.error ?? 'Failed to load sessions.';
           setLoadError(message);

@@ -162,9 +162,12 @@ export default function InstanceFormDialog({
                 void handleTestConnection();
               }}
               loading={testBusy}
-              disabled={busy || testBusy}
+              // The test endpoint uses the STORED key: while a new key is
+              // typed, the result would not reflect what will be saved.
+              disabled={busy || testBusy || values.apiKey.trim() !== ''}
+              title="Clear the API key field to test the stored connection"
             >
-              Test connection
+              Test saved connection
             </Button>
           )}
           <Button onClick={handleSubmit} loading={busy}>

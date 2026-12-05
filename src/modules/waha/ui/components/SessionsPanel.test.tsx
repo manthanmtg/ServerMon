@@ -110,6 +110,42 @@ describe('SessionsPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('closes the panel with a toast when the instance was deleted (404)', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 404,
+        json: async () => ({ error: 'WAHA instance not found' }),
+      })
+    );
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <SessionsPanel instance={instance} onClose={onClose} />
+      </ToastProvider>
+    );
+    expect(await screen.findByText('This instance was removed')).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not treat other failures as deletion', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'WAHA unreachable' }),
+      })
+    );
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <SessionsPanel instance={instance} onClose={onClose} />
+      </ToastProvider>
+    );
+    expect(await screen.findByText('WAHA unreachable')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('logs out after confirmation and reloads the snapshot', async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);

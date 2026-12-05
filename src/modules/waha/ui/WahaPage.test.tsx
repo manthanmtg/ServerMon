@@ -174,4 +174,69 @@ describe('WahaPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     expect(await screen.findByText('Connected but unreachable: HTTP 503')).toBeInTheDocument();
   });
+
+  it('PATCHes null for cleared optional fields and omits enabled on edit save', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => {
+      const patchCall = fetchMock.mock.calls.find(
+        (call) => String(call[0]).endsWith('/instances/inst-1') && call[1]?.method === 'PATCH'
+      );
+      expect(patchCall).toBeDefined();
+      const body = JSON.parse(patchCall![1].body as string);
+      expect(body.notes).toBeNull();
+      expect(body.containerName).toBeNull();
+      expect(body).not.toHaveProperty('enabled');
+    });
+  });
+
+  it('queues a deploy retry for a managed pending instance', async () => {
+    instancesPayload = {
+      ok: true,
+      status: 200,
+      body: {
+        instances: [
+          {
+            ...instances[0],
+            deployment: { managed: true, port: 3000, status: 'pending', logs: [] },
+          },
+        ],
+      },
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^deploy$/i }));
+    expect(await screen.findByText('Deploy queued')).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        (call) => String(call[0]).endsWith('/instances/inst-1/deploy') && call[1]?.method === 'POST'
+      )
+    ).toBe(true);
+  });
+
+  it('shows a destructive toast when the deploy retry fails', async () => {
+    instancesPayload = {
+      ok: true,
+      status: 200,
+      body: {
+        instances: [
+          {
+            ...instances[0],
+            deployment: { managed: true, port: 3000, status: 'failed', logs: [] },
+          },
+        ],
+      },
+    };
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/deploy') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ error: 'Docker unreachable' }, 502));
+      }
+      return Promise.resolve(jsonResponse(instancesPayload.body, instancesPayload.status));
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^deploy$/i }));
+    expect(await screen.findByText('Failed to queue deploy')).toBeInTheDocument();
+    expect(screen.getByText('Docker unreachable')).toBeInTheDocument();
+  });
 });

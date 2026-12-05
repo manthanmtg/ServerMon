@@ -22,7 +22,20 @@ interface CreateInstanceWizardProps {
 type WizardMode = 'deploy' | 'connect';
 type WizardStep = 'mode' | 'identity' | 'container' | 'review' | 'progress';
 
-const MAX_POLLS = 20;
+// zod's flatten().fieldErrors shape from the create route: a record of
+// per-field message arrays. Guarded because the body is untrusted network
+// input.
+function isFieldErrorDetails(value: unknown): value is Record<string, string[]> {
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.values(value).every(
+    (entry) => Array.isArray(entry) && entry.every((item) => typeof item === 'string')
+  );
+}
+
+// Cold deploys pull the image (~180s) before the health poll even starts, so
+// 20 polls × 2s (40s) always exhausted while the deploy was still pending.
+// 90 polls ≈ 3 minutes at the default 2s interval.
+export const MAX_POLLS = 90;
 const DEFAULT_IMAGE = 'devlikeapro/waha:latest';
 
 export default function CreateInstanceWizard({
@@ -39,12 +52,21 @@ export default function CreateInstanceWizard({
   const [imageTag, setImageTag] = useState('');
   const [bindAll, setBindAll] = useState(false);
   const [notes, setNotes] = useState('');
-  const [errors, setErrors] = useState<{ name?: string; port?: string; submit?: string }>({});
+  const [errors, setErrors] = useState<{
+    name?: string;
+    port?: string;
+    submit?: string;
+    fields?: Record<string, string[]>;
+  }>({});
   const [submitting, setSubmitting] = useState(false);
   const [instanceId, setInstanceId] = useState<string | null>(null);
   const [oneTimeKey, setOneTimeKey] = useState<string | null>(null);
   const [deployStatus, setDeployStatus] = useState<WahaDeploymentStatus>('pending');
   const [deployError, setDeployError] = useState<string | null>(null);
+  // Set when the polled instance disappears from the list: it was deleted
+  // while the wizard was watching it, so polling must stop with a distinct
+  // message instead of spinning to the cap.
+  const [instanceDeleted, setInstanceDeleted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
 
@@ -70,6 +92,7 @@ export default function CreateInstanceWizard({
     setOneTimeKey(null);
     setDeployStatus('pending');
     setDeployError(null);
+    setInstanceDeleted(false);
     setCopied(false);
     setCopyError(false);
   };
@@ -109,6 +132,14 @@ export default function CreateInstanceWizard({
         if (status === 'failed') {
           completed = true;
           setDeployError(found?.lastError ?? null);
+          onCompleted();
+          return;
+        }
+        // Only a well-formed list that no longer contains the instance counts
+        // as deleted; an unparseable/failed response keeps polling.
+        if (!found && Array.isArray(data?.instances)) {
+          completed = true;
+          setInstanceDeleted(true);
           onCompleted();
           return;
         }
@@ -153,10 +184,14 @@ export default function CreateInstanceWizard({
       const created = await safeJson<{
         instance?: { id?: string; apiKey?: string };
         error?: string;
+        details?: unknown;
       }>(createRes);
       const newId = created?.instance?.id;
       if (!createRes.ok || !newId) {
-        setErrors({ submit: created?.error ?? 'Failed to create the instance record.' });
+        setErrors({
+          submit: created?.error ?? 'Failed to create the instance record.',
+          ...(isFieldErrorDetails(created?.details) ? { fields: created.details } : {}),
+        });
         return;
       }
       createdId = newId;
@@ -349,7 +384,9 @@ export default function CreateInstanceWizard({
           />
           <Input
             label="Image tag (optional)"
-            placeholder={DEFAULT_IMAGE}
+            // The field is a TAG only (e.g. latest); a full image ref with a
+            // slash or colon is rejected by the deploy schema.
+            placeholder="latest"
             value={imageTag}
             onChange={(event) => setImageTag(event.target.value)}
           />
@@ -385,6 +422,12 @@ export default function CreateInstanceWizard({
               {errors.submit}
             </p>
           )}
+          {errors.fields &&
+            Object.entries(errors.fields).map(([field, messages]) => (
+              <p key={field} role="alert" className="text-xs text-destructive">
+                {field}: {messages.join(', ')}
+              </p>
+            ))}
           <div className="flex justify-between border-b border-border pb-2">
             <span className="text-muted-foreground">Mode</span>
             <span>Deploy new container</span>
@@ -417,7 +460,11 @@ export default function CreateInstanceWizard({
       {step === 'progress' && (
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            <Badge variant={badge.variant}>{badge.label}</Badge>
+            {instanceDeleted ? (
+              <Badge variant="destructive">Instance was deleted</Badge>
+            ) : (
+              <Badge variant={badge.variant}>{badge.label}</Badge>
+            )}
             {instanceId && (
               <span className="text-xs text-muted-foreground font-mono">{instanceId}</span>
             )}
