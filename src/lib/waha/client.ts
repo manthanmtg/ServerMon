@@ -67,7 +67,7 @@ function buildHeaders(apiKey: string): Record<string, string> {
 async function wahaRequestJson<T>(
   opts: WahaClientOptions,
   path: string,
-  init: { method?: string; body?: unknown } = {}
+  init: { method?: string; body?: unknown; allowEmpty?: boolean } = {}
 ): Promise<T> {
   const base = normalizeWahaBaseUrl(opts.baseUrl);
   // redirect: 'manual' — fetch only strips Authorization on cross-origin
@@ -91,6 +91,12 @@ async function wahaRequestJson<T>(
   }
   const data = await safeJson<T>(response);
   if (data === null) {
+    // Some WAHA versions return 204/empty-200 for accepted actions (stop,
+    // logout). With allowEmpty an empty 2xx body resolves as undefined instead
+    // of throwing 'invalid response'; strict callers keep failing loudly.
+    if (init.allowEmpty) {
+      return undefined as T;
+    }
     throw new WahaHttpError(response.status, `WAHA ${path} returned an invalid response`);
   }
   return data;
@@ -128,9 +134,12 @@ export async function wahaSessionAction(
   action: Exclude<WahaSessionAction, 'qr'>
 ): Promise<void> {
   if (isWahaMockMode()) return mockWahaSessionAction(session, action);
+  // allowEmpty: several WAHA versions answer stop/logout with 204/empty-200;
+  // that is an accepted action, not an error.
   await wahaRequestJson(opts, `/api/sessions/${encodeURIComponent(session)}/${action}`, {
     method: 'POST',
     body: {},
+    allowEmpty: true,
   });
 }
 

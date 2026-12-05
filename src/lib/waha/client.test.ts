@@ -93,6 +93,23 @@ describe('wahaSessionAction', () => {
     );
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
   });
+
+  // Several WAHA versions answer accepted actions with 204 or an empty 200
+  // body; that must resolve, not surface as a failure to the admin.
+  it('resolves an accepted action with an empty 204 body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await expect(wahaSessionAction(opts, 'default', 'stop')).resolves.toBeUndefined();
+  });
+
+  it('resolves an accepted action with an empty 200 body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    await expect(wahaSessionAction(opts, 'default', 'logout')).resolves.toBeUndefined();
+  });
+
+  it('keeps strict parsing for list-sessions with an empty body', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    await expect(wahaListSessions(opts)).rejects.toThrow(/invalid response/i);
+  });
 });
 
 describe('wahaQrImage', () => {
