@@ -3,6 +3,7 @@ import { createLogger } from '@/lib/logger';
 import { requireAdmin } from '../../../route';
 import connectDB from '@/lib/db';
 import { resilientFetch } from '@/lib/fetch-utils';
+import { isLoopbackBaseUrl } from '@/lib/waha/url';
 import WahaInstance, { IWahaInstance } from '@/models/WahaInstance';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,14 @@ const log = createLogger('api:waha:dashboard');
 
 // Cap for proxied HTML that must be buffered for <base href> injection (5 MiB).
 const MAX_HTML_BUFFER_BYTES = 5_000_000;
+
+// Visible banner injected into the zero-path proxied dashboard HTML. The
+// CSP `sandbox` (no allow-scripts) makes the preview inert, so the banner is
+// the admin's only hint that scripts are disabled and how to get the full
+// dashboard. Inline styles are required: the HTML is third-party proxied
+// markup, not ServerMon UI, and external stylesheets will not be resolved.
+const DASHBOARD_PREVIEW_BANNER =
+  '<div style="position:fixed;top:0;left:0;right:0;z-index:99999;background:#7c2d12;color:#fff;padding:8px 16px;font-family:sans-serif;font-size:13px;text-align:center;">Read-only preview proxied by ServerMon (sandboxed). WAHA scripts are disabled here — for the full dashboard, expose WAHA on all interfaces during deploy and open it directly.</div>';
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -76,11 +85,15 @@ async function proxyDashboardRequest(
     }
     const base = instance.baseUrl.replace(/\/+$/, '');
     const proxyBasePath = `/api/modules/waha/instances/${id}/dashboard`;
+    const zeroPath = path.length === 0;
 
     // Primary path: WAHA's Next.js dashboard references /_next assets with
     // absolute paths, so full proxying is not viable. Redirect to the upstream
-    // dashboard to keep a stable bookmarkable ServerMon URL.
-    if (path.length === 0) {
+    // dashboard to keep a stable bookmarkable ServerMon URL — except for
+    // loopback baseUrls (the default managed deploy binds 127.0.0.1): the
+    // admin's browser cannot reach `${base}/dashboard` directly there, so the
+    // proxy serves the dashboard HTML itself.
+    if (zeroPath && !isLoopbackBaseUrl(base)) {
       return NextResponse.redirect(`${base}/dashboard`, 307);
     }
 
@@ -91,8 +104,13 @@ async function proxyDashboardRequest(
     }
 
     const requestUrl = new URL(request.url);
-    const upstreamPath = ['dashboard', ...path.map(encodeURIComponent)].join('/');
-    const upstreamUrl = new URL(`/${upstreamPath}${requestUrl.search}`, base);
+    // Build the upstream URL by concatenation so a path prefix inside the
+    // base URL (e.g. https://host/waha) is preserved — `new URL(path, base)`
+    // would discard it and resolve against the origin root instead.
+    const upstreamPath = zeroPath
+      ? 'dashboard'
+      : ['dashboard', ...path.map(encodeURIComponent)].join('/');
+    const upstreamUrl = new URL(`${base}/${upstreamPath}${requestUrl.search}`);
     const upstream = await resilientFetch(upstreamUrl, {
       method: request.method,
       headers: proxyHeaders(request, instance.apiKey ?? ''),
@@ -139,7 +157,18 @@ async function proxyDashboardRequest(
         return NextResponse.json({ error: 'WAHA dashboard response too large' }, { status: 502 });
       }
       const html = await upstream.text();
-      const injected = html.replace(/<head([^>]*)>/i, `<head$1><base href="${proxyBasePath}/">`);
+      const baseInjected = html.replace(
+        /<head([^>]*)>/i,
+        `<head$1><base href="${proxyBasePath}/">`
+      );
+      let injected = baseInjected;
+      if (zeroPath) {
+        // Inject after <body> when present so the banner renders; otherwise
+        // prepend it so it is still visible.
+        const withBanner = baseInjected.replace(/(<body[^>]*>)/i, `$1${DASHBOARD_PREVIEW_BANNER}`);
+        injected =
+          withBanner === baseInjected ? `${DASHBOARD_PREVIEW_BANNER}${baseInjected}` : withBanner;
+      }
       // Sandboxed preview: the injected HTML is served from ServerMon's own
       // origin, so a compromised WAHA server must never be able to run scripts
       // with the admin's cookies. `sandbox` (without allow-scripts) renders the

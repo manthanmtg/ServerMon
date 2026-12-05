@@ -7,3 +7,15 @@ import { z } from 'zod';
 export const WAHA_BASE_URL_REGEX = /^https?:\/\/(?!.*@)[^/\s]+/i;
 
 export const wahaBaseUrlSchema = z.string().regex(WAHA_BASE_URL_REGEX).max(500);
+
+// Loopback hosts: a managed deploy bound to a loopback address is only
+// reachable from the ServerMon host itself, so the admin's browser cannot
+// follow a redirect to `${base}/dashboard` — the proxy must serve it instead.
+export function isLoopbackBaseUrl(base: string): boolean {
+  try {
+    const hostname = new URL(base).hostname.replace(/^\[|\]$/g, '');
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
+  } catch {
+    return false;
+  }
+}

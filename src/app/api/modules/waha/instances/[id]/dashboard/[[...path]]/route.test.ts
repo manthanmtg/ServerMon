@@ -68,13 +68,35 @@ beforeEach(() => {
 });
 
 describe('dashboard route', () => {
-  it('redirects to the instance dashboard when no path is given', async () => {
+  it('serves the proxied dashboard for a loopback instance at zero path', async () => {
     findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('<html><head></head><body>ok</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: [] }),
+    });
+    expect(res.status).toBe(200);
+    // Loopback baseUrls are unreachable from the admin's browser, so the
+    // proxy fetches the upstream dashboard itself.
+    expect(String(mockFetch.mock.calls[0][0])).toBe('http://127.0.0.1:3000/dashboard');
+    expect(res.headers.get('content-security-policy')).toBe('sandbox');
+    const text = await res.text();
+    expect(text).toContain('Read-only preview proxied by ServerMon (sandboxed)');
+    expect(text).toContain('<base href="/api/modules/waha/instances/inst-1/dashboard/">');
+  });
+
+  it('redirects a non-loopback instance at zero path to the upstream dashboard', async () => {
+    findByIdResolves({ ...makeInstance(), baseUrl: 'http://waha.lan:3000' });
     const res = await GET(new Request('http://localhost/x'), {
       params: Promise.resolve({ id: 'inst-1', path: [] }),
     });
     expect(res.status).toBe(307);
-    expect(res.headers.get('location')).toBe('http://127.0.0.1:3000/dashboard');
+    expect(res.headers.get('location')).toBe('http://waha.lan:3000/dashboard');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('loads the instance with the apiKey field included', async () => {
@@ -211,6 +233,21 @@ describe('dashboard route', () => {
       params: Promise.resolve({ id: 'inst-1', path: ['assets'] }),
     });
     expect(String(mockFetch.mock.calls[0][0])).toBe('http://127.0.0.1:3000/dashboard/assets?x=1');
+  });
+
+  // A path prefix inside the base URL must survive proxying: joining with
+  // `new URL(path, base)` would resolve against the origin and drop /waha.
+  it('preserves a path prefix in the base URL when proxying sub-paths', async () => {
+    findByIdResolves({ ...makeInstance(), baseUrl: 'http://127.0.0.1:3000/waha' });
+    mockFetch.mockResolvedValue(
+      new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } })
+    );
+    await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['assets', 'app.js'] }),
+    });
+    expect(String(mockFetch.mock.calls[0][0])).toBe(
+      'http://127.0.0.1:3000/waha/dashboard/assets/app.js'
+    );
   });
 
   // Mapping: proxy sub-path segment P ↔ upstream /dashboard/P. The upstream
