@@ -30,6 +30,7 @@ import { databasesModule } from './databases/module';
 import { fleetModule } from './fleet/module';
 import { envVarsModule } from './env-vars/module';
 import { firewallModule } from './firewall/module';
+import { wahaModule } from './waha/module';
 
 // For now, we will manually register modules here.
 // In the future, this could be a dynamic scan of the modules directory.
@@ -65,4 +66,5 @@ export const coreModules: Module[] = [
   fleetModule,
   envVarsModule,
   firewallModule,
+  wahaModule,
 ];

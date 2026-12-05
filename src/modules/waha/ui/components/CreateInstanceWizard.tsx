@@ -249,6 +249,10 @@ export default function CreateInstanceWizard({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      // The one-time API key is shown only on the progress step and is lost
+      // forever if the wizard resets, so closing via Escape/overlay/close is
+      // disabled there. The explicit Close button below still works.
+      dismissible={step !== 'progress'}
       title={titles[step]}
       size="md"
       footer={

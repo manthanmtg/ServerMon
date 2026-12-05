@@ -77,6 +77,12 @@ describe('coreModules registry', () => {
     expect(coreModules.some((m) => m.id === 'firewall')).toBe(true);
   });
 
+  it('includes the waha-instances module and its page', () => {
+    expect(coreModules.find((m) => m.id === 'waha-instances')).toMatchObject({
+      routes: [{ path: '/waha' }],
+    });
+  });
+
   it('registers Script Runner and its page', () => {
     expect(coreModules.find((module) => module.id === 'script-runner')).toMatchObject({
       routes: [{ path: '/scripts' }],
@@ -91,8 +97,8 @@ describe('coreModules registry', () => {
     });
   });
 
-  it('includes exactly 31 modules', () => {
-    expect(coreModules).toHaveLength(31);
+  it('includes exactly 32 modules', () => {
+    expect(coreModules).toHaveLength(32);
   });
 
   it('every module with widgets has valid widget objects', () => {

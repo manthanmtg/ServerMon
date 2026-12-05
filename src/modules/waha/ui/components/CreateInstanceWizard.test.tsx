@@ -177,6 +177,37 @@ describe('CreateInstanceWizard', () => {
     expect(onRequestConnect).toHaveBeenCalledWith('Legacy');
   });
 
+  it('blocks Escape and overlay dismissal on the progress step so the one-time key survives', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'newkey123' } }, 201))
+      .mockResolvedValue(jsonResponse({ accepted: true }, 202));
+    const onOpenChange = vi.fn();
+    render(<CreateInstanceWizard open onOpenChange={onOpenChange} onCompleted={() => {}} />);
+    walkToDeploy();
+    await waitFor(() => expect(screen.getByText(/newkey123/)).toBeInTheDocument());
+
+    // Escape is honored by the Dialog via a window keydown listener.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText(/newkey123/)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // Overlay dismissal is also suppressed while the key is on screen.
+    fireEvent.mouseDown(screen.getByTestId('dialog-backdrop'));
+    expect(screen.getByText(/newkey123/)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // The explicit Close button still closes the wizard.
+    fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('stays dismissible on earlier wizard steps', () => {
+    const onOpenChange = vi.fn();
+    render(<CreateInstanceWizard open onOpenChange={onOpenChange} onCompleted={() => {}} />);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('stops polling after the cap and reports a still-pending deployment', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ instance: { id: 'inst-1', apiKey: 'k' } }, 201))
