@@ -18,22 +18,32 @@ afterEach(() => {
 });
 
 describe('normalizeWahaSession', () => {
-  it('maps WAHA statuses to normalized union', () => {
-    expect(normalizeWahaSession({ name: 'a', status: 'SCAN_QR_CODE' }).status).toBe('SCAN_QR');
-    expect(normalizeWahaSession({ name: 'a', status: 'WORKING' }).status).toBe('WORKING');
-    expect(normalizeWahaSession({ name: 'a', status: 'PASSKEY_REQUIRED' }).status).toBe(
-      'NEEDS_PASSKEY'
-    );
+  it.each([
+    ['STOPPED', 'STOPPED'],
+    ['STARTING', 'STARTING'],
+    ['SCAN_QR_CODE', 'SCAN_QR'],
+    ['PASSKEY_REQUIRED', 'NEEDS_PASSKEY'],
+    ['PASSKEY_CONFIRMATION_REQUIRED', 'NEEDS_PASSKEY'],
+    ['WORKING', 'WORKING'],
+    ['FAILED', 'FAILED'],
+    // Unknown statuses pass through as UNKNOWN with the raw status kept.
+    ['FUTURE_STATUS', 'UNKNOWN'],
+  ] as const)('maps WAHA status %s to %s', (rawStatus, expected) => {
+    const normalized = normalizeWahaSession({ name: 'a', status: rawStatus });
+    expect(normalized).toEqual({
+      name: 'a',
+      status: expected,
+      rawStatus,
+      reason: undefined,
+    });
   });
 
-  it('passes through unknown statuses and setError reason', () => {
+  it('passes through the setError reason', () => {
     const normalized = normalizeWahaSession({
       name: 'a',
-      status: 'FUTURE_STATUS',
+      status: 'FAILED',
       setError: 'banned',
     });
-    expect(normalized.status).toBe('UNKNOWN');
-    expect(normalized.rawStatus).toBe('FUTURE_STATUS');
     expect(normalized.reason).toBe('banned');
   });
 });

@@ -1,5 +1,6 @@
 /** @vitest-environment node */
-import { describe, expect, it, afterEach, vi } from 'vitest';
+import os from 'node:os';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WAHA_IMAGE,
   buildWahaDockerRunRequest,
@@ -12,7 +13,12 @@ import {
   sanitizeWahaSlug,
 } from './paths';
 
-afterEach(() => vi.unstubAllEnvs());
+type NetworkInterfaces = ReturnType<typeof os.networkInterfaces>;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('paths helpers', () => {
   it('getWahaRoot honors SERVERMON_WAHA_ROOT', () => {
@@ -119,7 +125,29 @@ describe('paths helpers', () => {
     ).toEqual(['-p', '127.0.0.1:3000:3000', '-e', 'WHATSAPP_DEFAULT_ENGINE=WEBJS']);
   });
 
-  it('getLanBaseUrl falls back to localhost', () => {
-    expect(getLanBaseUrl(3000)).toMatch(/^http:\/\/(localhost|[^:]+):3000$/);
+  it('getLanBaseUrl picks the first external IPv4 address', () => {
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+      en0: [
+        { address: 'fe80::1', family: 'IPv6', internal: false },
+        { address: '192.168.1.20', family: 'IPv4', internal: false },
+        { address: 'fe80::2', family: 'IPv6', internal: false },
+      ],
+      utun5: [{ address: '10.8.0.2', family: 'IPv4', internal: false }],
+    } as unknown as NetworkInterfaces);
+    expect(getLanBaseUrl(3000)).toBe('http://192.168.1.20:3000');
+  });
+
+  it('getLanBaseUrl falls back to localhost when no external IPv4 exists', () => {
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({
+      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+      utun5: [{ address: 'fe80::1', family: 'IPv6', internal: false }],
+    } as unknown as NetworkInterfaces);
+    expect(getLanBaseUrl(3000)).toBe('http://localhost:3000');
+  });
+
+  it('getLanBaseUrl falls back to localhost with empty interfaces', () => {
+    vi.spyOn(os, 'networkInterfaces').mockReturnValue({});
+    expect(getLanBaseUrl(3000)).toBe('http://localhost:3000');
   });
 });
