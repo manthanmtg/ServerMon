@@ -22,7 +22,7 @@ export async function prepareRootBrowser(executable: string) {
     const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
     await writeFile(
       wrapper,
-      `#!/bin/sh\nexec /usr/sbin/runuser -u ${quote(user)} -- ${quote(executable)} "$@"\n`,
+      `#!/bin/sh\nexec /usr/sbin/runuser -u ${quote(user)} -- /usr/bin/env HOME=${quote(profile)} ${quote(executable)} "$@"\n`,
       { mode: 0o755 }
     );
     return { profile, wrapper, cleanup: () => rm(dir, { recursive: true, force: true }) };
