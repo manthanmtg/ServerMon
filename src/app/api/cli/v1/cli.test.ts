@@ -1,0 +1,335 @@
+/** @vitest-environment node */
+import { createHash } from 'node:crypto';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { canUseCliScope } from '@/lib/cli/contract';
+import { GET as capabilities } from './capabilities/route';
+import { GET as session } from './session/route';
+import { POST as dispatch } from './resources/[resource]/[action]/route';
+
+const readers = vi.hoisted(() => ({ health: vi.fn(), list: vi.fn(), get: vi.fn() }));
+const scripts = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  runs: vi.fn(),
+  run: vi.fn(),
+  status: vi.fn(),
+  schedule: vi.fn(),
+  update: vi.fn(),
+  stop: vi.fn(),
+}));
+const managedToken = vi.hoisted(() => vi.fn());
+const reboot = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/cli/readers', () => ({
+  readCliHealth: readers.health,
+  listCliNodes: readers.list,
+  getCliNode: readers.get,
+}));
+vi.mock('@/lib/db', () => ({ default: vi.fn() }));
+vi.mock('@/lib/system-reboot', () => ({ requestSystemReboot: reboot }));
+vi.mock('@/lib/cli/script-runner', () => ({
+  listCliScripts: scripts.list,
+  getCliScript: scripts.get,
+  listCliScriptRuns: scripts.runs,
+  getCliScriptRun: scripts.run,
+  readCliRunnerStatus: scripts.status,
+  getCliScriptSchedule: scripts.schedule,
+  updateCliScriptMetadata: scripts.update,
+  stopCliScriptRun: scripts.stop,
+}));
+vi.mock('@/models/CliToken', () => ({
+  default: {
+    findOne: () => ({ select: () => ({ read: () => ({ lean: managedToken }) }) }),
+  },
+}));
+
+const token = 'servermon_pat_' + 'a'.repeat(43);
+function request(path: string, options: RequestInit = {}, credential = token) {
+  const headers = new Headers(options.headers);
+  if (credential) headers.set('authorization', 'Bearer ' + credential);
+  return new Request('http://localhost/api/cli/v1/' + path, { ...options, headers });
+}
+
+function action(resource: string, name: string, body: string) {
+  return dispatch(
+    request('resources/' + resource + '/' + name, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    }),
+    { params: Promise.resolve({ resource, action: name }) }
+  );
+}
+
+describe('CLI v1 API', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', createHash('sha256').update(token).digest('hex'));
+    vi.stubEnv('SERVERMON_CLI_TOKEN_EXPIRES_AT', '2099-01-01T00:00:00Z');
+    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', '');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('requires Execute and explicit confirmation before requesting a reboot', async () => {
+    expect((await action('system', 'reboot', '{"confirm":true}')).status).toBe(403);
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    managedToken.mockReturnValue({ ...row, permissions: ['write'] });
+    expect((await action('system', 'reboot', '{"confirm":true}')).status).toBe(403);
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    expect(catalog.data.resources).toContainEqual(
+      expect.objectContaining({
+        name: 'system',
+        actions: [expect.objectContaining({ name: 'reboot', scope: 'execute' })],
+      })
+    );
+    expect((await action('system', 'reboot', '{}')).status).toBe(400);
+    expect((await action('system', 'reboot', '{"confirm":false}')).status).toBe(400);
+    expect(reboot).not.toHaveBeenCalled();
+    reboot.mockResolvedValue({ status: 'simulated' });
+    expect(await (await action('system', 'reboot', '{"confirm":true}')).json()).toMatchObject({
+      success: true,
+      data: { status: 'simulated' },
+    });
+    expect(reboot).toHaveBeenCalledOnce();
+    reboot.mockRejectedValue(new Error('sudo failed'));
+    const failure = await action('system', 'reboot', '{"confirm":true}');
+    expect(failure.status).toBe(500);
+    expect(await failure.json()).toMatchObject({
+      error: { code: 'INTERNAL_ERROR', message: 'Could not issue the reboot command.' },
+    });
+  });
+
+  it('authenticates an expiring bearer token and marks responses private', async () => {
+    const response = await session(request('session'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toMatchObject({
+      success: true,
+      data: { scope: 'read', expiresAt: '2099-01-01T00:00:00.000Z' },
+      meta: { apiVersion: 1, requestId: response.headers.get('x-request-id') },
+    });
+    vi.stubEnv('SERVERMON_CLI_TOKEN_EXPIRES_AT', '2000-01-01T00:00:00Z');
+    expect((await session(request('session'))).status).toBe(401);
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    expect((await session(request('session'))).status).toBe(401);
+  });
+
+  it('rejects missing credentials, mixed credentials, and mismatched API versions', async () => {
+    expect((await session(request('session', {}, ''))).status).toBe(401);
+    expect((await session(request('session', { headers: { cookie: 'session=abc' } }))).status).toBe(
+      401
+    );
+    expect(
+      (await session(request('session', { headers: { 'x-servermon-cli-version': '2' } }))).status
+    ).toBe(426);
+  });
+
+  it('gives an actionable error for expired, revoked, or invalid credentials', async () => {
+    const response = await session(request('session', {}, 'servermon_pat_' + 'b'.repeat(43)));
+    expect(response.status).toBe(401);
+    const payload = await response.json();
+    expect(payload.error.code).toBe('INVALID_TOKEN');
+    expect(payload.error.message).toMatch(/invalid, expired, or revoked/i);
+    expect(payload.error.message).toContain('auth login');
+    expect(payload.error.message).toContain('SERVERMON_TOKEN');
+  });
+
+  it('separates Script Runner reads, metadata writes, and stop requests', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const stop = JSON.stringify({ id });
+    const patch = JSON.stringify({ id, title: 'Renamed' });
+    managedToken.mockReturnValue({ ...row, permissions: ['read'] });
+    scripts.status.mockResolvedValue({ online: true });
+    scripts.schedule.mockResolvedValue({ enabled: false, nextRunAt: null });
+    expect((await action('script-runner', 'status', '{}')).status).toBe(200);
+    expect((await action('script-runner.scripts', 'schedule', stop)).status).toBe(200);
+    expect((await action('script-runner.scripts', 'update', patch)).status).toBe(403);
+    expect((await action('script-runner.runs', 'stop', stop)).status).toBe(403);
+    managedToken.mockReturnValue({ ...row, permissions: ['write'] });
+    expect((await action('script-runner.scripts', 'get', stop)).status).toBe(403);
+    expect(
+      (
+        await action(
+          'script-runner.scripts',
+          'update',
+          JSON.stringify({ id, source: 'private fixture' })
+        )
+      ).status
+    ).toBe(400);
+    expect(scripts.update).not.toHaveBeenCalled();
+    scripts.update.mockResolvedValue({ id, updated: true });
+    expect(await (await action('script-runner.scripts', 'update', patch)).json()).toMatchObject({
+      success: true,
+      data: { id, updated: true },
+    });
+    expect(scripts.update).toHaveBeenCalledExactlyOnceWith({ id, title: 'Renamed' });
+    expect((await action('script-runner.runs', 'stop', stop)).status).toBe(403);
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    expect((await action('script-runner.scripts', 'update', patch)).status).toBe(403);
+    scripts.stop.mockResolvedValue({
+      id,
+      status: 'running',
+      stopRequestedAt: '2026-12-08T00:00:00.000Z',
+    });
+    expect(await (await action('script-runner.runs', 'stop', stop)).json()).toMatchObject({
+      success: true,
+      data: { id, status: 'running', stopRequestedAt: '2026-12-08T00:00:00.000Z' },
+    });
+    expect(scripts.stop).toHaveBeenCalledExactlyOnceWith(id);
+    expect((await action('script-runner.runs', 'start', stop)).status).toBe(404);
+  });
+
+  it('publishes the action input schemas and validates against them', async () => {
+    const response = await capabilities(request('capabilities'));
+    expect(await response.json()).toMatchObject({
+      data: {
+        resources: expect.arrayContaining([
+          expect.objectContaining({
+            name: 'fleet.nodes',
+            actions: expect.arrayContaining([
+              expect.objectContaining({
+                name: 'list',
+                inputSchema: expect.objectContaining({
+                  type: 'object',
+                  properties: expect.objectContaining({
+                    limit: expect.objectContaining({ maximum: 100 }),
+                  }),
+                }),
+              }),
+            ]),
+          }),
+        ]),
+      },
+    });
+    expect((await action('fleet.nodes', 'list', '{"limit":101}')).status).toBe(400);
+    expect((await action('fleet.nodes', 'list', '{"status":"bogus"}')).status).toBe(400);
+    expect((await action('fleet.nodes', 'list', '{"bogus":true}')).status).toBe(400);
+    expect((await action('fleet.nodes', 'list', ' '.repeat(17_000))).status).toBe(413);
+    expect(readers.list).not.toHaveBeenCalled();
+  });
+
+  it('keeps health and metrics state in successful results and paginates nodes', async () => {
+    readers.health.mockReturnValue({ status: 'degraded' });
+    readers.list.mockResolvedValue({ data: [], nextCursor: 'next' });
+    readers.get.mockResolvedValue({ slug: 'node-1', metrics: null });
+    expect(await (await action('system', 'health', '{}')).json()).toMatchObject({
+      success: true,
+      data: { status: 'degraded' },
+    });
+    expect(
+      await (await action('fleet.nodes', 'list', '{"status":"offline"}')).json()
+    ).toMatchObject({
+      success: true,
+      data: [],
+      meta: { nextCursor: 'next' },
+    });
+    expect(readers.list).toHaveBeenCalledWith({ status: 'offline', limit: 50 });
+    expect(
+      await (await action('fleet.nodes', 'metrics', '{"slug":"node-1"}')).json()
+    ).toMatchObject({
+      success: true,
+      data: { slug: 'node-1', metrics: null },
+    });
+    readers.get.mockResolvedValue(null);
+    expect((await action('fleet.nodes', 'get', '{"slug":"node-1"}')).status).toBe(404);
+    expect((await action('fleet.nodes', 'delete', '{}')).status).toBe(404);
+  });
+
+  it('requires explicit Script Runner read access for discovery and direct requests', async () => {
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    expect(catalog.data.resources.map((resource: { name: string }) => resource.name)).toEqual([
+      'system',
+      'fleet.nodes',
+    ]);
+    const denied = await action('script-runner.scripts', 'list', '{}');
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ error: { code: 'INSUFFICIENT_SCOPE' } });
+    expect(scripts.list).not.toHaveBeenCalled();
+
+    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
+    scripts.list.mockResolvedValue({ data: [{ title: 'Disk usage' }], nextCursor: null });
+    expect(await (await capabilities(request('capabilities'))).json()).toMatchObject({
+      data: {
+        resources: expect.arrayContaining([
+          expect.objectContaining({ name: 'script-runner.scripts' }),
+          expect.objectContaining({ name: 'script-runner.runs' }),
+        ]),
+      },
+    });
+    expect(await (await action('script-runner.scripts', 'list', '{}')).json()).toMatchObject({
+      success: true,
+      data: [{ title: 'Disk usage' }],
+    });
+    expect((await action('script-runner.scripts', 'run', '{}')).status).toBe(404);
+  });
+
+  it('reports the combined grants and requires Read for reads and resource discovery', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Automation', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    managedToken.mockReturnValue({ ...row, permissions: ['write', 'execute'] });
+    expect(await (await session(request('session'))).json()).toMatchObject({
+      data: { permissions: ['write', 'execute'] },
+    });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    const actions = catalog.data.resources.flatMap(
+      (entry: { actions: { scope: string }[] }) => entry.actions
+    );
+    expect(actions.map((entry: { scope: string }) => entry.scope)).not.toContain('read');
+    expect((await action('system', 'health', '{}')).status).toBe(403);
+    expect((await action('script-runner.runs', 'list', '{}')).status).toBe(403);
+    expect(readers.health).not.toHaveBeenCalled();
+    expect(scripts.runs).not.toHaveBeenCalled();
+
+    managedToken.mockReturnValue({ ...row, permissions: ['read', 'write', 'execute'] });
+    readers.health.mockReturnValue({ status: 'ok' });
+    expect(await (await session(request('session'))).json()).toMatchObject({
+      data: { scope: 'read write execute', permissions: ['read', 'write', 'execute'] },
+    });
+    expect((await action('system', 'health', '{}')).status).toBe(200);
+
+    managedToken.mockReturnValue(row);
+    expect(await (await session(request('session'))).json()).toMatchObject({
+      data: { scope: 'read', permissions: ['read'], scriptRunnerRead: true },
+    });
+  });
+
+  it('authorizes each action permission independently', () => {
+    const write = { permissions: ['write'] as const, scriptRunnerRead: false };
+    const execute = { permissions: ['execute'] as const, scriptRunnerRead: false };
+    const combined = {
+      permissions: ['read', 'write', 'execute'] as const,
+      scriptRunnerRead: false,
+    };
+    expect(canUseCliScope(write, 'write')).toBe(true);
+    expect(canUseCliScope(write, 'execute')).toBe(false);
+    expect(canUseCliScope(execute, 'execute')).toBe(true);
+    expect(canUseCliScope(execute, 'write')).toBe(false);
+    expect(canUseCliScope(combined, 'read')).toBe(true);
+    expect(canUseCliScope(combined, 'write')).toBe(true);
+    expect(canUseCliScope(combined, 'execute')).toBe(true);
+    expect(canUseCliScope(combined, 'script-runner:read')).toBe(false);
+  });
+
+  it('validates Script Runner IDs and run filters and reports missing runs', async () => {
+    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    scripts.runs.mockResolvedValue({ data: [], nextCursor: null });
+    scripts.run.mockResolvedValue(null);
+    expect((await action('script-runner.runs', 'list', '{"status":"unknown"}')).status).toBe(400);
+    expect(
+      (
+        await action(
+          'script-runner.runs',
+          'list',
+          JSON.stringify({ scriptId: id, status: 'failed' })
+        )
+      ).status
+    ).toBe(200);
+    expect(scripts.runs).toHaveBeenCalledWith({ scriptId: id, status: 'failed', limit: 50 });
+    expect((await action('script-runner.scripts', 'get', '{"id":"bad"}')).status).toBe(400);
+    expect((await action('script-runner.runs', 'get', JSON.stringify({ id }))).status).toBe(404);
+  });
+});

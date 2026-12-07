@@ -1,0 +1,187 @@
+/** @vitest-environment node */
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+let config: string;
+const servers: Server[] = [];
+const token = 'servermon_pat_' + 'b'.repeat(43);
+
+async function instance(name: string, expectedToken: string) {
+  const server = createServer((req, res) => {
+    let input = '';
+    req.on('data', (chunk) => (input += chunk));
+    req.on('end', () => {
+      const success = req.headers.authorization === 'Bearer ' + expectedToken;
+      res.statusCode = success ? 200 : 401;
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          success,
+          ...(success
+            ? { data: { name, input: input ? JSON.parse(input) : null } }
+            : { error: { code: 'INVALID_TOKEN', message: 'Invalid token' } }),
+          meta: { apiVersion: 1, requestId: 'test' },
+        })
+      );
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+  return 'http://127.0.0.1:' + address.port;
+}
+
+function cli(args: string[], stdin = '', env: Partial<NodeJS.ProcessEnv> = {}) {
+  return new Promise<{ exit: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = spawn('./scripts/servermon', args, {
+      env: {
+        ...process.env,
+        SERVERMON_TOKEN: '',
+        SERVERMON_SERVER: '',
+        XDG_CONFIG_HOME: config,
+        ...env,
+      },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk));
+    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+    child.stdin.on('error', reject);
+    child.on('error', reject);
+    child.on('close', (exit) => resolve({ exit, stdout, stderr }));
+    child.stdin.end(stdin);
+  });
+}
+
+beforeAll(async () => {
+  config = await mkdtemp(join(tmpdir(), 'servermon-cli-'));
+});
+afterAll(async () => {
+  await Promise.all(
+    servers.map((server) => new Promise<void>((done) => server.close(() => done())))
+  );
+  await rm(config, { recursive: true, force: true });
+});
+
+describe('servermon executable', () => {
+  it('requires -y for system reboot and rejects confirmation on other commands', async () => {
+    const rejected = await cli(['run', 'system', 'reboot', '--format', 'json']);
+    expect(rejected.exit).toBe(2);
+    expect(JSON.parse(rejected.stderr).error.message).toMatch(/-y/);
+    const input = await cli(['run', 'system', 'reboot', '--input', '-'], '{"confirm":true}');
+    expect(input.exit).toBe(2);
+    const other = await cli(['run', 'system', 'health', '-y']);
+    expect(other.exit).toBe(2);
+
+    const origin = await instance('reboot-test', token);
+    const approved = await cli(['run', 'system', 'reboot', '-y'], '', {
+      SERVERMON_SERVER: origin,
+      SERVERMON_TOKEN: token,
+    });
+    expect(approved.exit).toBe(0);
+    expect(JSON.parse(approved.stdout).data.input).toEqual({ confirm: true });
+  });
+
+  it('accepts Script Runner IDs and composable history filters', async () => {
+    const origin = await instance('script-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const list = await cli(
+      ['list', 'script-runner.runs', '--filter', 'scriptId', id, '--filter', 'status', 'failed'],
+      '',
+      env
+    );
+    expect(list.exit).toBe(0);
+    expect(JSON.parse(list.stdout).data.input).toEqual({
+      scriptId: id,
+      status: 'failed',
+      limit: 50,
+    });
+    const get = await cli(['get', 'script-runner.scripts', id], '', env);
+    expect(get.exit).toBe(0);
+    expect(JSON.parse(get.stdout).data.input).toEqual({ id });
+  });
+
+  it('validates Script Runner metadata edits, stop requests, and malformed tokens', async () => {
+    const origin = await instance('script-controls', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const edit = await cli(['update', 'script-runner.scripts', id, '--title', 'Nightly'], '', env);
+    expect(edit.exit).toBe(0);
+    expect(JSON.parse(edit.stdout).data.input).toEqual({ id, title: 'Nightly' });
+    const stop = await cli(['run', 'script-runner.runs', 'stop', id], '', env);
+    expect(stop.exit).toBe(0);
+    expect(JSON.parse(stop.stdout).data.input).toEqual({ id });
+    const invalid = await cli(['modules'], '', { ...env, SERVERMON_TOKEN: 'malformed' });
+    expect(invalid.exit).toBe(3);
+    expect(invalid.stdout).toBe('');
+    expect(JSON.parse(invalid.stderr).error.message).toMatch(/invalid.*token format/i);
+  });
+
+  it('prints one JSON error for invalid arguments and for transport failures', async () => {
+    const invalid = await cli(['list', 'fleet.nodes', '--limit', 'oops', '--format', 'json']);
+    expect(invalid.exit).toBe(2);
+    expect(invalid.stdout).toBe('');
+    expect(JSON.parse(invalid.stderr).error.code).toBe('INVALID_INPUT');
+    const network = await cli(['modules', '--format=json'], '', {
+      SERVERMON_SERVER: 'http://127.0.0.1:0',
+      SERVERMON_TOKEN: token,
+    });
+    expect(network.exit).toBe(9);
+    expect(network.stdout).toBe('');
+    expect(JSON.parse(network.stderr).error.code).toBe('TRANSPORT_ERROR');
+  });
+
+  it('switches between named contexts without mixing credentials', async () => {
+    const secondToken = 'servermon_pat_' + 'c'.repeat(43);
+    const prod = await instance('prod', token);
+    const stage = await instance('stage', secondToken);
+    expect(
+      (await cli(['auth', 'login', '--context', 'prod', '--server', prod, '--token-stdin'], token))
+        .exit
+    ).toBe(0);
+    expect(
+      (
+        await cli(
+          ['--context', 'stage', 'auth', 'login', '--server', stage, '--token-stdin'],
+          secondToken
+        )
+      ).exit
+    ).toBe(0);
+
+    const prodList = await cli(
+      ['--context', 'prod', 'list', 'fleet.nodes', '--input', '-'],
+      '{"status":"offline","limit":2}',
+      { SERVERMON_SERVER: stage, SERVERMON_TOKEN: secondToken }
+    );
+    expect(prodList.exit).toBe(0);
+    expect(prodList.stderr).toBe('');
+    expect(JSON.parse(prodList.stdout).data).toEqual({
+      name: 'prod',
+      input: { status: 'offline', limit: 2 },
+    });
+    const stageList = await cli([
+      'list',
+      'fleet.nodes',
+      '--context',
+      'stage',
+      '--filter',
+      'status',
+      'offline',
+    ]);
+    expect(JSON.parse(stageList.stdout).data.name).toBe('stage');
+    const contexts = await cli(['context', 'list']);
+    expect(JSON.parse(contexts.stdout).data).toEqual([
+      { name: 'prod', server: prod },
+      { name: 'stage', server: stage },
+    ]);
+    expect(contexts.stdout).not.toContain('servermon_pat_');
+    expect((await cli(['--context', 'prod', 'auth', 'logout'])).exit).toBe(0);
+    expect((await cli(['--context', 'prod', 'auth', 'status'])).exit).toBe(3);
+  });
+});

@@ -88,6 +88,10 @@ vi.mock('@/components/settings/QuickAccessSettings', () => ({
   default: () => <div data-testid="quick-access-settings">QuickAccessSettings</div>,
 }));
 
+vi.mock('@/components/settings/CliTokenSettings', () => ({
+  default: () => <div>CLI access</div>,
+}));
+
 vi.mock('@/components/ui/ConfirmationModal', () => ({
   default: ({
     isOpen,
@@ -116,6 +120,11 @@ describe('SettingsPage', () => {
       ok: true,
       json: async () => ({ modules: [] }),
     });
+  });
+
+  it('includes the CLI access settings card', async () => {
+    await act(async () => render(<SettingsPage />));
+    expect(screen.getByText('CLI access')).toBeInTheDocument();
   });
 
   it('renders within ProShell with correct title', async () => {

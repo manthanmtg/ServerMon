@@ -109,14 +109,16 @@ export interface ScriptStorageUsage {
   retention?: ScriptRetention;
 }
 
-export type RunStatus =
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'stopped'
-  | 'timed_out'
-  | 'interrupted';
+export const RUN_STATUSES = [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'stopped',
+  'timed_out',
+  'interrupted',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export interface ScriptDraft extends EnvironmentLinks {
   pythonEnvironmentId?: string | null;

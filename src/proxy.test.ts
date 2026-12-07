@@ -81,4 +81,17 @@ describe('proxy', () => {
     expect(mockUpdateSession).toHaveBeenCalledWith(request);
     expect(response).toEqual({ type: 'refreshed' });
   });
+
+  it('routes CLI v1 requests to their bearer guard and retains the browser session guard elsewhere', async () => {
+    const { proxy } = await import('./proxy');
+    expect(await proxy(makeRequest('/api/cli/v1/session') as never)).toEqual({ type: 'next' });
+    expect(await proxy(makeRequest('/api/cli/v1/resources/fleet.nodes/get') as never)).toEqual({
+      type: 'next',
+    });
+    expect(await proxy(makeRequest('/api/cli/v1/settings') as never)).toEqual({ type: 'json' });
+    expect(await proxy(makeRequest('/api/fleet/nodes') as never)).toEqual({ type: 'json' });
+    expect(mockJson).toHaveBeenCalledTimes(2);
+    expect(mockJson).toHaveBeenCalledWith({ error: 'Unauthorized' }, { status: 401 });
+    expect(mockDecrypt).not.toHaveBeenCalled();
+  });
 });

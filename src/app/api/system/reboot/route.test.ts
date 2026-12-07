@@ -1,8 +1,8 @@
 /** @vitest-environment node */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { mockExec, mockGetSession, mockLogger } = vi.hoisted(() => ({
-  mockExec: vi.fn(),
+const { mockExecFile, mockGetSession, mockLogger } = vi.hoisted(() => ({
+  mockExecFile: vi.fn(),
   mockGetSession: vi.fn(),
   mockLogger: {
     info: vi.fn(),
@@ -18,8 +18,8 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
 
-vi.mock('child_process', () => ({ exec: mockExec }));
-vi.mock('util', () => ({
+vi.mock('node:child_process', () => ({ execFile: mockExecFile }));
+vi.mock('node:util', () => ({
   promisify: (fn: unknown) => fn,
 }));
 
@@ -30,6 +30,7 @@ describe('POST /api/system/reboot', () => {
     vi.clearAllMocks();
     mockGetSession.mockResolvedValue({ user: { id: 'admin-id' } });
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('rejects unauthenticated requests', async () => {
     mockGetSession.mockResolvedValue(null);
@@ -49,7 +50,7 @@ describe('POST /api/system/reboot', () => {
   it('does not call exec in non-production', async () => {
     vi.stubEnv('NODE_ENV', 'test');
     await POST();
-    expect(mockExec).not.toHaveBeenCalled();
+    expect(mockExecFile).not.toHaveBeenCalled();
   });
 
   it('returns expected message structure', async () => {
@@ -67,13 +68,13 @@ describe('POST /api/system/reboot', () => {
 
   it('issues reboot command in production environment', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    mockExec.mockResolvedValue(undefined);
+    mockExecFile.mockResolvedValue(undefined);
 
     const res = await POST();
     const json = await res.json();
 
-    expect(mockExec).toHaveBeenCalledTimes(1);
-    expect(mockExec).toHaveBeenCalledWith('sudo reboot');
+    expect(mockExecFile).toHaveBeenCalledTimes(1);
+    expect(mockExecFile).toHaveBeenCalledWith('sudo', ['-n', 'reboot'], { timeout: 8000 });
     expect(res.status).toBe(200);
     expect(json.status).toBe('success');
   });
@@ -85,7 +86,7 @@ describe('POST /api/system/reboot', () => {
     const res = await POST();
 
     expect(res.status).toBe(401);
-    expect(mockExec).not.toHaveBeenCalled();
+    expect(mockExecFile).not.toHaveBeenCalled();
   });
 
   it('warns that a reboot was requested before execution simulation/dispatch', async () => {
@@ -96,7 +97,7 @@ describe('POST /api/system/reboot', () => {
 
   it('logs execution failure but still responds success in production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    mockExec.mockRejectedValue(new Error('reboot command failed'));
+    mockExecFile.mockRejectedValue(new Error('reboot command failed'));
 
     const res = await POST();
     await Promise.resolve();

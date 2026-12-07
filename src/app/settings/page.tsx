@@ -24,6 +24,7 @@ import PasskeySettings from '@/modules/security/ui/PasskeySettings';
 import { useToast } from '@/components/ui/toast';
 import UpdateHistoryModal from '@/components/settings/UpdateHistoryModal';
 import QuickAccessSettings from '@/components/settings/QuickAccessSettings';
+import CliTokenSettings from '@/components/settings/CliTokenSettings';
 import ServerMonServicesCard from '@/components/settings/ServerMonServicesCard';
 import ServerMonUptimeCard from '@/components/settings/ServerMonUptimeCard';
 import type { LocalAutoUpdateTarget } from '@/types/updates';
@@ -350,6 +351,8 @@ export default function SettingsPage() {
             </Card>
 
             <PasskeySettings />
+
+            <CliTokenSettings />
 
             <ServerMonUptimeCard />
 

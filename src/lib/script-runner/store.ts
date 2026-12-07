@@ -46,6 +46,12 @@ export const resultPath = (id: string) =>
   join(runnerDataDirectory, `${runIdInput.parse(id)}.result.json`);
 const historySize = 30;
 
+export function publicRunStatus(status: RunRecord['status']): ScriptRun['status'] {
+  return status === 'queued_linked' || status === 'queued_python' || status === 'queued_attachments'
+    ? 'queued'
+    : status;
+}
+
 export function runResponse(run: RunRecord): ScriptRun {
   return {
     id: run._id,
@@ -56,12 +62,7 @@ export function runResponse(run: RunRecord): ScriptRun {
     attachmentCount: run.attachmentCount,
     args: run.args,
     timeoutSeconds: run.timeoutSeconds,
-    status:
-      run.status === 'queued_linked' ||
-      run.status === 'queued_python' ||
-      run.status === 'queued_attachments'
-        ? 'queued'
-        : run.status,
+    status: publicRunStatus(run.status),
     pythonEnvironment: run.pythonEnvironment,
     requestedBy: run.requestedBy,
     scheduledFor: run.scheduledFor?.toISOString(),

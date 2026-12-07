@@ -1,0 +1,104 @@
+# ServerMon CLI
+
+The CLI reads ServerMon health, fleet node status, and the latest heartbeat metrics. It supports named contexts for switching between ServerMon instances.
+
+## Setup
+
+From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory.
+
+On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
+
+**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata updates require Write. Stopping a script run and rebooting the host require Execute.
+
+Use the same panel to check expiry and permissions, rotate a token, revoke access, or remove an expired or revoked entry. Rotating issues a replacement with the same lifetime and permissions. Rotation and revocation invalidate the previous credential on its next request. Tokens issued before permission selection retain their read access and any Script Runner read access already granted.
+
+### Environment token
+
+Server configuration also supports a read-only token for provisioning without the browser. To set it up, generate a token and its SHA-256 digest in a private terminal.
+
+```sh
+node -e 'const {randomBytes,createHash}=require("node:crypto"); const token="servermon_pat_"+randomBytes(32).toString("base64url"); console.log(token); console.log("SERVERMON_CLI_TOKEN_SHA256="+createHash("sha256").update(token).digest("hex")); console.log("SERVERMON_CLI_TOKEN_EXPIRES_AT="+new Date(Date.now()+30*86400000).toISOString())'
+```
+
+Put the two `SERVERMON_CLI_*` lines in the server's runtime environment (`/etc/servermon/env` in a standard production install, `.env.local` in local development) and restart ServerMon. Store the token itself in your secret manager. Each instance can accept one environment token alongside its Settings-managed tokens. Change or remove the environment digest and restart to revoke that credential.
+
+## Contexts
+
+```sh
+servermon auth login --context prod --server https://servermon.example.com
+servermon auth login --context staging --server https://servermon-staging.example.com
+servermon context list
+servermon auth status --context prod
+servermon list fleet.nodes --context prod --filter status offline
+servermon --context staging run system health
+servermon auth logout --context staging
+```
+
+`auth login` prompts with echo disabled and validates the token before saving. Pass `--token-stdin` to read it from a pipe. Saved credentials live in separate mode-0600 files under `${XDG_CONFIG_HOME:-$HOME/.config}/servermon/contexts/`.
+
+An explicit `--context NAME` selects only that saved credential. Without `--context`, the CLI uses the `SERVERMON_SERVER` and `SERVERMON_TOKEN` environment pair when present, then the saved `default` context. Both environment values must be supplied together. Remote instances require HTTPS. Loopback HTTP works for local development.
+
+## Discovery and input
+
+```sh
+servermon --context prod modules
+servermon --context prod describe fleet.nodes list
+servermon --context prod get fleet.nodes web-1
+servermon --context prod run fleet.nodes metrics web-1 --format json
+printf '%s\n' '{"status":"offline","limit":20}' |
+  servermon --context prod list fleet.nodes --input - --format json
+```
+
+`describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The size limit is 16 KiB.
+
+The list limit defaults to 50 and accepts up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, preserving the status filter. The list reflects live data on each request. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
+
+## Reboot the ServerMon host
+
+Issue a token with **Execute** in **Settings → CLI access**. The command requires explicit confirmation with `-y` or `--yes`, including in automation.
+
+```sh
+servermon --context prod run system reboot -y
+```
+
+The selected ServerMon host reboots. The command reports `requested` when the reboot command succeeds and `simulated` in development and test mode. If the connection closes during a reboot request, check the host before retrying.
+
+## Script Runner
+
+In **Settings → CLI access**, select **Read** and **Include Script Runner read access** when creating a token. Sign in again to the target context with that token. For an environment token, set `SERVERMON_CLI_SCRIPT_RUNNER_READ=true` on the server and restart it.
+
+```sh
+servermon --context prod run script-runner status
+servermon --context prod list script-runner.scripts --filter language bash
+servermon --context prod get script-runner.scripts "$script_id"
+servermon --context prod run script-runner.scripts schedule "$script_id"
+servermon --context prod list script-runner.runs --filter scriptId "$script_id" --filter status failed
+servermon --context prod get script-runner.runs "$run_id" --format json
+```
+
+The script inventory includes ID, title, folder, language, and update time. Run history includes status, timestamps, and exit code. Run history lists the newest entries first. Use `--cursor` with the same resource and filters to retrieve the next page.
+
+Use a token with Write permission to change a saved script's title or folder. Use an Execute token to request a stop for a queued or active run. For active runs, check `stopRequestedAt` and `status` to track the request.
+
+```sh
+servermon --context prod update script-runner.scripts "$script_id" --title "Nightly health check" --folder Operations
+servermon --context prod run script-runner.runs stop "$run_id"
+```
+
+## Output and API
+
+The CLI defaults to tables in a terminal and JSON when stdout is redirected. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
+
+If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and exits with code 3. Sign in again for the selected context or replace `SERVERMON_TOKEN` in the environment.
+
+| Exit | Meaning                                            |
+| ---- | -------------------------------------------------- |
+| 0    | Successful command, including empty lists          |
+| 2    | Invalid input, unknown resource, or unknown action |
+| 3    | Missing, invalid, or expired credential            |
+| 4    | Token lacks the permission required by the action  |
+| 5    | Node not found                                     |
+| 8    | CLI disabled or incompatible server                |
+| 9    | Request or transport failure                       |
+
+The HTTP interface lives under `/api/cli/v1`. Send `Authorization: Bearer <token>` and `X-ServerMon-CLI-Version: 1`. `GET /session` reports the token's permissions and expiry. `GET /capabilities` describes actions allowed by the token. Each action declares a scope, which the server checks before dispatch. `POST /resources/<resource>/<action>` accepts the action arguments as a JSON object. For example, send `{"slug":"web-1"}` to `/api/cli/v1/resources/fleet.nodes/metrics`.

@@ -12,6 +12,8 @@ const PUBLIC_API_ROUTES = [
   '/api/settings/branding/icon',
   '/api/health',
   '/api/health/ping',
+  '/api/cli/v1/session',
+  '/api/cli/v1/capabilities',
   '/api/fleet/install',
   '/api/fleet/install/script',
 ] as const;
@@ -27,6 +29,7 @@ export function isPublicApiRoute(pathname: string) {
   if (PUBLIC_API_PREFIXES.some((route) => pathname.startsWith(`${route}/`))) return true;
 
   return (
+    /^\/api\/cli\/v1\/resources\/[^/]+\/[^/]+$/.test(pathname) ||
     /^\/api\/endpoints\/[^/]+$/.test(pathname) ||
     /^\/api\/fleet\/nodes\/[^/]+(?:\/(?:pair|heartbeat))?$/.test(pathname)
   );
