@@ -19,11 +19,7 @@ function environmentCredential() {
   const digest = process.env.SERVERMON_CLI_TOKEN_SHA256;
   const expires = Date.parse(process.env.SERVERMON_CLI_TOKEN_EXPIRES_AT ?? '');
   if (!digest || !/^[a-f0-9]{64}$/i.test(digest) || !Number.isFinite(expires)) return null;
-  return {
-    digest,
-    expires,
-    scriptRunnerRead: process.env.SERVERMON_CLI_SCRIPT_RUNNER_READ === 'true',
-  };
+  return { digest, expires };
 }
 
 export function environmentCliTokenStatus() {
@@ -32,7 +28,6 @@ export function environmentCliTokenStatus() {
   return {
     expiresAt: new Date(config.expires).toISOString(),
     status: config.expires > Date.now() ? 'active' : 'expired',
-    scriptRunnerRead: config.scriptRunnerRead,
   };
 }
 
@@ -53,7 +48,6 @@ export async function verifyCliToken(token: string) {
       scope: 'read',
       permissions: ['read'] satisfies CliPermission[],
       expiresAt: new Date(config.expires).toISOString(),
-      scriptRunnerRead: config.scriptRunnerRead,
     };
   }
 
@@ -63,7 +57,7 @@ export async function verifyCliToken(token: string) {
     expiresAt: { $gt: now },
     revokedAt: null,
   })
-    .select('name expiresAt permissions scriptRunnerRead')
+    .select('name expiresAt permissions')
     .read('primary')
     .lean();
   if (!managed) return null;
@@ -74,7 +68,6 @@ export async function verifyCliToken(token: string) {
     permissions,
     tokenName: managed.name,
     expiresAt: managed.expiresAt.toISOString(),
-    scriptRunnerRead: permissions.includes('read') && managed.scriptRunnerRead === true,
   };
 }
 
@@ -88,7 +81,6 @@ function metadata(row: CliTokenEntry): CliTokenMetadata {
     expiresAt: row.expiresAt.toISOString(),
     lifetimeDays: row.lifetimeDays,
     permissions,
-    scriptRunnerRead: permissions.includes('read') && row.scriptRunnerRead === true,
     status: row.revokedAt
       ? 'revoked'
       : row.expiresAt.getTime() <= Date.now()
@@ -119,7 +111,6 @@ export async function createManagedCliToken({
   name,
   lifetimeDays,
   permissions = ['read'],
-  scriptRunnerRead = false,
 }: CreateCliTokenInput) {
   const { token, update } = credential(lifetimeDays);
   const record = await CliToken.create({
@@ -127,7 +118,6 @@ export async function createManagedCliToken({
     name,
     lifetimeDays,
     permissions,
-    scriptRunnerRead,
     createdAt: new Date(),
     ...update,
   });

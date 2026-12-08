@@ -9,9 +9,11 @@ import {
 import { RUN_STATUSES, SCRIPT_LANGUAGES } from '@/modules/script-runner/types';
 import { enqueueRun, RunQueueError } from '@/lib/script-runner/queue';
 import { applyScriptSchedule } from '@/lib/script-runner/schedules';
+import { readOutput } from '@/lib/script-runner/output';
 import {
   findRun,
   findScript,
+  outputPath,
   publicRunStatus,
   QUEUED_STATUSES,
   requestStop,
@@ -216,6 +218,27 @@ export async function getCliScriptRun(id: string) {
   await connectDB();
   const row = await findRun(id).select(runFields).maxTimeMS(5000).lean();
   return row ? runMetadata(row) : null;
+}
+
+export async function getRunOutputPage(id: string, cursor?: number) {
+  await connectDB();
+  const record = (await findRun(id).maxTimeMS(5000).lean()) as (RunRecord & { _id: string }) | null;
+  if (!record) return null;
+  if (record.logsPurgedAt) throw new CliError('RECORD_NOT_FOUND', 'These logs have expired.');
+  const page = await readOutput(outputPath(id), cursor ?? 0);
+  return {
+    data: {
+      id: record._id,
+      status: publicRunStatus(record.status),
+      truncated: record.outputTruncated ?? false,
+      entries: page.entries.map((entry) => ({
+        time: entry.time,
+        stream: entry.stream,
+        text: entry.text,
+      })),
+    },
+    nextCursor: page.more ? page.cursor : null,
+  };
 }
 
 export async function stopCliScriptRun(id: string) {

@@ -151,14 +151,20 @@ const scriptScheduleDeleteInput = z.strictObject({
   id: uuid,
   confirm: z.literal(true).describe('Explicit confirmation to remove this schedule'),
 });
+const runOutputInput = z.strictObject({
+  id: uuid,
+  cursor: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(8 * 1024 * 1024)
+    .optional(),
+});
 
-export type CliScope = CliPermission | 'script-runner:read';
-type CliAccess = { permissions: readonly CliPermission[]; scriptRunnerRead: boolean };
+export type CliScope = CliPermission;
+type CliAccess = { permissions: readonly CliPermission[] };
 
 export function canUseCliScope(access: CliAccess, scope: CliScope) {
-  if (scope === 'script-runner:read') {
-    return access.permissions.includes('read') && access.scriptRunnerRead;
-  }
   return access.permissions.includes(scope);
 }
 
@@ -380,7 +386,7 @@ const resources = [
       {
         name: 'status',
         key: 'scripts.status',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'Read Script Runner worker availability and runtimes',
         schema: healthInput,
       },
@@ -393,7 +399,7 @@ const resources = [
       {
         name: 'list',
         key: 'scripts.list',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'List saved scripts in title order',
         schema: savedScriptListInput,
         filters: ['language'],
@@ -401,7 +407,7 @@ const resources = [
       {
         name: 'get',
         key: 'scripts.get',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'Read saved script metadata by ID',
         schema: scriptItemInput,
         idField: 'id',
@@ -409,7 +415,7 @@ const resources = [
       {
         name: 'schedule',
         key: 'scripts.schedule',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'Read the schedule attached to a saved script',
         schema: scriptItemInput,
         idField: 'id',
@@ -447,7 +453,7 @@ const resources = [
       {
         name: 'list',
         key: 'runs.list',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'List script runs from newest to oldest',
         schema: scriptRunListInput,
         filters: ['status', 'scriptId'],
@@ -455,7 +461,7 @@ const resources = [
       {
         name: 'get',
         key: 'runs.get',
-        scope: 'script-runner:read',
+        scope: 'read',
         description: 'Read the status of one run by ID',
         schema: scriptItemInput,
         idField: 'id',
@@ -475,6 +481,14 @@ const resources = [
         description: 'Queue a rerun of a previous script run',
         schema: scriptRerunInput,
         idField: 'rerunOf',
+      },
+      {
+        name: 'output',
+        key: 'runs.output',
+        scope: 'execute',
+        description: 'Read the captured output of a script run',
+        schema: runOutputInput,
+        idField: 'id',
       },
     ],
   },

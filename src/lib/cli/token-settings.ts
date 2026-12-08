@@ -23,21 +23,11 @@ export const cliPermissionSet = z
     CLI_PERMISSIONS.filter((permission) => permissions.includes(permission))
   );
 
-export const createCliTokenInput = z
-  .strictObject({
-    name: cliTokenName,
-    lifetimeDays: cliTokenLifetime,
-    permissions: cliPermissionSet.optional(),
-    scriptRunnerRead: z.boolean().optional(),
-  })
-  .refine(
-    ({ permissions, scriptRunnerRead }) =>
-      !scriptRunnerRead || !permissions || permissions.includes('read'),
-    {
-      path: ['scriptRunnerRead'],
-      message: 'Script Runner read access requires Read permission.',
-    }
-  );
+export const createCliTokenInput = z.strictObject({
+  name: cliTokenName,
+  lifetimeDays: cliTokenLifetime,
+  permissions: cliPermissionSet.optional(),
+});
 
 const tokenIdentity = { id: cliTokenName, revision: z.uuid() };
 export const changeCliTokenInput = z.discriminatedUnion('action', [
@@ -54,7 +44,6 @@ export const cliTokenMetadata = z.object({
   expiresAt: z.iso.datetime(),
   lifetimeDays: cliTokenLifetime,
   permissions: z.array(cliPermission).default(['read']),
-  scriptRunnerRead: z.boolean().default(false),
   status: z.enum(['active', 'expired', 'revoked']),
 });
 
@@ -68,7 +57,6 @@ export const cliTokenList = z.object({
     .object({
       expiresAt: z.iso.datetime(),
       status: z.enum(['active', 'expired']),
-      scriptRunnerRead: z.boolean().default(false),
     })
     .nullable(),
 });

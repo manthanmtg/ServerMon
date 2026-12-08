@@ -140,6 +140,8 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'script-runner.scripts' && action === 'update') {
         checkOptions(args, ['input', 'title', 'folder']);
+      } else if (resource === 'script-runner.runs' && action === 'output') {
+        checkOptions(args, ['cursor']);
       } else if (
         (resource === 'script-runner.scripts' && ['start', 'delete'].includes(action)) ||
         (resource === 'script-runner.runs' && action === 'rerun') ||

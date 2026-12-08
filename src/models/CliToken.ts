@@ -14,7 +14,6 @@ export interface CliTokenEntry {
   expiresAt: Date;
   lifetimeDays: CreateCliTokenInput['lifetimeDays'];
   permissions?: CliPermission[];
-  scriptRunnerRead?: boolean;
   revokedAt: Date | null;
 }
 
@@ -28,7 +27,6 @@ const schema = new Schema<CliTokenEntry>(
     expiresAt: { type: Date, required: true },
     lifetimeDays: { type: Number, required: true, enum: [30, 90] },
     permissions: { type: [{ type: String, enum: [...CLI_PERMISSIONS] }], default: undefined },
-    scriptRunnerRead: { type: Boolean, default: false },
     revokedAt: { type: Date, default: null },
   },
   { collection: 'cli_tokens' }

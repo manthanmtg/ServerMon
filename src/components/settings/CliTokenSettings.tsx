@@ -90,7 +90,6 @@ export default function CliTokenSettings() {
   const [name, setName] = useState('');
   const [lifetimeDays, setLifetimeDays] = useState<CreateCliTokenInput['lifetimeDays']>(30);
   const [permissions, setPermissions] = useState<CliPermission[]>(['read']);
-  const [scriptRunnerRead, setScriptRunnerRead] = useState(false);
   const [issued, setIssued] = useState<IssuedToken | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
@@ -165,7 +164,6 @@ export default function CliTokenSettings() {
       if (method === 'POST') {
         setName('');
         setPermissions(['read']);
-        setScriptRunnerRead(false);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save the token change.');
@@ -181,7 +179,6 @@ export default function CliTokenSettings() {
       name,
       lifetimeDays,
       permissions,
-      scriptRunnerRead: permissions.includes('read') && scriptRunnerRead,
     });
     if (!input.success) {
       setError(input.error.issues[0]?.message ?? 'Enter a token name.');
@@ -280,17 +277,6 @@ export default function CliTokenSettings() {
                     </label>
                   ))}
                 </div>
-                {permissions.includes('read') && (
-                  <label className="flex min-h-11 items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={scriptRunnerRead}
-                      onChange={(event) => setScriptRunnerRead(event.target.checked)}
-                      className="h-4 w-4 accent-primary"
-                    />
-                    Include Script Runner read access
-                  </label>
-                )}
               </fieldset>
               <Button
                 type="submit"
@@ -354,7 +340,6 @@ export default function CliTokenSettings() {
                             {permissionLabels[permission]}
                           </Badge>
                         ))}
-                        {row.scriptRunnerRead && <Badge variant="outline">Script Runner</Badge>}
                       </div>
                       <p className="text-sm text-muted-foreground">
                         Expires <time dateTime={row.expiresAt}>{formatDate(row.expiresAt)}</time>

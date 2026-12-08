@@ -23,6 +23,7 @@ import {
   getCliScript,
   getCliScriptRun,
   getCliScriptSchedule,
+  getRunOutputPage,
   listCliScriptRuns,
   listCliScripts,
   readCliRunnerStatus,
@@ -51,9 +52,7 @@ export function POST(
     const { resource, action } = await params;
     const descriptor = findCliAction(resource, action);
     if (!canUseCliScope(credential, descriptor.scope)) {
-      const permission =
-        descriptor.scope === 'script-runner:read' ? 'Script Runner read' : descriptor.scope;
-      throw new CliError('INSUFFICIENT_SCOPE', 'Use a token with ' + permission + ' access.');
+      throw new CliError('INSUFFICIENT_SCOPE', 'Use a token with ' + descriptor.scope + ' access.');
     }
     const body = await readCliRequestBody(request);
     switch (descriptor.key) {
@@ -162,6 +161,12 @@ export function POST(
       case 'runs.rerun': {
         const { rerunOf } = parseCliInput(descriptor.schema, body);
         return rerunCliScriptRun(credential, rerunOf);
+      }
+      case 'runs.output': {
+        const { id, cursor } = parseCliInput(descriptor.schema, body);
+        const page = await getRunOutputPage(id, cursor);
+        if (!page) throw new CliError('RECORD_NOT_FOUND', 'Run not found.');
+        return page;
       }
       case 'scripts.delete': {
         const { id } = parseCliInput(descriptor.schema, body);

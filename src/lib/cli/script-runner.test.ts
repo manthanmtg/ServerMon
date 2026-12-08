@@ -5,6 +5,7 @@ import {
   deleteCliScript,
   deleteCliScriptSchedule,
   getCliScript,
+  getRunOutputPage,
   listCliScriptRuns,
   listCliScripts,
   rerunCliScriptRun,
@@ -18,14 +19,16 @@ const database = vi.hoisted(() => ({
   scripts: vi.fn(),
   runs: vi.fn(),
   getScript: vi.fn(),
+  getRun: vi.fn(),
   stop: vi.fn(),
   enqueueRun: vi.fn(),
   applySchedule: vi.fn(),
+  readOutput: vi.fn(),
 }));
 vi.mock('@/lib/db', () => ({ default: vi.fn() }));
 vi.mock('@/models/ScriptRunner', () => ({
   ScriptRunnerScript: { find: database.scripts },
-  ScriptRunnerRun: { find: database.runs },
+  ScriptRunnerRun: { find: database.runs, findOne: database.getRun },
 }));
 vi.mock('@/lib/script-runner/queue', () => ({
   enqueueRun: database.enqueueRun,
@@ -40,6 +43,10 @@ vi.mock('@/lib/script-runner/queue', () => ({
 }));
 vi.mock('@/lib/script-runner/schedules', () => ({
   applyScriptSchedule: database.applySchedule,
+}));
+vi.mock('@/lib/script-runner/output', () => ({
+  readOutput: database.readOutput,
+  MAX_OUTPUT_BYTES: 8 * 1024 * 1024,
 }));
 vi.mock('@/lib/script-runner/store', async (importOriginal) => {
   const store = await importOriginal<typeof import('@/lib/script-runner/store')>();
@@ -253,5 +260,64 @@ describe('Script Runner CLI metadata', () => {
       deleted: true,
     });
     await expect(deleteCliScriptSchedule(firstId)).resolves.toBeNull();
+  });
+
+  it('pages run output and reports truncation and the next cursor', async () => {
+    database.getRun.mockReturnValue({
+      maxTimeMS: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: firstId,
+        status: 'succeeded',
+        createdAt: stamp,
+        outputTruncated: true,
+        logsPurgedAt: null,
+      }),
+    });
+    database.readOutput.mockResolvedValue({
+      entries: [
+        { time: '2026-01-01T00:00:00.000Z', stream: 'stdout', text: 'line one' },
+        { time: '2026-01-01T00:00:01.000Z', stream: 'stderr', text: 'line two' },
+      ],
+      cursor: 4096,
+      more: true,
+    });
+    await expect(getRunOutputPage(firstId)).resolves.toEqual({
+      data: {
+        id: firstId,
+        status: 'succeeded',
+        truncated: true,
+        entries: [
+          { time: '2026-01-01T00:00:00.000Z', stream: 'stdout', text: 'line one' },
+          { time: '2026-01-01T00:00:01.000Z', stream: 'stderr', text: 'line two' },
+        ],
+      },
+      nextCursor: 4096,
+    });
+    expect(database.readOutput).toHaveBeenCalledWith(expect.anything(), 0);
+    database.readOutput.mockResolvedValue({ entries: [], cursor: 4096, more: false });
+    await expect(getRunOutputPage(firstId, 4096)).resolves.toMatchObject({ nextCursor: null });
+    expect(database.readOutput).toHaveBeenLastCalledWith(expect.anything(), 4096);
+  });
+
+  it('rejects output for a purged run and returns null for a missing run', async () => {
+    database.getRun.mockReturnValueOnce({
+      maxTimeMS: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue({
+        _id: firstId,
+        status: 'succeeded',
+        createdAt: stamp,
+        logsPurgedAt: stamp,
+      }),
+    });
+    await expect(getRunOutputPage(firstId)).rejects.toMatchObject({
+      code: 'RECORD_NOT_FOUND',
+      message: 'These logs have expired.',
+    });
+    expect(database.readOutput).not.toHaveBeenCalled();
+    database.getRun.mockReturnValueOnce({
+      maxTimeMS: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue(null),
+    });
+    await expect(getRunOutputPage(firstId)).resolves.toBeNull();
   });
 });

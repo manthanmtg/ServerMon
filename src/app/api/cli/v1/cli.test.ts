@@ -21,6 +21,7 @@ const scripts = vi.hoisted(() => ({
   deleteScript: vi.fn(),
   updateSchedule: vi.fn(),
   deleteSchedule: vi.fn(),
+  output: vi.fn(),
 }));
 const managedToken = vi.hoisted(() => vi.fn());
 const apps = vi.hoisted(() => ({
@@ -83,6 +84,7 @@ vi.mock('@/lib/cli/script-runner', () => ({
   deleteCliScript: scripts.deleteScript,
   updateCliScriptSchedule: scripts.updateSchedule,
   deleteCliScriptSchedule: scripts.deleteSchedule,
+  getRunOutputPage: scripts.output,
 }));
 vi.mock('@/models/CliToken', () => ({
   default: {
@@ -113,14 +115,13 @@ describe('CLI v1 API', () => {
     vi.resetAllMocks();
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', createHash('sha256').update(token).digest('hex'));
     vi.stubEnv('SERVERMON_CLI_TOKEN_EXPIRES_AT', '2099-01-01T00:00:00Z');
-    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', '');
   });
   afterEach(() => vi.unstubAllEnvs());
 
   it('requires Execute and explicit confirmation before requesting a reboot', async () => {
     expect((await action('system', 'reboot', '{"confirm":true}')).status).toBe(403);
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['write'] });
     expect((await action('system', 'reboot', '{"confirm":true}')).status).toBe(403);
     managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
@@ -185,7 +186,7 @@ describe('CLI v1 API', () => {
 
   it('separates Script Runner reads, metadata writes, and stop requests', async () => {
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     const stop = JSON.stringify({ id });
     const patch = JSON.stringify({ id, title: 'Renamed' });
@@ -336,7 +337,8 @@ describe('CLI v1 API', () => {
     expect(await missing.json()).toMatchObject({ error: { code: 'RECORD_NOT_FOUND' } });
   });
 
-  it('requires explicit Script Runner read access for discovery and direct requests', async () => {
+  it('discovers Script Runner reads with Read access and gates output with Execute', async () => {
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     const catalog = await (await capabilities(request('capabilities'))).json();
     expect(catalog.data.resources.map((resource: { name: string }) => resource.name)).toEqual([
       'system',
@@ -347,32 +349,61 @@ describe('CLI v1 API', () => {
       'python-environments',
       'disk',
       'processes',
+      'script-runner',
+      'script-runner.scripts',
+      'script-runner.runs',
     ]);
-    const denied = await action('script-runner.scripts', 'list', '{}');
-    expect(denied.status).toBe(403);
-    expect(await denied.json()).toMatchObject({ error: { code: 'INSUFFICIENT_SCOPE' } });
-    expect(scripts.list).not.toHaveBeenCalled();
-
-    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
     scripts.list.mockResolvedValue({ data: [{ title: 'Disk usage' }], nextCursor: null });
-    expect(await (await capabilities(request('capabilities'))).json()).toMatchObject({
-      data: {
-        resources: expect.arrayContaining([
-          expect.objectContaining({ name: 'script-runner.scripts' }),
-          expect.objectContaining({ name: 'script-runner.runs' }),
-        ]),
-      },
-    });
     expect(await (await action('script-runner.scripts', 'list', '{}')).json()).toMatchObject({
       success: true,
       data: [{ title: 'Disk usage' }],
     });
     expect((await action('script-runner.scripts', 'run', '{}')).status).toBe(404);
+    expect((await action('script-runner.runs', 'output', `{"id":"${id}"}`)).status).toBe(403);
+    expect(scripts.start).not.toHaveBeenCalled();
+  });
+
+  it('requires Execute to read script run output', async () => {
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
+    managedToken.mockReturnValue({ ...row, permissions: ['read'] });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    const runsEntry = catalog.data.resources.find(
+      ({ name }: { name: string }) => name === 'script-runner.runs'
+    );
+    expect(
+      runsEntry?.actions
+        .map((entry: { name: string; scope: string }) => entry)
+        .filter((entry: { name: string }) => entry.name === 'output')
+    ).toEqual([]);
+    expect((await action('script-runner.runs', 'output', JSON.stringify({ id }))).status).toBe(403);
+    expect(scripts.output).not.toHaveBeenCalled();
+
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    expect((await action('script-runner.runs', 'output', '{"bogus":true}')).status).toBe(400);
+    expect(scripts.output).not.toHaveBeenCalled();
+    scripts.output.mockResolvedValue({
+      data: { id, status: 'succeeded', truncated: false, entries: [] },
+      nextCursor: null,
+    });
+    expect(
+      await (
+        await action('script-runner.runs', 'output', JSON.stringify({ id, cursor: '2048' }))
+      ).json()
+    ).toMatchObject({
+      success: true,
+      data: { id, status: 'succeeded', entries: [] },
+      meta: { nextCursor: null },
+    });
+    expect(scripts.output).toHaveBeenCalledExactlyOnceWith(id, 2048);
+    scripts.output.mockResolvedValue(null);
+    expect((await action('script-runner.runs', 'output', JSON.stringify({ id }))).status).toBe(404);
   });
 
   it('reports the combined grants and requires Read for reads and resource discovery', async () => {
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Automation', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    const row = { name: 'Automation', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['write', 'execute'] });
     expect(await (await session(request('session'))).json()).toMatchObject({
       data: { permissions: ['write', 'execute'] },
@@ -396,16 +427,15 @@ describe('CLI v1 API', () => {
 
     managedToken.mockReturnValue(row);
     expect(await (await session(request('session'))).json()).toMatchObject({
-      data: { scope: 'read', permissions: ['read'], scriptRunnerRead: true },
+      data: { scope: 'read', permissions: ['read'] },
     });
   });
 
   it('authorizes each action permission independently', () => {
-    const write = { permissions: ['write'] as const, scriptRunnerRead: false };
-    const execute = { permissions: ['execute'] as const, scriptRunnerRead: false };
+    const write = { permissions: ['write'] as const };
+    const execute = { permissions: ['execute'] as const };
     const combined = {
       permissions: ['read', 'write', 'execute'] as const,
-      scriptRunnerRead: false,
     };
     expect(canUseCliScope(write, 'write')).toBe(true);
     expect(canUseCliScope(write, 'execute')).toBe(false);
@@ -414,11 +444,9 @@ describe('CLI v1 API', () => {
     expect(canUseCliScope(combined, 'read')).toBe(true);
     expect(canUseCliScope(combined, 'write')).toBe(true);
     expect(canUseCliScope(combined, 'execute')).toBe(true);
-    expect(canUseCliScope(combined, 'script-runner:read')).toBe(false);
   });
 
   it('validates Script Runner IDs and run filters and reports missing runs', async () => {
-    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
     const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     scripts.runs.mockResolvedValue({ data: [], nextCursor: null });
     scripts.run.mockResolvedValue(null);
@@ -441,7 +469,7 @@ describe('CLI v1 API', () => {
     const slug = JSON.stringify({ slug: 'web', confirm: true });
     expect((await action('apps', 'deploy', slug)).status).toBe(403);
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['read'] });
     expect((await action('apps', 'deploy', slug)).status).toBe(403);
     expect(apps.enqueue).not.toHaveBeenCalled();
@@ -498,7 +526,7 @@ describe('CLI v1 API', () => {
 
   it('queues app rollbacks with a release target and deletes with confirmation', async () => {
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
     apps.enqueue.mockResolvedValue({
       data: { operation: { id: 'op-1', status: 'queued', phase: 'queued' } },
@@ -548,11 +576,10 @@ describe('CLI v1 API', () => {
     const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     const start = JSON.stringify({ scriptId: id, confirm: true });
     expect((await action('script-runner.scripts', 'start', start)).status).toBe(403);
-    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
     expect((await action('script-runner.scripts', 'start', start)).status).toBe(403);
     expect(scripts.start).not.toHaveBeenCalled();
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['read'] });
     const catalog = await (await capabilities(request('capabilities'))).json();
     expect(
@@ -600,7 +627,7 @@ describe('CLI v1 API', () => {
       403
     );
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
-    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
     managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
     expect(
       (

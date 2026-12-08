@@ -208,6 +208,19 @@ describe('servermon executable', () => {
     );
     expect(scheduleDelete.exit).toBe(0);
     expect(JSON.parse(scheduleDelete.stdout).data.input).toEqual({ id: scriptId, confirm: true });
+    const output = await cli(
+      ['run', 'script-runner.runs', 'output', runId, '--cursor', '4096'],
+      '',
+      env
+    );
+    expect(output.exit).toBe(0);
+    expect(JSON.parse(output.stdout).data.input).toEqual({ id: runId, cursor: 4096 });
+    const gated = await cli(
+      ['run', 'script-runner.runs', 'output', runId, '--limit', '2'],
+      '',
+      env
+    );
+    expect(gated.exit).toBe(2);
   });
 
   it('accepts Script Runner IDs and composable history filters', async () => {

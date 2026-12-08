@@ -26,7 +26,6 @@ describe('CLI token settings card', () => {
             metadata: {
               ...metadata,
               permissions: ['read', 'write', 'execute'],
-              scriptRunnerRead: true,
             },
             token,
           },
@@ -41,14 +40,11 @@ describe('CLI token settings card', () => {
     expect(screen.getByRole('checkbox', { name: 'Read' })).toBeChecked();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Write' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Execute' }));
-    fireEvent.click(screen.getByLabelText('Include Script Runner read access'));
     fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
     expect(await screen.findByDisplayValue(token)).toBeInTheDocument();
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
       permissions: ['read', 'write', 'execute'],
-      scriptRunnerRead: true,
     });
-    expect(screen.getByText('Script Runner')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Hide token' }));
     expect(screen.queryByDisplayValue(token)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke CI' }));
