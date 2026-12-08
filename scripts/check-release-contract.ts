@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
+import { cliBundleName, buildCliBundle, REPO_DIR } from './cli/build-cli-bundle';
 
 const root = process.cwd();
 const failures: string[] = [];
@@ -498,22 +501,58 @@ function checkTestsCoverContracts(): void {
   );
 }
 
-checkReleaseWorkflow();
-checkInstallerContract();
-checkAgentUpdateContract();
-checkServerMonInstallUpdateContract();
-checkCiHardening();
-checkReleaseHelperContract();
-checkAppsWorkerContract();
-checkScriptRunnerContract();
-checkTestsCoverContracts();
-
-if (failures.length > 0) {
-  console.error('Release contract check failed:');
-  for (const failure of failures) {
-    console.error(`- ${failure}`);
+async function checkCliBundle(): Promise<void> {
+  const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  const bundleName = await cliBundleName(version);
+  const committed = path.join(root, 'public', 'cli', bundleName);
+  const checksumFile = `${committed}.sha256`;
+  if (!existsSync(committed) || !existsSync(checksumFile)) {
+    failures.push(`public/cli/${bundleName}: missing — run pnpm cli:build and commit public/cli/`);
+    return;
   }
-  process.exit(1);
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'servermon-cli-check-'));
+  try {
+    const rebuilt = await buildCliBundle(path.join(tempDir, bundleName));
+    const committedChecksum = readFileSync(checksumFile, 'utf8').trim();
+    if (committedChecksum !== rebuilt) {
+      failures.push(
+        `public/cli/${bundleName}: stale — the committed bundle does not match the current CLI sources. Run pnpm cli:build and commit public/cli/.`
+      );
+    } else if (
+      createHash('sha256').update(readFileSync(committed)).digest('hex') !== committedChecksum
+    ) {
+      failures.push(`public/cli/${bundleName}: checksum file does not match the committed bundle.`);
+    }
+  } catch (error) {
+    failures.push(
+      `public/cli/${bundleName}: rebuild failed — ${error instanceof Error ? error.message : String(error)}`
+    );
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
-console.log('Release contract check passed.');
+async function run(): Promise<void> {
+  checkReleaseWorkflow();
+  checkInstallerContract();
+  checkAgentUpdateContract();
+  checkServerMonInstallUpdateContract();
+  checkCiHardening();
+  checkReleaseHelperContract();
+  checkAppsWorkerContract();
+  checkScriptRunnerContract();
+  checkTestsCoverContracts();
+  await checkCliBundle();
+
+  if (failures.length > 0) {
+    console.error('Release contract check failed:');
+    for (const failure of failures) {
+      console.error(`- ${failure}`);
+    }
+    process.exit(1);
+  }
+
+  console.log('Release contract check passed.');
+}
+
+void run();

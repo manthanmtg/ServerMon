@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Copy, KeyRound } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Check, Copy, Info, KeyRound } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
+import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/input';
 import { z } from 'zod';
 import { CLI_TOKEN_PATTERN } from '@/lib/cli/contract';
@@ -53,6 +54,127 @@ type TokenList = z.infer<typeof cliTokenList>;
 type IssuedToken = z.infer<typeof tokenResponse>;
 type ChangeAction = ChangeCliTokenInput['action'];
 
+const installInfoSchema = z.object({
+  version: z.string(),
+  installCommand: z.string(),
+  bundleSha256: z.string().nullable().optional(),
+});
+type InstallInfo = z.infer<typeof installInfoSchema>;
+
+interface CommandSection {
+  title: string;
+  commands: string[];
+}
+
+function cliHelpSections(info: InstallInfo | null, origin: string): CommandSection[] {
+  const install =
+    info?.installCommand ?? `curl -fsSL ${origin}/cli/install.sh | sh -s -- ${origin}`;
+  return [
+    {
+      title: `Install (client v${info?.version ?? ''})`.trim(),
+      commands: [
+        install,
+        `servermon auth login --server ${origin} --token-stdin`,
+        'servermon auth status',
+      ],
+    },
+    {
+      title: 'Use it',
+      commands: [
+        'servermon modules',
+        'servermon describe apps deploy',
+        'servermon run apps deploy <slug> -y',
+      ],
+    },
+    {
+      title: 'Update',
+      commands: ['servermon update-self', 'servermon --version'],
+    },
+    {
+      title: 'Uninstall',
+      commands: ['rm ~/.local/bin/servermon && rm -rf ~/.local/share/servermon'],
+    },
+  ];
+}
+
+function CommandRow({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-2">
+      <code className="flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs">{text}</code>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={`Copy command: ${text}`}
+        className="h-8 w-8 shrink-0"
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(
+            () => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2000);
+            },
+            () => setCopied(false)
+          );
+        }}
+      >
+        {copied ? (
+          <Check aria-hidden className="h-4 w-4" />
+        ) : (
+          <Copy aria-hidden className="h-4 w-4" />
+        )}
+      </Button>
+    </div>
+  );
+}
+
+function CliHelpModal({
+  info,
+  origin,
+  open,
+  onOpenChange,
+}: {
+  info: InstallInfo | null;
+  origin: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Install and use the CLI"
+      description={
+        <>
+          The client is served by this instance — nothing external is involved
+          {info?.bundleSha256 ? ` (sha256 ${info.bundleSha256.slice(0, 16)}…)` : ''}. Node 20+ is
+          the only requirement on your machine.
+        </>
+      }
+      size="md"
+      contentClassName="max-h-[80dvh] overflow-y-auto"
+    >
+      <div className="space-y-4">
+        {cliHelpSections(info, origin).map((section) => (
+          <div key={section.title} className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {section.title}
+            </p>
+            {section.commands.map((text) => (
+              <CommandRow key={text} text={text} />
+            ))}
+          </div>
+        ))}
+        <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+          Create a token here first — every CLI action declares read, write, or execute and the
+          server rejects anything the token lacks. Actions that trigger host work need{' '}
+          <code>-y</code>. Full guide: <code>docs/cli.md</code> in the repository.
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+
 async function fetchList(signal?: AbortSignal): Promise<TokenList | null> {
   const response = await fetch(endpoint, { cache: 'no-store', signal });
   if (response.status === 401 || response.status === 403) return null;
@@ -94,6 +216,8 @@ export default function CliTokenSettings() {
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [installInfo, setInstallInfo] = useState<InstallInfo | null>(null);
   const [pending, setPending] = useState<{ action: ChangeAction; row: CliTokenMetadata } | null>(
     null
   );
@@ -113,6 +237,21 @@ export default function CliTokenSettings() {
   function clearIssued() {
     setIssued(null);
     setCopyStatus('');
+  }
+
+  function openHelp() {
+    setHelpOpen(true);
+    if (installInfo) return;
+    // The install metadata endpoint is public; failure degrades to origin-only commands.
+    void fetch('/api/cli/install-info', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: unknown) => {
+        const parsed = installInfoSchema.safeParse(
+          body && typeof body === 'object' ? (body as { data?: unknown }).data : null
+        );
+        if (parsed.success) setInstallInfo(parsed.data);
+      })
+      .catch(() => undefined);
   }
 
   async function refresh() {
@@ -212,6 +351,17 @@ export default function CliTokenSettings() {
               Manage token permissions for ServerMon commands and automation.
             </CardDescription>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="ml-auto"
+            aria-label="How to install, update, and use the CLI"
+            title="How to install, update, and use the CLI"
+            onClick={openHelp}
+          >
+            <Info aria-hidden className="h-4 w-4" />
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -401,6 +551,12 @@ export default function CliTokenSettings() {
           }
         />
       )}
+      <CliHelpModal
+        info={installInfo}
+        origin={typeof window === 'undefined' ? '' : window.location.origin}
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+      />
     </Card>
   );
 }

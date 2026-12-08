@@ -198,6 +198,13 @@ Concise map of major directories, commands, and key files. Update this section w
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, and `update-self` verified in-place upgrades
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, and Script Runner reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
+
+**CLI bundle rule (mandatory):** `public/cli/servermon-<version>.mjs` is a committed build artifact
+generated from `src/cli/`. After changing `src/cli/**`, any module the CLI client imports, or
+bumping the package version, run `pnpm cli:build` and commit `public/cli/` in the same change.
+`pnpm check` fails on a stale bundle — the release contract rebuilds the bundle and compares
+checksums.
+
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
   improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)
 - `module_ideas/` — product specs per module (e.g. `fleet_management.md`)

@@ -57,4 +57,39 @@ describe('CLI token settings card', () => {
       revision: metadata.revision,
     });
   });
+
+  it('opens the CLI help modal with install, usage, and update commands', async () => {
+    const installCommand =
+      'curl -fsSL https://servermon.example/cli/install.sh | sh -s -- https://servermon.example';
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ tokens: [], environmentToken: null }))
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: { version: '0.1.0', installCommand, bundleSha256: 'ab'.repeat(32) },
+        })
+      );
+    vi.stubGlobal('fetch', fetch);
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<CliTokenSettings />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /how to install, update, and use the cli/i })
+    );
+    expect(
+      await screen.findByRole('dialog', { name: /install and use the cli/i })
+    ).toBeInTheDocument();
+    expect(await screen.findByText(installCommand)).toBeInTheDocument();
+    expect(screen.getByText('servermon update-self')).toBeInTheDocument();
+    expect(screen.getByText('servermon run apps deploy <slug> -y')).toBeInTheDocument();
+    expect(screen.getByText(/sha256 abababababababab…/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Copy command: servermon update-self'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('servermon update-self'));
+  });
 });

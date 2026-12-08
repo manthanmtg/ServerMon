@@ -18,6 +18,8 @@ Inspect the published version, checksums, and exact commands before installing:
 curl -fsSL https://servermon.example.com/api/cli/install-info
 ```
 
+The same install, usage, and update commands are available in the web UI under **Settings → CLI access** — the info button in the card opens them with this instance's URLs filled in.
+
 `/api/cli/bundle` is a redirect entrypoint that always points at the current build, and the versioned asset under `/cli/` can be downloaded directly. To update an installed CLI, run `servermon update-self`; the install one-liner also works and keeps saved contexts. A deployment can point `SERVERMON_CLI_BUNDLE_URL` at an internal mirror.
 
 ### Development
