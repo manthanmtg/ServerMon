@@ -231,6 +231,29 @@ describe('CLI v1 API', () => {
     expect((await action('script-runner.runs', 'start', stop)).status).toBe(404);
   });
 
+  it('publishes the RWX permission contract covering every action', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockReturnValue({
+      name: 'Automation',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['read', 'write', 'execute'],
+    });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    expect(catalog.data.permissions).toMatchObject({
+      model: 'rwx',
+      scopes: ['read', 'write', 'execute'],
+      modules: expect.stringMatching(/no module has special permissions/i),
+    });
+    const scoped = new Set<string>();
+    for (const resource of catalog.data.resources) {
+      for (const action of resource.actions) {
+        scoped.add(action.scope);
+        expect(['read', 'write', 'execute']).toContain(action.scope);
+      }
+    }
+    expect([...scoped].sort()).toEqual(['execute', 'read', 'write']);
+  });
+
   it('publishes the action input schemas and validates against them', async () => {
     const response = await capabilities(request('capabilities'));
     expect(await response.json()).toMatchObject({

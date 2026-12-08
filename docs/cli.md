@@ -213,6 +213,22 @@ servermon update-self --check    # report only
 
 Fallback: run the install one-liner from [Install](#install) again.
 
+## Permission contract (RWX)
+
+Every CLI action declares exactly one of three global permissions, and the same rulebook applies to every resource — no module has special grants:
+
+| Scope       | Covers                                                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read**    | Observing host and service state: health, fleet nodes, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything. |
+| **Write**   | Modifying stored records: script title/folder, and script schedules.                                                                                                                                            |
+| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, and reading captured run output.                                                     |
+
+The rules, as agents see them in `GET /capabilities` (`data.permissions`):
+
+- A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
+- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, and schedule removal.
+- Adding a module never changes the model: its actions pick read, write, or execute, and existing tokens see it according to the permissions they already hold.
+
 ## Output and API
 
 The CLI defaults to tables in a terminal and JSON when stdout is redirected. Tables wrap to fit the terminal, and wide records switch to a field-and-value layout on narrow screens. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.

@@ -10,7 +10,7 @@ import {
   SCRIPT_LANGUAGES,
 } from '../../modules/script-runner/types';
 import { calendarTimePattern, isNamedTimeZone } from '../script-runner/calendar';
-import type { CliPermission } from './token-settings';
+import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
@@ -167,6 +167,28 @@ type CliAccess = { permissions: readonly CliPermission[] };
 export function canUseCliScope(access: CliAccess, scope: CliScope) {
   return access.permissions.includes(scope);
 }
+
+/**
+ * The agent-facing permission contract. Every CLI action declares exactly one
+ * of the three global scopes — there are no module-specific grants, so the
+ * same RWX rulebook applies to every resource. Published in the capabilities
+ * catalog so agents can read the rules instead of guessing them.
+ */
+export const cliPermissionContract = {
+  model: 'rwx',
+  scopes: CLI_PERMISSIONS,
+  rules: {
+    read: 'Observe host and service state. Never changes anything.',
+    write: 'Modify stored records: script metadata and schedules.',
+    execute:
+      'Queue, trigger, or stop host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, and reading captured run output.',
+  },
+  confirmation:
+    'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, script-runner.scripts start/delete, script-runner.runs rerun, and schedule removal.',
+  enforcement:
+    'Every action declares exactly one scope. A token carries any subset of the three permissions. A missing permission returns INSUFFICIENT_SCOPE (HTTP 403, exit 4), and discovery hides actions the token cannot use.',
+  modules: 'No module has special permissions; the same three scopes apply to every resource.',
+} as const;
 
 const resources = [
   {
@@ -528,6 +550,7 @@ export function findCliAction(resource: string, action: string) {
 
 export function getCliCapabilities(access: CliAccess) {
   return {
+    permissions: cliPermissionContract,
     resources: resources.flatMap(({ name, description, actions }) => {
       const allowed = actions
         .filter((action) => canUseCliScope(access, action.scope))
