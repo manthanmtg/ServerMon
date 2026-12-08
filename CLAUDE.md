@@ -195,9 +195,9 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/` — application source (see sub-index below)
 - `e2e/` — Playwright end-to-end specs
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
-- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, and command output
+- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, and `update-self` verified in-place upgrades
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, and Script Runner reads
-- `public/` — static assets
+- `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
   improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)
 - `module_ideas/` — product specs per module (e.g. `fleet_management.md`)
@@ -210,7 +210,8 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, self-service, services, terminal, updates, users, waha, security/system health, etc.)
 - `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
-- `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas, and scoped operations
+- `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, and scoped operations
+- `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
 - `src/app/api/settings/cli-tokens/`, `src/components/settings/CliTokenSettings.tsx`, `src/models/CliToken.ts` — administrator token management and digest storage
 - `src/app/api/analytics/` — internal usage analytics and recent event history
 - `src/app/api/system/` — system-level actions (diagnostics, reboot, update history)
@@ -352,8 +353,9 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/lib/script-runner/` — shared run queue, Linux worker, interval and calendar scheduling, storage accounting, and log and history pruning
 - `src/models/ScriptRunner.ts` — saved scripts with schedule state, run snapshots, variables, variable groups, and worker settings
 - `src/app/api/modules/script-runner/` and `src/modules/script-runner/` — administrator-only script, schedule, run, variable, variable group, and settings endpoints and views
-- `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, metadata updates, and stop requests
-- `src/lib/cli/module-inventory.ts`, `src/lib/cli/host-inventory.ts` — scoped CLI reads for apps, endpoints, Python environments, disk, and processes
+- `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, saved-script start/delete, rerun, run output, metadata and schedule updates, and stop requests
+- `src/lib/cli/apps.ts` — CLI app operations: deploy, rollback, and delete queuing with CLI audit identity, plus operation status reads
+- `src/lib/cli/module-inventory.ts`, `src/lib/cli/host-inventory.ts` — scoped CLI reads for apps (with release history), endpoints, Python environments, disk, and processes
 
 ### Python Environments
 
