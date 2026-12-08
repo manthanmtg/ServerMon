@@ -41,5 +41,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // `/cli/` holds the committed CLI release artifacts (bundle, installer);
+  // they are public by design and contain no token-bearing data.
+  matcher: ['/((?!_next/static|_next/image|cli/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

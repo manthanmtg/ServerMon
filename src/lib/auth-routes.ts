@@ -14,6 +14,8 @@ const PUBLIC_API_ROUTES = [
   '/api/health/ping',
   '/api/cli/v1/session',
   '/api/cli/v1/capabilities',
+  '/api/cli/install-info',
+  '/api/cli/bundle',
   '/api/fleet/install',
   '/api/fleet/install/script',
 ] as const;

@@ -88,6 +88,8 @@ describe('proxy', () => {
     expect(await proxy(makeRequest('/api/cli/v1/resources/fleet.nodes/get') as never)).toEqual({
       type: 'next',
     });
+    expect(await proxy(makeRequest('/api/cli/install-info') as never)).toEqual({ type: 'next' });
+    expect(await proxy(makeRequest('/api/cli/bundle') as never)).toEqual({ type: 'next' });
     expect(await proxy(makeRequest('/api/cli/v1/settings') as never)).toEqual({ type: 'json' });
     expect(await proxy(makeRequest('/api/fleet/nodes') as never)).toEqual({ type: 'json' });
     expect(mockJson).toHaveBeenCalledTimes(2);
