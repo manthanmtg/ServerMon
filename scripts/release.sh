@@ -384,7 +384,25 @@ pkg.version = version;
 fs.writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
 NODE
 
-git add package.json
+log "Refreshing CLI client release artifacts for $TARGET_VERSION"
+node - "$TARGET_VERSION" <<'NODE'
+const fs = require('fs');
+const version = process.argv[2];
+const file = 'src/lib/cli/contract.ts';
+const source = fs.readFileSync(file, 'utf8');
+const updated = source.replace(
+  /export const CLI_CLIENT_VERSION = '[^']*';/,
+  `export const CLI_CLIENT_VERSION = '${version}';`
+);
+if (!updated.includes(`CLI_CLIENT_VERSION = '${version}'`)) {
+  console.error(`Could not update CLI_CLIENT_VERSION in ${file}`);
+  process.exit(1);
+}
+fs.writeFileSync(file, updated);
+NODE
+pnpm run cli:build
+
+git add package.json src/lib/cli/contract.ts public/cli
 git commit -m "chore: release $TAG"
 git tag -a "$TAG" -m "$TAG"
 

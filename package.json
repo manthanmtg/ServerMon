@@ -13,6 +13,7 @@
     "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit",
     "clean": "rm -rf .next tsconfig.tsbuildinfo",
     "check:release-contract": "tsx scripts/check-release-contract.ts",
+    "cli:build": "tsx scripts/build-cli.ts",
     "check": "pnpm check:release-contract && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
     "release": "./scripts/release.sh",
     "test": "NODE_ENV=test vitest run",

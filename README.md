@@ -177,9 +177,15 @@ Open **http://localhost:8912** — the setup wizard will create your admin accou
 ## Managing the Service
 
 The [ServerMon CLI](docs/cli.md) reads instance health, fleet nodes, and the latest heartbeat
-metrics, and can deploy, roll back, and delete managed apps. Create a token in
-**Settings → CLI access**. Use `--context` to choose a saved instance
-and `--format json` for scripts and agents.
+metrics, and can deploy, roll back, and delete managed apps. Install it from the
+running instance with one command — no source checkout needed:
+
+```bash
+curl -fsSL https://servermon.example.com/cli/install.sh | sh -s -- https://servermon.example.com
+```
+
+Create a token in **Settings → CLI access**. Use `--context` to choose a saved
+instance and `--format json` for scripts and agents.
 
 Linux installations run two ServerMon units: `servermon` serves the UI/API, and
 `servermon-apps-worker` performs Apps deploy, update, rollback, and delete jobs.

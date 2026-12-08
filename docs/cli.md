@@ -2,9 +2,27 @@
 
 The CLI supports named contexts for switching between ServerMon instances. Use it to monitor instance health, fleet nodes, apps, custom endpoints, Python environments, disk usage, processes, and Script Runner.
 
-## Setup
+## Install
 
-From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory.
+Install the CLI from a running ServerMon instance — no source checkout and no package manager needed. Node.js 20 or newer is the only requirement on your machine.
+
+```sh
+curl -fsSL https://servermon.example.com/cli/install.sh | sh -s -- https://servermon.example.com
+```
+
+The installer downloads the self-contained CLI bundle served by that instance, verifies its published SHA-256 checksum, installs it under `~/.local/share/servermon`, and creates a launcher at `~/.local/bin/servermon`. Override the locations with `SERVERMON_CLI_HOME` and `SERVERMON_CLI_BIN`. `servermon --version` reports the installed client version.
+
+Inspect the published version, checksums, and exact commands before installing:
+
+```sh
+curl -fsSL https://servermon.example.com/api/cli/install-info
+```
+
+`/api/cli/bundle` is a redirect entrypoint that always points at the current build, and the versioned asset under `/cli/` can be downloaded directly. To update, run the same one-liner again — it replaces the installed bundle and keeps saved contexts. A deployment can point `SERVERMON_CLI_BUNDLE_URL` at an internal mirror.
+
+### Development
+
+From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory. Rebuild the served bundle with `pnpm cli:build` after changing CLI sources.
 
 Use `servermon COMMAND --help` for command-specific options, such as `servermon auth login --help`.
 

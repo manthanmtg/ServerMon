@@ -69,6 +69,15 @@ afterAll(async () => {
 });
 
 describe('servermon executable', () => {
+  it('reports the client version in human and machine modes', async () => {
+    const plain = await cli(['--version', '--format=table']);
+    expect(plain.exit).toBe(0);
+    expect(plain.stdout).toMatch(/^0\.1\.0\n$/);
+    const json = await cli(['--version', '--format=json']);
+    expect(json.exit).toBe(0);
+    expect(JSON.parse(json.stdout).data).toEqual({ version: '0.1.0' });
+  });
+
   it('registers the TUI and gives an actionable error when launched through a pipe', async () => {
     const help = await cli(['tui', '--help', '--format=json']);
     expect(help.exit).toBe(0);

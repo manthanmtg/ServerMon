@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
-import { CLI_API_VERSION, CliError } from '../lib/cli/contract';
+import { CLI_API_VERSION, CLI_CLIENT_VERSION, CliError } from '../lib/cli/contract';
 import {
   buildCliInput,
   checkOptions,
@@ -174,6 +174,11 @@ async function main(argv: string[]) {
           arg === '--format=table' || (arg === '--format' && argv[index + 1] === 'table')
       ));
   try {
+    if (argv.includes('--version') || argv.includes('-V')) {
+      const payload = localResult({ version: CLI_CLIENT_VERSION });
+      process.stdout.write(machine ? JSON.stringify(payload) + '\n' : CLI_CLIENT_VERSION + '\n');
+      return 0;
+    }
     const args = parseCliArguments(argv);
     if ('help' in args) {
       process.stdout.write(
