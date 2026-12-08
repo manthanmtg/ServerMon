@@ -28,6 +28,11 @@ import {
   readCliRunnerStatus,
   stopCliScriptRun,
   updateCliScriptMetadata,
+  startCliScriptRun,
+  rerunCliScriptRun,
+  deleteCliScript,
+  updateCliScriptSchedule,
+  deleteCliScriptSchedule,
 } from '@/lib/cli/script-runner';
 
 export const dynamic = 'force-dynamic';
@@ -149,6 +154,33 @@ export function POST(
         const data = await stopCliScriptRun(id);
         if (!data) throw new CliError('RECORD_NOT_FOUND', 'Script run not found.');
         return { data };
+      }
+      case 'scripts.start': {
+        const { scriptId } = parseCliInput(descriptor.schema, body);
+        return startCliScriptRun(credential, scriptId);
+      }
+      case 'runs.rerun': {
+        const { rerunOf } = parseCliInput(descriptor.schema, body);
+        return rerunCliScriptRun(credential, rerunOf);
+      }
+      case 'scripts.delete': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        return recordResult(await deleteCliScript(id), 'Saved script');
+      }
+      case 'schedules.update': {
+        const input = parseCliInput(descriptor.schema, body);
+        const timing =
+          'calendar' in input
+            ? { calendar: input.calendar }
+            : { intervalMinutes: input.intervalMinutes };
+        return recordResult(
+          await updateCliScriptSchedule(credential, input.id, timing, input.enabled),
+          'Schedule'
+        );
+      }
+      case 'schedules.delete': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        return recordResult(await deleteCliScriptSchedule(id), 'Schedule');
       }
       case 'scripts.get':
       case 'runs.get': {

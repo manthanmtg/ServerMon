@@ -129,9 +129,14 @@ export const launchInput = scriptPatchInput.extend({
   cwd: directoryInput.optional(),
   timeoutSeconds: timeoutInput.optional(),
 });
+export const rerunRequestInput = z.strictObject({
+  id: runIdInput.optional(),
+  rerunOf: runIdInput,
+});
 export const runRequestInput = z.union([
   launchInput,
   z.strictObject({ id: runIdInput.optional(), scriptId: runIdInput }),
+  rerunRequestInput,
 ]);
 export const retentionInput = z.object({ logRetentionDays: z.number().int().min(1).max(365) });
 const historyLimits = {

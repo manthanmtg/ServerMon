@@ -106,7 +106,8 @@ Examples:
   servermon --context prod list fleet.nodes --filter status offline
   servermon describe fleet.nodes list --format json
   servermon --context prod run system reboot -y
-  servermon --context prod run apps deploy web -y`
+  servermon --context prod run apps deploy web -y
+  servermon --context prod run script-runner.scripts start "$script_id" -y`
   );
 
   const auth = program.command('auth').description('Manage CLI credentials.');

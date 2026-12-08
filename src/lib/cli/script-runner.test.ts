@@ -1,11 +1,17 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunQueueError } from '@/lib/script-runner/queue';
 import {
+  deleteCliScript,
+  deleteCliScriptSchedule,
   getCliScript,
   listCliScriptRuns,
   listCliScripts,
+  rerunCliScriptRun,
+  startCliScriptRun,
   stopCliScriptRun,
   updateCliScriptMetadata,
+  updateCliScriptSchedule,
 } from './script-runner';
 
 const database = vi.hoisted(() => ({
@@ -13,11 +19,27 @@ const database = vi.hoisted(() => ({
   runs: vi.fn(),
   getScript: vi.fn(),
   stop: vi.fn(),
+  enqueueRun: vi.fn(),
+  applySchedule: vi.fn(),
 }));
 vi.mock('@/lib/db', () => ({ default: vi.fn() }));
 vi.mock('@/models/ScriptRunner', () => ({
   ScriptRunnerScript: { find: database.scripts },
   ScriptRunnerRun: { find: database.runs },
+}));
+vi.mock('@/lib/script-runner/queue', () => ({
+  enqueueRun: database.enqueueRun,
+  RunQueueError: class RunQueueError extends Error {
+    constructor(
+      message: string,
+      readonly status: number
+    ) {
+      super(message);
+    }
+  },
+}));
+vi.mock('@/lib/script-runner/schedules', () => ({
+  applyScriptSchedule: database.applySchedule,
 }));
 vi.mock('@/lib/script-runner/store', async (importOriginal) => {
   const store = await importOriginal<typeof import('@/lib/script-runner/store')>();
@@ -149,5 +171,87 @@ describe('Script Runner CLI metadata', () => {
       { createdAt: { $lt: stamp } },
       { createdAt: stamp, _id: { $lt: secondId } },
     ]);
+  });
+
+  it('queues a saved script run with the CLI identity recorded', async () => {
+    const run = {
+      _id: firstId,
+      scriptId: firstId,
+      title: 'Health check',
+      language: 'bash',
+      cwd: '/tmp',
+      attachmentCount: undefined,
+      args: [],
+      timeoutSeconds: 60,
+      status: 'queued',
+      pythonEnvironment: undefined,
+      requestedBy: 'cli:Ops',
+      createdAt: stamp,
+    };
+    database.enqueueRun.mockResolvedValue(run);
+    await expect(startCliScriptRun({ tokenName: 'Ops' }, firstId)).resolves.toEqual({
+      data: { run: expect.objectContaining({ id: firstId, status: 'queued' }) },
+    });
+    expect(database.enqueueRun).toHaveBeenCalledWith({ scriptId: firstId }, 'cli:Ops');
+    await rerunCliScriptRun({ tokenName: 'Ops' }, secondId);
+    expect(database.enqueueRun).toHaveBeenLastCalledWith({ rerunOf: secondId }, 'cli:Ops');
+    await startCliScriptRun({}, firstId);
+    expect(database.enqueueRun).toHaveBeenLastCalledWith({ scriptId: firstId }, 'cli:environment');
+  });
+
+  it.each([
+    [503, 'TRANSPORT_ERROR'],
+    [404, 'RECORD_NOT_FOUND'],
+    [409, 'CONFLICT'],
+    [422, 'INVALID_INPUT'],
+  ] as const)('maps a %i run queue failure to %s', async (status, code) => {
+    database.enqueueRun.mockRejectedValue(
+      new RunQueueError('The script worker is offline.', status)
+    );
+    await expect(startCliScriptRun({}, firstId)).rejects.toMatchObject({ code });
+  });
+
+  it('maps an unexpected run queue failure to an internal error', async () => {
+    database.enqueueRun.mockRejectedValue(new Error('boom'));
+    await expect(rerunCliScriptRun({}, secondId)).rejects.toMatchObject({
+      code: 'INTERNAL_ERROR',
+    });
+  });
+
+  it('deletes a saved script only when it exists', async () => {
+    const deleted = { deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }) };
+    const missing = { deleteOne: vi.fn().mockResolvedValue({ deletedCount: 0 }) };
+    database.getScript.mockReturnValueOnce(deleted).mockReturnValueOnce(missing);
+    await expect(deleteCliScript(firstId)).resolves.toEqual({ id: firstId, deleted: true });
+    await expect(deleteCliScript(firstId)).resolves.toBeNull();
+    expect(deleted.deleteOne).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('applies schedule changes with the CLI identity recorded', async () => {
+    const timing = { intervalMinutes: 30 };
+    database.applySchedule.mockResolvedValue({ scriptId: firstId, enabled: true, ...timing });
+    await expect(
+      updateCliScriptSchedule({ tokenName: 'Ops' }, firstId, timing, true)
+    ).resolves.toEqual({ scriptId: firstId, enabled: true, intervalMinutes: 30 });
+    expect(database.applySchedule).toHaveBeenCalledWith(firstId, timing, true, 'cli:Ops');
+  });
+
+  it('removes a schedule only when the script exists', async () => {
+    const present = {
+      updateOne: vi
+        .fn()
+        .mockReturnValue({ maxTimeMS: vi.fn().mockResolvedValue({ matchedCount: 1 }) }),
+    };
+    const missing = {
+      updateOne: vi
+        .fn()
+        .mockReturnValue({ maxTimeMS: vi.fn().mockResolvedValue({ matchedCount: 0 }) }),
+    };
+    database.getScript.mockReturnValueOnce(present).mockReturnValueOnce(missing);
+    await expect(deleteCliScriptSchedule(firstId)).resolves.toEqual({
+      id: firstId,
+      deleted: true,
+    });
+    await expect(deleteCliScriptSchedule(firstId)).resolves.toBeNull();
   });
 });

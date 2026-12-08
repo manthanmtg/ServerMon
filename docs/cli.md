@@ -10,7 +10,7 @@ Use `servermon COMMAND --help` for command-specific options, such as `servermon 
 
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
-**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata updates require Write. Stopping a script run, rebooting the host, and app deploy, rollback, and delete operations require Execute.
+**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Running or rerunning scripts, deleting a saved script, stopping a script run, rebooting the host, and app deploy, rollback, and delete operations require Execute.
 
 Use the same panel to check expiry and permissions, rotate a token, revoke access, or remove an expired or revoked entry. Rotating issues a replacement with the same lifetime and permissions. Rotation and revocation invalidate the previous credential on its next request. Tokens issued before permission selection retain their read access and any Script Runner read access already granted.
 
@@ -147,6 +147,31 @@ Use a token with Write permission to change a saved script's title or folder. Us
 servermon --context prod update script-runner.scripts "$script_id" --title "Nightly health check" --folder Operations
 servermon --context prod run script-runner.runs stop "$run_id"
 ```
+
+## Run scripts from the CLI
+
+Starting, rerunning, and deleting saved scripts queue work on the script worker exactly like the buttons in the web UI. They require a token with **Execute** and explicit confirmation with `-y` or `--yes`, including in automation. The command returns the queued run with its id, status, and launch details.
+
+```sh
+servermon --context prod run script-runner.scripts start "$script_id" -y
+servermon --context prod run script-runner.runs rerun "$run_id" -y
+servermon --context prod run script-runner.scripts delete "$script_id" -y
+```
+
+Poll the run with Read access using `get script-runner.runs "$run_id" --format json` until `status` leaves the queued or running states. When the script worker is offline, the command exits with code 9 and nothing is queued. When the run id is already in use, the command exits with code 6.
+
+Manage a schedule with a token that has **Write**. Send the complete schedule as JSON input: either `intervalMinutes` in five-minute increments or a `calendar` with `frequency` (`daily` or `weekdays`), `time` as HH:MM, and a named `timeZone`.
+
+```sh
+printf '%s\n' '{"id":"'"$script_id"'","enabled":true,"intervalMinutes":30}' |
+  servermon --context prod update script-runner.schedules --input -
+printf '%s\n' '{"id":"'"$script_id"'","enabled":true,"calendar":{"frequency":"daily","time":"04:30","timeZone":"UTC"}}' |
+  servermon --context prod update script-runner.schedules --input -
+servermon --context prod run script-runner.scripts schedule "$script_id"
+servermon --context prod run script-runner.schedules delete "$script_id" -y
+```
+
+`update script-runner.schedules` replaces the schedule timing and enabled state in one request. Removing a schedule with `delete` does not delete the script itself.
 
 ## Output and API
 

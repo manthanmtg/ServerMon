@@ -38,9 +38,10 @@ export async function enqueueRun(
   requestedBy: string,
   scheduledFor?: Date
 ) {
-  const { id = randomUUID(), scriptId } = input;
+  const id = input.id ?? randomUUID();
   const draft = 'source' in input ? input : undefined;
-  const rerunOf = draft?.rerunOf;
+  const requestedScriptId = 'scriptId' in input ? input.scriptId : undefined;
+  const rerunOf = draft?.rerunOf ?? ('rerunOf' in input ? input.rerunOf : undefined);
   const existing = await findRun(id).lean();
   if (existing) return existing;
 
@@ -49,13 +50,25 @@ export async function enqueueRun(
     throw new RunQueueError('The Linux script worker is offline.', 503);
   }
   const [script, previousRun] = await Promise.all([
-    scriptId ? findScript(scriptId).select('+source +environmentSeal +attachments').lean() : null,
+    requestedScriptId
+      ? findScript(requestedScriptId).select('+source +environmentSeal +attachments').lean()
+      : null,
     rerunOf
-      ? findRun(rerunOf).select('+environmentSeal +linkedEnvironmentSeal +attachments').lean()
+      ? findRun(rerunOf)
+          .select('+environmentSeal +linkedEnvironmentSeal +attachments +source')
+          .lean()
       : null,
   ]);
-  const content = draft ?? script;
-  if (!content || (scriptId && !script)) {
+  // A bare rerun replays the recorded launch of the original run.
+  const scriptId = requestedScriptId ?? previousRun?.scriptId ?? undefined;
+  const content = draft ?? script ?? previousRun;
+  if (!content) {
+    throw new RunQueueError(
+      rerunOf ? 'The original run no longer exists.' : 'The saved script no longer exists.',
+      404
+    );
+  }
+  if (requestedScriptId && !script) {
     throw new RunQueueError('The saved script no longer exists.', 404);
   }
   if (rerunOf && !previousRun) throw new RunQueueError('The original run no longer exists.', 404);

@@ -5,8 +5,11 @@ import { ENDPOINT_METHODS, ENDPOINT_TYPES } from '../../modules/endpoints/types'
 import {
   MAX_SCRIPT_FOLDER_LENGTH,
   RUN_STATUSES,
+  SCHEDULE_MAX_MINUTES,
+  SCHEDULE_MINUTES_STEP,
   SCRIPT_LANGUAGES,
 } from '../../modules/script-runner/types';
+import { calendarTimePattern, isNamedTimeZone } from '../script-runner/calendar';
 import type { CliPermission } from './token-settings';
 
 export const CLI_API_VERSION = 1;
@@ -112,6 +115,40 @@ export const scriptMetadataUpdateInput = z
     ({ title, folder }) => title !== undefined || folder !== undefined,
     'Provide a title or folder.'
   );
+const scriptStartInput = z.strictObject({
+  scriptId: uuid,
+  confirm: z.literal(true).describe('Explicit confirmation to run this script'),
+});
+const scriptRerunInput = z.strictObject({
+  rerunOf: uuid,
+  confirm: z.literal(true).describe('Explicit confirmation to rerun this run'),
+});
+const scriptDeleteInput = z.strictObject({
+  id: uuid,
+  confirm: z.literal(true).describe('Explicit confirmation to delete this saved script'),
+});
+const scheduleCalendarInput = z.strictObject({
+  frequency: z.enum(['daily', 'weekdays']),
+  time: z.string().regex(calendarTimePattern, 'Enter a time in HH:MM format.'),
+  timeZone: z.string().trim().max(100).refine(isNamedTimeZone, 'Choose a named timezone.'),
+});
+const scriptScheduleUpdateInput = z.union([
+  z.strictObject({
+    id: uuid,
+    enabled: z.boolean(),
+    intervalMinutes: z
+      .number()
+      .int()
+      .min(SCHEDULE_MINUTES_STEP)
+      .max(SCHEDULE_MAX_MINUTES)
+      .multipleOf(SCHEDULE_MINUTES_STEP, 'Enter an interval in five-minute increments.'),
+  }),
+  z.strictObject({ id: uuid, enabled: z.boolean(), calendar: scheduleCalendarInput }),
+]);
+const scriptScheduleDeleteInput = z.strictObject({
+  id: uuid,
+  confirm: z.literal(true).describe('Explicit confirmation to remove this schedule'),
+});
 
 export type CliScope = CliPermission | 'script-runner:read';
 type CliAccess = { permissions: readonly CliPermission[]; scriptRunnerRead: boolean };
@@ -383,6 +420,22 @@ const resources = [
         schema: scriptMetadataUpdateInput,
         idField: 'id',
       },
+      {
+        name: 'start',
+        key: 'scripts.start',
+        scope: 'execute',
+        description: 'Queue a run of a saved script on the script worker',
+        schema: scriptStartInput,
+        idField: 'scriptId',
+      },
+      {
+        name: 'delete',
+        key: 'scripts.delete',
+        scope: 'execute',
+        description: 'Delete a saved script and its schedule',
+        schema: scriptDeleteInput,
+        idField: 'id',
+      },
     ],
   },
   {
@@ -411,6 +464,36 @@ const resources = [
         scope: 'execute',
         description: 'Request that Script Runner stop a queued or active run',
         schema: scriptItemInput,
+        idField: 'id',
+      },
+      {
+        name: 'rerun',
+        key: 'runs.rerun',
+        scope: 'execute',
+        description: 'Queue a rerun of a previous script run',
+        schema: scriptRerunInput,
+        idField: 'rerunOf',
+      },
+    ],
+  },
+  {
+    name: 'script-runner.schedules',
+    description: 'Saved Script Runner schedules',
+    actions: [
+      {
+        name: 'update',
+        key: 'schedules.update',
+        scope: 'write',
+        description: 'Enable, disable, or change the schedule of a saved script',
+        schema: scriptScheduleUpdateInput,
+        idField: 'id',
+      },
+      {
+        name: 'delete',
+        key: 'schedules.delete',
+        scope: 'write',
+        description: 'Remove the schedule from a saved script',
+        schema: scriptScheduleDeleteInput,
         idField: 'id',
       },
     ],

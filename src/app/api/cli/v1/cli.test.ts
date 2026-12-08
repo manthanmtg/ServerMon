@@ -16,6 +16,11 @@ const scripts = vi.hoisted(() => ({
   schedule: vi.fn(),
   update: vi.fn(),
   stop: vi.fn(),
+  start: vi.fn(),
+  rerun: vi.fn(),
+  deleteScript: vi.fn(),
+  updateSchedule: vi.fn(),
+  deleteSchedule: vi.fn(),
 }));
 const managedToken = vi.hoisted(() => vi.fn());
 const apps = vi.hoisted(() => ({
@@ -73,6 +78,11 @@ vi.mock('@/lib/cli/script-runner', () => ({
   getCliScriptSchedule: scripts.schedule,
   updateCliScriptMetadata: scripts.update,
   stopCliScriptRun: scripts.stop,
+  startCliScriptRun: scripts.start,
+  rerunCliScriptRun: scripts.rerun,
+  deleteCliScript: scripts.deleteScript,
+  updateCliScriptSchedule: scripts.updateSchedule,
+  deleteCliScriptSchedule: scripts.deleteSchedule,
 }));
 vi.mock('@/models/CliToken', () => ({
   default: {
@@ -532,5 +542,127 @@ describe('CLI v1 API', () => {
     expect(
       await (await action('apps.operations', 'get', JSON.stringify({ id }))).json()
     ).toMatchObject({ success: true, data: { id, status: 'running', phase: 'building' } });
+  });
+
+  it('requires Execute and confirmation before starting or rerunning scripts', async () => {
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const start = JSON.stringify({ scriptId: id, confirm: true });
+    expect((await action('script-runner.scripts', 'start', start)).status).toBe(403);
+    vi.stubEnv('SERVERMON_CLI_SCRIPT_RUNNER_READ', 'true');
+    expect((await action('script-runner.scripts', 'start', start)).status).toBe(403);
+    expect(scripts.start).not.toHaveBeenCalled();
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: true };
+    managedToken.mockReturnValue({ ...row, permissions: ['read'] });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      catalog.data.resources
+        .find(({ name }: { name: string }) => name === 'script-runner.scripts')
+        .actions.map((entry: { name: string }) => entry.name)
+    ).toEqual(['list', 'get', 'schedule']);
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    expect((await action('script-runner.scripts', 'start', '{"confirm":true}')).status).toBe(400);
+    expect((await action('script-runner.scripts', 'start', `{"scriptId":"${id}"}`)).status).toBe(
+      400
+    );
+    expect(scripts.start).not.toHaveBeenCalled();
+    scripts.start.mockResolvedValue({ data: { run: { id: 'run-1', status: 'queued' } } });
+    expect(await (await action('script-runner.scripts', 'start', start)).json()).toMatchObject({
+      success: true,
+      data: { run: { id: 'run-1', status: 'queued' } },
+    });
+    expect(scripts.start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tokenName: 'Operator' }),
+      id
+    );
+    scripts.rerun.mockResolvedValue({ data: { run: { id: 'run-2', status: 'queued' } } });
+    expect(
+      await (
+        await action('script-runner.runs', 'rerun', `{"rerunOf":"${id}","confirm":true}`)
+      ).json()
+    ).toMatchObject({ success: true, data: { run: { id: 'run-2' } } });
+    expect(scripts.rerun).toHaveBeenCalledExactlyOnceWith(expect.anything(), id);
+    scripts.deleteScript.mockResolvedValue({ id, deleted: true });
+    expect(
+      await (
+        await action('script-runner.scripts', 'delete', `{"id":"${id}","confirm":true}`)
+      ).json()
+    ).toMatchObject({ success: true, data: { id, deleted: true } });
+    scripts.deleteScript.mockResolvedValue(null);
+    expect(
+      (await action('script-runner.scripts', 'delete', `{"id":"${id}","confirm":true}`)).status
+    ).toBe(404);
+  });
+
+  it('updates and removes script schedules with Write access', async () => {
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    expect((await action('script-runner.schedules', 'update', '{"enabled":true}')).status).toBe(
+      403
+    );
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    expect(
+      (
+        await action(
+          'script-runner.schedules',
+          'update',
+          `{"id":"${id}","enabled":true,"intervalMinutes":30}`
+        )
+      ).status
+    ).toBe(403);
+    expect(scripts.updateSchedule).not.toHaveBeenCalled();
+    managedToken.mockReturnValue({ ...row, permissions: ['write'] });
+    expect(
+      (await action('script-runner.schedules', 'update', `{"id":"${id}","enabled":true}`)).status
+    ).toBe(400);
+    expect(
+      (
+        await action(
+          'script-runner.schedules',
+          'update',
+          `{"id":"${id}","enabled":true,"intervalMinutes":7}`
+        )
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await action(
+          'script-runner.schedules',
+          'update',
+          `{"id":"${id}","enabled":true,"intervalMinutes":30}`
+        )
+      ).status
+    ).toBe(404);
+    expect(scripts.updateSchedule).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tokenName: 'Operator' }),
+      id,
+      { intervalMinutes: 30 },
+      true
+    );
+    expect(
+      (
+        await action(
+          'script-runner.schedules',
+          'update',
+          `{"id":"${id}","enabled":true,"calendar":{"frequency":"daily","time":"04:30","timeZone":"UTC"}}`
+        )
+      ).status
+    ).toBe(404);
+    expect(scripts.updateSchedule).toHaveBeenLastCalledWith(
+      expect.anything(),
+      id,
+      {
+        calendar: { frequency: 'daily', time: '04:30', timeZone: 'UTC' },
+      },
+      true
+    );
+    scripts.deleteSchedule.mockResolvedValue({ id, deleted: true });
+    expect(
+      await (
+        await action('script-runner.schedules', 'delete', `{"id":"${id}","confirm":true}`)
+      ).json()
+    ).toMatchObject({ success: true, data: { id, deleted: true } });
+    expect(scripts.deleteSchedule).toHaveBeenCalledExactlyOnceWith(id);
   });
 });

@@ -7,6 +7,8 @@ import {
   type ScriptRecord,
 } from '@/models/ScriptRunner';
 import { RUN_STATUSES, SCRIPT_LANGUAGES } from '@/modules/script-runner/types';
+import { enqueueRun, RunQueueError } from '@/lib/script-runner/queue';
+import { applyScriptSchedule } from '@/lib/script-runner/schedules';
 import {
   findRun,
   findScript,
@@ -15,15 +17,18 @@ import {
   requestStop,
   runnerHost,
   runnerSettings,
+  runResponse,
   supported,
   workerCapabilities,
   workerOnline,
 } from '@/lib/script-runner/store';
+import type { ScheduleTiming } from '@/modules/script-runner/types';
 import type {
   savedScriptListInput,
   scriptMetadataUpdateInput,
   scriptRunListInput,
 } from './contract';
+import { CliError } from './contract';
 import { invalidCursor, page, readCursor } from './pagination';
 
 const scriptFields = '_id title folder language updatedAt';
@@ -217,4 +222,79 @@ export async function stopCliScriptRun(id: string) {
   await connectDB();
   const run = await requestStop(id);
   return run ? { id, status: run.status, stopRequestedAt: run.stopRequestedAt ?? null } : null;
+}
+
+interface CliCredential {
+  tokenName?: string;
+}
+
+function requestedByForCli(credential: CliCredential) {
+  return credential.tokenName ? 'cli:' + credential.tokenName : 'cli:environment';
+}
+
+function queueFailure(error: unknown): CliError {
+  if (error instanceof RunQueueError) {
+    const code =
+      error.status === 503
+        ? 'TRANSPORT_ERROR'
+        : error.status === 404
+          ? 'RECORD_NOT_FOUND'
+          : error.status === 409
+            ? 'CONFLICT'
+            : 'INVALID_INPUT';
+    return new CliError(code, error.message);
+  }
+  return new CliError('INTERNAL_ERROR', 'Could not queue the script run.');
+}
+
+async function queueCliRun(
+  credential: CliCredential,
+  input: { scriptId: string } | { rerunOf: string }
+) {
+  await connectDB();
+  try {
+    const run = await enqueueRun(input, requestedByForCli(credential));
+    return { data: { run: runResponse(run) } };
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw queueFailure(error);
+  }
+}
+
+export async function startCliScriptRun(
+  credential: CliCredential,
+  scriptId: string
+): Promise<{ data: { run: ReturnType<typeof runResponse> } }> {
+  return queueCliRun(credential, { scriptId });
+}
+
+export async function rerunCliScriptRun(
+  credential: CliCredential,
+  rerunOf: string
+): Promise<{ data: { run: ReturnType<typeof runResponse> } }> {
+  return queueCliRun(credential, { rerunOf });
+}
+
+export async function deleteCliScript(id: string) {
+  await connectDB();
+  const result = await findScript(id).deleteOne();
+  return result.deletedCount ? { id, deleted: true } : null;
+}
+
+export async function updateCliScriptSchedule(
+  credential: CliCredential,
+  id: string,
+  timing: ScheduleTiming,
+  enabled: boolean
+) {
+  await connectDB();
+  return applyScriptSchedule(id, timing, enabled, requestedByForCli(credential));
+}
+
+export async function deleteCliScriptSchedule(id: string) {
+  await connectDB();
+  const result = await findScript(id)
+    .updateOne({}, { $unset: { schedule: 1 } }, { timestamps: false })
+    .maxTimeMS(5000);
+  return result.matchedCount ? { id, deleted: true } : null;
 }

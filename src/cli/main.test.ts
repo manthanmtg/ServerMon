@@ -150,6 +150,47 @@ describe('servermon executable', () => {
     });
   });
 
+  it('requires -y for script operations and sends typed script input', async () => {
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const runId = 'c16587f2-d387-4a94-a773-2d44ebe53828';
+    const unconfirmed = await cli(['run', 'script-runner.scripts', 'start', scriptId]);
+    expect(unconfirmed.exit).toBe(2);
+    expect(JSON.parse(unconfirmed.stderr).error.message).toMatch(/-y/);
+    const origin = await instance('script-ops-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const start = await cli(['run', 'script-runner.scripts', 'start', scriptId, '-y'], '', env);
+    expect(start.exit).toBe(0);
+    expect(JSON.parse(start.stdout).data.input).toEqual({ scriptId, confirm: true });
+    const rerun = await cli(['run', 'script-runner.runs', 'rerun', runId, '-y'], '', env);
+    expect(rerun.exit).toBe(0);
+    expect(JSON.parse(rerun.stdout).data.input).toEqual({ rerunOf: runId, confirm: true });
+    const scriptDelete = await cli(
+      ['run', 'script-runner.scripts', 'delete', scriptId, '-y'],
+      '',
+      env
+    );
+    expect(scriptDelete.exit).toBe(0);
+    expect(JSON.parse(scriptDelete.stdout).data.input).toEqual({ id: scriptId, confirm: true });
+    const scheduleUpdate = await cli(
+      ['update', 'script-runner.schedules', '--input', '-'],
+      `{"id":"${scriptId}","enabled":true,"intervalMinutes":30}`,
+      env
+    );
+    expect(scheduleUpdate.exit).toBe(0);
+    expect(JSON.parse(scheduleUpdate.stdout).data.input).toEqual({
+      id: scriptId,
+      enabled: true,
+      intervalMinutes: 30,
+    });
+    const scheduleDelete = await cli(
+      ['run', 'script-runner.schedules', 'delete', scriptId, '-y'],
+      '',
+      env
+    );
+    expect(scheduleDelete.exit).toBe(0);
+    expect(JSON.parse(scheduleDelete.stdout).data.input).toEqual({ id: scriptId, confirm: true });
+  });
+
   it('accepts Script Runner IDs and composable history filters', async () => {
     const origin = await instance('script-test', token);
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };

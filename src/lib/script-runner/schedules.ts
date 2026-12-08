@@ -106,6 +106,46 @@ async function dispatch(scriptId: string, schedule: ScheduleRecord, now: Date) {
   );
 }
 
+export async function applyScriptSchedule(
+  id: string,
+  timing: ScheduleTiming,
+  enabled: boolean,
+  requestedBy: string
+): Promise<ScriptSchedule | null> {
+  const updated = await findScript(id)
+    .findOneAndUpdate(
+      {
+        $or: [{ $nor: [scheduleTimingFilter(timing)] }, { 'schedule.enabled': { $ne: enabled } }],
+      },
+      {
+        $set: {
+          ...('calendar' in timing
+            ? { 'schedule.calendar': timing.calendar }
+            : { 'schedule.intervalMinutes': timing.intervalMinutes }),
+          'schedule.enabled': enabled,
+          'schedule.requestedBy': requestedBy,
+          ...(enabled && { 'schedule.nextRunAt': nextScheduleTime(timing, new Date()) }),
+        },
+        $unset: {
+          'schedule.pendingRunId': 1,
+          'schedule.pendingScheduledFor': 1,
+          'schedule.lastAttemptAt': 1,
+          'schedule.lastOutcome': 1,
+          'schedule.lastError': 1,
+          ...('calendar' in timing
+            ? { 'schedule.intervalMinutes': 1 }
+            : { 'schedule.calendar': 1 }),
+          ...(!enabled && { 'schedule.nextRunAt': 1 }),
+        },
+      },
+      { returnDocument: 'after', timestamps: false }
+    )
+    .select('schedule')
+    .lean();
+  const schedule = updated?.schedule ?? (await findScript(id).select('schedule').lean())?.schedule;
+  return schedule ? scheduleResponse(id, schedule) : null;
+}
+
 export async function enqueueDueSchedules(now: Date, signal: AbortSignal) {
   const pending = await ScriptRunnerScript.find({
     host: runnerHost,
