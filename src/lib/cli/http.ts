@@ -69,7 +69,8 @@ export async function readCliRequestBody(request: Request): Promise<unknown> {
   ) {
     throw new CliError('INVALID_INPUT', 'Content-Type must be application/json.');
   }
-  const tooLarge = () => new CliError('INPUT_TOO_LARGE', 'JSON input exceeds 16 KiB.');
+  const tooLarge = () =>
+    new CliError('INPUT_TOO_LARGE', `JSON input exceeds ${CLI_INPUT_LIMIT / 1024} KiB.`);
   if (Number(request.headers.get('content-length')) > CLI_INPUT_LIMIT) throw tooLarge();
   const reader = request.body?.getReader();
   if (!reader) throw new CliError('INVALID_INPUT', 'Expected a JSON input object.');

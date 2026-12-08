@@ -79,7 +79,7 @@ printf '%s\n' '{"status":"offline","limit":20}' |
   servermon --context prod list fleet.nodes --input - --format json
 ```
 
-`describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The size limit is 16 KiB.
+`describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The size limit is 128 KiB.
 
 Paginated lists default to 50 records and accept up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, keeping the same resource and filters. Each request reflects the current data. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
 
@@ -100,7 +100,7 @@ Apps report their stored deployment status, domain, port, TLS setting, and last 
 
 ## Manage endpoints from the CLI
 
-Create sends the complete record as JSON input (`--input FILE` or `--input -`, 16 KiB envelope cap — authoring large scripts stays in the web UI). Update merges the patch over the stored record with the slug inside the input; slug renames stay in the web UI.
+Create sends the complete record as JSON input (`--input FILE` or `--input -`, 128 KiB envelope cap — the model's full 100 KB script content fits). Update merges the patch over the stored record with the slug inside the input; slug renames stay in the web UI.
 
 ```sh
 servermon --context prod create endpoints --input hook.json

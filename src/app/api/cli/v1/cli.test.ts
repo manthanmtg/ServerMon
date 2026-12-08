@@ -299,7 +299,7 @@ describe('CLI v1 API', () => {
     expect((await action('fleet.nodes', 'list', '{"limit":101}')).status).toBe(400);
     expect((await action('fleet.nodes', 'list', '{"status":"bogus"}')).status).toBe(400);
     expect((await action('fleet.nodes', 'list', '{"bogus":true}')).status).toBe(400);
-    expect((await action('fleet.nodes', 'list', ' '.repeat(17_000))).status).toBe(413);
+    expect((await action('fleet.nodes', 'list', ' '.repeat(129 * 1024))).status).toBe(413);
     expect(readers.list).not.toHaveBeenCalled();
   });
 
