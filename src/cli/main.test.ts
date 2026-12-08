@@ -69,6 +69,15 @@ afterAll(async () => {
 });
 
 describe('servermon executable', () => {
+  it('lists saved contexts with or without the list subcommand', async () => {
+    const bare = await cli(['context', '--format=json']);
+    expect(bare.exit).toBe(0);
+    expect(JSON.parse(bare.stdout).data).toEqual([]);
+    const listed = await cli(['context', 'list', '--format=json']);
+    expect(listed.exit).toBe(0);
+    expect(JSON.parse(listed.stdout).data).toEqual([]);
+  });
+
   it('reports the client version in human and machine modes', async () => {
     const plain = await cli(['--version', '--format=table']);
     expect(plain.exit).toBe(0);

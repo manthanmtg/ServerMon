@@ -119,6 +119,13 @@ Examples:
   action(auth, 'status', 'Check the selected credential.', 'auth');
   action(auth, 'logout', 'Remove credentials from the selected context.', 'auth');
   const context = program.command('context').description('Manage saved ServerMon instances.');
+  // Bare `servermon context` behaves as `context list` instead of erroring.
+  context.action(function (this: Command) {
+    invocation = {
+      positionals: ['context'],
+      values: this.optsWithGlobals<CliOptions>(),
+    };
+  });
   action(context, 'list', 'List saved instances.', 'context');
   action(program, 'modules', 'List resources and their actions.');
   action(program, 'tui', 'Open the interactive ServerMon dashboard.');
