@@ -5,6 +5,8 @@ import type { Credentials } from '../contexts';
 import { CliError, escapeText } from './cli-modules';
 import {
   canReadRecord,
+  canReadSection,
+  defaultSection,
   readOverview,
   readPage,
   readRecord,
@@ -13,6 +15,7 @@ import {
   type DashboardPage,
   type DashboardRecord,
   type DashboardView,
+  type ScriptRunnerSection,
 } from './data';
 import { ListPanel, OverviewPanel, RecordPanel } from './panels';
 
@@ -47,6 +50,7 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
   }, [stdout]);
 
   const [tab, setTab] = useState(0);
+  const [section, setSection] = useState<ScriptRunnerSection>('scripts');
   const [trail, setTrail] = useState<string[]>([]);
   const [selection, setSelection] = useState(0);
   const [detail, setDetail] = useState<string | null>(null);
@@ -56,14 +60,14 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
   );
   const view = views[tab];
   const cursor = trail.at(-1);
-  const key = JSON.stringify([view, cursor, detail]);
+  const key = JSON.stringify([view, section, cursor, detail]);
   const content = frame?.key === key ? frame.content : null;
   const refreshing = !!content && frame?.revision !== refresh;
   const page = content?.kind === 'list' ? content.data : null;
   const selected = page ? Math.min(selection, Math.max(0, page.rows.length - 1)) : 0;
   const compact = size.columns < 68;
   const tooSmall = size.columns < 40 || size.rows < 20;
-  const hasDetails = view !== 'overview' && canReadRecord(catalog, view);
+  const hasDetails = view !== 'overview' && canReadRecord(catalog, view, section);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,10 +77,13 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
         return { kind: 'overview', data: await readOverview(credentials, catalog, signal) };
       }
       if (detail)
-        return { kind: 'record', data: await readRecord(credentials, view, detail, signal) };
+        return {
+          kind: 'record',
+          data: await readRecord(credentials, view, section, detail, signal),
+        };
       return {
         kind: 'list',
-        data: await readPage(credentials, view, { count: PAGE_SIZE, cursor }, signal),
+        data: await readPage(credentials, view, section, { count: PAGE_SIZE, cursor }, signal),
       };
     }
     void load()
@@ -110,6 +117,17 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
   function selectView(index: number) {
     if (index === tab) return;
     setTab(index);
+    if (views[index] === 'scripts') setSection(defaultSection(catalog));
+    setTrail([]);
+    setSelection(0);
+    setDetail(null);
+  }
+
+  function toggleSection() {
+    if (view !== 'scripts') return;
+    const next: ScriptRunnerSection = section === 'scripts' ? 'runs' : 'scripts';
+    if (!canReadSection(catalog, next)) return;
+    setSection(next);
     setTrail([]);
     setSelection(0);
     setDetail(null);
@@ -125,6 +143,7 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
     }
     if (/^[1-4]$/.test(input) && Number(input) <= views.length)
       return selectView(Number(input) - 1);
+    if (input === 't') return toggleSection();
     if (view === 'overview' || detail) return;
     if (pressed.upArrow) return setSelection(Math.max(0, selected - 1));
     if (pressed.downArrow && page)
@@ -174,11 +193,31 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
           </Text>
         ))}
       </Box>
+      {view === 'scripts' && (
+        <Box flexWrap="wrap" gap={1}>
+          {(['scripts', 'runs'] as const).map((item) => {
+            const readable = canReadSection(catalog, item);
+            return (
+              <Text
+                key={item}
+                bold={item === section}
+                color={item === section ? 'black' : readable ? undefined : 'gray'}
+                backgroundColor={item === section ? 'cyan' : undefined}
+              >
+                {' '}
+                {item === 'scripts' ? 'Scripts' : 'Runs'}
+                {!readable && ' (no access)'}{' '}
+              </Text>
+            );
+          })}
+        </Box>
+      )}
       {content?.kind === 'overview' && <OverviewPanel data={content.data} wide={!compact} />}
       {content?.kind === 'list' && view !== 'overview' && (
         <ListPanel
           data={content.data}
           view={view}
+          section={section}
           selected={selected}
           width={size.columns}
           visible={Math.max(3, size.rows - (compact ? 13 : 10))}
@@ -207,6 +246,7 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
       )}
       <Box flexWrap="wrap" columnGap={2}>
         <Text dimColor>Tab Views</Text>
+        {view === 'scripts' && <Text dimColor>t Scripts/Runs</Text>}
         <Text dimColor>r Refresh</Text>
         {detail && <Text dimColor>Esc Back</Text>}
         {!detail && page && <Text dimColor>↑↓ Select</Text>}

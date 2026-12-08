@@ -49,6 +49,7 @@ describe('TUI panels', () => {
       <ListPanel
         data={{ rows, nextCursor: null }}
         view="fleet"
+        section="scripts"
         selected={7}
         width={50}
         visible={3}
@@ -57,5 +58,42 @@ describe('TUI panels', () => {
     );
     expect(output).toContain('▸ Node 7');
     expect(output).not.toContain('Node 0');
+  });
+
+  it('switches list columns between the Script Runner sections', () => {
+    const rows = [
+      {
+        id: 'c16587f2-d387-4a94-a773-2d44ebe53828',
+        title: 'Health check',
+        state: 'succeeded',
+        detail: '—',
+      },
+    ];
+    const runs = renderPanel(
+      <ListPanel
+        data={{ rows, nextCursor: null }}
+        view="scripts"
+        section="runs"
+        selected={0}
+        width={90}
+        visible={3}
+      />,
+      90
+    );
+    expect(runs).toContain('RUN');
+    expect(runs).toContain('CREATED');
+    const scripts = renderPanel(
+      <ListPanel
+        data={{ rows, nextCursor: null }}
+        view="scripts"
+        section="scripts"
+        selected={0}
+        width={90}
+        visible={3}
+      />,
+      90
+    );
+    expect(scripts).toContain('SCRIPT');
+    expect(scripts).toContain('FOLDER');
   });
 });

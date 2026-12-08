@@ -6,14 +6,16 @@ import { CliError, cliRequest } from './cli-modules';
 export const viewLabels = {
   overview: 'Overview',
   fleet: 'Fleet',
-  scripts: 'Scripts',
-  runs: 'Runs',
+  scripts: 'Script Runner',
 };
 export type DashboardView = keyof typeof viewLabels;
 export type ListView = Exclude<DashboardView, 'overview'>;
+export type ScriptRunnerSection = 'scripts' | 'runs';
 
 const resources = {
   fleet: 'fleet.nodes',
+} as const;
+const sectionResources = {
   scripts: 'script-runner.scripts',
   runs: 'script-runner.runs',
 } as const;
@@ -27,14 +29,31 @@ export function hasAction(catalog: CliCatalog, resource: string, action: string)
 export function getViews(catalog: CliCatalog): DashboardView[] {
   const views: DashboardView[] = [];
   if (hasAction(catalog, 'system', 'health')) views.push('overview');
-  for (const view of ['fleet', 'scripts', 'runs'] as const) {
-    if (hasAction(catalog, resources[view], 'list')) views.push(view);
+  if (hasAction(catalog, resources.fleet, 'list')) views.push('fleet');
+  if (
+    hasAction(catalog, sectionResources.scripts, 'list') ||
+    hasAction(catalog, sectionResources.runs, 'list')
+  ) {
+    views.push('scripts');
   }
   return views;
 }
 
-export function canReadRecord(catalog: CliCatalog, view: ListView) {
-  return hasAction(catalog, resources[view], 'get');
+/** The section the Script Runner view opens on, given what the token can read. */
+export function defaultSection(catalog: CliCatalog): ScriptRunnerSection {
+  return hasAction(catalog, sectionResources.scripts, 'list') ? 'scripts' : 'runs';
+}
+
+export function canReadSection(catalog: CliCatalog, section: ScriptRunnerSection) {
+  return hasAction(catalog, sectionResources[section], 'list');
+}
+
+export function canReadRecord(catalog: CliCatalog, view: ListView, section: ScriptRunnerSection) {
+  return hasAction(
+    catalog,
+    view === 'scripts' ? sectionResources[section] : resources[view],
+    'get'
+  );
 }
 
 const health = z.object({
@@ -159,12 +178,14 @@ export async function readOverview(
 export async function readPage(
   credentials: Credentials,
   view: ListView,
+  section: ScriptRunnerSection,
   page: { count: number; cursor?: string },
   signal: AbortSignal
 ): Promise<DashboardPage> {
+  const resource = view === 'scripts' ? sectionResources[section] : resources[view];
   const response = await action(
     credentials,
-    resources[view],
+    resource,
     'list',
     {
       limit: page.count,
@@ -173,7 +194,7 @@ export async function readPage(
     signal
   );
   const nextCursor = response.meta.nextCursor ?? null;
-  switch (view) {
+  switch (view === 'scripts' ? section : view) {
     case 'fleet':
       return {
         nextCursor,
@@ -210,17 +231,19 @@ export async function readPage(
 export async function readRecord(
   credentials: Credentials,
   view: ListView,
+  section: ScriptRunnerSection,
   id: string,
   signal: AbortSignal
 ): Promise<DashboardRecord> {
+  const resource = view === 'scripts' ? sectionResources[section] : resources[view];
   const response = await action(
     credentials,
-    resources[view],
+    resource,
     'get',
     view === 'fleet' ? { slug: id } : { id },
     signal
   );
-  switch (view) {
+  switch (view === 'scripts' ? section : view) {
     case 'fleet': {
       const entry = parseReply(node, response.data);
       const metrics = entry.metrics;

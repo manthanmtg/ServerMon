@@ -1,6 +1,13 @@
 /** @vitest-environment node */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getViews, readPage, readRecord, type DashboardView } from './data';
+import {
+  canReadSection,
+  defaultSection,
+  getViews,
+  readPage,
+  readRecord,
+  type DashboardView,
+} from './data';
 
 const credentials = { server: 'http://localhost:8912', token: 'fixture-token' };
 
@@ -15,7 +22,7 @@ function reply(data: unknown, nextCursor?: string | null) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('TUI data', () => {
-  it('shows views for available read actions only', () => {
+  it('shows module views for available read actions only', () => {
     expect(
       getViews({
         resources: [
@@ -29,7 +36,24 @@ describe('TUI data', () => {
           { name: 'script-runner.runs', description: 'runs', actions: [{ name: 'list' }] },
         ],
       })
-    ).toEqual<DashboardView[]>(['fleet', 'runs']);
+    ).toEqual<DashboardView[]>(['fleet', 'scripts']);
+  });
+
+  it('opens the Script Runner module on the section the token can read', () => {
+    const catalog = {
+      resources: [
+        { name: 'script-runner.scripts', description: 'scripts', actions: [{ name: 'list' }] },
+      ],
+    };
+    expect(defaultSection(catalog)).toBe('scripts');
+    expect(
+      defaultSection({
+        resources: [
+          { name: 'script-runner.runs', description: 'runs', actions: [{ name: 'list' }] },
+        ],
+      })
+    ).toBe('runs');
+    expect(canReadSection(catalog, 'runs')).toBe(false);
   });
 
   it('uses saved credentials to paginate fleet nodes and read node details', async () => {
@@ -40,7 +64,13 @@ describe('TUI data', () => {
       .mockResolvedValueOnce(reply(node));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
-    const page = await readPage(credentials, 'fleet', { count: 8, cursor: 'page-2' }, signal);
+    const page = await readPage(
+      credentials,
+      'fleet',
+      'scripts',
+      { count: 8, cursor: 'page-2' },
+      signal
+    );
     expect(page).toMatchObject({
       rows: [{ id: 'web-1', title: 'Web 1', state: 'online' }],
       nextCursor: 'page-3',
@@ -51,8 +81,55 @@ describe('TUI data', () => {
         body: '{"limit":8,"cursor":"page-2"}',
       })
     );
-    await expect(readRecord(credentials, 'fleet', 'web-1', signal)).resolves.toMatchObject({
+    await expect(
+      readRecord(credentials, 'fleet', 'scripts', 'web-1', signal)
+    ).resolves.toMatchObject({
       title: 'Web 1',
     });
+  });
+
+  it('switches between saved scripts and run history inside the Script Runner module', async () => {
+    const script = {
+      id: 'c16587f2-d387-4a94-a773-2d44ebe53827',
+      title: 'Health check',
+      folder: 'Ops',
+      language: 'bash',
+      updatedAt: '2026-12-08T00:00:00Z',
+    };
+    const run = {
+      id: 'c16587f2-d387-4a94-a773-2d44ebe53828',
+      title: 'Health check',
+      status: 'succeeded',
+      language: 'bash',
+      createdAt: '2026-12-08T01:00:00Z',
+      startedAt: null,
+      finishedAt: null,
+      exitCode: 0,
+      stopRequestedAt: null,
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(reply([script]))
+      .mockResolvedValueOnce(reply([run]))
+      .mockResolvedValueOnce(reply(run));
+    vi.stubGlobal('fetch', fetch);
+    const signal = new AbortController().signal;
+    await expect(
+      readPage(credentials, 'scripts', 'scripts', { count: 12 }, signal)
+    ).resolves.toMatchObject({ rows: [{ id: script.id, state: 'bash', detail: 'Ops' }] });
+    expect(fetch).toHaveBeenLastCalledWith(
+      credentials.server + '/api/cli/v1/resources/script-runner.scripts/list',
+      expect.objectContaining({ body: '{"limit":12}' })
+    );
+    await expect(
+      readPage(credentials, 'scripts', 'runs', { count: 12 }, signal)
+    ).resolves.toMatchObject({ rows: [{ id: run.id, state: 'succeeded' }] });
+    expect(fetch).toHaveBeenLastCalledWith(
+      credentials.server + '/api/cli/v1/resources/script-runner.runs/list',
+      expect.anything()
+    );
+    await expect(readRecord(credentials, 'scripts', 'runs', run.id, signal)).resolves.toMatchObject(
+      { title: run.title, fields: expect.any(Array) }
+    );
   });
 });

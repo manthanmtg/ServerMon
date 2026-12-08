@@ -146,12 +146,14 @@ const headings = {
 export function ListPanel({
   data,
   view,
+  section,
   selected,
   width,
   visible,
 }: {
   data: DashboardPage;
   view: ListView;
+  section: 'scripts' | 'runs';
   selected: number;
   width: number;
   visible: number;
@@ -159,7 +161,7 @@ export function ListPanel({
   const wide = width >= 68;
   const secondary = wide ? 14 : 12;
   const offset = Math.max(0, selected - visible + 1);
-  const columns = headings[view];
+  const columns = headings[view === 'scripts' ? section : view];
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="gray" paddingX={1}>
       <Box>
