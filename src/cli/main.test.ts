@@ -69,6 +69,31 @@ afterAll(async () => {
 });
 
 describe('servermon executable', () => {
+  it('registers the TUI and gives an actionable error when launched through a pipe', async () => {
+    const help = await cli(['tui', '--help', '--format=json']);
+    expect(help.exit).toBe(0);
+    expect(JSON.parse(help.stdout).data.help).toContain('Usage: servermon tui');
+    const piped = await cli(['--context', 'prod', 'tui']);
+    expect(piped.exit).toBe(2);
+    expect(piped.stdout).toBe('');
+    expect(JSON.parse(piped.stderr).error.message).toMatch(/interactive terminal/i);
+  });
+
+  it('generates command-specific help and preserves JSON help and errors', async () => {
+    const help = await cli(['auth', 'login', '--help', '--format=json']);
+    expect(help.exit).toBe(0);
+    expect(help.stderr).toBe('');
+    const text = JSON.parse(help.stdout).data.help;
+    expect(text).toContain('Usage: servermon auth login');
+    expect(text).toContain('--token-stdin');
+    expect(text).not.toContain('fleet.nodes');
+
+    const invalid = await cli(['get', 'fleet.nodes', 'web', '--filter', 'status', 'online']);
+    expect(invalid.exit).toBe(2);
+    expect(invalid.stdout).toBe('');
+    expect(JSON.parse(invalid.stderr).error.code).toBe('INVALID_INPUT');
+  });
+
   it('requires -y for system reboot and rejects confirmation on other commands', async () => {
     const rejected = await cli(['run', 'system', 'reboot', '--format', 'json']);
     expect(rejected.exit).toBe(2);
@@ -105,6 +130,36 @@ describe('servermon executable', () => {
     const get = await cli(['get', 'script-runner.scripts', id], '', env);
     expect(get.exit).toBe(0);
     expect(JSON.parse(get.stdout).data.input).toEqual({ id });
+  });
+
+  it('sends typed process IDs and supports endpoint filters through the CLI', async () => {
+    const origin = await instance('inventory-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const get = await cli(['get', 'processes', '421'], '', env);
+    expect(get.exit).toBe(0);
+    expect(JSON.parse(get.stdout).data.input).toEqual({ pid: 421 });
+    const list = await cli(
+      [
+        'list',
+        'endpoints',
+        '--filter',
+        'method',
+        'POST',
+        '--filter',
+        'type',
+        'webhook',
+        '--limit',
+        '8',
+      ],
+      '',
+      env
+    );
+    expect(list.exit).toBe(0);
+    expect(JSON.parse(list.stdout).data.input).toEqual({
+      method: 'POST',
+      type: 'webhook',
+      limit: 8,
+    });
   });
 
   it('validates Script Runner metadata edits, stop requests, and malformed tokens', async () => {

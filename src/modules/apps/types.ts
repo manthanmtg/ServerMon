@@ -1,6 +1,14 @@
 export type AppTemplateId = 'nextjs';
 
-export type ManagedAppStatus = 'draft' | 'deploying' | 'running' | 'failed' | 'stopped' | 'unknown';
+export const MANAGED_APP_STATUSES = [
+  'draft',
+  'deploying',
+  'running',
+  'failed',
+  'stopped',
+  'unknown',
+] as const;
+export type ManagedAppStatus = (typeof MANAGED_APP_STATUSES)[number];
 export type AppSourceType = 'local' | 'git';
 export type AppAutoUpdateStatus = 'idle' | 'updated' | 'unchanged' | 'failed';
 export type AppOperationType = 'deploy' | 'update' | 'rollback' | 'delete';

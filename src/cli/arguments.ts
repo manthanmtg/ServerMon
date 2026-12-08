@@ -1,24 +1,28 @@
 import { createReadStream } from 'node:fs';
-import { parseArgs } from 'node:util';
+import { Command, CommanderError, Option } from 'commander';
 import { CLI_INPUT_LIMIT, CliError, findCliAction, parseCliInput } from '../lib/cli/contract';
 
-const options = {
-  context: { type: 'string' },
-  format: { type: 'string' },
-  server: { type: 'string' },
-  'token-stdin': { type: 'boolean' },
-  input: { type: 'string' },
-  filter: { type: 'string', multiple: true },
-  limit: { type: 'string' },
-  cursor: { type: 'string' },
-  yes: { type: 'boolean', short: 'y' },
-  title: { type: 'string' },
-  folder: { type: 'string' },
-  help: { type: 'boolean', short: 'h' },
-} as const;
+interface CliOptions {
+  context?: string;
+  format?: 'table' | 'json';
+  server?: string;
+  tokenStdin?: boolean;
+  input?: string;
+  filter?: string[];
+  limit?: string;
+  cursor?: string;
+  yes?: boolean;
+  title?: string;
+  folder?: string;
+}
 
-export function parseCliArguments(args: string[]) {
-  // Node's parser accepts KEY=VALUE. Normalize the two-word LifeOS spelling too.
+export interface CliArgs {
+  positionals: string[];
+  values: CliOptions;
+}
+
+function normalizeFilters(args: string[]) {
+  // Commander takes one value per flag. Keep the two-word filter syntax too.
   const normalized: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
@@ -42,26 +46,139 @@ export function parseCliArguments(args: string[]) {
       normalized.push(arg);
     }
   }
-  try {
-    const result = parseArgs({ args: normalized, options, allowPositionals: true, tokens: true });
-    const seen = new Set<string>();
-    for (const token of result.tokens) {
-      if (token.kind !== 'option' || token.name === 'filter') continue;
-      if (seen.has(token.name))
-        throw new CliError('INVALID_INPUT', 'An option was supplied more than once.');
-      seen.add(token.name);
-    }
-    return result;
-  } catch (error) {
-    if (error instanceof CliError) throw error;
-    throw new CliError('INVALID_INPUT', 'Invalid command line. Run servermon --help.');
-  }
+  return normalized;
 }
 
-export type CliArgs = ReturnType<typeof parseCliArguments>;
+export function parseCliArguments(args: string[]): CliArgs | { help: string } {
+  let help = '';
+  let invocation: CliArgs | undefined;
+  const program = new Command()
+    .name('servermon')
+    .description('Inspect and manage a ServerMon instance.')
+    .configureHelp({ showGlobalOptions: true })
+    .configureOutput({
+      writeOut: (output) => {
+        help += output;
+      },
+      writeErr: () => undefined,
+      getOutHelpWidth: () => process.stdout.columns ?? 80,
+    })
+    .exitOverride()
+    .allowExcessArguments(false);
+
+  const seen = new Set<string>();
+  function add(cmd: Command, option: Option) {
+    cmd.addOption(option);
+    cmd.on('option:' + option.name(), () => {
+      if (seen.has(option.name())) {
+        throw new CliError('INVALID_INPUT', 'An option was supplied more than once.');
+      }
+      seen.add(option.name());
+    });
+  }
+
+  function action(parent: Command, syntax: string, description: string, group?: string) {
+    return parent
+      .command(syntax)
+      .description(description)
+      .action(function (this: Command) {
+        const operands = this.processedArgs.filter((value: unknown) => typeof value === 'string');
+        invocation = {
+          positionals: [...(group ? [group] : []), this.name(), ...operands],
+          values: this.optsWithGlobals<CliOptions>(),
+        };
+      });
+  }
+
+  add(program, new Option('--context <name>', 'Select a saved ServerMon instance.'));
+  add(
+    program,
+    new Option('--format <format>', 'Choose terminal tables or a JSON envelope.').choices([
+      'table',
+      'json',
+    ])
+  );
+  program.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod list fleet.nodes --filter status offline
+  servermon describe fleet.nodes list --format json
+  servermon --context prod run system reboot -y`
+  );
+
+  const auth = program.command('auth').description('Manage CLI credentials.');
+  const login = action(auth, 'login', 'Validate and save a CLI token.', 'auth');
+  add(login, new Option('--server <url>', 'ServerMon server origin.'));
+  add(login, new Option('--token-stdin', 'Read the token from stdin.'));
+  action(auth, 'status', 'Check the selected credential.', 'auth');
+  action(auth, 'logout', 'Remove credentials from the selected context.', 'auth');
+  const context = program.command('context').description('Manage saved ServerMon instances.');
+  action(context, 'list', 'List saved instances.', 'context');
+  action(program, 'modules', 'List resources and their actions.');
+  action(program, 'tui', 'Open the interactive ServerMon dashboard.');
+  action(
+    program,
+    'describe <resource> [action]',
+    'Show accepted action input and required permissions.'
+  );
+
+  const inputOption = () =>
+    new Option('--input <file>', 'Read a JSON object from a file or - for stdin.');
+  function addListOptions(command: Command) {
+    command.addOption(
+      new Option(
+        '--filter <key=value>',
+        'Apply a filter. KEY VALUE also works. Repeat for multiple filters.'
+      ).argParser((value: string, previous: string[] = []) => [...previous, value])
+    );
+    add(command, new Option('--limit <count>', 'Set the maximum number of results.'));
+    add(command, new Option('--cursor <cursor>', 'Continue from the previous page.'));
+  }
+  function addMetadataOptions(command: Command) {
+    add(command, new Option('--title <title>', 'Set the title of a saved script.'));
+    add(command, new Option('--folder <folder>', 'Set the folder of a saved script.'));
+  }
+  const list = action(program, 'list <resource>', 'List and filter resource records.');
+  add(list, inputOption());
+  addListOptions(list);
+  add(action(program, 'get <resource> [id]', 'Read a single resource record.'), inputOption());
+  const update = action(program, 'update <resource> [id]', 'Update an existing resource record.');
+  add(update, inputOption());
+  addMetadataOptions(update);
+  const run = action(program, 'run <resource> <action> [id]', 'Invoke a ServerMon action.');
+  add(run, inputOption());
+  addListOptions(run);
+  addMetadataOptions(run);
+  add(run, new Option('-y, --yes', 'Confirm actions that require explicit approval.'));
+
+  if (!args.length) return { help: program.helpInformation() };
+  try {
+    program.parse(normalizeFilters(args), { from: 'user' });
+    if (invocation) return invocation;
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    if (!(error instanceof CommanderError)) throw error;
+    if (error.exitCode === 0 && help) return { help };
+    if (error.code === 'commander.invalidArgument') {
+      throw new CliError('INVALID_INPUT', 'Choose --format table or --format json.');
+    }
+    if (
+      error.code === 'commander.missingArgument' ||
+      error.code === 'commander.optionMissingArgument'
+    ) {
+      throw new CliError(
+        'INVALID_INPUT',
+        'A required argument is missing. Run servermon COMMAND --help.'
+      );
+    }
+  }
+  // Keep one structured error in JSON mode and avoid echoing values from argv.
+  throw new CliError('INVALID_INPUT', 'Invalid command line. Run servermon --help.');
+}
 
 export function checkOptions(args: CliArgs, allowed: readonly string[]) {
-  const globalOptions = ['context', 'format', 'help'];
+  const globalOptions = ['context', 'format'];
   for (const option of Object.keys(args.values)) {
     if (!globalOptions.includes(option) && !allowed.includes(option)) {
       throw new CliError(

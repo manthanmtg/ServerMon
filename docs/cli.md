@@ -1,10 +1,12 @@
 # ServerMon CLI
 
-The CLI reads ServerMon health, fleet node status, and the latest heartbeat metrics. It supports named contexts for switching between ServerMon instances.
+The CLI supports named contexts for switching between ServerMon instances. Use it to monitor instance health, fleet nodes, apps, custom endpoints, Python environments, disk usage, processes, and Script Runner.
 
 ## Setup
 
 From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory.
+
+Use `servermon COMMAND --help` for command-specific options, such as `servermon auth login --help`.
 
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
@@ -38,6 +40,16 @@ servermon auth logout --context staging
 
 An explicit `--context NAME` selects only that saved credential. Without `--context`, the CLI uses the `SERVERMON_SERVER` and `SERVERMON_TOKEN` environment pair when present, then the saved `default` context. Both environment values must be supplied together. Remote instances require HTTPS. Loopback HTTP works for local development.
 
+## Terminal dashboard
+
+```sh
+./scripts/servermon --context prod tui
+```
+
+The dashboard opens in an interactive terminal. The selected context supplies the server and token. The token's read access determines which views appear. Overview shows live host health, CPU, memory, uptime, and database status. Fleet and Script Runner provide paginated lists with record details.
+
+Switch views with **Tab**, the left and right arrows, or the displayed number. Use **↑/↓** to select a row, **Enter** for details, **Esc** to go back, and **p/n** to page. Press **r** to refresh or **q** to quit. Overview refreshes every 15 seconds.
+
 ## Discovery and input
 
 ```sh
@@ -51,7 +63,38 @@ printf '%s\n' '{"status":"offline","limit":20}' |
 
 `describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The size limit is 16 KiB.
 
-The list limit defaults to 50 and accepts up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, preserving the status filter. The list reflects live data on each request. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
+Paginated lists default to 50 records and accept up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, keeping the same resource and filters. Each request reflects the current data. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
+
+## Apps, endpoints, and Python environments
+
+These commands require a token with **Read**. Lists are paginated. Apps and endpoints use slugs for lookup. Python environments use the ID from the list.
+
+```sh
+servermon --context prod list apps --filter status running
+servermon --context prod get apps storefront
+servermon --context prod list endpoints --filter method POST --filter type webhook
+servermon --context prod get endpoints billing-hook
+servermon --context prod list python-environments
+servermon --context prod get python-environments "$environment_id" --format json
+```
+
+Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments show the active Python version, latest build stage, and disk usage. The detail action includes revision history.
+
+## Disk and processes
+
+These commands require **Read** and query the host serving the selected context. Disk lookups use the exact mount point from the list. SMART status and temperature depend on the host and device.
+
+```sh
+servermon --context prod list disk
+servermon --context prod get disk /
+servermon --context prod run disk health
+servermon --context prod list processes --filter sort memory --limit 10
+servermon --context prod list processes --filter search node
+servermon --context prod get processes 421
+servermon --context prod run processes summary
+```
+
+Process lists default to the top 50 by CPU usage and accept up to 100. Use `sort memory` to rank by resident memory. The `search` filter matches a case-insensitive name substring or an exact PID. Results reflect a snapshot of the host process table.
 
 ## Reboot the ServerMon host
 
@@ -87,7 +130,7 @@ servermon --context prod run script-runner.runs stop "$run_id"
 
 ## Output and API
 
-The CLI defaults to tables in a terminal and JSON when stdout is redirected. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
+The CLI defaults to tables in a terminal and JSON when stdout is redirected. Tables wrap to fit the terminal, and wide records switch to a field-and-value layout on narrow screens. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
 
 If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and exits with code 3. Sign in again for the selected context or replace `SERVERMON_TOKEN` in the environment.
 
@@ -97,7 +140,7 @@ If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and 
 | 2    | Invalid input, unknown resource, or unknown action |
 | 3    | Missing, invalid, or expired credential            |
 | 4    | Token lacks the permission required by the action  |
-| 5    | Node not found                                     |
+| 5    | Requested record not found                         |
 | 8    | CLI disabled or incompatible server                |
 | 9    | Request or transport failure                       |
 

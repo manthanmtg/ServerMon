@@ -19,6 +19,20 @@ const scripts = vi.hoisted(() => ({
 }));
 const managedToken = vi.hoisted(() => vi.fn());
 const reboot = vi.hoisted(() => vi.fn());
+const inventory = vi.hoisted(() => ({
+  apps: vi.fn(),
+  app: vi.fn(),
+  endpoints: vi.fn(),
+  endpoint: vi.fn(),
+  environments: vi.fn(),
+  environment: vi.fn(),
+  disks: vi.fn(),
+  disk: vi.fn(),
+  diskHealth: vi.fn(),
+  processes: vi.fn(),
+  process: vi.fn(),
+  processSummary: vi.fn(),
+}));
 vi.mock('@/lib/cli/readers', () => ({
   readCliHealth: readers.health,
   listCliNodes: readers.list,
@@ -26,6 +40,22 @@ vi.mock('@/lib/cli/readers', () => ({
 }));
 vi.mock('@/lib/db', () => ({ default: vi.fn() }));
 vi.mock('@/lib/system-reboot', () => ({ requestSystemReboot: reboot }));
+vi.mock('@/lib/cli/module-inventory', () => ({
+  listCliApps: inventory.apps,
+  getCliApp: inventory.app,
+  listCliEndpoints: inventory.endpoints,
+  getCliEndpoint: inventory.endpoint,
+  listCliPythonEnvironments: inventory.environments,
+  getCliPythonEnvironment: inventory.environment,
+}));
+vi.mock('@/lib/cli/host-inventory', () => ({
+  listCliDisks: inventory.disks,
+  getCliDisk: inventory.disk,
+  readCliDiskHealth: inventory.diskHealth,
+  listCliProcesses: inventory.processes,
+  getCliProcess: inventory.process,
+  readCliProcessSummary: inventory.processSummary,
+}));
 vi.mock('@/lib/cli/script-runner', () => ({
   listCliScripts: scripts.list,
   getCliScript: scripts.get,
@@ -238,11 +268,67 @@ describe('CLI v1 API', () => {
     expect((await action('fleet.nodes', 'delete', '{}')).status).toBe(404);
   });
 
+  it.each([
+    ['apps', ['list', 'get']],
+    ['endpoints', ['list', 'get']],
+    ['python-environments', ['list', 'get']],
+    ['disk', ['list', 'get', 'health']],
+    ['processes', ['list', 'get', 'summary']],
+  ])('discovers %s only with Read access', async (resource, actions) => {
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    const entry = catalog.data.resources.find(({ name }: { name: string }) => name === resource);
+    expect(entry?.actions).toEqual(
+      actions.map((name) => expect.objectContaining({ name, scope: 'read' }))
+    );
+
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockResolvedValue({
+      name: 'Operator',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['write', 'execute'],
+    });
+    expect((await action(resource, 'list', 'not JSON')).status).toBe(403);
+    expect(Object.values(inventory).every((reader) => reader.mock.calls.length === 0)).toBe(true);
+    const deniedCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(deniedCatalog.data.resources.map(({ name }: { name: string }) => name)).not.toContain(
+      resource
+    );
+  });
+
+  it('validates monitoring inputs before reading and returns cursor and lookup results', async () => {
+    inventory.apps.mockResolvedValue({ data: [{ slug: 'web' }], nextCursor: 'next' });
+    expect(
+      await (await action('apps', 'list', '{"status":"running","limit":1}')).json()
+    ).toMatchObject({ success: true, data: [{ slug: 'web' }], meta: { nextCursor: 'next' } });
+    expect(inventory.apps).toHaveBeenCalledWith({ status: 'running', limit: 1 });
+    expect((await action('endpoints', 'list', '{"method":"BOGUS"}')).status).toBe(400);
+    expect((await action('python-environments', 'get', '{"id":"bogus"}')).status).toBe(400);
+    expect((await action('processes', 'get', '{"pid":"1e2"}')).status).toBe(400);
+    expect(inventory.endpoints).not.toHaveBeenCalled();
+    expect(inventory.environment).not.toHaveBeenCalled();
+    expect(inventory.process).not.toHaveBeenCalled();
+    inventory.process.mockResolvedValue({ pid: 100 });
+    expect(await (await action('processes', 'get', '{"pid":100}')).json()).toMatchObject({
+      success: true,
+      data: { pid: 100 },
+    });
+    expect(inventory.process).toHaveBeenCalledExactlyOnceWith(100);
+    inventory.disk.mockResolvedValue(null);
+    const missing = await action('disk', 'get', '{"mount":"/missing"}');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: { code: 'RECORD_NOT_FOUND' } });
+  });
+
   it('requires explicit Script Runner read access for discovery and direct requests', async () => {
     const catalog = await (await capabilities(request('capabilities'))).json();
     expect(catalog.data.resources.map((resource: { name: string }) => resource.name)).toEqual([
       'system',
       'fleet.nodes',
+      'apps',
+      'endpoints',
+      'python-environments',
+      'disk',
+      'processes',
     ]);
     const denied = await action('script-runner.scripts', 'list', '{}');
     expect(denied.status).toBe(403);

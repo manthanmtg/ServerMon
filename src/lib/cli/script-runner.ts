@@ -19,12 +19,12 @@ import {
   workerCapabilities,
   workerOnline,
 } from '@/lib/script-runner/store';
-import {
-  CliError,
-  type savedScriptListInput,
-  type scriptMetadataUpdateInput,
-  type scriptRunListInput,
+import type {
+  savedScriptListInput,
+  scriptMetadataUpdateInput,
+  scriptRunListInput,
 } from './contract';
+import { invalidCursor, page, readCursor } from './pagination';
 
 const scriptFields = '_id title folder language updatedAt';
 const runFields =
@@ -42,41 +42,6 @@ const runCursor = z.strictObject({
   scriptId: z.uuid().nullable(),
   status: z.enum(RUN_STATUSES).nullable(),
 });
-
-function invalidCursor() {
-  return new CliError('INVALID_INPUT', 'The cursor is invalid for this resource or filter.', [
-    'cursor',
-  ]);
-}
-
-function readCursor<T extends z.ZodType>(cursor: string, schema: T): z.output<T> {
-  try {
-    const bytes = Buffer.from(cursor, 'base64url');
-    if (bytes.toString('base64url') === cursor) {
-      const result = schema.safeParse(JSON.parse(bytes.toString('utf8')));
-      if (result.success) return result.data;
-    }
-  } catch {
-    // All invalid cursor encodings share one public error.
-  }
-  throw invalidCursor();
-}
-
-function page<Row, Data>(
-  rows: Row[],
-  limit: number,
-  project: (row: Row) => Data,
-  cursor: (row: Row) => object
-) {
-  const data = rows.slice(0, limit);
-  return {
-    data: data.map(project),
-    nextCursor:
-      rows.length > limit
-        ? Buffer.from(JSON.stringify(cursor(data[data.length - 1]))).toString('base64url')
-        : null,
-  };
-}
 
 function scriptMetadata(
   row: Pick<ScriptRecord, '_id' | 'title' | 'folder' | 'language' | 'updatedAt'>

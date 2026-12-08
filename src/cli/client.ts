@@ -1,13 +1,31 @@
 import { CLI_API_PATH, CLI_API_VERSION, CliError, cliEnvelopeSchema } from '../lib/cli/contract';
 import type { Credentials } from './contexts';
+import { z } from 'zod';
 
-export async function cliRequest(credentials: Credentials, path: string, input?: unknown) {
+export const cliResourcesSchema = z.array(
+  z.object({
+    name: z.string(),
+    description: z.string(),
+    actions: z.array(z.object({ name: z.string() }).passthrough()),
+  })
+);
+const capabilitySchema = z.object({ resources: cliResourcesSchema });
+
+export type CliCatalog = z.infer<typeof capabilitySchema>;
+
+export async function cliRequest(
+  credentials: Credentials,
+  path: string,
+  input?: unknown,
+  signal?: AbortSignal
+) {
   let response: Response;
+  const timeout = AbortSignal.timeout(10_000);
   try {
     response = await fetch(credentials.server + CLI_API_PATH + path, {
       method: input === undefined ? 'GET' : 'POST',
       redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       headers: {
         authorization: 'Bearer ' + credentials.token,
         'x-servermon-cli-version': String(CLI_API_VERSION),
@@ -32,4 +50,13 @@ export async function cliRequest(credentials: Credentials, path: string, input?:
     throw new CliError(code, message, fields, result.data.meta.requestId);
   }
   return result.data;
+}
+
+export async function readCapabilities(credentials: Credentials) {
+  const response = await cliRequest(credentials, '/capabilities');
+  const catalog = capabilitySchema.safeParse(response.data);
+  if (!catalog.success) {
+    throw new CliError('INCOMPATIBLE_VERSION', 'Invalid ServerMon capability catalog.');
+  }
+  return { ...response, data: catalog.data };
 }

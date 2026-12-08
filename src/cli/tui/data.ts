@@ -1,0 +1,274 @@
+import { z } from 'zod';
+import type { CliCatalog } from '../client';
+import type { Credentials } from '../contexts';
+import { CliError, cliRequest } from './cli-modules';
+
+export const viewLabels = {
+  overview: 'Overview',
+  fleet: 'Fleet',
+  scripts: 'Scripts',
+  runs: 'Runs',
+};
+export type DashboardView = keyof typeof viewLabels;
+export type ListView = Exclude<DashboardView, 'overview'>;
+
+const resources = {
+  fleet: 'fleet.nodes',
+  scripts: 'script-runner.scripts',
+  runs: 'script-runner.runs',
+} as const;
+
+export function hasAction(catalog: CliCatalog, resource: string, action: string) {
+  return catalog.resources.some(
+    (entry) => entry.name === resource && entry.actions.some(({ name }) => name === action)
+  );
+}
+
+export function getViews(catalog: CliCatalog): DashboardView[] {
+  const views: DashboardView[] = [];
+  if (hasAction(catalog, 'system', 'health')) views.push('overview');
+  for (const view of ['fleet', 'scripts', 'runs'] as const) {
+    if (hasAction(catalog, resources[view], 'list')) views.push(view);
+  }
+  return views;
+}
+
+export function canReadRecord(catalog: CliCatalog, view: ListView) {
+  return hasAction(catalog, resources[view], 'get');
+}
+
+const health = z.object({
+  status: z.enum(['ok', 'degraded']),
+  database: z.string(),
+  uptime: z.number(),
+  metrics: z.object({ cpu: z.number(), memory: z.number() }).nullable(),
+  timestamp: z.string(),
+});
+const worker = z.object({
+  supported: z.boolean(),
+  online: z.boolean(),
+  runtimes: z.array(z.string()),
+});
+const node = z.object({
+  slug: z.string(),
+  name: z.string(),
+  status: z.string(),
+  lastSeen: z.string().nullish(),
+  metrics: z
+    .object({
+      cpuLoad: z.number().nullish(),
+      ramUsedBytes: z.number().nullish(),
+      uptimeSeconds: z.number().nullish(),
+      capturedAt: z.string(),
+    })
+    .nullish(),
+});
+const script = z.object({
+  id: z.string(),
+  title: z.string(),
+  folder: z.string().nullish(),
+  language: z.string(),
+  updatedAt: z.string(),
+});
+const run = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  language: z.string(),
+  createdAt: z.string(),
+  startedAt: z.string().nullish(),
+  finishedAt: z.string().nullish(),
+  exitCode: z.number().nullish(),
+  stopRequestedAt: z.string().nullish(),
+});
+
+export interface DashboardRow {
+  id: string;
+  title: string;
+  state: string;
+  detail: string;
+}
+
+export type DashboardOverview = {
+  health: z.infer<typeof health>;
+  worker: z.infer<typeof worker> | null;
+};
+
+export type DashboardPage = { rows: DashboardRow[]; nextCursor: string | null };
+export type DashboardRecord = { title: string; fields: [string, string][] };
+
+function parseReply<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new CliError(
+      'INCOMPATIBLE_VERSION',
+      'The instance returned an unexpected dashboard response.'
+    );
+  }
+  return result.data;
+}
+
+export function formatTime(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+}
+
+export function formatUptime(seconds?: number | null) {
+  if (seconds == null) return '—';
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return days + 'd ' + (hours % 24) + 'h';
+  if (hours > 0) return hours + 'h ' + (minutes % 60) + 'm';
+  return minutes + 'm';
+}
+
+function action(
+  credentials: Credentials,
+  resource: string,
+  name: string,
+  input: object,
+  signal: AbortSignal
+) {
+  return cliRequest(credentials, '/resources/' + resource + '/' + name, input, signal);
+}
+
+export async function readOverview(
+  credentials: Credentials,
+  catalog: CliCatalog,
+  signal: AbortSignal
+): Promise<DashboardOverview> {
+  const [snapshot, runner] = await Promise.all([
+    action(credentials, 'system', 'health', {}, signal),
+    hasAction(catalog, 'script-runner', 'status')
+      ? action(credentials, 'script-runner', 'status', {}, signal).catch((error: unknown) => {
+          if (error instanceof CliError && error.code === 'INVALID_TOKEN') throw error;
+          return null;
+        })
+      : null,
+  ]);
+  return {
+    health: parseReply(health, snapshot.data),
+    worker: runner ? parseReply(worker, runner.data) : null,
+  };
+}
+
+export async function readPage(
+  credentials: Credentials,
+  view: ListView,
+  page: { count: number; cursor?: string },
+  signal: AbortSignal
+): Promise<DashboardPage> {
+  const response = await action(
+    credentials,
+    resources[view],
+    'list',
+    {
+      limit: page.count,
+      ...(page.cursor && { cursor: page.cursor }),
+    },
+    signal
+  );
+  const nextCursor = response.meta.nextCursor ?? null;
+  switch (view) {
+    case 'fleet':
+      return {
+        nextCursor,
+        rows: parseReply(z.array(node), response.data).map((entry) => ({
+          id: entry.slug,
+          title: entry.name,
+          state: entry.status,
+          detail: formatTime(entry.lastSeen),
+        })),
+      };
+    case 'scripts':
+      return {
+        nextCursor,
+        rows: parseReply(z.array(script), response.data).map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          state: entry.language,
+          detail: entry.folder || '—',
+        })),
+      };
+    case 'runs':
+      return {
+        nextCursor,
+        rows: parseReply(z.array(run), response.data).map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          state: entry.status,
+          detail: formatTime(entry.createdAt),
+        })),
+      };
+  }
+}
+
+export async function readRecord(
+  credentials: Credentials,
+  view: ListView,
+  id: string,
+  signal: AbortSignal
+): Promise<DashboardRecord> {
+  const response = await action(
+    credentials,
+    resources[view],
+    'get',
+    view === 'fleet' ? { slug: id } : { id },
+    signal
+  );
+  switch (view) {
+    case 'fleet': {
+      const entry = parseReply(node, response.data);
+      const metrics = entry.metrics;
+      return {
+        title: entry.name,
+        fields: [
+          ['Node', entry.slug],
+          ['Status', entry.status],
+          ['Last seen', formatTime(entry.lastSeen)],
+          ['CPU', metrics?.cpuLoad == null ? '—' : metrics.cpuLoad.toFixed(1) + '%'],
+          [
+            'RAM used',
+            metrics?.ramUsedBytes == null
+              ? '—'
+              : (metrics.ramUsedBytes / 1024 ** 2).toFixed(0) + ' MiB',
+          ],
+          ['Uptime', formatUptime(metrics?.uptimeSeconds)],
+          ['Metrics captured', formatTime(metrics?.capturedAt)],
+        ],
+      };
+    }
+    case 'scripts': {
+      const entry = parseReply(script, response.data);
+      return {
+        title: entry.title,
+        fields: [
+          ['ID', entry.id],
+          ['Language', entry.language],
+          ['Folder', entry.folder || '—'],
+          ['Updated', formatTime(entry.updatedAt)],
+        ],
+      };
+    }
+    case 'runs': {
+      const entry = parseReply(run, response.data);
+      return {
+        title: entry.title,
+        fields: [
+          ['ID', entry.id],
+          ['Status', entry.status],
+          ['Language', entry.language],
+          ['Created', formatTime(entry.createdAt)],
+          ['Started', formatTime(entry.startedAt)],
+          ['Finished', formatTime(entry.finishedAt)],
+          ['Exit code', String(entry.exitCode ?? '—')],
+          ['Stop requested', formatTime(entry.stopRequestedAt)],
+        ],
+      };
+    }
+  }
+}

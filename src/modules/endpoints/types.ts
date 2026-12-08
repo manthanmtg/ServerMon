@@ -1,5 +1,7 @@
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-export type EndpointType = 'script' | 'logic' | 'webhook';
+export const ENDPOINT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export const ENDPOINT_TYPES = ['script', 'logic', 'webhook'] as const;
+export type HttpMethod = (typeof ENDPOINT_METHODS)[number];
+export type EndpointType = (typeof ENDPOINT_TYPES)[number];
 export type ScriptLanguage = 'python' | 'bash' | 'node';
 export type EndpointAuth = 'public' | 'token';
 export type DetailTab = 'configure' | 'code' | 'docs' | 'auth' | 'logs' | 'settings';

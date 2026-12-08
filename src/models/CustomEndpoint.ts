@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import { z } from 'zod';
+import { ENDPOINT_METHODS, ENDPOINT_TYPES } from '@/modules/endpoints/types';
 
 export const CustomEndpointZodSchema = z.object({
   name: z.string().min(1).max(100).trim(),
@@ -10,8 +11,8 @@ export const CustomEndpointZodSchema = z.object({
     .trim()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   description: z.string().max(500).optional(),
-  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
-  endpointType: z.enum(['script', 'logic', 'webhook']),
+  method: z.enum(ENDPOINT_METHODS),
+  endpointType: z.enum(ENDPOINT_TYPES),
   scriptLang: z.enum(['python', 'bash', 'node']).optional(),
   scriptContent: z.string().max(100_000).optional(),
   logicConfig: z
@@ -24,7 +25,7 @@ export const CustomEndpointZodSchema = z.object({
   webhookConfig: z
     .object({
       targetUrl: z.string().url(),
-      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+      method: z.enum(ENDPOINT_METHODS).optional(),
       forwardHeaders: z.boolean().optional(),
       transformBody: z.string().max(50_000).optional(),
     })
@@ -82,8 +83,8 @@ const CustomEndpointSchema: Schema = new Schema(
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, index: true, trim: true },
     description: { type: String, trim: true },
-    method: { type: String, enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], required: true },
-    endpointType: { type: String, enum: ['script', 'logic', 'webhook'], required: true },
+    method: { type: String, enum: ENDPOINT_METHODS, required: true },
+    endpointType: { type: String, enum: ENDPOINT_TYPES, required: true },
     scriptLang: { type: String, enum: ['python', 'bash', 'node'] },
     scriptContent: { type: String },
     logicConfig: {
@@ -93,7 +94,7 @@ const CustomEndpointSchema: Schema = new Schema(
     },
     webhookConfig: {
       targetUrl: { type: String },
-      method: { type: String, enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+      method: { type: String, enum: ENDPOINT_METHODS },
       forwardHeaders: { type: Boolean },
       transformBody: { type: String },
     },

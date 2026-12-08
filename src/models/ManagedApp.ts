@@ -1,4 +1,5 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
+import { MANAGED_APP_STATUSES } from '@/modules/apps/types';
 import type {
   AppAutoUpdateStatus,
   AppCommands,
@@ -174,7 +175,7 @@ const ManagedAppSchema = new Schema<IManagedApp>(
     tlsEnabled: { type: Boolean, required: true, default: false },
     status: {
       type: String,
-      enum: ['draft', 'deploying', 'running', 'failed', 'stopped', 'unknown'],
+      enum: MANAGED_APP_STATUSES,
       default: 'draft',
       index: true,
     },

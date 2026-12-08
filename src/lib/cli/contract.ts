@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { NODE_STATUSES } from '../fleet/enums';
+import { MANAGED_APP_STATUSES } from '../../modules/apps/types';
+import { ENDPOINT_METHODS, ENDPOINT_TYPES } from '../../modules/endpoints/types';
 import {
   MAX_SCRIPT_FOLDER_LENGTH,
   RUN_STATUSES,
@@ -26,24 +28,62 @@ export const healthInput = z.strictObject({});
 const rebootInput = z.strictObject({
   confirm: z.literal(true).describe('Explicit confirmation to reboot this ServerMon host'),
 });
-const scriptPage = {
-  limit: z.number().int().min(1).max(100).default(50),
+const listLimit = z.number().int().min(1).max(100).default(50);
+const cursorPage = {
+  limit: listLimit,
   cursor: z.string().min(1).max(1024).optional(),
 };
-const runnerId = z.uuid().transform((id) => id.toLowerCase());
+const uuid = z.uuid().transform((id) => id.toLowerCase());
+export const appStatus = z.enum(MANAGED_APP_STATUSES);
+export const appListInput = z.strictObject({
+  ...cursorPage,
+  status: appStatus.optional().describe('Stored deployment status'),
+});
+const appInput = z.strictObject({ slug: nodeSlug });
+export const endpointSlug = z
+  .string()
+  .max(100)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export const endpointMethod = z.enum(ENDPOINT_METHODS);
+export const endpointType = z.enum(ENDPOINT_TYPES);
+export const endpointListInput = z.strictObject({
+  ...cursorPage,
+  method: endpointMethod.optional(),
+  type: endpointType.optional(),
+});
+const endpointInput = z.strictObject({ slug: endpointSlug });
+export const pythonEnvironmentListInput = z.strictObject(cursorPage);
+const pythonEnvironmentInput = z.strictObject({ id: uuid });
+const diskInput = z.strictObject({ mount: z.string().min(1).max(4096) });
+const pid = z.number().int().min(1).max(2147483647);
+const processInput = z.strictObject({
+  pid: z.union([
+    pid,
+    z
+      .string()
+      .regex(/^[1-9][0-9]{0,9}$/)
+      .transform(Number)
+      .pipe(pid),
+  ]),
+});
+export const processListInput = z.strictObject({
+  limit: listLimit,
+  sort: z.enum(['cpu', 'memory']).default('cpu'),
+  search: z.string().trim().min(1).max(128).optional().describe('Process name or exact PID'),
+});
 export const savedScriptListInput = z.strictObject({
-  ...scriptPage,
+  ...cursorPage,
   language: z.enum(SCRIPT_LANGUAGES).optional(),
 });
 export const scriptRunListInput = z.strictObject({
-  ...scriptPage,
+  ...cursorPage,
   status: z.enum(RUN_STATUSES).optional(),
-  scriptId: runnerId.optional(),
+  scriptId: uuid.optional(),
 });
-const scriptItemInput = z.strictObject({ id: runnerId });
+const scriptItemInput = z.strictObject({ id: uuid });
 export const scriptMetadataUpdateInput = z
   .strictObject({
-    id: runnerId,
+    id: uuid,
     title: z.string().trim().min(1).max(80).optional(),
     folder: z.string().trim().max(MAX_SCRIPT_FOLDER_LENGTH).optional(),
   })
@@ -110,6 +150,128 @@ const resources = [
         description: 'Read the latest heartbeat metrics',
         schema: nodeInput,
         idField: 'slug',
+      },
+    ],
+  },
+  {
+    name: 'apps',
+    description: 'Managed apps and deployment status',
+    actions: [
+      {
+        name: 'list',
+        key: 'apps.list',
+        scope: 'read',
+        description: 'List managed apps in slug order',
+        schema: appListInput,
+        filters: ['status'],
+      },
+      {
+        name: 'get',
+        key: 'apps.get',
+        scope: 'read',
+        description: 'Read the deployment summary for an app by slug',
+        schema: appInput,
+        idField: 'slug',
+      },
+    ],
+  },
+  {
+    name: 'endpoints',
+    description: 'Custom endpoint inventory and execution status',
+    actions: [
+      {
+        name: 'list',
+        key: 'endpoints.list',
+        scope: 'read',
+        description: 'List custom endpoints in slug order',
+        schema: endpointListInput,
+        filters: ['method', 'type'],
+      },
+      {
+        name: 'get',
+        key: 'endpoints.get',
+        scope: 'read',
+        description: 'Read endpoint metadata and execution counts by slug',
+        schema: endpointInput,
+        idField: 'slug',
+      },
+    ],
+  },
+  {
+    name: 'python-environments',
+    description: 'Python environments on the ServerMon host',
+    actions: [
+      {
+        name: 'list',
+        key: 'python-environments.list',
+        scope: 'read',
+        description: 'List Python environments in name order',
+        schema: pythonEnvironmentListInput,
+      },
+      {
+        name: 'get',
+        key: 'python-environments.get',
+        scope: 'read',
+        description: 'Read one Python environment and its revision status by ID',
+        schema: pythonEnvironmentInput,
+        idField: 'id',
+      },
+    ],
+  },
+  {
+    name: 'disk',
+    description: 'Host filesystem usage and physical disk health',
+    actions: [
+      {
+        name: 'list',
+        key: 'disk.list',
+        scope: 'read',
+        description: 'List mounted filesystems and their usage',
+        schema: healthInput,
+      },
+      {
+        name: 'get',
+        key: 'disk.get',
+        scope: 'read',
+        description: 'Read filesystem usage at an exact mount point',
+        schema: diskInput,
+        idField: 'mount',
+      },
+      {
+        name: 'health',
+        key: 'disk.health',
+        scope: 'read',
+        description: 'Read storage device SMART status and temperature when available',
+        schema: healthInput,
+      },
+    ],
+  },
+  {
+    name: 'processes',
+    description: 'Host process inventory and resource usage',
+    actions: [
+      {
+        name: 'list',
+        key: 'processes.list',
+        scope: 'read',
+        description: 'List current processes, ranked by CPU or memory usage',
+        schema: processListInput,
+        filters: ['sort', 'search'],
+      },
+      {
+        name: 'get',
+        key: 'processes.get',
+        scope: 'read',
+        description: 'Read the current process at a given PID',
+        schema: processInput,
+        idField: 'pid',
+      },
+      {
+        name: 'summary',
+        key: 'processes.summary',
+        scope: 'read',
+        description: 'Read host process counts by state',
+        schema: healthInput,
       },
     ],
   },

@@ -196,6 +196,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `e2e/` — Playwright end-to-end specs
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, and command output
+- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, and Script Runner reads
 - `public/` — static assets
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
   improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)
@@ -352,6 +353,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/models/ScriptRunner.ts` — saved scripts with schedule state, run snapshots, variables, variable groups, and worker settings
 - `src/app/api/modules/script-runner/` and `src/modules/script-runner/` — administrator-only script, schedule, run, variable, variable group, and settings endpoints and views
 - `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, metadata updates, and stop requests
+- `src/lib/cli/module-inventory.ts`, `src/lib/cli/host-inventory.ts` — scoped CLI reads for apps, endpoints, Python environments, disk, and processes
 
 ### Python Environments
 

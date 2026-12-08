@@ -1,5 +1,21 @@
 import { canUseCliScope, CliError, findCliAction, parseCliInput } from '@/lib/cli/contract';
 import { handleCliRequest, readCliRequestBody } from '@/lib/cli/http';
+import {
+  getCliDisk,
+  getCliProcess,
+  listCliDisks,
+  listCliProcesses,
+  readCliDiskHealth,
+  readCliProcessSummary,
+} from '@/lib/cli/host-inventory';
+import {
+  getCliApp,
+  getCliEndpoint,
+  getCliPythonEnvironment,
+  listCliApps,
+  listCliEndpoints,
+  listCliPythonEnvironments,
+} from '@/lib/cli/module-inventory';
 import { getCliNode, listCliNodes, readCliHealth } from '@/lib/cli/readers';
 import { requestSystemReboot } from '@/lib/system-reboot';
 import {
@@ -14,6 +30,11 @@ import {
 } from '@/lib/cli/script-runner';
 
 export const dynamic = 'force-dynamic';
+
+function recordResult(data: unknown, label: string) {
+  if (data === null) throw new CliError('RECORD_NOT_FOUND', label + ' not found.');
+  return { data };
+}
 
 export function POST(
   request: Request,
@@ -48,6 +69,45 @@ export function POST(
         if (!node) throw new CliError('RECORD_NOT_FOUND', 'Fleet node not found.');
         return { data: action === 'metrics' ? { slug, metrics: node.metrics } : node };
       }
+      case 'apps.list':
+        return listCliApps(parseCliInput(descriptor.schema, body));
+      case 'apps.get':
+        return recordResult(await getCliApp(parseCliInput(descriptor.schema, body).slug), 'App');
+      case 'endpoints.list':
+        return listCliEndpoints(parseCliInput(descriptor.schema, body));
+      case 'endpoints.get':
+        return recordResult(
+          await getCliEndpoint(parseCliInput(descriptor.schema, body).slug),
+          'Endpoint'
+        );
+      case 'python-environments.list':
+        return listCliPythonEnvironments(parseCliInput(descriptor.schema, body));
+      case 'python-environments.get':
+        return recordResult(
+          await getCliPythonEnvironment(parseCliInput(descriptor.schema, body).id),
+          'Python environment'
+        );
+      case 'disk.list':
+        parseCliInput(descriptor.schema, body);
+        return { data: await listCliDisks() };
+      case 'disk.get':
+        return recordResult(
+          await getCliDisk(parseCliInput(descriptor.schema, body).mount),
+          'Filesystem'
+        );
+      case 'disk.health':
+        parseCliInput(descriptor.schema, body);
+        return { data: await readCliDiskHealth() };
+      case 'processes.list':
+        return { data: await listCliProcesses(parseCliInput(descriptor.schema, body)) };
+      case 'processes.get':
+        return recordResult(
+          await getCliProcess(parseCliInput(descriptor.schema, body).pid),
+          'Process'
+        );
+      case 'processes.summary':
+        parseCliInput(descriptor.schema, body);
+        return { data: await readCliProcessSummary() };
       case 'scripts.list':
         return listCliScripts(parseCliInput(descriptor.schema, body));
       case 'runs.list':
