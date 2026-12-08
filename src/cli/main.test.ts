@@ -169,6 +169,65 @@ describe('servermon executable', () => {
     });
   });
 
+  it('drives the endpoints module through the RWX contract', async () => {
+    const origin = await instance('endpoints-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const executionId = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+    const missing = await cli(['create', 'endpoints']);
+    expect(missing.exit).toBe(2);
+    expect(JSON.parse(missing.stderr).error.message).toMatch(/--input/);
+    const created = await cli(
+      ['create', 'endpoints', '--input', '-'],
+      '{"name":"Web","method":"POST","endpointType":"script","scriptContent":"echo hi"}',
+      env
+    );
+    expect(created.exit).toBe(0);
+    expect(JSON.parse(created.stdout).data.input).toEqual({
+      name: 'Web',
+      method: 'POST',
+      endpointType: 'script',
+      scriptContent: 'echo hi',
+    });
+    const updated = await cli(
+      ['update', 'endpoints', '--input', '-'],
+      '{"slug":"web","timeout":5000}',
+      env
+    );
+    expect(updated.exit).toBe(0);
+    expect(JSON.parse(updated.stdout).data.input).toEqual({ slug: 'web', timeout: 5000 });
+    for (const action of ['enable', 'disable', 'duplicate'] as const) {
+      const result = await cli(['run', 'endpoints', action, 'web'], '', env);
+      expect(result.exit).toBe(0);
+      expect(JSON.parse(result.stdout).data.input).toEqual({ slug: 'web' });
+    }
+    const flagless = await cli(['run', 'endpoints', 'enable', 'web', '--limit', '2'], '', env);
+    expect(flagless.exit).toBe(2);
+    const logs = await cli(
+      ['run', 'endpoints', 'logs', 'web', '--limit', '5', '--cursor', '10'],
+      '',
+      env
+    );
+    expect(logs.exit).toBe(0);
+    expect(JSON.parse(logs.stdout).data.input).toEqual({
+      slug: 'web',
+      limit: 5,
+      cursor: 10,
+    });
+    const output = await cli(
+      ['run', 'endpoints', 'output', 'web', '--execution', executionId],
+      '',
+      env
+    );
+    expect(output.exit).toBe(0);
+    expect(JSON.parse(output.stdout).data.input).toEqual({ slug: 'web', executionId });
+    const unconfirmed = await cli(['run', 'endpoints', 'delete', 'web']);
+    expect(unconfirmed.exit).toBe(2);
+    expect(JSON.parse(unconfirmed.stderr).error.message).toMatch(/-y/);
+    const deleted = await cli(['run', 'endpoints', 'delete', 'web', '-y'], '', env);
+    expect(deleted.exit).toBe(0);
+    expect(JSON.parse(deleted.stdout).data.input).toEqual({ slug: 'web', confirm: true });
+  });
+
   it('requires -y for script operations and sends typed script input', async () => {
     const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     const runId = 'c16587f2-d387-4a94-a773-2d44ebe53828';

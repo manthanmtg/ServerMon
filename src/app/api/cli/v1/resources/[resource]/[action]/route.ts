@@ -17,6 +17,15 @@ import {
   listCliPythonEnvironments,
 } from '@/lib/cli/module-inventory';
 import { enqueueCliAppOperation, getCliAppOperation } from '@/lib/cli/apps';
+import {
+  createCliEndpoint,
+  deleteCliEndpoint,
+  duplicateCliEndpoint,
+  getCliEndpointLog,
+  listCliEndpointLogs,
+  setCliEndpointEnabled,
+  updateCliEndpoint,
+} from '@/lib/cli/endpoints';
 import { getCliNode, listCliNodes, readCliHealth } from '@/lib/cli/readers';
 import { requestSystemReboot } from '@/lib/system-reboot';
 import {
@@ -102,6 +111,38 @@ export function POST(
           await getCliEndpoint(parseCliInput(descriptor.schema, body).slug),
           'Endpoint'
         );
+      case 'endpoints.logs':
+        return listCliEndpointLogs(parseCliInput(descriptor.schema, body));
+      case 'endpoints.output': {
+        const { slug, executionId } = parseCliInput(descriptor.schema, body);
+        return recordResult(await getCliEndpointLog(slug, executionId), 'Execution');
+      }
+      case 'endpoints.create':
+        return createCliEndpoint(parseCliInput(descriptor.schema, body));
+      case 'endpoints.update':
+        return updateCliEndpoint(parseCliInput(descriptor.schema, body));
+      case 'endpoints.enable': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        const result = await setCliEndpointEnabled(slug, true);
+        if (!result) throw new CliError('RECORD_NOT_FOUND', 'Endpoint not found.');
+        return result;
+      }
+      case 'endpoints.disable': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        const result = await setCliEndpointEnabled(slug, false);
+        if (!result) throw new CliError('RECORD_NOT_FOUND', 'Endpoint not found.');
+        return result;
+      }
+      case 'endpoints.duplicate': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        const result = await duplicateCliEndpoint(slug);
+        if (!result) throw new CliError('RECORD_NOT_FOUND', 'Endpoint not found.');
+        return result;
+      }
+      case 'endpoints.delete': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        return recordResult(await deleteCliEndpoint(slug), 'Endpoint');
+      }
       case 'python-environments.list':
         return listCliPythonEnvironments(parseCliInput(descriptor.schema, body));
       case 'python-environments.get':

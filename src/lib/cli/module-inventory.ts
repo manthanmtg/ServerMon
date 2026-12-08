@@ -43,7 +43,7 @@ type AppDetailRow = AppSummaryRow & {
   currentReleaseId?: string | null;
   releases?: AppReleaseRow[];
 };
-type EndpointSummaryRow = Pick<
+export type EndpointSummaryRow = Pick<
   ICustomEndpoint,
   | 'slug'
   | 'name'
@@ -128,7 +128,7 @@ export async function getCliApp(slug: string) {
   };
 }
 
-function endpointSummary(endpoint: EndpointSummaryRow) {
+export function endpointSummary(endpoint: EndpointSummaryRow) {
   return {
     slug: endpoint.slug,
     name: endpoint.name,

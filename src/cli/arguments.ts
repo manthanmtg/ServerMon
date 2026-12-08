@@ -15,6 +15,7 @@ interface CliOptions {
   title?: string;
   folder?: string;
   release?: string;
+  execution?: string;
   check?: boolean;
 }
 
@@ -150,6 +151,12 @@ Examples:
     add(command, new Option('--folder <folder>', 'Set the folder of a saved script.'));
   }
   const list = action(program, 'list <resource>', 'List and filter resource records.');
+  const create = action(
+    program,
+    'create <resource>',
+    'Create a resource record from a JSON input.'
+  );
+  add(create, inputOption());
   add(list, inputOption());
   addListOptions(list);
   add(action(program, 'get <resource> [id]', 'Read a single resource record.'), inputOption());
@@ -161,6 +168,10 @@ Examples:
   addListOptions(run);
   addMetadataOptions(run);
   add(run, new Option('--release <id>', 'Set the target release id for an app rollback.'));
+  add(
+    run,
+    new Option('--execution <id>', 'Select one execution of an endpoint for the output action.')
+  );
   add(run, new Option('-y, --yes', 'Confirm actions that require explicit approval.'));
 
   if (!args.length) return { help: program.helpInformation() };
@@ -228,7 +239,8 @@ export async function buildCliInput(
       options.cursor !== undefined ||
       options.title !== undefined ||
       options.folder !== undefined ||
-      options.release !== undefined
+      options.release !== undefined ||
+      options.execution !== undefined
     ) {
       throw new CliError('INVALID_INPUT', 'Use --input as the complete action input.');
     }
@@ -255,6 +267,7 @@ export async function buildCliInput(
   if (options.title !== undefined) body.title = options.title;
   if (options.folder !== undefined) body.folder = options.folder;
   if (options.release !== undefined) body.releaseId = options.release;
+  if (options.execution !== undefined) body.executionId = options.execution;
   const filters: readonly string[] = 'filters' in descriptor ? descriptor.filters : [];
   for (const entry of options.filter ?? []) {
     const separator = entry.indexOf('=');

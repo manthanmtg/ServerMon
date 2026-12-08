@@ -98,6 +98,35 @@ servermon --context prod get python-environments "$environment_id" --format json
 
 Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments show the active Python version, latest build stage, and disk usage. The detail action includes revision history.
 
+## Manage endpoints from the CLI
+
+Create sends the complete record as JSON input (`--input FILE` or `--input -`, 16 KiB envelope cap — authoring large scripts stays in the web UI). Update merges the patch over the stored record with the slug inside the input; slug renames stay in the web UI.
+
+```sh
+servermon --context prod create endpoints --input hook.json
+printf '%s\n' '{"name":"Billing hook","method":"POST","endpointType":"webhook","webhookConfig":{"targetUrl":"https://example.com/hook"}}' |
+  servermon --context prod create endpoints --input -
+printf '%s\n' '{"slug":"billing-hook","timeout":5000,"enabled":false}' |
+  servermon --context prod update endpoints --input -
+servermon --context prod run endpoints enable billing-hook
+servermon --context prod run endpoints disable billing-hook
+servermon --context prod run endpoints duplicate billing-hook
+servermon --context prod run endpoints delete billing-hook -y
+```
+
+Enable, disable, and duplicate require **Write**; delete requires **Execute** and explicit confirmation with `-y`.
+
+### Endpoint execution history
+
+`logs` requires **Read** and returns metadata pages — method, status code, duration, trigger source — with `--limit` and `--cursor` until `meta.nextCursor` is null. Reading the full content of one execution (captured stdout, stderr, bodies, error) requires **Execute** and the log id from the metadata page.
+
+```sh
+servermon --context prod run endpoints logs billing-hook --limit 20
+servermon --context prod run endpoints output billing-hook --execution "$log_id"
+```
+
+Endpoints are invoked by their callers over HTTP at `/api/endpoints/<slug>`; the CLI manages them, it does not execute them.
+
 `get apps` also includes the app's current release and its release history (id, status, and timestamps), newest first. Use a release id from this history as the rollback target.
 
 ## Manage apps from the CLI
@@ -220,13 +249,13 @@ Every CLI action declares exactly one of three global permissions, and the same 
 | Scope       | Covers                                                                                                                                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Read**    | Observing host and service state: health, fleet nodes, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything. |
-| **Write**   | Modifying stored records: script title/folder, and script schedules.                                                                                                                                            |
-| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, and reading captured run output.                                                     |
+| **Write**   | Modifying stored records: script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                              |
+| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, and reading captured run or endpoint-execution output.              |
 
 The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 
 - A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
-- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, and schedule removal.
+- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, and schedule removal.
 - Adding a module never changes the model: its actions pick read, write, or execute, and existing tokens see it according to the permissions they already hold.
 
 ## Output and API

@@ -124,6 +124,18 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'modules':
     case 'describe':
       return discover(args);
+    case 'create': {
+      checkOptions(args, ['input']);
+      if (args.values.input === undefined) {
+        throw new CliError(
+          'INVALID_INPUT',
+          'Provide the complete record as --input FILE or --input -.'
+        );
+      }
+      const input = await buildCliInput(args, resource, 'create');
+      const credentials = await resolveCredentials(args.values.context);
+      return cliRequest(credentials, '/resources/' + resource + '/create', input);
+    }
     case 'update-self': {
       checkOptions(args, ['check']);
       return localResult(await runUpdateSelf(args, machine));
@@ -142,6 +154,17 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, ['input', 'title', 'folder']);
       } else if (resource === 'script-runner.runs' && action === 'output') {
         checkOptions(args, ['cursor']);
+      } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
+        checkOptions(args, []);
+      } else if (resource === 'endpoints' && action === 'logs') {
+        checkOptions(args, ['limit', 'cursor']);
+      } else if (resource === 'endpoints' && action === 'output') {
+        checkOptions(args, ['execution']);
+      } else if (resource === 'endpoints' && action === 'delete') {
+        checkOptions(args, ['yes']);
+        if (!args.values.yes) {
+          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
+        }
       } else if (
         (resource === 'script-runner.scripts' && ['start', 'delete'].includes(action)) ||
         (resource === 'script-runner.runs' && action === 'rerun') ||

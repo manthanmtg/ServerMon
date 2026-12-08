@@ -28,6 +28,16 @@ const apps = vi.hoisted(() => ({
   enqueue: vi.fn(),
   operation: vi.fn(),
 }));
+const endpoints = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  enable: vi.fn(),
+  disable: vi.fn(),
+  duplicate: vi.fn(),
+  delete: vi.fn(),
+  logs: vi.fn(),
+  output: vi.fn(),
+}));
 const reboot = vi.hoisted(() => vi.fn());
 const inventory = vi.hoisted(() => ({
   apps: vi.fn(),
@@ -61,6 +71,16 @@ vi.mock('@/lib/cli/module-inventory', () => ({
 vi.mock('@/lib/cli/apps', () => ({
   enqueueCliAppOperation: apps.enqueue,
   getCliAppOperation: apps.operation,
+}));
+vi.mock('@/lib/cli/endpoints', () => ({
+  createCliEndpoint: endpoints.create,
+  updateCliEndpoint: endpoints.update,
+  setCliEndpointEnabled: (slug: string, enabled: boolean) =>
+    enabled ? endpoints.enable(slug) : endpoints.disable(slug),
+  duplicateCliEndpoint: endpoints.duplicate,
+  deleteCliEndpoint: endpoints.delete,
+  listCliEndpointLogs: endpoints.logs,
+  getCliEndpointLog: endpoints.output,
 }));
 vi.mock('@/lib/cli/host-inventory', () => ({
   listCliDisks: inventory.disks,
@@ -311,7 +331,6 @@ describe('CLI v1 API', () => {
   });
 
   it.each([
-    ['endpoints', ['list', 'get']],
     ['python-environments', ['list', 'get']],
     ['disk', ['list', 'get', 'health']],
     ['processes', ['list', 'get', 'summary']],
@@ -384,6 +403,89 @@ describe('CLI v1 API', () => {
     expect((await action('script-runner.scripts', 'run', '{}')).status).toBe(404);
     expect((await action('script-runner.runs', 'output', `{"id":"${id}"}`)).status).toBe(403);
     expect(scripts.start).not.toHaveBeenCalled();
+  });
+
+  it('organizes endpoint mutations and history under the RWX contract', async () => {
+    const id = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+    const readCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      readCatalog.data.resources.find(({ name }: { name: string }) => name === 'endpoints')
+    ).toMatchObject({
+      actions: [
+        expect.objectContaining({ name: 'list', scope: 'read' }),
+        expect.objectContaining({ name: 'get', scope: 'read' }),
+        expect.objectContaining({ name: 'logs', scope: 'read' }),
+      ],
+    });
+
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
+    managedToken.mockReturnValue({ ...row, permissions: ['read'] });
+    expect(
+      (await action('endpoints', 'output', `{"slug":"web","executionId":"${id}"}`)).status
+    ).toBe(403);
+    expect(endpoints.output).not.toHaveBeenCalled();
+
+    managedToken.mockReturnValue({ ...row, permissions: ['write'] });
+    expect(
+      (await action('endpoints', 'create', '{"name":"X","method":"BREW","endpointType":"script"}'))
+        .status
+    ).toBe(400);
+    expect((await action('endpoints', 'create', '{"method":"POST"}')).status).toBe(400);
+    expect((await action('endpoints', 'update', '{"slug":"web"}')).status).toBe(400);
+    expect(endpoints.create).not.toHaveBeenCalled();
+    endpoints.create.mockResolvedValue({ data: { slug: 'web' } });
+    expect(
+      await (
+        await action(
+          'endpoints',
+          'create',
+          '{"name":"Web","method":"POST","endpointType":"script","scriptContent":"echo hi"}'
+        )
+      ).json()
+    ).toMatchObject({ success: true, data: { slug: 'web' } });
+    expect(endpoints.create).toHaveBeenCalledExactlyOnceWith({
+      name: 'Web',
+      method: 'POST',
+      endpointType: 'script',
+      scriptContent: 'echo hi',
+    });
+    endpoints.update.mockResolvedValue({ data: { slug: 'web' } });
+    expect(
+      await (await action('endpoints', 'update', '{"slug":"web","enabled":false}')).json()
+    ).toMatchObject({ success: true });
+    expect(endpoints.update).toHaveBeenCalledExactlyOnceWith({ slug: 'web', enabled: false });
+    endpoints.enable.mockResolvedValue({ data: { slug: 'web', enabled: true } });
+    expect(await (await action('endpoints', 'enable', '{"slug":"web"}')).json()).toMatchObject({
+      success: true,
+      data: { enabled: true },
+    });
+    endpoints.disable.mockResolvedValue({ data: { slug: 'web', enabled: false } });
+    expect(await (await action('endpoints', 'disable', '{"slug":"web"}')).json()).toMatchObject({
+      data: { enabled: false },
+    });
+    endpoints.duplicate.mockResolvedValue({ data: { slug: 'web-copy' } });
+    expect(await (await action('endpoints', 'duplicate', '{"slug":"web"}')).json()).toMatchObject({
+      data: { slug: 'web-copy' },
+    });
+    endpoints.duplicate.mockResolvedValue(null);
+    expect((await action('endpoints', 'duplicate', '{"slug":"ghost"}')).status).toBe(404);
+
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    expect((await action('endpoints', 'delete', '{"slug":"web"}')).status).toBe(400);
+    endpoints.delete.mockResolvedValue({ slug: 'web', deleted: true });
+    expect(
+      await (await action('endpoints', 'delete', '{"slug":"web","confirm":true}')).json()
+    ).toMatchObject({ success: true, data: { slug: 'web', deleted: true } });
+    endpoints.output.mockResolvedValue({ id: 'log-1', slug: 'web', stdout: 'out' });
+    expect(
+      await (await action('endpoints', 'output', `{"slug":"web","executionId":"${id}"}`)).json()
+    ).toMatchObject({ success: true, data: { id: 'log-1' } });
+    expect(endpoints.output).toHaveBeenCalledExactlyOnceWith('web', id);
+    endpoints.output.mockResolvedValue(null);
+    expect(
+      (await action('endpoints', 'output', `{"slug":"web","executionId":"${id}"}`)).status
+    ).toBe(404);
   });
 
   it('requires Execute to read script run output', async () => {

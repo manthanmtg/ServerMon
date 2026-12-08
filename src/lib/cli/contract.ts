@@ -78,6 +78,77 @@ export const endpointListInput = z.strictObject({
   type: endpointType.optional(),
 });
 const endpointInput = z.strictObject({ slug: endpointSlug });
+const endpointObjectId = z.string().regex(/^[a-f0-9]{24}$/i);
+const endpointScriptLang = z.enum(['python', 'bash', 'node']);
+const endpointLogicConfig = z.strictObject({
+  requestSchema: z.string().max(50_000).optional(),
+  responseMapping: z.string().max(50_000).optional(),
+  handlerCode: z.string().max(100_000).optional(),
+});
+const endpointWebhookConfig = z.strictObject({
+  targetUrl: z.string().url(),
+  method: endpointMethod.optional(),
+  forwardHeaders: z.boolean().optional(),
+  transformBody: z.string().max(50_000).optional(),
+});
+const endpointRecord = {
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(500).optional(),
+  method: endpointMethod,
+  endpointType: endpointType,
+  scriptLang: endpointScriptLang.optional(),
+  scriptContent: z.string().max(100_000).optional(),
+  logicConfig: endpointLogicConfig.optional(),
+  webhookConfig: endpointWebhookConfig.optional(),
+  envVars: z.record(z.string(), z.string()).optional(),
+  auth: z.enum(['public', 'token']).optional(),
+  tags: z.array(z.string().max(50)).max(20).optional(),
+  enabled: z.boolean().optional(),
+  timeout: z.number().int().min(1000).max(120_000).optional(),
+  responseHeaders: z.record(z.string(), z.string()).optional(),
+};
+export const endpointCreateInput = z.strictObject({
+  ...endpointRecord,
+  slug: endpointSlug.optional(),
+});
+export const endpointUpdateInput = z
+  .strictObject({
+    slug: endpointSlug,
+    name: endpointRecord.name.optional(),
+    description: endpointRecord.description,
+    method: endpointMethod.optional(),
+    endpointType: endpointType.optional(),
+    scriptLang: endpointScriptLang.optional(),
+    scriptContent: endpointRecord.scriptContent,
+    logicConfig: endpointLogicConfig.optional(),
+    webhookConfig: endpointWebhookConfig.optional(),
+    envVars: endpointRecord.envVars,
+    auth: endpointRecord.auth,
+    tags: endpointRecord.tags,
+    enabled: endpointRecord.enabled,
+    timeout: endpointRecord.timeout,
+    responseHeaders: endpointRecord.responseHeaders,
+  })
+  .refine(
+    (input) => Object.entries(input).some(([key, value]) => key !== 'slug' && value !== undefined),
+    'Provide at least one field to update.'
+  );
+const endpointToggleInput = z.strictObject({ slug: endpointSlug });
+const endpointDeleteInput = z.strictObject({
+  slug: endpointSlug,
+  confirm: z.literal(true).describe('Explicit confirmation to delete this endpoint'),
+});
+const endpointDuplicateInput = z.strictObject({ slug: endpointSlug });
+export const endpointLogInput = z.strictObject({
+  slug: endpointSlug,
+  limit: listLimit,
+  cursor: z.coerce.number().int().min(0).optional(),
+  status: z.enum(['success', 'error']).optional(),
+});
+const endpointOutputInput = z.strictObject({
+  slug: endpointSlug,
+  executionId: endpointObjectId,
+});
 export const pythonEnvironmentListInput = z.strictObject(cursorPage);
 const pythonEnvironmentInput = z.strictObject({ id: uuid });
 const diskInput = z.strictObject({ mount: z.string().min(1).max(4096) });
@@ -319,6 +390,69 @@ const resources = [
         scope: 'read',
         description: 'Read endpoint metadata and execution counts by slug',
         schema: endpointInput,
+        idField: 'slug',
+      },
+      {
+        name: 'logs',
+        key: 'endpoints.logs',
+        scope: 'read',
+        description: 'List recent executions of an endpoint with status metadata',
+        schema: endpointLogInput,
+        idField: 'slug',
+      },
+      {
+        name: 'output',
+        key: 'endpoints.output',
+        scope: 'execute',
+        description:
+          'Read the full content of one endpoint execution, including captured stdout and bodies',
+        schema: endpointOutputInput,
+        idField: 'slug',
+      },
+      {
+        name: 'create',
+        key: 'endpoints.create',
+        scope: 'write',
+        description: 'Create an endpoint from a JSON record',
+        schema: endpointCreateInput,
+      },
+      {
+        name: 'update',
+        key: 'endpoints.update',
+        scope: 'write',
+        description: 'Update endpoint fields from a JSON record with the slug inside',
+        schema: endpointUpdateInput,
+      },
+      {
+        name: 'enable',
+        key: 'endpoints.enable',
+        scope: 'write',
+        description: 'Enable an endpoint',
+        schema: endpointToggleInput,
+        idField: 'slug',
+      },
+      {
+        name: 'disable',
+        key: 'endpoints.disable',
+        scope: 'write',
+        description: 'Disable an endpoint',
+        schema: endpointToggleInput,
+        idField: 'slug',
+      },
+      {
+        name: 'duplicate',
+        key: 'endpoints.duplicate',
+        scope: 'write',
+        description: 'Duplicate an endpoint as a disabled copy',
+        schema: endpointDuplicateInput,
+        idField: 'slug',
+      },
+      {
+        name: 'delete',
+        key: 'endpoints.delete',
+        scope: 'execute',
+        description: 'Delete an endpoint',
+        schema: endpointDeleteInput,
         idField: 'slug',
       },
     ],
