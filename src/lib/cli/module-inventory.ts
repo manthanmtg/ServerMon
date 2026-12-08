@@ -21,6 +21,9 @@ import {
 import { invalidCursor, page, readCursor } from './pagination';
 
 const appFields = '-_id slug name status domain port tlsEnabled sourceType lastDeployedAt';
+const appDetailFields =
+  appFields +
+  ' currentReleaseId releases.id releases.status releases.createdAt releases.activatedAt';
 const endpointFields =
   '-_id slug name method endpointType enabled executionCount lastExecutedAt lastStatus';
 const environmentFields =
@@ -30,6 +33,16 @@ type AppSummaryRow = Pick<
   IManagedApp,
   'slug' | 'name' | 'status' | 'domain' | 'port' | 'tlsEnabled' | 'sourceType' | 'lastDeployedAt'
 >;
+interface AppReleaseRow {
+  id: string;
+  status?: string;
+  createdAt?: Date | null;
+  activatedAt?: Date | null;
+}
+type AppDetailRow = AppSummaryRow & {
+  currentReleaseId?: string | null;
+  releases?: AppReleaseRow[];
+};
 type EndpointSummaryRow = Pick<
   ICustomEndpoint,
   | 'slug'
@@ -96,10 +109,23 @@ export async function listCliApps({ status, cursor, limit }: z.output<typeof app
 
 export async function getCliApp(slug: string) {
   await connectDB();
-  const app = await ManagedApp.findOne({ slug, deletedAt: null }, appFields)
+  const app = (await ManagedApp.findOne({ slug, deletedAt: null }, appDetailFields)
     .maxTimeMS(queryTimeout)
-    .lean();
-  return app ? appSummary(app) : null;
+    .lean()) as AppDetailRow | null;
+  if (!app) return null;
+  const releases = [...(app.releases ?? [])].sort(
+    (a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0)
+  );
+  return {
+    ...appSummary(app),
+    currentReleaseId: app.currentReleaseId ?? null,
+    releases: releases.map((release) => ({
+      id: release.id,
+      status: release.status ?? 'unknown',
+      createdAt: release.createdAt?.toISOString() ?? null,
+      activatedAt: release.activatedAt?.toISOString() ?? null,
+    })),
+  };
 }
 
 function endpointSummary(endpoint: EndpointSummaryRow) {

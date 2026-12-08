@@ -40,6 +40,27 @@ export const appListInput = z.strictObject({
   status: appStatus.optional().describe('Stored deployment status'),
 });
 const appInput = z.strictObject({ slug: nodeSlug });
+const appDeployInput = z.strictObject({
+  slug: nodeSlug,
+  confirm: z.literal(true).describe('Explicit confirmation to deploy this app'),
+});
+const appRollbackInput = z.strictObject({
+  slug: nodeSlug,
+  releaseId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .describe('Target release id, listed by servermon get apps'),
+  confirm: z.literal(true).describe('Explicit confirmation to roll back this app'),
+});
+const appDeleteInput = z.strictObject({
+  slug: nodeSlug,
+  confirm: z.literal(true).describe('Explicit confirmation to delete this app'),
+});
+const appOperationInput = z.strictObject({
+  id: z.string().regex(/^op_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+});
 export const endpointSlug = z
   .string()
   .max(100)
@@ -172,6 +193,44 @@ const resources = [
         description: 'Read the deployment summary for an app by slug',
         schema: appInput,
         idField: 'slug',
+      },
+      {
+        name: 'deploy',
+        key: 'apps.deploy',
+        scope: 'execute',
+        description: 'Queue a deployment of the app to its latest source',
+        schema: appDeployInput,
+        idField: 'slug',
+      },
+      {
+        name: 'rollback',
+        key: 'apps.rollback',
+        scope: 'execute',
+        description: 'Queue a rollback of the app to a previous release',
+        schema: appRollbackInput,
+        idField: 'slug',
+      },
+      {
+        name: 'delete',
+        key: 'apps.delete',
+        scope: 'execute',
+        description: 'Queue deletion of the app and its resources',
+        schema: appDeleteInput,
+        idField: 'slug',
+      },
+    ],
+  },
+  {
+    name: 'apps.operations',
+    description: 'Managed app deployment operations',
+    actions: [
+      {
+        name: 'get',
+        key: 'apps.operations.get',
+        scope: 'read',
+        description: 'Read the status and phase of one app operation by id',
+        schema: appOperationInput,
+        idField: 'id',
       },
     ],
   },
@@ -394,6 +453,7 @@ const errorStatuses = {
   INVALID_TOKEN: [401, 3],
   INSUFFICIENT_SCOPE: [403, 4],
   RECORD_NOT_FOUND: [404, 5],
+  CONFLICT: [409, 6],
   CLI_DISABLED: [404, 8],
   INCOMPATIBLE_VERSION: [426, 8],
   TRANSPORT_ERROR: [503, 9],

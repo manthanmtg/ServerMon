@@ -18,6 +18,10 @@ const scripts = vi.hoisted(() => ({
   stop: vi.fn(),
 }));
 const managedToken = vi.hoisted(() => vi.fn());
+const apps = vi.hoisted(() => ({
+  enqueue: vi.fn(),
+  operation: vi.fn(),
+}));
 const reboot = vi.hoisted(() => vi.fn());
 const inventory = vi.hoisted(() => ({
   apps: vi.fn(),
@@ -47,6 +51,10 @@ vi.mock('@/lib/cli/module-inventory', () => ({
   getCliEndpoint: inventory.endpoint,
   listCliPythonEnvironments: inventory.environments,
   getCliPythonEnvironment: inventory.environment,
+}));
+vi.mock('@/lib/cli/apps', () => ({
+  enqueueCliAppOperation: apps.enqueue,
+  getCliAppOperation: apps.operation,
 }));
 vi.mock('@/lib/cli/host-inventory', () => ({
   listCliDisks: inventory.disks,
@@ -269,7 +277,6 @@ describe('CLI v1 API', () => {
   });
 
   it.each([
-    ['apps', ['list', 'get']],
     ['endpoints', ['list', 'get']],
     ['python-environments', ['list', 'get']],
     ['disk', ['list', 'get', 'health']],
@@ -325,6 +332,7 @@ describe('CLI v1 API', () => {
       'system',
       'fleet.nodes',
       'apps',
+      'apps.operations',
       'endpoints',
       'python-environments',
       'disk',
@@ -417,5 +425,112 @@ describe('CLI v1 API', () => {
     expect(scripts.runs).toHaveBeenCalledWith({ scriptId: id, status: 'failed', limit: 50 });
     expect((await action('script-runner.scripts', 'get', '{"id":"bad"}')).status).toBe(400);
     expect((await action('script-runner.runs', 'get', JSON.stringify({ id }))).status).toBe(404);
+  });
+
+  it('requires Execute and explicit confirmation before queueing app operations', async () => {
+    const slug = JSON.stringify({ slug: 'web', confirm: true });
+    expect((await action('apps', 'deploy', slug)).status).toBe(403);
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    managedToken.mockReturnValue({ ...row, permissions: ['read'] });
+    expect((await action('apps', 'deploy', slug)).status).toBe(403);
+    expect(apps.enqueue).not.toHaveBeenCalled();
+    const readCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      readCatalog.data.resources.find(({ name }: { name: string }) => name === 'apps')
+    ).toMatchObject({
+      actions: [
+        expect.objectContaining({ name: 'list', scope: 'read' }),
+        expect.objectContaining({ name: 'get', scope: 'read' }),
+      ],
+    });
+    expect(
+      readCatalog.data.resources.find(({ name }: { name: string }) => name === 'apps.operations')
+    ).toMatchObject({ actions: [expect.objectContaining({ name: 'get', scope: 'read' })] });
+
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    const executeCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      executeCatalog.data.resources.find(({ name }: { name: string }) => name === 'apps')
+    ).toMatchObject({
+      actions: ['deploy', 'rollback', 'delete'].map((name) =>
+        expect.objectContaining({ name, scope: 'execute' })
+      ),
+    });
+    expect(
+      executeCatalog.data.resources.some(({ name }: { name: string }) => name === 'apps.operations')
+    ).toBe(false);
+
+    expect((await action('apps', 'deploy', '{"slug":"web"}')).status).toBe(400);
+    expect((await action('apps', 'deploy', '{"confirm":true}')).status).toBe(400);
+    expect((await action('apps', 'deploy', '{"slug":"web","confirm":false}')).status).toBe(400);
+    expect(apps.enqueue).not.toHaveBeenCalled();
+
+    apps.enqueue.mockResolvedValue({
+      data: {
+        operation: {
+          id: 'op_c16587f2-d387-4a94-a773-2d44ebe53827',
+          status: 'queued',
+          phase: 'queued',
+        },
+      },
+    });
+    expect(await (await action('apps', 'deploy', slug)).json()).toMatchObject({
+      success: true,
+      data: { operation: { id: 'op_c16587f2-d387-4a94-a773-2d44ebe53827', status: 'queued' } },
+    });
+    expect(apps.enqueue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tokenName: 'Operator' }),
+      { type: 'deploy', slug: 'web' }
+    );
+    expect((await action('apps', 'bogus', slug)).status).toBe(404);
+  });
+
+  it('queues app rollbacks with a release target and deletes with confirmation', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01'), scriptRunnerRead: false };
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    apps.enqueue.mockResolvedValue({
+      data: { operation: { id: 'op-1', status: 'queued', phase: 'queued' } },
+    });
+    const release = '20261208-101500-abc123';
+    expect((await action('apps', 'rollback', '{"slug":"web","confirm":true}')).status).toBe(400);
+    expect(
+      await (
+        await action(
+          'apps',
+          'rollback',
+          JSON.stringify({ slug: 'web', releaseId: release, confirm: true })
+        )
+      ).json()
+    ).toMatchObject({ success: true, data: { operation: { id: 'op-1' } } });
+    expect(apps.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenName: 'Operator' }),
+      {
+        type: 'rollback',
+        slug: 'web',
+        releaseId: release,
+      }
+    );
+    expect(
+      await (await action('apps', 'delete', '{"slug":"web","confirm":true}')).json()
+    ).toMatchObject({ success: true, data: { operation: { id: 'op-1' } } });
+    expect(apps.enqueue).toHaveBeenLastCalledWith(expect.anything(), {
+      type: 'delete',
+      slug: 'web',
+    });
+  });
+
+  it('reports app operation status and missing operations', async () => {
+    const id = 'op_c16587f2-d387-4a94-a773-2d44ebe53827';
+    expect((await action('apps.operations', 'get', '{"id":"bogus"}')).status).toBe(400);
+    expect(apps.operation).not.toHaveBeenCalled();
+    const zero = 'op_00000000-0000-0000-0000-000000000000';
+    expect((await action('apps.operations', 'get', JSON.stringify({ id: zero }))).status).toBe(404);
+    expect(apps.operation).toHaveBeenCalledExactlyOnceWith(zero);
+    apps.operation.mockResolvedValue({ id, status: 'running', phase: 'building' });
+    expect(
+      await (await action('apps.operations', 'get', JSON.stringify({ id }))).json()
+    ).toMatchObject({ success: true, data: { id, status: 'running', phase: 'building' } });
   });
 });

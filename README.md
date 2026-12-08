@@ -177,7 +177,8 @@ Open **http://localhost:8912** — the setup wizard will create your admin accou
 ## Managing the Service
 
 The [ServerMon CLI](docs/cli.md) reads instance health, fleet nodes, and the latest heartbeat
-metrics. Create a token in **Settings → CLI access**. Use `--context` to choose a saved instance
+metrics, and can deploy, roll back, and delete managed apps. Create a token in
+**Settings → CLI access**. Use `--context` to choose a saved instance
 and `--format json` for scripts and agents.
 
 Linux installations run two ServerMon units: `servermon` serves the UI/API, and

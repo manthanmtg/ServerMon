@@ -10,7 +10,7 @@ Use `servermon COMMAND --help` for command-specific options, such as `servermon 
 
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
-**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata updates require Write. Stopping a script run and rebooting the host require Execute.
+**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata updates require Write. Stopping a script run, rebooting the host, and app deploy, rollback, and delete operations require Execute.
 
 Use the same panel to check expiry and permissions, rotate a token, revoke access, or remove an expired or revoked entry. Rotating issues a replacement with the same lifetime and permissions. Rotation and revocation invalidate the previous credential on its next request. Tokens issued before permission selection retain their read access and any Script Runner read access already granted.
 
@@ -80,6 +80,26 @@ servermon --context prod get python-environments "$environment_id" --format json
 
 Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments show the active Python version, latest build stage, and disk usage. The detail action includes revision history.
 
+`get apps` also includes the app's current release and its release history (id, status, and timestamps), newest first. Use a release id from this history as the rollback target.
+
+## Manage apps from the CLI
+
+Deploy, rollback, and delete queue an operation with the Apps worker, exactly like the buttons in the web UI. They require a token with **Execute** and explicit confirmation with `-y` or `--yes`, including in automation. The command returns the queued operation with its id, status, and phase.
+
+```sh
+servermon --context prod run apps deploy storefront -y
+servermon --context prod run apps rollback storefront --release 20261208-101500-abc123 -y
+servermon --context prod run apps delete storefront -y
+```
+
+Poll the operation with its id using Read access until `status` is `succeeded`, `failed`, `cancelled`, or `unchanged`:
+
+```sh
+servermon --context prod get apps.operations op_0f6e4b1c-90ab-4c1e-8d2f-3f4a5b6c7d8e --format json
+```
+
+Deploy rebuilds the app from its latest local or git source, matching the deploy action in the web UI. Rollback reactivates a previous release; the release id comes from `servermon get apps <slug>`. Delete removes the app and its resources. Only one operation can run per app at a time; a conflict exits with code 6 and reports the active operation. When the Apps worker is unavailable, the command exits with code 9 and the operation is not queued.
+
 ## Disk and processes
 
 These commands require **Read** and query the host serving the selected context. Disk lookups use the exact mount point from the list. SMART status and temperature depend on the host and device.
@@ -141,6 +161,7 @@ If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and 
 | 3    | Missing, invalid, or expired credential            |
 | 4    | Token lacks the permission required by the action  |
 | 5    | Requested record not found                         |
+| 6    | Conflicting app operation already active           |
 | 8    | CLI disabled or incompatible server                |
 | 9    | Request or transport failure                       |
 

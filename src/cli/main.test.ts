@@ -112,6 +112,44 @@ describe('servermon executable', () => {
     expect(JSON.parse(approved.stdout).data.input).toEqual({ confirm: true });
   });
 
+  it('requires -y for app operations and sends typed app input', async () => {
+    const unconfirmed = await cli(['run', 'apps', 'deploy', 'web']);
+    expect(unconfirmed.exit).toBe(2);
+    expect(unconfirmed.stdout).toBe('');
+    expect(JSON.parse(unconfirmed.stderr).error.message).toMatch(/-y/);
+    const origin = await instance('apps-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const deploy = await cli(['run', 'apps', 'deploy', 'web', '-y'], '', env);
+    expect(deploy.exit).toBe(0);
+    expect(JSON.parse(deploy.stdout).data.input).toEqual({ slug: 'web', confirm: true });
+    const piped = await cli(['run', 'apps', 'deploy', 'web', '-y', '--input', '-'], '{}', env);
+    expect(piped.exit).toBe(2);
+    expect(JSON.parse(piped.stderr).error.code).toBe('INVALID_INPUT');
+    const rollback = await cli(
+      ['run', 'apps', 'rollback', 'web', '--release', '20261208-101500-abc123', '-y'],
+      '',
+      env
+    );
+    expect(rollback.exit).toBe(0);
+    expect(JSON.parse(rollback.stdout).data.input).toEqual({
+      slug: 'web',
+      releaseId: '20261208-101500-abc123',
+      confirm: true,
+    });
+    const removal = await cli(['run', 'apps', 'delete', 'web', '-y'], '', env);
+    expect(removal.exit).toBe(0);
+    expect(JSON.parse(removal.stdout).data.input).toEqual({ slug: 'web', confirm: true });
+    const poll = await cli(
+      ['get', 'apps.operations', 'op_c16587f2-d387-4a94-a773-2d44ebe53827'],
+      '',
+      env
+    );
+    expect(poll.exit).toBe(0);
+    expect(JSON.parse(poll.stdout).data.input).toEqual({
+      id: 'op_c16587f2-d387-4a94-a773-2d44ebe53827',
+    });
+  });
+
   it('accepts Script Runner IDs and composable history filters', async () => {
     const origin = await instance('script-test', token);
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };

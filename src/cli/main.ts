@@ -135,6 +135,11 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'script-runner.scripts' && action === 'update') {
         checkOptions(args, ['input', 'title', 'folder']);
+      } else if (resource === 'apps' && ['deploy', 'rollback', 'delete'].includes(action)) {
+        checkOptions(args, action === 'rollback' ? ['yes', 'release'] : ['yes']);
+        if (!args.values.yes) {
+          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
+        }
       } else {
         checkOptions(args, action === 'list' ? ['input', 'filter', 'limit', 'cursor'] : ['input']);
       }

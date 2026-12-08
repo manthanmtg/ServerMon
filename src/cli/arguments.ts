@@ -14,6 +14,7 @@ interface CliOptions {
   yes?: boolean;
   title?: string;
   folder?: string;
+  release?: string;
 }
 
 export interface CliArgs {
@@ -104,7 +105,8 @@ export function parseCliArguments(args: string[]): CliArgs | { help: string } {
 Examples:
   servermon --context prod list fleet.nodes --filter status offline
   servermon describe fleet.nodes list --format json
-  servermon --context prod run system reboot -y`
+  servermon --context prod run system reboot -y
+  servermon --context prod run apps deploy web -y`
   );
 
   const auth = program.command('auth').description('Manage CLI credentials.');
@@ -150,6 +152,7 @@ Examples:
   add(run, inputOption());
   addListOptions(run);
   addMetadataOptions(run);
+  add(run, new Option('--release <id>', 'Set the target release id for an app rollback.'));
   add(run, new Option('-y, --yes', 'Confirm actions that require explicit approval.'));
 
   if (!args.length) return { help: program.helpInformation() };
@@ -216,7 +219,8 @@ export async function buildCliInput(
       options.limit !== undefined ||
       options.cursor !== undefined ||
       options.title !== undefined ||
-      options.folder !== undefined
+      options.folder !== undefined ||
+      options.release !== undefined
     ) {
       throw new CliError('INVALID_INPUT', 'Use --input as the complete action input.');
     }
@@ -242,6 +246,7 @@ export async function buildCliInput(
   if (options.yes) body.confirm = true;
   if (options.title !== undefined) body.title = options.title;
   if (options.folder !== undefined) body.folder = options.folder;
+  if (options.release !== undefined) body.releaseId = options.release;
   const filters: readonly string[] = 'filters' in descriptor ? descriptor.filters : [];
   for (const entry of options.filter ?? []) {
     const separator = entry.indexOf('=');

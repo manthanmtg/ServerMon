@@ -16,6 +16,7 @@ import {
   listCliEndpoints,
   listCliPythonEnvironments,
 } from '@/lib/cli/module-inventory';
+import { enqueueCliAppOperation, getCliAppOperation } from '@/lib/cli/apps';
 import { getCliNode, listCliNodes, readCliHealth } from '@/lib/cli/readers';
 import { requestSystemReboot } from '@/lib/system-reboot';
 import {
@@ -32,7 +33,8 @@ import {
 export const dynamic = 'force-dynamic';
 
 function recordResult(data: unknown, label: string) {
-  if (data === null) throw new CliError('RECORD_NOT_FOUND', label + ' not found.');
+  if (data === null || data === undefined)
+    throw new CliError('RECORD_NOT_FOUND', label + ' not found.');
   return { data };
 }
 
@@ -73,6 +75,22 @@ export function POST(
         return listCliApps(parseCliInput(descriptor.schema, body));
       case 'apps.get':
         return recordResult(await getCliApp(parseCliInput(descriptor.schema, body).slug), 'App');
+      case 'apps.deploy': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        return enqueueCliAppOperation(credential, { type: 'deploy', slug });
+      }
+      case 'apps.rollback': {
+        const { slug, releaseId } = parseCliInput(descriptor.schema, body);
+        return enqueueCliAppOperation(credential, { type: 'rollback', slug, releaseId });
+      }
+      case 'apps.delete': {
+        const { slug } = parseCliInput(descriptor.schema, body);
+        return enqueueCliAppOperation(credential, { type: 'delete', slug });
+      }
+      case 'apps.operations.get': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        return recordResult(await getCliAppOperation(id), 'Operation');
+      }
       case 'endpoints.list':
         return listCliEndpoints(parseCliInput(descriptor.schema, body));
       case 'endpoints.get':
