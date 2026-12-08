@@ -18,7 +18,7 @@ Inspect the published version, checksums, and exact commands before installing:
 curl -fsSL https://servermon.example.com/api/cli/install-info
 ```
 
-`/api/cli/bundle` is a redirect entrypoint that always points at the current build, and the versioned asset under `/cli/` can be downloaded directly. To update, run the same one-liner again — it replaces the installed bundle and keeps saved contexts. A deployment can point `SERVERMON_CLI_BUNDLE_URL` at an internal mirror.
+`/api/cli/bundle` is a redirect entrypoint that always points at the current build, and the versioned asset under `/cli/` can be downloaded directly. To update an installed CLI, run `servermon update-self`; the install one-liner also works and keeps saved contexts. A deployment can point `SERVERMON_CLI_BUNDLE_URL` at an internal mirror.
 
 ### Development
 
@@ -191,21 +191,32 @@ servermon --context prod run script-runner.schedules delete "$script_id" -y
 
 `update script-runner.schedules` replaces the schedule timing and enabled state in one request. Removing a schedule with `delete` does not delete the script itself.
 
+## Updating
+
+```sh
+servermon update-self            # verified download + in-place replacement
+servermon update-self --check    # report only
+```
+
+`update-self` connects to the server of the selected context, compares your client version against the one the server publishes, streams the bundle, verifies the server-published SHA-256, smoke-tests the download, and replaces the installed bundle in place. Saved contexts and tokens are untouched. Nothing is replaced before the download passes checksum and the smoke test, so a failed update leaves the previous version intact and working. Source checkouts are not updated this way; pull and rebuild instead.
+
+Fallback: run the install one-liner from [Install](#install) again.
+
 ## Output and API
 
 The CLI defaults to tables in a terminal and JSON when stdout is redirected. Tables wrap to fit the terminal, and wide records switch to a field-and-value layout on narrow screens. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
 
 If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and exits with code 3. Sign in again for the selected context or replace `SERVERMON_TOKEN` in the environment.
 
-| Exit | Meaning                                            |
-| ---- | -------------------------------------------------- |
-| 0    | Successful command, including empty lists          |
-| 2    | Invalid input, unknown resource, or unknown action |
-| 3    | Missing, invalid, or expired credential            |
-| 4    | Token lacks the permission required by the action  |
-| 5    | Requested record not found                         |
-| 6    | Conflicting app operation already active           |
-| 8    | CLI disabled or incompatible server                |
-| 9    | Request or transport failure                       |
+| Exit | Meaning                                              |
+| ---- | ---------------------------------------------------- |
+| 0    | Successful command, including empty lists            |
+| 2    | Invalid input, unknown resource, or unknown action   |
+| 3    | Missing, invalid, or expired credential              |
+| 4    | Token lacks the permission required by the action    |
+| 5    | Requested record not found                           |
+| 6    | Conflicting app operation already active             |
+| 8    | CLI disabled, incompatible server, or refused bundle |
+| 9    | Request or transport failure                         |
 
 The HTTP interface lives under `/api/cli/v1`. Send `Authorization: Bearer <token>` and `X-ServerMon-CLI-Version: 1`. `GET /session` reports the token's permissions and expiry. `GET /capabilities` describes actions allowed by the token. Each action declares a scope, which the server checks before dispatch. `POST /resources/<resource>/<action>` accepts the action arguments as a JSON object. For example, send `{"slug":"web-1"}` to `/api/cli/v1/resources/fleet.nodes/metrics`.

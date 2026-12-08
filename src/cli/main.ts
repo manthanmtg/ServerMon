@@ -22,6 +22,7 @@ import {
   validateToken,
 } from './contexts';
 import { escapeText, renderResult } from './terminal';
+import { runUpdateSelf } from './update';
 
 function localMeta(requestId: string = randomUUID()) {
   return { apiVersion: CLI_API_VERSION, requestId };
@@ -123,6 +124,10 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'modules':
     case 'describe':
       return discover(args);
+    case 'update-self': {
+      checkOptions(args, ['check']);
+      return localResult(await runUpdateSelf(args, machine));
+    }
     case 'list':
     case 'get':
     case 'update':

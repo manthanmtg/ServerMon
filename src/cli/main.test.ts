@@ -78,6 +78,16 @@ describe('servermon executable', () => {
     expect(JSON.parse(json.stdout).data).toEqual({ version: '0.1.0' });
   });
 
+  it('refuses update-self from a source checkout with an actionable error', async () => {
+    const result = await cli(['update-self', '--format=json']);
+    expect(result.exit).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(JSON.parse(result.stderr).error.message).toMatch(/source checkout/);
+    const flagged = await cli(['update-self', '--check', '--format=json']);
+    expect(flagged.exit).toBe(2);
+    expect(JSON.parse(flagged.stderr).error.message).toMatch(/source checkout/);
+  });
+
   it('registers the TUI and gives an actionable error when launched through a pipe', async () => {
     const help = await cli(['tui', '--help', '--format=json']);
     expect(help.exit).toBe(0);

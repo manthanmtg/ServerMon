@@ -15,6 +15,7 @@ interface CliOptions {
   title?: string;
   folder?: string;
   release?: string;
+  check?: boolean;
 }
 
 export interface CliArgs {
@@ -125,6 +126,12 @@ Examples:
     'describe <resource> [action]',
     'Show accepted action input and required permissions.'
   );
+  const updateSelf = action(
+    program,
+    'update-self',
+    'Update the installed CLI from the connected server.'
+  );
+  add(updateSelf, new Option('--check', 'Report the available version without installing.'));
 
   const inputOption = () =>
     new Option('--input <file>', 'Read a JSON object from a file or - for stdin.');
