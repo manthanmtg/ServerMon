@@ -13,7 +13,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -296,25 +296,27 @@ export async function runUpdateSelfFrom(
   }
 
   const { directory, current } = location;
-  const destination = path.join(directory, 'servermon-' + info.version + '.mjs');
-  const temporary = path.join(directory, '.servermon-' + info.version + '.mjs.download');
+  const bundleName = 'servermon-' + info.version + '.mjs';
+  const destination = path.join(directory, bundleName);
   await mkdir(directory, { recursive: true });
+  const staging = await mkdtemp(path.join(directory, '.servermon-update-'));
+  const temporary = path.join(staging, bundleName);
   try {
     await downloadBundle(info.bundleUrl, info.bundleSha256, temporary, fetchImpl);
     await smokeTestBundle(temporary, info.version);
+    await chmod(temporary, 0o755);
     await rename(temporary, destination);
-    await chmod(destination, 0o755);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
+  } finally {
+    await rm(staging, { force: true, recursive: true });
   }
-  // Remove stale bundles so updates do not accumulate artifacts.
+
+  const launchers = await rewriteLaunchers(current, destination, options.binDirs ?? []);
+  // Keep the previous executable until its launchers point to the new bundle.
   for (const entry of await readdir(directory)) {
-    if (entry !== path.basename(destination) && BUNDLE_PATTERN.test(entry)) {
+    if (entry !== bundleName && BUNDLE_PATTERN.test(entry)) {
       await rm(path.join(directory, entry), { force: true });
     }
   }
-  const launchers = await rewriteLaunchers(current, destination, options.binDirs ?? []);
 
   if (!machine) {
     process.stderr.write(

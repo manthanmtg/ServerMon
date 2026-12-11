@@ -242,7 +242,7 @@ servermon update-self --check    # report only
 
 `update-self` connects to the server of the selected context, compares your client version against the one the server publishes, streams the bundle if the server publishes a higher version, verifies the server-published SHA-256, smoke-tests the download, and replaces the installed bundle in place. Saved contexts and tokens are untouched. Nothing is replaced before the download passes checksum and the smoke test, so a failed update leaves the previous version intact and working. Source checkouts are not updated this way; pull and rebuild instead.
 
-Fallback: run the install one-liner from [Install](#install) again.
+If a CLI older than 0.1.4 reports that the downloaded bundle did not run correctly, run the [install one-liner](#install) once to get the fixed updater. The installer preserves saved contexts and tokens.
 
 ## AI Runner
 

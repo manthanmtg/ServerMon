@@ -10,11 +10,12 @@ import { compareClientVersions, runUpdateSelfFrom } from './update';
 
 const oldVersion = '0.0.9';
 const serverVersion = '9.9.9';
-// A stand-in bundle whose --version output satisfies the updater smoke test.
+// The installed CLI is ESM. Use an import so this catches invalid staging extensions.
 const fakeBundle = [
   '#!/usr/bin/env node',
+  'import { stdout } from "node:process";',
   'if (process.argv.includes("--version") && process.argv.includes("--format=json")) {',
-  `  process.stdout.write(JSON.stringify({ success: true, data: { version: '${serverVersion}' } }));`,
+  `  stdout.write(JSON.stringify({ success: true, data: { version: '${serverVersion}' } }));`,
   '} else { process.exit(1); }',
   '',
 ].join('\n');
