@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Play, Plus, Square, Upload, X } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { ArrowDown, ArrowUp, Pencil, Play, Plus, Upload, X } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
 import type {
   AIRunnerAutoflowDTO,
   AIRunnerProfileDTO,
@@ -36,15 +35,10 @@ interface AutoFlowViewProps {
   setAutoflowContinueOnFailure: (continueOnFailure: boolean) => void;
   autoflowItems: AutoflowItemDraft[];
   setAutoflowItems: React.Dispatch<React.SetStateAction<AutoflowItemDraft[]>>;
-  autoflows: AIRunnerAutoflowDTO[];
   uploadAutoflowAttachments: (fileList: FileList | null) => Promise<void>;
   removeAutoflowAttachment: (index: number) => void;
   addAutoflowItem: (replaceStepIndex?: number | null) => void;
   submitAutoflow: () => Promise<void>;
-  startAutoflow: (id: string) => Promise<void>;
-  cancelAutoflow: (id: string) => Promise<void>;
-  editAutoflow: (id: string) => void;
-  revealHistoryRun: (runId: string) => Promise<void>;
   isActionPending: (key: string) => boolean;
   runExclusiveAction: (key: string, action: () => Promise<void>) => Promise<void>;
   hasAutoflowDraftPrompt: boolean;
@@ -99,15 +93,10 @@ export function AutoFlowView({
   setAutoflowContinueOnFailure,
   autoflowItems,
   setAutoflowItems,
-  autoflows,
   uploadAutoflowAttachments,
   removeAutoflowAttachment,
   addAutoflowItem,
   submitAutoflow,
-  startAutoflow,
-  cancelAutoflow,
-  editAutoflow,
-  revealHistoryRun,
   isActionPending,
   runExclusiveAction,
   hasAutoflowDraftPrompt,
@@ -124,10 +113,6 @@ export function AutoFlowView({
     [profiles, workspaces]
   );
   const [editingStepIndex, setEditingStepIndex] = useState<number | null>(null);
-  const autoflowCompletionCounts = useMemo(
-    () => getAutoflowCompletionCounts(autoflows),
-    [autoflows]
-  );
   const isEditingExistingAutoflow = Boolean(editingAutoflowId);
   const isSequentialMode = autoflowMode === 'sequential';
 
@@ -172,25 +157,21 @@ export function AutoFlowView({
   };
 
   return (
-    <div
-      id="runner-tab-autoflows"
-      role="tabpanel"
-      aria-labelledby="tab-autoflows"
-      className="grid gap-5 xl:grid-cols-[0.95fr_1.05fr]"
-    >
+    <div id="runner-tab-autoflows" role="tabpanel" aria-labelledby="tab-autoflows">
       <Card className="border-border/60">
-        <CardHeader>
-          <CardTitle className="text-sm">
-            {isEditingExistingAutoflow ? 'Edit AutoFlow' : 'AutoFlow Builder'}
-          </CardTitle>
-          <CardDescription>
-            Queue a chain of prompts. Sequential mode waits for each step; parallel mode still
-            respects blocking workspaces.
-            {isEditingExistingAutoflow ? ' Current edits will update the selected flow.' : ''}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-[1fr_180px]">
+        <CardContent className="space-y-5 p-5 sm:p-6">
+          {isEditingExistingAutoflow ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs">
+              <span className="font-medium">
+                Editing existing flow{autoflowName.trim() ? `: ${autoflowName.trim()}` : ''}
+              </span>
+              <Button variant="outline" size="sm" onClick={clearAutoflowEdit} className="h-8">
+                Create new AutoFlow
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 md:grid-cols-[1fr_200px]">
             <Input
               label="AutoFlow Name"
               value={autoflowName}
@@ -210,7 +191,7 @@ export function AutoFlowView({
             </label>
           </div>
 
-          <div className="rounded-xl border border-border/60 bg-card/60 p-4 space-y-4">
+          <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4 sm:p-5">
             <div className="grid gap-4 md:grid-cols-[minmax(220px,1.45fr)_minmax(220px,1fr)_112px]">
               <Input
                 label="Step Name"
@@ -275,7 +256,7 @@ export function AutoFlowView({
               </div>
             ) : null}
 
-            <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+            <div className="grid gap-4 md:grid-cols-[240px_1fr]">
               <label className="space-y-1.5">
                 <span className="block text-sm font-medium">Workspace</span>
                 <select
@@ -388,7 +369,7 @@ export function AutoFlowView({
                     promptContent: event.target.value,
                   }))
                 }
-                className="min-h-44 w-full rounded-xl border border-input bg-background px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                className="min-h-40 w-full rounded-xl border border-input bg-background px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
               />
             </div>
 
@@ -400,14 +381,14 @@ export function AutoFlowView({
               onDrop={(event) => {
                 void uploadAutoflowAttachments(getDroppedAttachmentFiles(event));
               }}
-              className="space-y-3 rounded-xl border border-dashed border-border/70 bg-background/70 p-4 transition-colors hover:border-primary/50"
+              className="space-y-3 rounded-xl border border-dashed border-border/70 bg-background/70 p-3.5 transition-colors hover:border-primary/50"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold">Step files & images</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Uploaded to temp storage and passed to this ad-hoc step by path. Drop files here
-                    or use upload.
+                  <p className="text-sm font-medium">Step files & images</p>
+                  <p className="text-xs text-muted-foreground">
+                    Uploaded to temp storage and passed to this step by path. Drop files here or use
+                    upload.
                   </p>
                 </div>
                 <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 text-xs font-medium transition-colors hover:bg-accent/50">
@@ -450,7 +431,138 @@ export function AutoFlowView({
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {editingStepIndex === null ? null : (
+                <Button variant="outline" size="sm" onClick={clearStepEdit}>
+                  Cancel step edit
+                </Button>
+              )}
+              <Button variant="outline" onClick={commitStep}>
+                <Plus className="h-4 w-4" />
+                {addStepButtonLabel}
+              </Button>
+            </div>
+          </div>
+
+          {autoflowItems.length > 0 ? (
+            <div className="space-y-2">
+              {autoflowItems.map((item, index) => (
+                <div
+                  key={`${item.name}-${index}`}
+                  className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">
+                      {index + 1}. {item.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {profileMap[item.agentProfileId]?.name || 'Unknown profile'} ·{' '}
+                      {item.workspaceId
+                        ? workspaceMap[item.workspaceId]?.name || item.workingDirectory
+                        : item.workingDirectory}
+                    </p>
+                    {(item.attachments ?? []).length > 0 ? (
+                      <Badge variant="outline" className="mt-1.5 text-[10px]">
+                        {(item.attachments ?? []).length} files
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingStepIndex(index);
+                        setAutoflowDraft({
+                          ...autoflowDraft,
+                          name: item.name,
+                          promptId: item.promptId,
+                          promptContent: item.promptContent ?? '',
+                          promptType: item.promptType,
+                          attachments: item.attachments ?? [],
+                          agentProfileId: item.agentProfileId,
+                          workspaceId: item.workspaceId,
+                          workingDirectory: item.workingDirectory,
+                          timeout: item.timeout,
+                        });
+                      }}
+                    >
+                      <Pencil className="h-4 w-4" />
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={index === 0}
+                      onClick={() => {
+                        if (editingStepIndex !== null) return;
+                        setAutoflowItems((current) => {
+                          if (index === 0) return current;
+                          const next = [...current];
+                          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                          return next;
+                        });
+                      }}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={index === autoflowItems.length - 1}
+                      onClick={() => {
+                        if (editingStepIndex !== null) return;
+                        setAutoflowItems((current) => {
+                          if (index >= current.length - 1) return current;
+                          const next = [...current];
+                          [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                          return next;
+                        });
+                      }}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setAutoflowItems((current) => {
+                          const next = current.filter((_, itemIndex) => itemIndex !== index);
+                          if (editingStepIndex === null) return next;
+                          if (editingStepIndex === index) {
+                            setEditingStepIndex(null);
+                            resetDraftToBlankStep();
+                            return next;
+                          }
+                          if (editingStepIndex > index) {
+                            setEditingStepIndex(editingStepIndex - 1);
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border/70 px-4 py-5 text-center text-xs text-muted-foreground">
+              Start the current draft as a one-step AutoFlow, or click Add Step to queue multiple
+              steps.
+            </div>
+          )}
+
+          {editingStepIndex !== null ? (
+            <p className="text-xs text-muted-foreground">
+              Editing step {editingStepIndex + 1}. Update the step or cancel step edit before
+              submitting.
+            </p>
+          ) : null}
+
+          <div className="flex flex-col gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-5">
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -468,261 +580,21 @@ export function AutoFlowView({
                 Start this flow now
               </label>
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {isEditingExistingAutoflow ? (
-                <Button variant="outline" size="sm" onClick={clearAutoflowEdit}>
-                  Create new AutoFlow
-                </Button>
-              ) : null}
-              {editingStepIndex === null ? null : (
-                <Button variant="outline" size="sm" onClick={clearStepEdit}>
-                  Cancel step edit
-                </Button>
-              )}
-              <Button variant="outline" onClick={commitStep}>
-                <Plus className="w-4 h-4" />
-                {addStepButtonLabel}
-              </Button>
-            </div>
+            <Button
+              size="lg"
+              disabled={
+                (autoflowItems.length === 0 && !hasAutoflowDraftPrompt) || editingStepIndex !== null
+              }
+              onClick={() =>
+                void runExclusiveAction('autoflow:submit', async () => submitAutoflow())
+              }
+              loading={isActionPending('autoflow:submit')}
+              className="w-full sm:w-auto"
+            >
+              <Play className="h-4 w-4" />
+              {submitButtonLabel}
+            </Button>
           </div>
-
-          <div className="space-y-2">
-            {autoflowItems.map((item, index) => (
-              <div
-                key={`${item.name}-${index}`}
-                className="flex items-start justify-between gap-3 rounded-xl border border-border/60 bg-background/70 px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold">
-                    {index + 1}. {item.name}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {profileMap[item.agentProfileId]?.name || 'Unknown profile'} ·{' '}
-                    {item.workspaceId
-                      ? workspaceMap[item.workspaceId]?.name || item.workingDirectory
-                      : item.workingDirectory}
-                  </p>
-                  {(item.attachments ?? []).length > 0 ? (
-                    <Badge variant="outline" className="mt-2 text-[10px]">
-                      {(item.attachments ?? []).length} files
-                    </Badge>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingStepIndex(index);
-                      setAutoflowDraft({
-                        ...autoflowDraft,
-                        name: item.name,
-                        promptId: item.promptId,
-                        promptContent: item.promptContent ?? '',
-                        promptType: item.promptType,
-                        attachments: item.attachments ?? [],
-                        agentProfileId: item.agentProfileId,
-                        workspaceId: item.workspaceId,
-                        workingDirectory: item.workingDirectory,
-                        timeout: item.timeout,
-                      });
-                    }}
-                  >
-                    <Pencil className="w-4 h-4" />
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={index === 0}
-                    onClick={() => {
-                      if (editingStepIndex !== null) return;
-                      setAutoflowItems((current) => {
-                        if (index === 0) return current;
-                        const next = [...current];
-                        [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                        return next;
-                      });
-                    }}
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={index === autoflowItems.length - 1}
-                    onClick={() => {
-                      if (editingStepIndex !== null) return;
-                      setAutoflowItems((current) => {
-                        if (index >= current.length - 1) return current;
-                        const next = [...current];
-                        [next[index + 1], next[index]] = [next[index], next[index + 1]];
-                        return next;
-                      });
-                    }}
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setAutoflowItems((current) => {
-                        const next = current.filter((_, itemIndex) => itemIndex !== index);
-                        if (editingStepIndex === null) return next;
-                        if (editingStepIndex === index) {
-                          setEditingStepIndex(null);
-                          resetDraftToBlankStep();
-                          return next;
-                        }
-                        if (editingStepIndex > index) {
-                          setEditingStepIndex(editingStepIndex - 1);
-                        }
-                        return next;
-                      });
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {autoflowItems.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                Start the current draft as a one-step AutoFlow, or add steps to build a larger
-                queue.
-              </div>
-            ) : null}
-          </div>
-
-          {editingStepIndex !== null && (
-            <p className="text-xs text-muted-foreground">
-              Editing step {editingStepIndex + 1}. Save your draft to replace this step.
-            </p>
-          )}
-
-          <Button
-            size="lg"
-            disabled={
-              (autoflowItems.length === 0 && !hasAutoflowDraftPrompt) || editingStepIndex !== null
-            }
-            onClick={() => void runExclusiveAction('autoflow:submit', async () => submitAutoflow())}
-            loading={isActionPending('autoflow:submit')}
-          >
-            <Play className="w-4 h-4" />
-            {submitButtonLabel}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card className="overflow-hidden border-border/60">
-        <CardHeader className="border-b border-border/60">
-          <CardTitle className="text-sm">AutoFlow Runs</CardTitle>
-          <CardDescription>
-            Status across multi-step prompt queues and their generated runs.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          {autoflows.map((autoflow) => (
-            <div key={autoflow._id} className="border-b border-border/60 px-5 py-4 last:border-b-0">
-              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold">{autoflow.name}</h3>
-                    <Badge
-                      variant={
-                        autoflow.status === 'completed'
-                          ? 'success'
-                          : autoflow.status === 'failed'
-                            ? 'destructive'
-                            : autoflow.status === 'running'
-                              ? 'default'
-                              : 'outline'
-                      }
-                    >
-                      {autoflow.status}
-                    </Badge>
-                    <Badge variant="outline">{autoflow.mode}</Badge>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {autoflowCompletionCounts[autoflow._id] ?? 0}/{autoflow.items.length} complete
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {autoflow.status !== 'running' ? (
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        void runExclusiveAction(`autoflow:start:${autoflow._id}`, () =>
-                          startAutoflow(autoflow._id)
-                        )
-                      }
-                      loading={isActionPending(`autoflow:start:${autoflow._id}`)}
-                    >
-                      <Play className="w-4 h-4" />
-                      Restart
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() =>
-                        void runExclusiveAction(`autoflow:cancel:${autoflow._id}`, () =>
-                          cancelAutoflow(autoflow._id)
-                        )
-                      }
-                      loading={isActionPending(`autoflow:cancel:${autoflow._id}`)}
-                    >
-                      <Square className="w-4 h-4" />
-                      Cancel
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={autoflow.status === 'running'}
-                    onClick={() => editAutoflow(autoflow._id)}
-                    title={
-                      autoflow.status === 'running'
-                        ? 'Stop this flow before editing'
-                        : 'Edit this AutoFlow'
-                    }
-                  >
-                    Edit
-                  </Button>
-                </div>
-              </div>
-              <div className="mt-3 grid gap-2">
-                {autoflow.items.map((item, index) => (
-                  <button
-                    type="button"
-                    key={item._id ?? `${autoflow._id}-${index}`}
-                    disabled={!item.runId}
-                    onClick={() => {
-                      if (item.runId) void revealHistoryRun(item.runId);
-                    }}
-                    className={cn(
-                      'grid min-h-10 w-full gap-2 rounded-lg border border-border/50 bg-background/70 px-3 py-2 text-left text-xs transition-colors sm:grid-cols-[32px_1fr_100px]',
-                      item.runId
-                        ? 'cursor-pointer hover:border-primary/40 hover:bg-accent/30 focus:outline-none focus:ring-2 focus:ring-ring/40'
-                        : 'cursor-default'
-                    )}
-                    title={item.runId ? 'Open this step in history' : 'No history run yet'}
-                  >
-                    <span className="text-muted-foreground">#{index + 1}</span>
-                    <span className="min-w-0 truncate">{item.name}</span>
-                    <Badge variant="outline">{item.status}</Badge>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {autoflows.length === 0 ? (
-            <div className="px-6 py-16 text-center text-sm text-muted-foreground">
-              No AutoFlows yet.
-            </div>
-          ) : null}
         </CardContent>
       </Card>
     </div>

@@ -66,6 +66,7 @@ import { PromptModal } from './components/PromptModal';
 import { PromptLibrary } from './components/PromptLibrary';
 import { CompactStat, LabelWithHint, ProfileIconPreview } from './components/AIRunnerShared';
 import { AutoFlowView } from './components/AutoFlowView';
+import { AutoFlowRunsView } from './components/AutoFlowRunsView';
 import { HistoryView } from './components/HistoryView';
 import type {
   HistoryDetailSection,
@@ -2701,7 +2702,7 @@ export default function AIRunnerPage() {
         variant: 'success',
       });
       await loadAll();
-      setActiveTab('autoflows');
+      setActiveTab('autoflow-runs');
     } catch (error) {
       toast({
         title: 'AutoFlow failed',
@@ -3537,15 +3538,10 @@ export default function AIRunnerPage() {
               setAutoflowContinueOnFailure={setAutoflowContinueOnFailure}
               autoflowItems={autoflowItems}
               setAutoflowItems={setAutoflowItems}
-              autoflows={autoflows}
               uploadAutoflowAttachments={uploadAutoflowAttachments}
               removeAutoflowAttachment={removeAutoflowAttachment}
               addAutoflowItem={addAutoflowItem}
               submitAutoflow={submitAutoflow}
-              startAutoflow={startAutoflow}
-              cancelAutoflow={cancelAutoflow}
-              editAutoflow={editAutoflow}
-              revealHistoryRun={revealHistoryRun}
               isActionPending={isActionPending}
               runExclusiveAction={runExclusiveAction}
               hasAutoflowDraftPrompt={hasAutoflowDraftPrompt}
@@ -3556,6 +3552,22 @@ export default function AIRunnerPage() {
               applyPromptTemplate={applyPromptTemplate}
               acceptAttachmentDrag={acceptAttachmentDrag}
               getDroppedAttachmentFiles={getDroppedAttachmentFiles}
+            />
+          )}
+
+          {activeTab === 'autoflow-runs' && (
+            <AutoFlowRunsView
+              autoflows={autoflows}
+              startAutoflow={startAutoflow}
+              cancelAutoflow={cancelAutoflow}
+              editAutoflow={editAutoflow}
+              revealHistoryRun={revealHistoryRun}
+              isActionPending={isActionPending}
+              runExclusiveAction={runExclusiveAction}
+              onCreateNew={() => {
+                clearAutoflowEdit();
+                setActiveTab('autoflows');
+              }}
             />
           )}
 
