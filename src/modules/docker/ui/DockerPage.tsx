@@ -304,6 +304,21 @@ export default function DockerPage() {
     setTerminalCommand(`docker exec -it ${name} sh\n`);
   }, []);
 
+  const handleContainerAction = useCallback(
+    (id: string, action: 'start' | 'stop' | 'restart' | 'remove') => {
+      if (action === 'remove') {
+        requestContainerRemoval(id);
+        return;
+      }
+      void runAction(id, action);
+    },
+    [requestContainerRemoval, runAction]
+  );
+
+  const handleRefreshNow = useCallback(() => {
+    void loadSnapshot();
+  }, [loadSnapshot]);
+
   if (loading) {
     return <PageSkeleton statCards={3} />;
   }
@@ -314,7 +329,7 @@ export default function DockerPage() {
         snapshot={snapshot}
         refreshMs={refreshMs}
         onRefreshChange={setRefreshMs}
-        onRefreshNow={() => loadSnapshot()}
+        onRefreshNow={handleRefreshNow}
       />
 
       <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -335,13 +350,7 @@ export default function DockerPage() {
           expandedId={expandedId}
           pendingActionId={pendingActionId}
           onExpand={setExpandedId}
-          onAction={(id, action) => {
-            if (action === 'remove') {
-              requestContainerRemoval(id);
-              return;
-            }
-            void runAction(id, action);
-          }}
+          onAction={handleContainerAction}
           onLogs={handleLogs}
           onExec={handleExec}
         />
@@ -356,7 +365,7 @@ export default function DockerPage() {
         <DockerTerminal
           terminalCommand={terminalCommand}
           sessionId={sessionId}
-          onCommandChange={(cmd) => setTerminalCommand(cmd)}
+          onCommandChange={setTerminalCommand}
         />
 
         <DockerSidebar snapshot={snapshot} />
