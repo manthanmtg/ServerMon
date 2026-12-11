@@ -16,6 +16,8 @@ interface CliOptions {
   format?: 'table' | 'json';
   server?: string;
   tokenStdin?: boolean;
+  browser?: boolean;
+  device?: boolean;
   input?: string;
   filter?: string[];
   limit?: string;
@@ -65,6 +67,8 @@ const knownCliOptions = [
   '--version',
   '--server',
   '--token-stdin',
+  '--browser',
+  '--device',
   '--input',
   '--filter',
   '--limit',
@@ -289,6 +293,8 @@ Examples:
   const login = action(auth, 'login', 'Validate and save a CLI token.', 'auth');
   add(login, new Option('--server <url>', 'ServerMon server origin.'));
   add(login, new Option('--token-stdin', 'Read the token from stdin.'));
+  add(login, new Option('--browser', 'Sign in through your browser on this machine.'));
+  add(login, new Option('--device', 'Sign in from another browser using a device code.'));
   action(auth, 'status', 'Check the selected credential.', 'auth');
   action(auth, 'logout', 'Remove credentials from the selected context.', 'auth');
   const context = program.command('context').description('Manage saved ServerMon instances.');

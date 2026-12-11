@@ -6,6 +6,12 @@ import { updateSession } from '@/lib/session';
 
 const BRAND_ICON_PATH = '/api/settings/branding/icon';
 
+function isSafeInternalPath(value: string | null): value is string {
+  return Boolean(
+    value && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
@@ -28,13 +34,22 @@ export async function proxy(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    return pageIsPublic
-      ? NextResponse.next()
-      : NextResponse.redirect(new URL('/login', request.nextUrl));
+    if (pageIsPublic) {
+      return NextResponse.next();
+    }
+
+    const loginUrl = new URL('/login', request.nextUrl);
+    if (pathname === '/cli/link' || pathname === '/cli/device') {
+      loginUrl.searchParams.set('next', pathname + request.nextUrl.search);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   if (pageIsPublic) {
-    return NextResponse.redirect(new URL('/dashboard', request.nextUrl));
+    const nextPath =
+      pathname === '/login' ? (request.nextUrl.searchParams?.get('next') ?? null) : null;
+    const destination = isSafeInternalPath(nextPath) ? nextPath : '/dashboard';
+    return NextResponse.redirect(new URL(destination, request.nextUrl));
   }
 
   return (await updateSession(request)) ?? NextResponse.next();

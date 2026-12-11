@@ -13,6 +13,15 @@ import { resilientFetch } from '@/lib/fetch-utils';
 
 const logger = createLogger('auth:login');
 
+function getPostLoginDestination() {
+  if (typeof window === 'undefined') return '/dashboard';
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) {
+    return next;
+  }
+  return '/dashboard';
+}
+
 export default function LoginPage() {
   const { settings } = useBrand();
   const [step, setStep] = useState(1);
@@ -64,7 +73,7 @@ export default function LoginPage() {
         const data = await res.json();
         throw new Error(data.error);
       }
-      router.push('/dashboard');
+      router.push(getPostLoginDestination());
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Verification failed');
     } finally {
@@ -101,7 +110,7 @@ export default function LoginPage() {
         throw new Error(data.error || 'Passkey verification failed');
       }
 
-      router.push('/dashboard');
+      router.push(getPostLoginDestination());
     } catch (err: unknown) {
       logger.error('Passkey authentication failed', err);
       if (err instanceof Error && err.name !== 'NotAllowedError') {

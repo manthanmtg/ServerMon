@@ -74,6 +74,8 @@ function cliHelpSections(info: InstallInfo | null, origin: string): CommandSecti
       title: `Install (client v${info?.version ?? ''})`.trim(),
       commands: [
         install,
+        `servermon auth login --browser --server ${origin}`,
+        `servermon auth login --device --server ${origin}`,
         `servermon auth login --server ${origin} --token-stdin`,
         'servermon auth status',
       ],

@@ -75,10 +75,14 @@ describe('auth-routes', () => {
       expect(isPublicApiRoute('/api/fleet/nodes/node-1')).toBe(true);
       expect(isPublicApiRoute('/api/fleet/nodes/node-1/pair')).toBe(true);
       expect(isPublicApiRoute('/api/fleet/nodes/node-1/heartbeat')).toBe(true);
+      expect(isPublicApiRoute('/api/cli/v1/device/start')).toBe(true);
+      expect(isPublicApiRoute('/api/cli/v1/device/poll')).toBe(true);
     });
 
     it('keeps privileged APIs behind the session boundary', () => {
       expect(isPublicApiRoute('/api/auth/passkey/register/options')).toBe(false);
+      expect(isPublicApiRoute('/api/settings/cli-device/approve')).toBe(false);
+      expect(isPublicApiRoute('/api/settings/cli-device/deny')).toBe(false);
       expect(isPublicApiRoute('/api/fleet/nodes')).toBe(false);
       expect(isPublicApiRoute('/api/fleet/nodes/node-1/rotate-token')).toBe(false);
       expect(isPublicApiRoute('/api/modules/self-service/install')).toBe(false);

@@ -123,7 +123,41 @@ describe('servermon executable', () => {
     const text = JSON.parse(help.stdout).data.help;
     expect(text).toContain('Usage: servermon auth login');
     expect(text).toContain('--token-stdin');
+    expect(text).toContain('--browser');
+    expect(text).toContain('--device');
     expect(text).not.toContain('fleet.nodes');
+
+    const conflict = await cli([
+      'auth',
+      'login',
+      '--browser',
+      '--device',
+      '--server',
+      'https://servermon.example',
+      '--format=json',
+    ]);
+    expect(conflict.exit).toBe(2);
+    expect(JSON.parse(conflict.stderr).error.message).toMatch(/only one/i);
+
+    const browserPiped = await cli([
+      'auth',
+      'login',
+      '--browser',
+      '--server',
+      'https://servermon.example',
+    ]);
+    expect(browserPiped.exit).toBe(2);
+    expect(JSON.parse(browserPiped.stderr).error.message).toMatch(/interactive/i);
+
+    const devicePiped = await cli([
+      'auth',
+      'login',
+      '--device',
+      '--server',
+      'https://servermon.example',
+    ]);
+    expect(devicePiped.exit).toBe(2);
+    expect(JSON.parse(devicePiped.stderr).error.message).toMatch(/interactive/i);
 
     const invalid = await cli(['get', 'fleet.nodes', 'web', '--filter', 'status', 'online']);
     expect(invalid.exit).toBe(2);

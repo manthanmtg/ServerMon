@@ -96,4 +96,25 @@ describe('proxy', () => {
     expect(mockJson).toHaveBeenCalledWith({ error: 'Unauthorized' }, { status: 401 });
     expect(mockDecrypt).not.toHaveBeenCalled();
   });
+
+  it('preserves CLI approval destinations across login redirects and rejects unsafe next paths', async () => {
+    const { proxy } = await import('./proxy');
+
+    const linkResp = await proxy(
+      makeRequest('/cli/link?callback=http%3A%2F%2F127.0.0.1%3A9999%2Fsecret') as never
+    );
+    expect(linkResp).toEqual({ type: 'redirect' });
+    expect(mockRedirect).toHaveBeenCalledWith(
+      new URL(
+        'http://localhost/login?next=%2Fcli%2Flink%3Fcallback%3Dhttp%253A%252F%252F127.0.0.1%253A9999%252Fsecret'
+      )
+    );
+
+    mockDecrypt.mockResolvedValue({ user: { id: 'u1' } });
+    await proxy(makeRequest('/login?next=/cli/device?code=ABC-123', 'valid-token') as never);
+    expect(mockRedirect).toHaveBeenCalledWith(new URL('http://localhost/cli/device?code=ABC-123'));
+
+    await proxy(makeRequest('/login?next=//evil.example/steal', 'valid-token') as never);
+    expect(mockRedirect).toHaveBeenCalledWith(new URL('http://localhost/dashboard'));
+  });
 });

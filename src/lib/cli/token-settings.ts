@@ -60,3 +60,34 @@ export const cliTokenList = z.object({
     })
     .nullable(),
 });
+
+export const CLI_USER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CLI_USER_CODE_PATTERN = /^[A-Z2-9]{3}-[A-Z2-9]{3}$/;
+export const CLI_DEVICE_CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+export const cliUserCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(CLI_USER_CODE_PATTERN, 'Enter a valid device code like ABC-123.');
+
+export const approveCliDeviceInput = createCliTokenInput.extend({
+  userCode: cliUserCode,
+});
+
+export const denyCliDeviceInput = z.strictObject({
+  userCode: cliUserCode,
+});
+
+export const cliDeviceLoginMetadata = z.object({
+  state: z.enum(['pending', 'approved', 'denied', 'consumed']),
+  userCode: z.string(),
+  tokenName: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  approvedAt: z.iso.datetime().nullable(),
+});
+
+export type ApproveCliDeviceInput = z.infer<typeof approveCliDeviceInput>;
+export type DenyCliDeviceInput = z.infer<typeof denyCliDeviceInput>;
+export type CliDeviceLoginMetadata = z.infer<typeof cliDeviceLoginMetadata>;

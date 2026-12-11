@@ -8,6 +8,14 @@ const log = createLogger('api:cli');
 interface CliResult {
   data: unknown;
   nextCursor?: string | null;
+  status?: number;
+}
+
+function assertCliVersionHeader(request: Request) {
+  const version = request.headers.get('x-servermon-cli-version');
+  if (version !== null && version !== String(CLI_API_VERSION)) {
+    throw new CliError('INCOMPATIBLE_VERSION', 'This server supports CLI API version 1.');
+  }
 }
 
 async function authenticate(request: Request) {
@@ -23,11 +31,41 @@ async function authenticate(request: Request) {
     );
   }
 
-  const version = request.headers.get('x-servermon-cli-version');
-  if (version !== null && version !== String(CLI_API_VERSION)) {
-    throw new CliError('INCOMPATIBLE_VERSION', 'This server supports CLI API version 1.');
-  }
+  assertCliVersionHeader(request);
   return credential;
+}
+
+function formatCliResponse(
+  result: CliResult,
+  meta: { apiVersion: number; requestId: string },
+  headers: Record<string, string>
+) {
+  return Response.json(
+    {
+      success: true,
+      data: result.data,
+      meta: result.nextCursor === undefined ? meta : { ...meta, nextCursor: result.nextCursor },
+    },
+    { status: result.status ?? 200, headers }
+  );
+}
+
+function formatCliError(
+  error: unknown,
+  meta: { apiVersion: number; requestId: string },
+  headers: Record<string, string>
+) {
+  if (!(error instanceof CliError)) log.error('CLI request failed', { requestId: meta.requestId });
+  const failure =
+    error instanceof CliError ? error : new CliError('INTERNAL_ERROR', 'The request failed.');
+  return Response.json(
+    {
+      success: false,
+      error: { code: failure.code, message: failure.message, fields: failure.fields },
+      meta,
+    },
+    { status: failure.status, headers }
+  );
 }
 
 export async function handleCliRequest(
@@ -39,27 +77,25 @@ export async function handleCliRequest(
   const headers = { 'cache-control': 'private, no-store', 'x-request-id': requestId };
 
   try {
-    const result = await action(await authenticate(request));
-    return Response.json(
-      {
-        success: true,
-        data: result.data,
-        meta: result.nextCursor === undefined ? meta : { ...meta, nextCursor: result.nextCursor },
-      },
-      { headers }
-    );
+    return formatCliResponse(await action(await authenticate(request)), meta, headers);
   } catch (error) {
-    if (!(error instanceof CliError)) log.error('CLI request failed', { requestId });
-    const failure =
-      error instanceof CliError ? error : new CliError('INTERNAL_ERROR', 'The request failed.');
-    return Response.json(
-      {
-        success: false,
-        error: { code: failure.code, message: failure.message, fields: failure.fields },
-        meta,
-      },
-      { status: failure.status, headers }
-    );
+    return formatCliError(error, meta, headers);
+  }
+}
+
+export async function handlePublicCliRequest(
+  request: Request,
+  action: () => CliResult | Promise<CliResult>
+) {
+  const requestId = randomUUID();
+  const meta = { apiVersion: CLI_API_VERSION, requestId };
+  const headers = { 'cache-control': 'private, no-store', 'x-request-id': requestId };
+
+  try {
+    assertCliVersionHeader(request);
+    return formatCliResponse(await action(), meta, headers);
+  } catch (error) {
+    return formatCliError(error, meta, headers);
   }
 }
 

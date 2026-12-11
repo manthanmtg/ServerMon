@@ -26,9 +26,11 @@ import {
   resolveCredentials,
   saveContext,
   validateContext,
-  validateServer,
   validateToken,
 } from './contexts';
+import { runBrowserLogin } from './browser-login';
+import { runDeviceLogin } from './device-login';
+import { resolveLoginServer } from './login-helpers';
 import { escapeText, renderResult } from './terminal';
 import { runUpdateSelf } from './update';
 import { describeRunnerResources, followAiRunnerOutput, invokeAiRunner } from './ai-runner';
@@ -82,8 +84,24 @@ async function authenticate(args: CliArgs, machine: boolean) {
   const name = options.context ?? defaultContext;
   switch (action) {
     case 'login': {
-      if (!options.server) throw new CliError('INVALID_INPUT', 'Auth login requires --server URL.');
-      const server = validateServer(options.server);
+      checkOptions(args, ['server', 'tokenStdin', 'browser', 'device']);
+      const modeCount =
+        Number(options.tokenStdin === true) +
+        Number(options.browser === true) +
+        Number(options.device === true);
+      if (modeCount > 1) {
+        throw new CliError(
+          'INVALID_INPUT',
+          'Choose only one of --browser, --device, or --token-stdin.'
+        );
+      }
+      const server = resolveLoginServer(options.server);
+      if (options.browser) {
+        return localResult(await runBrowserLogin({ server, contextName: name, machine }));
+      }
+      if (options.device) {
+        return localResult(await runDeviceLogin({ server, contextName: name, machine }));
+      }
       const token = await readToken(machine, options.tokenStdin === true);
       await cliRequest({ server, token }, '/session');
       await saveContext(name, { server, token });

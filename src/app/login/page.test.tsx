@@ -232,4 +232,58 @@ describe('LoginPage', () => {
     // Should render the Activity icon (no img tag)
     expect(screen.queryByAltText('Logo')).toBeNull();
   });
+
+  it('redirects to a safe next destination after login', async () => {
+    window.history.replaceState({}, '', '/login?next=%2Fcli%2Fdevice%3Fcode%3DABC-234');
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+
+    render(<LoginPage />);
+    fireEvent.change(screen.getByPlaceholderText('admin'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), {
+      target: { value: 'pass' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Continue'));
+    });
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('000000')).toBeDefined();
+    });
+    fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Verify'));
+    });
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/cli/device?code=ABC-234');
+    });
+    window.history.replaceState({}, '', '/login');
+  });
+
+  it('ignores unsafe protocol-relative next URLs on login', async () => {
+    window.history.replaceState({}, '', '/login?next=//evil.example/steal');
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+
+    render(<LoginPage />);
+    fireEvent.change(screen.getByPlaceholderText('admin'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), {
+      target: { value: 'pass' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Continue'));
+    });
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('000000')).toBeDefined();
+    });
+    fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Verify'));
+    });
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    });
+    window.history.replaceState({}, '', '/login');
+  });
 });

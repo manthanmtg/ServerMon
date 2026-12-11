@@ -234,7 +234,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)
 - `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
-- `src/app/api/settings/cli-tokens/`, `src/components/settings/CliTokenSettings.tsx`, `src/models/CliToken.ts` — administrator token management and digest storage
+- `src/app/cli/link/`, `src/app/cli/device/`, `src/app/api/cli/v1/device/`, `src/app/api/settings/cli-device/`, `src/lib/cli/device-login.ts`, `src/models/CliDeviceLogin.ts` — browser loopback approval (`/cli/link`) and cross-machine device-code approval (`/cli/device`) for `servermon auth login --browser` / `--device`
+- `src/app/api/settings/cli-tokens/`, `src/components/settings/CliTokenSettings.tsx`, `src/components/settings/CliApprovalControls.tsx`, `src/models/CliToken.ts` — administrator token management and digest storage
 - `src/app/api/analytics/` — internal usage analytics and recent event history
 - `src/app/api/system/` — system-level actions (diagnostics, reboot, update history)
 - `src/app/api/setup/` — initial platform setup and completion handlers

@@ -54,7 +54,8 @@ Put the two `SERVERMON_CLI_*` lines in the server's runtime environment (`/etc/s
 ## Contexts
 
 ```sh
-servermon auth login --context prod --server https://servermon.example.com
+servermon auth login --browser --context prod --server https://servermon.example.com
+servermon auth login --device --context remote --server https://servermon.example.com
 servermon auth login --context staging --server https://servermon-staging.example.com
 servermon context list
 servermon auth status --context prod
@@ -63,7 +64,13 @@ servermon --context staging run system health
 servermon auth logout --context staging
 ```
 
-`auth login` prompts with echo disabled and validates the token before saving. Pass `--token-stdin` to read it from a pipe. Saved credentials live in separate mode-0600 files under `${XDG_CONFIG_HOME:-$HOME/.config}/servermon/contexts/`.
+`auth login` supports three sign-in flows:
+
+- **`--browser`**: Starts a one-time loopback receiver on `127.0.0.1` and opens `/cli/link` in your local browser. Once you approve the token name, expiry, and permissions as an administrator, the plaintext token is delivered directly to the CLI and never displayed.
+- **`--device`**: For SSH sessions or machines without a local browser. Prints a verification URL (`/cli/device`) and a short code (`ABC-123`). Open that URL in any browser (on your laptop or phone), sign in as an administrator, and approve or deny. The server seals the minted token with AES-256-GCM until the CLI picks it up once via polling.
+- **Manual / pipe**: Without `--browser` or `--device`, `auth login` prompts with echo disabled and validates the token before saving. Pass `--token-stdin` to read it from a pipe.
+
+Saved credentials live in separate mode-0600 files under `${XDG_CONFIG_HOME:-$HOME/.config}/servermon/contexts/`.
 
 An explicit `--context NAME` selects only that saved credential. Without `--context`, the CLI uses the `SERVERMON_SERVER` and `SERVERMON_TOKEN` environment pair when present, then the saved `default` context. Both environment values must be supplied together. Remote instances require HTTPS. Loopback HTTP works for local development.
 

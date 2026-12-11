@@ -17,7 +17,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.7';
+export const CLI_CLIENT_VERSION = '0.1.8';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -849,6 +849,14 @@ interface StaticCliCommand {
 
 export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   { usage: 'servermon auth login', terms: ['auth login', 'login'] },
+  {
+    usage: 'servermon auth login --browser --server URL',
+    terms: ['auth login browser', 'browser login'],
+  },
+  {
+    usage: 'servermon auth login --device --server URL',
+    terms: ['auth login device', 'device login'],
+  },
   { usage: 'servermon auth status', terms: ['auth status', 'status'] },
   { usage: 'servermon auth logout', terms: ['auth logout', 'logout'] },
   { usage: 'servermon context list', terms: ['context list', 'context', 'contexts'] },
