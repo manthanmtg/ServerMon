@@ -6,8 +6,11 @@ import {
   CLI_API_VERSION,
   CLI_CLIENT_VERSION,
   CliError,
+  assertCliResource,
+  findCliAction,
   getCliResourceSuggestions,
 } from '../lib/cli/contract';
+import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 import {
   buildCliInput,
   checkOptions,
@@ -109,18 +112,21 @@ async function authenticate(args: CliArgs, machine: boolean) {
 
 async function discover(args: CliArgs, machine: boolean) {
   const [command, resource, action] = args.positionals;
+  if (command === 'describe' && resource) {
+    assertCliResource(resource, 'describe');
+  }
   const credential = await resolveCredentials(args.values.context);
   const response = await readCapabilities(credential);
   const resources = describeRunnerResources(response.data.resources);
   if (command === 'modules') return { ...response, data: resources };
   const entry = resources.find(({ name }) => name === resource);
   if (!entry) {
-    const suggestions = getCliResourceSuggestions(resource);
+    const suggestions = getCliResourceSuggestions(resource, 'describe');
     throw new CliError(
       'RESOURCE_UNKNOWN',
       suggestions.length
-        ? 'Unknown resource. Try one of the listed resource commands.'
-        : 'Unknown resource. Run servermon modules.',
+        ? 'Unknown resource "' + resource + '". Did you mean one of these?'
+        : 'Unknown resource "' + resource + '". Run servermon modules.',
       suggestions
     );
   }
@@ -134,24 +140,8 @@ async function discover(args: CliArgs, machine: boolean) {
   }
   const descriptor = entry.actions.find(({ name }) => name === action);
   if (!descriptor) {
-    const distance = (left: string, right: string) => {
-      const row = Array.from({ length: right.length + 1 }, (_, index) => index);
-      for (let i = 1; i <= left.length; i++) {
-        let diagonal = row[0];
-        row[0] = i;
-        for (let j = 1; j <= right.length; j++) {
-          const above = row[j];
-          row[j] = Math.min(
-            row[j] + 1,
-            row[j - 1] + 1,
-            diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
-          );
-          diagonal = above;
-        }
-      }
-      return row[right.length];
-    };
-    const suggestions = entry.actions
+    const actionCandidates = entry.actions
+      .filter((available) => available.name.toLowerCase() !== action.toLowerCase())
       .map((available) => {
         const aiUsage =
           'usage' in available && typeof available.usage === 'string' ? available.usage : undefined;
@@ -161,18 +151,13 @@ async function discover(args: CliArgs, machine: boolean) {
           (direct
             ? 'servermon ' + available.name + ' ' + resource
             : 'servermon run ' + resource + ' ' + available.name);
-        return {
-          name: available.name,
-          score:
-            1 -
-            distance(action, available.name) / Math.max(action.length, available.name.length, 1),
-          usage,
-        };
-      })
-      .filter(({ name, score }) => name.toLowerCase() !== action.toLowerCase() && score >= 0.55)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
-      .map(({ usage }) => usage);
+        return { item: usage, terms: [available.name, resource + ' ' + available.name] };
+      });
+    const suggestions = rankFuzzyMatches(action, actionCandidates, {
+      limit: 3,
+      minScore: 0.5,
+      tieBreak: (a, b) => a.localeCompare(b),
+    }).map((match) => match.item);
     throw new CliError(
       'ACTION_UNKNOWN',
       suggestions.length
@@ -196,6 +181,11 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'describe':
       return discover(args, machine);
     case 'create': {
+      assertCliResource(
+        resource,
+        command,
+        [third, fourth].filter((value): value is string => Boolean(value))
+      );
       checkOptions(args, ['input']);
       if (args.values.input === undefined) {
         throw new CliError(
@@ -220,9 +210,12 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'run': {
       const action = command === 'run' ? third : command;
       const identifier = command === 'get' || command === 'update' ? third : fourth;
+      const extraTokens = [third, fourth].filter((value): value is string => Boolean(value));
+      assertCliResource(resource, command, extraTokens);
       if (resource === 'ai-runner' || resource.startsWith('ai-runner.')) {
         return invokeAiRunner(args, resource, action, identifier);
       }
+      findCliAction(resource, action, command, extraTokens);
       if (resource === 'system' && action === 'reboot') {
         checkOptions(args, ['yes']);
         if (!args.values.yes) {

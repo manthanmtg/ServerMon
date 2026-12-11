@@ -213,6 +213,13 @@ changes, set `SERVERMON_CLI_BASE_REF` to the previous published revision. CI sup
 pull request base or previous pushed commit. After deployment, verify the version and checksum
 at `/api/cli/install-info`, then check an older client with `servermon update-self --check`.
 
+**CLI Rich UX & Fuzzy Suggestion Rule (mandatory):** Having a rich, forgiving CLI is a core requirement. Every CLI error path for unknown or mistyped commands, nested subcommands, resources, actions, or flags **must** surface up to 2–3 fuzzy-matched suggestions (`Try: servermon ...` in human mode and `error.fields` in JSON mode) via the shared engine in `src/lib/cli/fuzzy.ts` and `src/lib/cli/contract.ts` (`getCliCommandSuggestions`, `getCliResourceSuggestions`, `getCliActionSuggestions`, `assertCliResource`). Do not duplicate ad-hoc edit-distance logic or emit bare `"Unknown ..."` errors without fuzzy matching. Whenever adding or changing CLI commands, subcommands, resources, actions, or options:
+
+1. Update `CLI_STATIC_COMMANDS` in `src/lib/cli/contract.ts` (including natural aliases/misconceptions in `terms`).
+2. Update `commandTree` and `knownCliOptions` in `src/cli/arguments.ts`.
+3. Validate resources/actions before option checks or unnecessary network/credential calls so cross-command mistakes (e.g. `servermon update start -y` or `servermon describe ai`) still return accurate fuzzy suggestions.
+4. Add regression tests in `src/cli/main.test.ts` (and `src/lib/cli/fuzzy.test.ts` if scoring changes), and follow the **CLI release rule** above.
+
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
   improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)
 - `module_ideas/` — product specs per module (e.g. `fleet_management.md`)
@@ -225,7 +232,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, self-service, services, terminal, updates, users, waha, security/system health, etc.)
 - `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
-- `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, and scoped operations
+- `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)
 - `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
 - `src/app/api/settings/cli-tokens/`, `src/components/settings/CliTokenSettings.tsx`, `src/models/CliToken.ts` — administrator token management and digest storage
 - `src/app/api/analytics/` — internal usage analytics and recent event history

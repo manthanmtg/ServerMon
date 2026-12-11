@@ -167,6 +167,48 @@ describe('servermon executable', () => {
     expect(nestedTypo.stderr).toContain('servermon auth login');
   });
 
+  it('suggests top fuzzy matches for cross-command typos, nested subcommands, resources, and options', async () => {
+    const updateStart = await cli(['update', 'start', '--format=json']);
+    expect(updateStart.exit).toBe(2);
+    const updateStartErr = JSON.parse(updateStart.stderr).error;
+    expect(updateStartErr.code).toBe('RESOURCE_UNKNOWN');
+    expect(updateStartErr.fields).toContain('servermon updates start TARGET -y');
+    expect(updateStartErr.fields.length).toBeLessThanOrEqual(3);
+
+    const updateStartYes = await cli(['update', 'start', '-y', '--format=table']);
+    expect(updateStartYes.exit).toBe(2);
+    expect(updateStartYes.stderr).toContain('Try: servermon updates start TARGET -y');
+
+    const deepSubcmdTypo = await cli(['updates', 'schedule', 'enabl', '--format=json']);
+    expect(deepSubcmdTypo.exit).toBe(2);
+    const deepFields = JSON.parse(deepSubcmdTypo.stderr).error.fields;
+    expect(deepFields.length).toBeGreaterThanOrEqual(1);
+    expect(deepFields.length).toBeLessThanOrEqual(3);
+    expect(deepFields.some((f: string) => f.startsWith('servermon updates schedule '))).toBe(true);
+
+    const partialResource = await cli(['list', 'node', '--format=json']);
+    expect(partialResource.exit).toBe(2);
+    expect(JSON.parse(partialResource.stderr).error.fields).toContain('servermon list fleet.nodes');
+
+    const describePartial = await cli(['describe', 'ai', '--format=json']);
+    expect(describePartial.exit).toBe(2);
+    const describeFields = JSON.parse(describePartial.stderr).error.fields;
+    expect(describeFields.some((f: string) => f.startsWith('servermon describe ai-runner'))).toBe(
+      true
+    );
+
+    const optionTypo = await cli(['list', 'fleet.nodes', '--limt', '10', '--format=table']);
+    expect(optionTypo.exit).toBe(2);
+    expect(optionTypo.stderr).toContain('--limit');
+    expect(optionTypo.stderr).toContain('servermon list --help');
+
+    const actionTypoWithFlag = await cli(['run', 'system', 'reboto', '-y', '--format=json']);
+    expect(actionTypoWithFlag.exit).toBe(2);
+    expect(JSON.parse(actionTypoWithFlag.stderr).error.fields).toContain(
+      'servermon run system reboot -y'
+    );
+  });
+
   it('shows the expected usage when a command is missing required arguments', async () => {
     const list = await cli(['list', '--format=table']);
     expect(list.exit).toBe(2);

@@ -3,10 +3,13 @@ import { Command, CommanderError, Option } from 'commander';
 import {
   CLI_INPUT_LIMIT,
   CliError,
+  assertCliResource,
   findCliAction,
-  getCliActionSuggestions,
+  getCliCommandSuggestions,
+  hasCliResource,
   parseCliInput,
 } from '../lib/cli/contract';
+import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 
 interface CliOptions {
   context?: string;
@@ -37,47 +40,52 @@ export interface CliArgs {
   values: CliOptions;
 }
 
-const rootCommands = [
-  'auth',
-  'context',
-  'modules',
-  'tui',
-  'describe',
-  'update-self',
-  'updates',
-  'list',
-  'get',
-  'create',
-  'update',
-  'run',
-];
-const commandAliases: Record<string, string[]> = {
-  login: ['servermon auth login'],
-  logout: ['servermon auth logout'],
-  status: ['servermon auth status'],
-};
-
-function editDistance(left: string, right: string) {
-  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= left.length; i++) {
-    let diagonal = row[0];
-    row[0] = i;
-    for (let j = 1; j <= right.length; j++) {
-      const above = row[j];
-      row[j] = Math.min(
-        row[j] + 1,
-        row[j - 1] + 1,
-        diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
-      );
-      diagonal = above;
-    }
-  }
-  return row[right.length];
+interface CommandTreeNode {
+  [key: string]: CommandTreeNode | null;
 }
 
-function unknownCommandError(args: string[]) {
-  let candidate: string | undefined;
-  let candidateIndex = -1;
+const commandTree: CommandTreeNode = {
+  auth: { login: null, status: null, logout: null },
+  context: { list: null },
+  updates: {
+    status: null,
+    start: null,
+    history: null,
+    show: null,
+    wait: null,
+    logs: null,
+    schedule: { show: null, set: null, disable: null },
+  },
+};
+
+const knownCliOptions = [
+  '--context',
+  '--format',
+  '--help',
+  '--version',
+  '--server',
+  '--token-stdin',
+  '--input',
+  '--filter',
+  '--limit',
+  '--cursor',
+  '--yes',
+  '--title',
+  '--folder',
+  '--release',
+  '--execution',
+  '--stream',
+  '--timeout',
+  '--follow',
+  '--file',
+  '--idempotency-key',
+  '--check',
+  '--time',
+  '--timezone',
+];
+
+function extractPositionalTokens(args: string[]) {
+  const tokens: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--context' || arg === '--format') {
@@ -85,52 +93,64 @@ function unknownCommandError(args: string[]) {
       continue;
     }
     if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
-    if (!arg.startsWith('-')) {
-      candidate = arg.toLowerCase();
-      candidateIndex = index;
-      break;
-    }
+    if (!arg.startsWith('-')) tokens.push(arg);
   }
-  if (!candidate)
+  return tokens;
+}
+
+function unknownCommandError(args: string[]) {
+  const tokens = extractPositionalTokens(args).map((token) => token.toLowerCase());
+  if (!tokens.length) {
     return new CliError('INVALID_INPUT', 'Invalid command line. Run servermon --help.');
-  const child = args[candidateIndex + 1]?.toLowerCase();
-  const children: Record<string, string[]> = {
-    auth: ['login', 'status', 'logout'],
-    context: ['list'],
-    updates: ['status', 'start', 'history', 'show', 'wait', 'logs', 'schedule'],
-  };
-  const childMatches = children[candidate]
-    ?.map((command) => ({ command, distance: editDistance(child ?? '', command) }))
-    .filter(
-      ({ command, distance }) =>
-        distance > 0 && distance <= Math.max(1, Math.floor(command.length / 3))
-    )
-    .sort((a, b) => a.distance - b.distance)
-    .slice(0, 2)
-    .map(({ command }) => 'servermon ' + candidate + ' ' + command);
-  if (childMatches?.length) {
+  }
+
+  let node: CommandTreeNode | null = commandTree;
+  const prefix: string[] = [];
+  let depth = 0;
+  while (node && depth < tokens.length) {
+    const current = tokens[depth];
+    if (!Object.hasOwn(node, current)) break;
+    prefix.push(current);
+    node = node[current];
+    depth++;
+  }
+
+  if (prefix.length > 0 && node && Object.keys(node).length > 0) {
+    const unknownChild = tokens[depth] ?? '';
+    const childKeys = Object.keys(node);
+    const childCandidates = childKeys.map((child) => ({
+      item: 'servermon ' + [...prefix, child].join(' '),
+      terms: [child, [...prefix, child].join(' ')],
+    }));
+    const childMatches = unknownChild
+      ? rankFuzzyMatches(unknownChild, childCandidates, {
+          limit: 3,
+          minScore: 0.45,
+          tieBreak: (a, b) => a.localeCompare(b),
+        }).map((match) => match.item)
+      : [];
+    const fallbackChildren = childKeys
+      .slice(0, 3)
+      .map((child) => 'servermon ' + [...prefix, child].join(' '));
+    const suggestions = childMatches.length ? childMatches : fallbackChildren;
     return new CliError(
       'INVALID_INPUT',
-      'Unknown command under "' + candidate + '".',
-      childMatches
+      'Unknown command under "' + prefix.join(' ') + '". Did you mean one of these?',
+      suggestions
     );
   }
-  const matches = [
-    ...(commandAliases[candidate] ?? []),
-    ...getCliActionSuggestions(candidate),
-    ...rootCommands
-      .map((command) => ({ command, distance: editDistance(candidate, command) }))
-      .filter(({ command, distance }) => distance <= Math.max(1, Math.floor(command.length / 3)))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 3)
-      .map(({ command }) => 'servermon ' + command),
-  ].slice(0, 3);
+
+  const matches = getCliCommandSuggestions(tokens);
   if (matches.length) {
-    return new CliError('INVALID_INPUT', 'Unknown command "' + candidate + '".', matches);
+    return new CliError(
+      'INVALID_INPUT',
+      'Unknown command "' + tokens[0] + '". Did you mean one of these?',
+      matches
+    );
   }
   return new CliError(
     'INVALID_INPUT',
-    'Unknown command "' + candidate + '". Run servermon --help to see available commands.'
+    'Unknown command "' + tokens[0] + '". Run servermon --help to see available commands.'
   );
 }
 
@@ -440,24 +460,37 @@ Examples:
     if (error.exitCode === 0 && help) return { help };
     if (error.code === 'commander.unknownCommand') throw unknownCommandError(args);
     if (error.code === 'commander.unknownOption') {
-      let command: string | undefined;
-      for (let index = 0; index < args.length; index++) {
-        const arg = args[index];
-        if (arg === '--context' || arg === '--format') {
-          index++;
-          continue;
-        }
-        if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
-        if (!arg.startsWith('-')) {
-          command = arg;
-          break;
-        }
+      const [command, resource, ...rest] = extractPositionalTokens(args);
+      if (
+        command &&
+        resource &&
+        ['list', 'get', 'create', 'update', 'run', 'describe'].includes(command) &&
+        !hasCliResource(resource)
+      ) {
+        assertCliResource(resource, command, rest);
       }
+      const unknownFlagMatch = error.message.match(/unknown option '([^']+)'/i);
+      const unknownFlag = unknownFlagMatch?.[1];
+      const optionMatches = unknownFlag
+        ? rankFuzzyMatches(
+            unknownFlag,
+            knownCliOptions.map((opt) => ({ item: opt, terms: [opt, opt.replace(/^--/, '')] })),
+            { limit: 3, minScore: 0.55 }
+          ).map((match) => match.item)
+        : [];
+      const didYouMean = optionMatches.length
+        ? ' Did you mean ' + optionMatches.join(', ') + '?'
+        : '';
       throw new CliError(
         'INVALID_INPUT',
-        'Unknown option. Run servermon ' +
+        'Unknown option' +
+          (unknownFlag ? ' "' + unknownFlag + '"' : '') +
+          '.' +
+          didYouMean +
+          ' Run servermon ' +
           (command ? command + ' ' : '') +
-          '--help for accepted options.'
+          '--help for accepted options.',
+        optionMatches.length ? optionMatches : undefined
       );
     }
     if (error.code === 'commander.invalidArgument') {

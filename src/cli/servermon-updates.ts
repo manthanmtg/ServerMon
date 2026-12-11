@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { CliError } from '../lib/cli/contract';
+import { CliError, getCliCommandSuggestions } from '../lib/cli/contract';
 import { checkOptions, type CliArgs } from './arguments';
 import { cliRequest } from './client';
 import { defaultContext, resolveCredentials, type Credentials } from './contexts';
@@ -475,7 +475,14 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
     }
   }
 
-  throw new CliError('INVALID_INPUT', 'Unknown updates command. Run servermon updates --help.');
+  const suggestions = getCliCommandSuggestions(['updates', subcommand ?? '', third ?? '']);
+  throw new CliError(
+    'INVALID_INPUT',
+    suggestions.length
+      ? 'Unknown updates command. Did you mean one of these?'
+      : 'Unknown updates command. Run servermon updates --help.',
+    suggestions
+  );
 }
 
 export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: number): string {

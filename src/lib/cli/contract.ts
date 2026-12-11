@@ -11,12 +11,13 @@ import {
 } from '../../modules/script-runner/types';
 import { calendarTimePattern, isNamedTimeZone } from '../script-runner/calendar';
 import { aiRunnerResources } from './ai-runner-contract';
+import { fuzzyScore, rankFuzzyMatches } from './fuzzy';
 import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.6';
+export const CLI_CLIENT_VERSION = '0.1.7';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -801,49 +802,82 @@ const resources = [
   ...servermonUpdatesResources,
 ] as const;
 
-export function findCliAction(resource: string, action: string) {
+export function hasCliResource(resource: string) {
+  return resources.some((candidate) => candidate.name === resource);
+}
+
+export function assertCliResource(resource: string, command?: string, extraTokens: string[] = []) {
   const entry = resources.find((candidate) => candidate.name === resource);
   if (!entry) {
-    const suggestions = getCliResourceSuggestions(resource);
+    const suggestions = getCliResourceSuggestions(resource, command, extraTokens);
     throw new CliError(
       'RESOURCE_UNKNOWN',
       suggestions.length
-        ? 'Unknown resource. Try one of the listed resource commands.'
-        : 'Unknown resource. Run servermon modules.',
+        ? 'Unknown resource "' + resource + '". Did you mean one of these?'
+        : 'Unknown resource "' + resource + '". Run servermon modules.',
       suggestions
     );
   }
+  return entry;
+}
+
+export function findCliAction(
+  resource: string,
+  action: string,
+  command?: string,
+  extraTokens: string[] = []
+) {
+  const entry = assertCliResource(resource, command, extraTokens);
   const descriptor = entry.actions.find((candidate) => candidate.name === action);
   if (!descriptor) {
     const suggestions = getCliActionSuggestions(action, resource);
     throw new CliError(
       'ACTION_UNKNOWN',
       suggestions.length
-        ? 'Unknown action for ' + resource + '. Try one of the listed commands.'
-        : 'Unknown action. Run servermon describe ' + resource + '.',
+        ? 'Unknown action "' + action + '" for ' + resource + '. Did you mean one of these?'
+        : 'Unknown action "' + action + '". Run servermon describe ' + resource + '.',
       suggestions
     );
   }
   return descriptor;
 }
 
-function distance(left: string, right: string) {
-  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= left.length; i++) {
-    let diagonal = row[0];
-    row[0] = i;
-    for (let j = 1; j <= right.length; j++) {
-      const above = row[j];
-      row[j] = Math.min(
-        row[j] + 1,
-        row[j - 1] + 1,
-        diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
-      );
-      diagonal = above;
-    }
-  }
-  return row[right.length];
+interface StaticCliCommand {
+  usage: string;
+  terms: readonly string[];
 }
+
+export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
+  { usage: 'servermon auth login', terms: ['auth login', 'login'] },
+  { usage: 'servermon auth status', terms: ['auth status', 'status'] },
+  { usage: 'servermon auth logout', terms: ['auth logout', 'logout'] },
+  { usage: 'servermon context list', terms: ['context list', 'context', 'contexts'] },
+  { usage: 'servermon modules', terms: ['modules', 'resources'] },
+  { usage: 'servermon tui', terms: ['tui', 'dashboard'] },
+  { usage: 'servermon describe RESOURCE [ACTION]', terms: ['describe'] },
+  { usage: 'servermon update-self [--check]', terms: ['update-self', 'self-update', 'upgrade'] },
+  {
+    usage: 'servermon updates status [TARGET]',
+    terms: ['updates status', 'update status', 'updates'],
+  },
+  { usage: 'servermon updates start TARGET -y', terms: ['updates start', 'update start'] },
+  { usage: 'servermon updates history [TARGET]', terms: ['updates history', 'update history'] },
+  { usage: 'servermon updates show RUN_ID', terms: ['updates show', 'update show'] },
+  { usage: 'servermon updates wait RUN_ID', terms: ['updates wait', 'update wait'] },
+  { usage: 'servermon updates logs RUN_ID', terms: ['updates logs', 'update logs'] },
+  {
+    usage: 'servermon updates schedule show [TARGET]',
+    terms: ['updates schedule show', 'update schedule show', 'updates schedule', 'schedule show'],
+  },
+  {
+    usage: 'servermon updates schedule set TARGET --time HH:mm --timezone ZONE -y',
+    terms: ['updates schedule set', 'update schedule set', 'schedule set'],
+  },
+  {
+    usage: 'servermon updates schedule disable TARGET -y',
+    terms: ['updates schedule disable', 'update schedule disable', 'schedule disable'],
+  },
+];
 
 function actionUsage(
   resource: (typeof resources)[number],
@@ -887,34 +921,122 @@ export function getCliActionSuggestions(action: string, resourceName?: string) {
     resourceName && resource.name !== resourceName
       ? []
       : resource.actions.map((descriptor) => ({
-          name: descriptor.name,
-          score:
-            1 -
-            distance(action.toLowerCase(), descriptor.name.toLowerCase()) /
-              Math.max(action.length, descriptor.name.length, 1),
-          usage: actionUsage(resource, descriptor),
+          item: actionUsage(resource, descriptor),
+          terms: [descriptor.name, resource.name + ' ' + descriptor.name],
         }))
   );
-  return candidates
-    .filter(({ name, score }) => name.toLowerCase() === action.toLowerCase() || score >= 0.55)
-    .sort((a, b) => b.score - a.score || a.usage.localeCompare(b.usage))
-    .slice(0, 3)
-    .map(({ usage }) => usage);
+  return rankFuzzyMatches(action, candidates, {
+    limit: 3,
+    minScore: 0.5,
+    tieBreak: (a, b) => a.localeCompare(b),
+  }).map((match) => match.item);
 }
 
-export function getCliResourceSuggestions(resource: string) {
-  return resources
-    .map((entry) => ({
-      name: entry.name,
-      score:
-        1 -
-        distance(resource.toLowerCase(), entry.name.toLowerCase()) /
-          Math.max(resource.length, entry.name.length, 1),
-    }))
-    .filter(({ name, score }) => name.toLowerCase() === resource.toLowerCase() || score >= 0.65)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map(({ name }) => 'servermon list ' + name);
+function resourceUsageForCommand(entry: (typeof resources)[number], command?: string) {
+  if (command === 'describe') return 'servermon describe ' + entry.name;
+  if (command && ['list', 'get', 'create', 'update'].includes(command)) {
+    const matched = entry.actions.find((action) => action.name === command);
+    if (matched) return actionUsage(entry, matched);
+  }
+  const preferred = entry.actions.find((action) => action.name === 'list') ?? entry.actions[0];
+  return preferred ? actionUsage(entry, preferred) : 'servermon describe ' + entry.name;
+}
+
+export function getCliResourceSuggestions(
+  resource: string,
+  command?: string,
+  extraTokens: string[] = []
+) {
+  const scored: Array<{ usage: string; score: number }> = [];
+
+  // 1. If a command prefix was supplied (e.g. `update start`), check full static commands first
+  //    so `servermon update start` suggests `servermon updates start TARGET -y`.
+  if (command) {
+    const phrase = [command, resource, ...extraTokens].filter(Boolean).join(' ');
+    for (const cmd of CLI_STATIC_COMMANDS) {
+      let best = 0;
+      for (const term of cmd.terms) {
+        best = Math.max(best, fuzzyScore(phrase, term));
+      }
+      if (best >= 0.58) {
+        scored.push({ usage: cmd.usage, score: best + 0.05 });
+      }
+    }
+  }
+
+  // 2. Fuzzy-match against all known resources.
+  for (const entry of resources) {
+    const score = fuzzyScore(resource, entry.name);
+    if (score >= 0.48) {
+      scored.push({ usage: resourceUsageForCommand(entry, command), score });
+    }
+  }
+
+  // 3. If the unknown resource token looks like an action name (e.g. `start`, `deploy`, `reboot`),
+  //    surface matching resource actions too.
+  for (const entry of resources) {
+    for (const action of entry.actions) {
+      const score = fuzzyScore(resource, action.name);
+      if (score >= 0.6) {
+        scored.push({ usage: actionUsage(entry, action), score: score * 0.92 });
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.usage.localeCompare(b.usage));
+  const unique: string[] = [];
+  for (const entry of scored) {
+    if (!unique.includes(entry.usage)) {
+      unique.push(entry.usage);
+      if (unique.length === 3) break;
+    }
+  }
+  return unique;
+}
+
+export function getCliCommandSuggestions(tokens: readonly string[]) {
+  const clean = tokens.filter(Boolean);
+  if (!clean.length) return [];
+  const phrase = clean.join(' ');
+  const first = clean[0];
+
+  const scored: Array<{ usage: string; score: number }> = [];
+
+  for (const cmd of CLI_STATIC_COMMANDS) {
+    let best = 0;
+    for (const term of cmd.terms) {
+      best = Math.max(best, fuzzyScore(phrase, term), fuzzyScore(first, term));
+    }
+    if (best >= 0.5) {
+      scored.push({ usage: cmd.usage, score: best });
+    }
+  }
+
+  for (const entry of resources) {
+    const resScore = fuzzyScore(first, entry.name);
+    if (resScore >= 0.55) {
+      scored.push({ usage: resourceUsageForCommand(entry), score: resScore * 0.92 });
+    }
+    for (const action of entry.actions) {
+      const actScore = Math.max(
+        fuzzyScore(first, action.name),
+        fuzzyScore(phrase, entry.name + ' ' + action.name)
+      );
+      if (actScore >= 0.55) {
+        scored.push({ usage: actionUsage(entry, action), score: actScore });
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.usage.localeCompare(b.usage));
+  const unique: string[] = [];
+  for (const entry of scored) {
+    if (!unique.includes(entry.usage)) {
+      unique.push(entry.usage);
+      if (unique.length === 3) break;
+    }
+  }
+  return unique;
 }
 
 export function getCliCapabilities(access: CliAccess) {

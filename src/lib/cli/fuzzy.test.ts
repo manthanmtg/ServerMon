@@ -1,0 +1,31 @@
+/** @vitest-environment node */
+import { describe, expect, it } from 'vitest';
+import { damerauDistance, fuzzyScore, rankFuzzyMatches } from './fuzzy';
+
+describe('CLI fuzzy matching', () => {
+  it('treats adjacent transpositions as a single edit', () => {
+    expect(damerauDistance('logn', 'login')).toBe(1);
+    expect(damerauDistance('reboto', 'reboot')).toBe(1);
+    expect(damerauDistance('moduls', 'modules')).toBe(1);
+  });
+
+  it('scores prefixes, segments, and multi-token phrases higher than unrelated words', () => {
+    expect(fuzzyScore('upd', 'updates')).toBeGreaterThan(0.85);
+    expect(fuzzyScore('node', 'fleet.nodes')).toBeGreaterThan(0.75);
+    expect(fuzzyScore('update start', 'updates start')).toBeGreaterThan(0.85);
+    expect(fuzzyScore('quux', 'modules')).toBeLessThan(0.45);
+  });
+
+  it('returns top 3 ranked candidates above minScore', () => {
+    const candidates = [
+      { item: 'servermon updates status', terms: ['updates status', 'status'] },
+      { item: 'servermon updates start', terms: ['updates start', 'start'] },
+      { item: 'servermon updates schedule show', terms: ['updates schedule show', 'schedule'] },
+      { item: 'servermon modules', terms: ['modules'] },
+    ];
+    const matches = rankFuzzyMatches('update start', candidates, { limit: 3, minScore: 0.5 });
+    expect(matches[0]?.item).toBe('servermon updates start');
+    expect(matches.length).toBeLessThanOrEqual(3);
+    expect(matches.some((m) => m.item === 'servermon modules')).toBe(false);
+  });
+});
