@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { version as packageVersion } from '../../package.json';
 
 let config: string;
 const servers: Server[] = [];
@@ -89,10 +90,10 @@ describe('servermon executable', () => {
   it('reports the client version in human and machine modes', async () => {
     const plain = await cli(['--version', '--format=table']);
     expect(plain.exit).toBe(0);
-    expect(plain.stdout).toMatch(/^0\.1\.0\n$/);
+    expect(plain.stdout).toBe(packageVersion + '\n');
     const json = await cli(['--version', '--format=json']);
     expect(json.exit).toBe(0);
-    expect(JSON.parse(json.stdout).data).toEqual({ version: '0.1.0' });
+    expect(JSON.parse(json.stdout).data).toEqual({ version: packageVersion });
   });
 
   it('refuses update-self from a source checkout with an actionable error', async () => {

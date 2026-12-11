@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { CLI_CLIENT_VERSION } from '../src/lib/cli/contract';
+import { compareClientVersions } from '../src/cli/update';
 import { cliBundleName, buildCliBundle, REPO_DIR } from './cli/build-cli-bundle';
 
 const root = process.cwd();
@@ -264,6 +266,11 @@ function checkCiHardening(): void {
     'PR quality gate must include release contract'
   );
   requireContains(
+    '.github/workflows/quality.yml',
+    'SERVERMON_CLI_BASE_REF:',
+    'CI must compare CLI versions with the previous main revision or the PR base'
+  );
+  requireContains(
     'package.json',
     '"check:release-contract"',
     'package script must expose release contract check'
@@ -501,8 +508,62 @@ function checkTestsCoverContracts(): void {
   );
 }
 
+function checkCliVersionAgainstBase(version: string, checksum: string): void {
+  const configuredBase = process.env.SERVERMON_CLI_BASE_REF;
+  // GitHub supplies an all-zero previous SHA when a branch is first created.
+  if (configuredBase && /^0{40}$/.test(configuredBase)) return;
+
+  let base: string;
+  try {
+    base = execFileSync(
+      'git',
+      ['rev-parse', '--verify', '--end-of-options', (configuredBase || 'HEAD') + '^{commit}'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    ).trim();
+  } catch {
+    if (configuredBase) {
+      failures.push('Could not resolve SERVERMON_CLI_BASE_REF. Fetch the baseline commit.');
+    }
+    return;
+  }
+
+  const baseline = JSON.parse(
+    execFileSync('git', ['show', base + ':package.json'], {
+      encoding: 'utf8',
+    })
+  ).version as string;
+  const comparison = compareClientVersions(version, baseline);
+  if (comparison === null || comparison < 0) {
+    failures.push(
+      `CLI version ${version} must be valid and at least the baseline version ${baseline}.`
+    );
+    return;
+  }
+  if (comparison > 0) return;
+
+  const previousChecksumFile = `public/cli/servermon-${baseline}.mjs.sha256`;
+  const existsAtBase = execFileSync('git', ['ls-tree', base, '--', previousChecksumFile], {
+    encoding: 'utf8',
+  }).trim();
+  if (!existsAtBase) return;
+
+  const previous = execFileSync('git', ['show', base + ':' + previousChecksumFile], {
+    encoding: 'utf8',
+  }).trim();
+  if (previous !== checksum) {
+    failures.push(
+      `CLI bundle changed without a version bump from ${baseline}. Increase package.json and CLI_CLIENT_VERSION, then run pnpm cli:build so installed clients can update.`
+    );
+  }
+}
+
 async function checkCliBundle(): Promise<void> {
   const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+  if (version !== CLI_CLIENT_VERSION) {
+    failures.push(
+      `package.json version ${version} must match CLI_CLIENT_VERSION ${CLI_CLIENT_VERSION}.`
+    );
+  }
   const bundleName = await cliBundleName(version);
   const committed = path.join(root, 'public', 'cli', bundleName);
   const checksumFile = `${committed}.sha256`;
@@ -514,6 +575,7 @@ async function checkCliBundle(): Promise<void> {
   try {
     const rebuilt = await buildCliBundle(path.join(tempDir, bundleName));
     const committedChecksum = readFileSync(checksumFile, 'utf8').trim();
+    checkCliVersionAgainstBase(version, committedChecksum);
     if (committedChecksum !== rebuilt) {
       failures.push(
         `public/cli/${bundleName}: stale — the committed bundle does not match the current CLI sources. Run pnpm cli:build and commit public/cli/.`

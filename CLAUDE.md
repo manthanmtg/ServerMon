@@ -199,11 +199,18 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, and AI Runner reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 
-**CLI bundle rule (mandatory):** `public/cli/servermon-<version>.mjs` is a committed build artifact
-generated from `src/cli/`. After changing `src/cli/**`, any module the CLI client imports, or
-bumping the package version, run `pnpm cli:build` and commit `public/cli/` in the same change.
-`pnpm check` fails on a stale bundle — the release contract rebuilds the bundle and compares
-checksums.
+**CLI release rule (mandatory):** When a change alters the shipped CLI bundle, bump the SemVer in
+`package.json` and `CLI_CLIENT_VERSION` in `src/lib/cli/contract.ts` together. Choose a version
+higher than the current published version and existing release tags. Run `pnpm cli:build` and
+include the versioned bundle and checksum under `public/cli/` in the same change. Never replace
+published bundle bytes under the same version. `servermon update-self` downloads only a higher
+version, and the asset URL contains that version.
+
+The release contract checks that the bundle matches the sources and rejects changed bundle bytes
+without a higher version. Locally it compares with `HEAD` by default. For already committed
+changes, set `SERVERMON_CLI_BASE_REF` to the previous published revision. CI supplies the
+pull request base or previous pushed commit. After deployment, verify the version and checksum
+at `/api/cli/install-info`, then check an older client with `servermon update-self --check`.
 
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
   improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)

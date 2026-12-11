@@ -24,7 +24,7 @@ The same install, usage, and update commands are available in the web UI under *
 
 ### Development
 
-From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory. Rebuild the served bundle with `pnpm cli:build` after changing CLI sources.
+From a ServerMon source checkout with the project dependencies installed, run `./scripts/servermon --help`. Add the checkout's `scripts` directory to your `PATH` to run it as `servermon` from any directory. When a change alters the served bundle, bump the package version and `CLI_CLIENT_VERSION` together, then run `pnpm cli:build`. Commit the new versioned bundle and checksum with the source change. The release contract rejects a changed bundle published under the previous version.
 
 Use `servermon COMMAND --help` for command-specific options, such as `servermon auth login --help`.
 
@@ -240,7 +240,7 @@ servermon update-self            # verified download + in-place replacement
 servermon update-self --check    # report only
 ```
 
-`update-self` connects to the server of the selected context, compares your client version against the one the server publishes, streams the bundle, verifies the server-published SHA-256, smoke-tests the download, and replaces the installed bundle in place. Saved contexts and tokens are untouched. Nothing is replaced before the download passes checksum and the smoke test, so a failed update leaves the previous version intact and working. Source checkouts are not updated this way; pull and rebuild instead.
+`update-self` connects to the server of the selected context, compares your client version against the one the server publishes, streams the bundle if the server publishes a higher version, verifies the server-published SHA-256, smoke-tests the download, and replaces the installed bundle in place. Saved contexts and tokens are untouched. Nothing is replaced before the download passes checksum and the smoke test, so a failed update leaves the previous version intact and working. Source checkouts are not updated this way; pull and rebuild instead.
 
 Fallback: run the install one-liner from [Install](#install) again.
 

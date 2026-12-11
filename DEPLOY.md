@@ -1046,3 +1046,10 @@ Snapshots are stored in `FLEET_BACKUP_DIR` (default `./.fleet-backups`). Include
 - Use `POST /api/fleet/revisions/<id>/rollback` (or the UI button) to revert the route to the last known-good revision.
 
 Keep this runbook next to the on-call rotation. Each fleet operator should know how to reach `/fleet/logs` for the live audit stream and `/fleet/backups` for emergency restore.
+
+## Verify a CLI rollout
+
+After deploying a CLI change, inspect `/api/cli/install-info` on the live instance. Confirm
+that the version increased, the bundle URL includes that version, and the advertised
+SHA-256 matches the deployment artifact. Run `servermon update-self --check` from an older
+client and verify that it reports an available update. See the [CLI guide](docs/cli.md#install).
