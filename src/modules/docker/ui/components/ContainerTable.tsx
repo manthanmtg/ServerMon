@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn, formatBytes, relativeTime } from '@/lib/utils';
-import type { DockerSnapshot } from '../../types';
+import type { DockerContainerSummary, DockerSnapshot } from '../../types';
 
 interface ContainerTableProps {
   snapshot: DockerSnapshot | null;
@@ -23,6 +23,244 @@ function statusVariant(state: string): 'success' | 'warning' | 'destructive' {
   if (state === 'paused' || state === 'restarting') return 'warning';
   return 'destructive';
 }
+
+interface ContainerRowProps {
+  container: DockerContainerSummary;
+  expanded: boolean;
+  isPending: boolean;
+  onExpand: (id: string | null) => void;
+  onAction: (id: string, action: 'start' | 'stop' | 'restart' | 'remove') => void;
+  onLogs: (id: string, name: string) => void;
+  onExec: (id: string, name: string) => void;
+}
+
+const ContainerRow = memo(function ContainerRow({
+  container,
+  expanded,
+  isPending,
+  onExpand,
+  onAction,
+  onLogs,
+  onExec,
+}: ContainerRowProps) {
+  return (
+    <Fragment>
+      <tr
+        className={cn(
+          'group transition-colors align-top hover:bg-muted/30',
+          expanded && 'bg-muted/10 border-l-2 border-primary'
+        )}
+      >
+        <td className="py-2 px-4 min-w-[200px]">
+          <button
+            type="button"
+            className="flex min-h-[48px] items-center gap-3 text-left w-full"
+            onClick={() => onExpand(expanded ? null : container.id)}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} details for ${container.name}`}
+          >
+            <div className="rounded-md border border-border/60 bg-background/50 p-1 group-hover:bg-background transition-colors">
+              {expanded ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              )}
+            </div>
+            <div>
+              <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                {container.name}
+              </div>
+              <div className="text-[10px] uppercase font-mono text-muted-foreground tracking-tighter">
+                {container.id.slice(0, 12)}
+              </div>
+            </div>
+          </button>
+        </td>
+        <td className="py-4 px-4 font-mono text-xs opacity-80">{container.image}</td>
+        <td className="py-4 px-4">
+          <Badge
+            variant={statusVariant(container.state)}
+            className="capitalize px-2 py-0.5 rounded-full"
+          >
+            {container.state}
+          </Badge>
+        </td>
+        <td className="py-4 px-4 text-xs font-mono text-muted-foreground">
+          {container.ports.join(', ') || 'n/a'}
+        </td>
+        <td className="py-4 px-4 text-muted-foreground whitespace-nowrap">
+          {relativeTime(container.createdAt)}
+        </td>
+        <td className="py-4 px-4">
+          <div className="flex flex-wrap gap-1">
+            {container.networks.map((net) => (
+              <span
+                key={net}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-muted/40 border border-border/40"
+              >
+                {net}
+              </span>
+            )) || <span className="text-muted-foreground">n/a</span>}
+          </div>
+        </td>
+        <td className="py-4 px-4">
+          <div className="flex items-center justify-center gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-2 text-xs"
+              disabled={isPending || container.state === 'running'}
+              onClick={() => onAction(container.id, 'start')}
+            >
+              Start
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-2 text-xs"
+              disabled={isPending || container.state !== 'running'}
+              onClick={() => onAction(container.id, 'stop')}
+            >
+              Stop
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-2 text-xs"
+              disabled={isPending}
+              onClick={() => onAction(container.id, 'restart')}
+            >
+              Restart
+            </Button>
+            <div className="w-px h-4 bg-border/40 mx-0.5" />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 px-2 text-xs hover:bg-primary/10 hover:text-primary transition-colors"
+              onClick={() => onLogs(container.id, container.name)}
+            >
+              Logs
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 px-2 text-xs hover:bg-primary/10 hover:text-primary transition-colors"
+              onClick={() => onExec(container.id, container.name)}
+            >
+              Exec
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 transition-transform active:rotate-12"
+              disabled={isPending}
+              onClick={() => onAction(container.id, 'remove')}
+              aria-label={`Remove container ${container.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="border-t border-border/40 bg-muted/10 animate-in fade-in duration-300">
+          <td colSpan={7} className="p-6">
+            <div className="grid gap-6 lg:grid-cols-3">
+              <div className="space-y-3">
+                <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                  <span className="w-1 h-1 rounded-full bg-primary" />
+                  Live metrics
+                </h4>
+                <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-2.5 shadow-inner">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">CPU usage</span>
+                    <span className="font-mono font-bold">{container.cpuPercent.toFixed(1)}%</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">Memory %</span>
+                    <span className="font-mono font-bold">
+                      {container.memoryPercent.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">Memory footprint</span>
+                    <span className="font-mono">
+                      {formatBytes(container.memoryUsageBytes)} /{' '}
+                      {formatBytes(container.memoryLimitBytes)}
+                    </span>
+                  </div>
+                  <div className="h-px bg-border/40 my-1" />
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">Block reads</span>
+                    <span className="font-mono">{formatBytes(container.blockReadBytes)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-muted-foreground">Block writes</span>
+                    <span className="font-mono">{formatBytes(container.blockWriteBytes)}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-3">
+                <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                  <span className="w-1 h-1 rounded-full bg-accent" />
+                  Connectivity & mountpoints
+                </h4>
+                <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-3.5 shadow-inner overflow-hidden">
+                  <div>
+                    <p className="text-[10px] font-semibold text-muted-foreground mb-1">Ports</p>
+                    <p className="text-xs font-mono truncate">
+                      {container.ports.join(', ') || 'No published ports'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-muted-foreground mb-1">Networks</p>
+                    <p className="text-xs font-mono truncate">
+                      {container.networks.join(', ') || 'No networks'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold text-muted-foreground mb-1">Volumes</p>
+                    <div className="text-[10px] font-mono leading-relaxed max-h-24 overflow-y-auto space-y-1">
+                      {container.mounts.length > 0
+                        ? container.mounts.map((mount) => (
+                            <div
+                              key={`${mount.source}-${mount.destination}`}
+                              className="bg-muted/40 p-1 rounded"
+                            >
+                              {mount.source} <span className="text-primary italic">→</span>{' '}
+                              {mount.destination}
+                            </div>
+                          ))
+                        : 'No mounts found'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-3">
+                <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                  <span className="w-1 h-1 rounded-full bg-warning" />
+                  Environment profile
+                </h4>
+                <div className="max-h-56 overflow-y-auto rounded-xl border border-border/60 bg-card p-3 font-mono text-[10px] text-muted-foreground shadow-inner custom-scrollbar">
+                  {container.env.length > 0
+                    ? container.env.map((entry) => (
+                        <div
+                          key={entry}
+                          className="py-1 border-b border-border/20 last:border-0 hover:bg-muted/40 transition-colors"
+                        >
+                          {entry}
+                        </div>
+                      ))
+                    : 'No environment variables reported'}
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  );
+});
 
 export const ContainerTable = memo(function ContainerTable({
   snapshot,
@@ -65,241 +303,18 @@ export const ContainerTable = memo(function ContainerTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border/40">
-            {(snapshot?.containers || []).map((container) => {
-              const expanded = expandedId === container.id;
-              const isPending = pendingActionId === container.id;
-
-              return (
-                <Fragment key={container.id}>
-                  <tr
-                    className={cn(
-                      'group transition-colors align-top hover:bg-muted/30',
-                      expanded && 'bg-muted/10 border-l-2 border-primary'
-                    )}
-                  >
-                    <td className="py-2 px-4 min-w-[200px]">
-                      <button
-                        type="button"
-                        className="flex min-h-[48px] items-center gap-3 text-left w-full"
-                        onClick={() => onExpand(expanded ? null : container.id)}
-                        aria-expanded={expanded}
-                        aria-label={`${expanded ? 'Collapse' : 'Expand'} details for ${container.name}`}
-                      >
-                        <div className="rounded-md border border-border/60 bg-background/50 p-1 group-hover:bg-background transition-colors">
-                          {expanded ? (
-                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                          ) : (
-                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                            {container.name}
-                          </div>
-                          <div className="text-[10px] uppercase font-mono text-muted-foreground tracking-tighter">
-                            {container.id.slice(0, 12)}
-                          </div>
-                        </div>
-                      </button>
-                    </td>
-                    <td className="py-4 px-4 font-mono text-xs opacity-80">{container.image}</td>
-                    <td className="py-4 px-4">
-                      <Badge
-                        variant={statusVariant(container.state)}
-                        className="capitalize px-2 py-0.5 rounded-full"
-                      >
-                        {container.state}
-                      </Badge>
-                    </td>
-                    <td className="py-4 px-4 text-xs font-mono text-muted-foreground">
-                      {container.ports.join(', ') || 'n/a'}
-                    </td>
-                    <td className="py-4 px-4 text-muted-foreground whitespace-nowrap">
-                      {relativeTime(container.createdAt)}
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="flex flex-wrap gap-1">
-                        {container.networks.map((net) => (
-                          <span
-                            key={net}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-muted/40 border border-border/40"
-                          >
-                            {net}
-                          </span>
-                        )) || <span className="text-muted-foreground">n/a</span>}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-2 text-xs"
-                          disabled={isPending || container.state === 'running'}
-                          onClick={() => onAction(container.id, 'start')}
-                        >
-                          Start
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-2 text-xs"
-                          disabled={isPending || container.state !== 'running'}
-                          onClick={() => onAction(container.id, 'stop')}
-                        >
-                          Stop
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-2 text-xs"
-                          disabled={isPending}
-                          onClick={() => onAction(container.id, 'restart')}
-                        >
-                          Restart
-                        </Button>
-                        <div className="w-px h-4 bg-border/40 mx-0.5" />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 px-2 text-xs hover:bg-primary/10 hover:text-primary transition-colors"
-                          onClick={() => onLogs(container.id, container.name)}
-                        >
-                          Logs
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 px-2 text-xs hover:bg-primary/10 hover:text-primary transition-colors"
-                          onClick={() => onExec(container.id, container.name)}
-                        >
-                          Exec
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 transition-transform active:rotate-12"
-                          disabled={isPending}
-                          onClick={() => onAction(container.id, 'remove')}
-                          aria-label={`Remove container ${container.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded && (
-                    <tr className="border-t border-border/40 bg-muted/10 animate-in fade-in duration-300">
-                      <td colSpan={7} className="p-6">
-                        <div className="grid gap-6 lg:grid-cols-3">
-                          <div className="space-y-3">
-                            <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                              <span className="w-1 h-1 rounded-full bg-primary" />
-                              Live metrics
-                            </h4>
-                            <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-2.5 shadow-inner">
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-muted-foreground">CPU usage</span>
-                                <span className="font-mono font-bold">
-                                  {container.cpuPercent.toFixed(1)}%
-                                </span>
-                              </div>
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-muted-foreground">Memory %</span>
-                                <span className="font-mono font-bold">
-                                  {container.memoryPercent.toFixed(1)}%
-                                </span>
-                              </div>
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-muted-foreground">Memory footprint</span>
-                                <span className="font-mono">
-                                  {formatBytes(container.memoryUsageBytes)} /{' '}
-                                  {formatBytes(container.memoryLimitBytes)}
-                                </span>
-                              </div>
-                              <div className="h-px bg-border/40 my-1" />
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-muted-foreground">Block reads</span>
-                                <span className="font-mono">
-                                  {formatBytes(container.blockReadBytes)}
-                                </span>
-                              </div>
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-muted-foreground">Block writes</span>
-                                <span className="font-mono">
-                                  {formatBytes(container.blockWriteBytes)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="space-y-3">
-                            <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                              <span className="w-1 h-1 rounded-full bg-accent" />
-                              Connectivity & mountpoints
-                            </h4>
-                            <div className="rounded-xl border border-border/60 bg-background/50 p-4 space-y-3.5 shadow-inner overflow-hidden">
-                              <div>
-                                <p className="text-[10px] font-semibold text-muted-foreground mb-1">
-                                  Ports
-                                </p>
-                                <p className="text-xs font-mono truncate">
-                                  {container.ports.join(', ') || 'No published ports'}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[10px] font-semibold text-muted-foreground mb-1">
-                                  Networks
-                                </p>
-                                <p className="text-xs font-mono truncate">
-                                  {container.networks.join(', ') || 'No networks'}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[10px] font-semibold text-muted-foreground mb-1">
-                                  Volumes
-                                </p>
-                                <div className="text-[10px] font-mono leading-relaxed max-h-24 overflow-y-auto space-y-1">
-                                  {container.mounts.length > 0
-                                    ? container.mounts.map((mount) => (
-                                        <div
-                                          key={`${mount.source}-${mount.destination}`}
-                                          className="bg-muted/40 p-1 rounded"
-                                        >
-                                          {mount.source}{' '}
-                                          <span className="text-primary italic">→</span>{' '}
-                                          {mount.destination}
-                                        </div>
-                                      ))
-                                    : 'No mounts found'}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="space-y-3">
-                            <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                              <span className="w-1 h-1 rounded-full bg-warning" />
-                              Environment profile
-                            </h4>
-                            <div className="max-h-56 overflow-y-auto rounded-xl border border-border/60 bg-card p-3 font-mono text-[10px] text-muted-foreground shadow-inner custom-scrollbar">
-                              {container.env.length > 0
-                                ? container.env.map((entry) => (
-                                    <div
-                                      key={entry}
-                                      className="py-1 border-b border-border/20 last:border-0 hover:bg-muted/40 transition-colors"
-                                    >
-                                      {entry}
-                                    </div>
-                                  ))
-                                : 'No environment variables reported'}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
+            {(snapshot?.containers || []).map((container) => (
+              <ContainerRow
+                key={container.id}
+                container={container}
+                expanded={expandedId === container.id}
+                isPending={pendingActionId === container.id}
+                onExpand={onExpand}
+                onAction={onAction}
+                onLogs={onLogs}
+                onExec={onExec}
+              />
+            ))}
           </tbody>
         </table>
       </CardContent>

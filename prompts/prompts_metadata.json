@@ -238,14 +238,14 @@
       "category": "reliability",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 38,
-      "totalCompleted": 38,
+      "totalSelected": 39,
+      "totalCompleted": 39,
       "totalNoop": 0,
       "totalFailed": 0,
-      "lastCompletedAt": "2026-06-03T01:12:04.237Z",
+      "lastCompletedAt": "2026-12-11T17:33:00.000Z",
       "lastOutcome": "completed",
-      "lastSelectedAt": "2026-06-03T01:12:04.236Z",
-      "updatedAt": "2026-05-25T02:42:45.781Z"
+      "lastSelectedAt": "2026-12-11T17:30:00.000Z",
+      "updatedAt": "2026-12-11T17:33:00.000Z"
     },
     "test_adder.md": {
       "id": "test-adder",
@@ -328,6 +328,6 @@
       "updatedAt": "2026-05-25T02:38:54.014Z"
     }
   },
-  "updatedAt": "2026-11-21T14:35:45.328Z",
+  "updatedAt": "2026-12-11T17:33:00.000Z",
   "stats": {}
 }

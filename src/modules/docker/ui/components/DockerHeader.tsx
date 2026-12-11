@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { RefreshCcw } from 'lucide-react';
 import type { DockerSnapshot } from '../../types';
@@ -11,7 +12,7 @@ interface DockerHeaderProps {
   onRefreshNow: () => void;
 }
 
-export function DockerHeader({
+export const DockerHeader = memo(function DockerHeader({
   snapshot,
   refreshMs,
   onRefreshChange,
@@ -74,4 +75,4 @@ export function DockerHeader({
       </div>
     </section>
   );
-}
+});
