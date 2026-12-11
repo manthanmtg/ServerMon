@@ -1,6 +1,12 @@
 import { createReadStream } from 'node:fs';
 import { Command, CommanderError, Option } from 'commander';
-import { CLI_INPUT_LIMIT, CliError, findCliAction, parseCliInput } from '../lib/cli/contract';
+import {
+  CLI_INPUT_LIMIT,
+  CliError,
+  findCliAction,
+  getCliActionSuggestions,
+  parseCliInput,
+} from '../lib/cli/contract';
 
 interface CliOptions {
   context?: string;
@@ -27,6 +33,128 @@ interface CliOptions {
 export interface CliArgs {
   positionals: string[];
   values: CliOptions;
+}
+
+const rootCommands = [
+  'auth',
+  'context',
+  'modules',
+  'tui',
+  'describe',
+  'update-self',
+  'list',
+  'get',
+  'create',
+  'update',
+  'run',
+];
+const commandAliases: Record<string, string[]> = {
+  login: ['servermon auth login'],
+  logout: ['servermon auth logout'],
+  status: ['servermon auth status'],
+};
+
+function editDistance(left: string, right: string) {
+  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= right.length; j++) {
+      const above = row[j];
+      row[j] = Math.min(
+        row[j] + 1,
+        row[j - 1] + 1,
+        diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
+      );
+      diagonal = above;
+    }
+  }
+  return row[right.length];
+}
+
+function unknownCommandError(args: string[]) {
+  let candidate: string | undefined;
+  let candidateIndex = -1;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === '--context' || arg === '--format') {
+      index++;
+      continue;
+    }
+    if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
+    if (!arg.startsWith('-')) {
+      candidate = arg.toLowerCase();
+      candidateIndex = index;
+      break;
+    }
+  }
+  if (!candidate)
+    return new CliError('INVALID_INPUT', 'Invalid command line. Run servermon --help.');
+  const child = args[candidateIndex + 1]?.toLowerCase();
+  const children: Record<string, string[]> = {
+    auth: ['login', 'status', 'logout'],
+    context: ['list'],
+  };
+  const childMatches = children[candidate]
+    ?.map((command) => ({ command, distance: editDistance(child ?? '', command) }))
+    .filter(
+      ({ command, distance }) =>
+        distance > 0 && distance <= Math.max(1, Math.floor(command.length / 3))
+    )
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 2)
+    .map(({ command }) => 'servermon ' + candidate + ' ' + command);
+  if (childMatches?.length) {
+    return new CliError(
+      'INVALID_INPUT',
+      'Unknown command under "' + candidate + '".',
+      childMatches
+    );
+  }
+  const matches = [
+    ...(commandAliases[candidate] ?? []),
+    ...getCliActionSuggestions(candidate),
+    ...rootCommands
+      .map((command) => ({ command, distance: editDistance(candidate, command) }))
+      .filter(({ command, distance }) => distance <= Math.max(1, Math.floor(command.length / 3)))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 3)
+      .map(({ command }) => 'servermon ' + command),
+  ].slice(0, 3);
+  if (matches.length) {
+    return new CliError('INVALID_INPUT', 'Unknown command "' + candidate + '".', matches);
+  }
+  return new CliError(
+    'INVALID_INPUT',
+    'Unknown command "' + candidate + '". Run servermon --help to see available commands.'
+  );
+}
+
+function missingArgumentMessage(args: string[]) {
+  const tokens: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === '--context' || arg === '--format') {
+      index++;
+      continue;
+    }
+    if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
+    if (!arg.startsWith('-')) tokens.push(arg);
+  }
+  const [command, subcommand] = tokens;
+  const usage: Record<string, string> = {
+    list: 'servermon list RESOURCE',
+    get: 'servermon get RESOURCE [ID]',
+    create: 'servermon create RESOURCE --input FILE',
+    update: 'servermon update RESOURCE [ID] --input FILE',
+    run: 'servermon run RESOURCE ACTION [ID]',
+    describe: 'servermon describe RESOURCE [ACTION]',
+  };
+  const path =
+    command === 'auth' && subcommand ? 'servermon auth ' + subcommand + ' --help' : usage[command];
+  return path
+    ? 'A required argument is missing. Usage: ' + path
+    : 'A required argument is missing. Run servermon COMMAND --help.';
 }
 
 function normalizeFilters(args: string[]) {
@@ -221,6 +349,28 @@ Examples:
     if (error instanceof CliError) throw error;
     if (!(error instanceof CommanderError)) throw error;
     if (error.exitCode === 0 && help) return { help };
+    if (error.code === 'commander.unknownCommand') throw unknownCommandError(args);
+    if (error.code === 'commander.unknownOption') {
+      let command: string | undefined;
+      for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+        if (arg === '--context' || arg === '--format') {
+          index++;
+          continue;
+        }
+        if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
+        if (!arg.startsWith('-')) {
+          command = arg;
+          break;
+        }
+      }
+      throw new CliError(
+        'INVALID_INPUT',
+        'Unknown option. Run servermon ' +
+          (command ? command + ' ' : '') +
+          '--help for accepted options.'
+      );
+    }
     if (error.code === 'commander.invalidArgument') {
       throw new CliError('INVALID_INPUT', 'Choose --format table or --format json.');
     }
@@ -228,14 +378,11 @@ Examples:
       error.code === 'commander.missingArgument' ||
       error.code === 'commander.optionMissingArgument'
     ) {
-      throw new CliError(
-        'INVALID_INPUT',
-        'A required argument is missing. Run servermon COMMAND --help.'
-      );
+      throw new CliError('INVALID_INPUT', missingArgumentMessage(args));
     }
   }
   // Keep one structured error in JSON mode and avoid echoing values from argv.
-  throw new CliError('INVALID_INPUT', 'Invalid command line. Run servermon --help.');
+  throw unknownCommandError(args);
 }
 
 export function checkOptions(args: CliArgs, allowed: readonly string[]) {

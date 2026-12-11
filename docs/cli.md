@@ -28,6 +28,13 @@ From a ServerMon source checkout with the project dependencies installed, run `.
 
 Use `servermon COMMAND --help` for command-specific options, such as `servermon auth login --help`.
 
+If a command, resource, or action is unknown, the CLI suggests close matches from its supported
+command and action catalog when it can identify them. For example, `servermon reboot` suggests
+`servermon run system reboot -y`, while misspelled resource or action names show the corrected
+command form. Suggestions include required inputs and confirmation flags; they are guidance only,
+and actions run only when you enter a suggested command. JSON errors expose suggestions in
+`error.fields` for agents.
+
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
 **Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Running or rerunning scripts, deleting a saved script, stopping a script run, reading run output, rebooting the host, and app deploy, rollback, and delete operations require Execute.

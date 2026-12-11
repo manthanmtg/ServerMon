@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { z } from 'zod';
-import { CLI_API_VERSION, CLI_CLIENT_VERSION, CliError } from '../lib/cli/contract';
+import {
+  CLI_API_VERSION,
+  CLI_CLIENT_VERSION,
+  CliError,
+  getCliResourceSuggestions,
+} from '../lib/cli/contract';
 import {
   buildCliInput,
   checkOptions,
@@ -108,7 +113,16 @@ async function discover(args: CliArgs, machine: boolean) {
   const resources = describeRunnerResources(response.data.resources);
   if (command === 'modules') return { ...response, data: resources };
   const entry = resources.find(({ name }) => name === resource);
-  if (!entry) throw new CliError('RESOURCE_UNKNOWN', 'Unknown resource. Run servermon modules.');
+  if (!entry) {
+    const suggestions = getCliResourceSuggestions(resource);
+    throw new CliError(
+      'RESOURCE_UNKNOWN',
+      suggestions.length
+        ? 'Unknown resource. Try one of the listed resource commands.'
+        : 'Unknown resource. Run servermon modules.',
+      suggestions
+    );
+  }
   if (!action) {
     const isRunner = entry.name === 'ai-runner' || entry.name.startsWith('ai-runner.');
     const data =
@@ -118,11 +132,54 @@ async function discover(args: CliArgs, machine: boolean) {
     return { ...response, data };
   }
   const descriptor = entry.actions.find(({ name }) => name === action);
-  if (!descriptor)
+  if (!descriptor) {
+    const distance = (left: string, right: string) => {
+      const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+      for (let i = 1; i <= left.length; i++) {
+        let diagonal = row[0];
+        row[0] = i;
+        for (let j = 1; j <= right.length; j++) {
+          const above = row[j];
+          row[j] = Math.min(
+            row[j] + 1,
+            row[j - 1] + 1,
+            diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
+          );
+          diagonal = above;
+        }
+      }
+      return row[right.length];
+    };
+    const suggestions = entry.actions
+      .map((available) => {
+        const aiUsage =
+          'usage' in available && typeof available.usage === 'string' ? available.usage : undefined;
+        const direct = ['list', 'get', 'create', 'update'].includes(available.name);
+        const usage =
+          aiUsage ??
+          (direct
+            ? 'servermon ' + available.name + ' ' + resource
+            : 'servermon run ' + resource + ' ' + available.name);
+        return {
+          name: available.name,
+          score:
+            1 -
+            distance(action, available.name) / Math.max(action.length, available.name.length, 1),
+          usage,
+        };
+      })
+      .filter(({ name, score }) => name.toLowerCase() !== action.toLowerCase() && score >= 0.55)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map(({ usage }) => usage);
     throw new CliError(
       'ACTION_UNKNOWN',
-      'Action unavailable. Run servermon describe ' + resource + ' to list authorized actions.'
+      suggestions.length
+        ? 'Action unavailable. Try one of the authorized commands.'
+        : 'Action unavailable. Run servermon describe ' + resource + ' to list authorized actions.',
+      suggestions
     );
+  }
   return { ...response, data: descriptor };
 }
 
@@ -298,9 +355,14 @@ async function main(argv: string[]) {
         }) + '\n'
       );
     } else {
+      const suggestions = fields?.filter((field) => field.startsWith('servermon '));
+      const otherFields = fields?.filter((field) => !field.startsWith('servermon '));
       process.stderr.write(
         escapeText(message) +
-          (fields?.length ? ' (' + escapeText(fields.join(', ')) + ')' : '') +
+          (suggestions?.length
+            ? '\n' + suggestions.map((suggestion) => '  Try: ' + escapeText(suggestion)).join('\n')
+            : '') +
+          (otherFields?.length ? ' (' + escapeText(otherFields.join(', ')) + ')' : '') +
           '\n'
       );
     }

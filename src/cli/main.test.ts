@@ -131,6 +131,67 @@ describe('servermon executable', () => {
     expect(JSON.parse(invalid.stderr).error.code).toBe('INVALID_INPUT');
   });
 
+  it('suggests valid commands for bare action names and misspelled CLI commands', async () => {
+    const reboot = await cli(['reboot', '--format=table']);
+    expect(reboot.exit).toBe(2);
+    expect(reboot.stdout).toBe('');
+    expect(reboot.stderr).toContain('Try: servermon run system reboot -y');
+
+    const machine = await cli(['reboot', '--format=json']);
+    expect(machine.exit).toBe(2);
+    const error = JSON.parse(machine.stderr).error;
+    expect(error.fields).toContain('servermon run system reboot -y');
+
+    const typo = await cli(['moduls', '--format=table']);
+    expect(typo.exit).toBe(2);
+    expect(typo.stderr).toContain('Try: servermon modules');
+
+    const unknown = await cli(['quux', '--format=table']);
+    expect(unknown.exit).toBe(2);
+    expect(unknown.stderr).toContain('servermon --help');
+
+    const deploy = await cli(['deploy', '--format=table']);
+    expect(deploy.exit).toBe(2);
+    expect(deploy.stderr).toContain('servermon run apps deploy SLUG -y');
+
+    const actionTypo = await cli(['run', 'system', 'reboto', '--format=json']);
+    expect(actionTypo.exit).toBe(2);
+    expect(JSON.parse(actionTypo.stderr).error.fields).toContain('servermon run system reboot -y');
+
+    const resourceTypo = await cli(['list', 'fleet.nodez', '--format=json']);
+    expect(resourceTypo.exit).toBe(2);
+    expect(JSON.parse(resourceTypo.stderr).error.fields).toContain('servermon list fleet.nodes');
+
+    const nestedTypo = await cli(['auth', 'logn', '--format=table']);
+    expect(nestedTypo.exit).toBe(2);
+    expect(nestedTypo.stderr).toContain('servermon auth login');
+  });
+
+  it('shows the expected usage when a command is missing required arguments', async () => {
+    const list = await cli(['list', '--format=table']);
+    expect(list.exit).toBe(2);
+    expect(list.stderr).toContain('Usage: servermon list RESOURCE');
+
+    const run = await cli(['run', 'system', '--format=json']);
+    expect(run.exit).toBe(2);
+    expect(JSON.parse(run.stderr).error.message).toContain(
+      'Usage: servermon run RESOURCE ACTION [ID]'
+    );
+  });
+
+  it('points invalid options to help for the selected command', async () => {
+    const result = await cli([
+      '--context',
+      'prod',
+      'list',
+      'fleet.nodes',
+      '--wat',
+      '--format=table',
+    ]);
+    expect(result.exit).toBe(2);
+    expect(result.stderr).toContain('servermon list --help');
+  });
+
   it('confirms AI Runner JSON launch and supports positional updates and output cursors', async () => {
     const origin = await instance('ai-runner-test', token);
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
@@ -241,6 +302,12 @@ describe('servermon executable', () => {
       usage: 'servermon run ai-runner.runs start --input FILE -y',
       exampleInput: { content: 'Summarize the test results.' },
     });
+
+    const typo = await cli(['describe', 'ai-runner.runs', 'strat'], '', env);
+    expect(typo.exit).toBe(2);
+    expect(JSON.parse(typo.stderr).error.fields).toContain(
+      'servermon run ai-runner.runs start --input FILE -y'
+    );
   });
 
   it('requires -y for system reboot and rejects confirmation on other commands', async () => {

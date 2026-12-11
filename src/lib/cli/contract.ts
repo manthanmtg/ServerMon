@@ -16,7 +16,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.4';
+export const CLI_CLIENT_VERSION = '0.1.5';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -676,12 +676,115 @@ const resources = [
 
 export function findCliAction(resource: string, action: string) {
   const entry = resources.find((candidate) => candidate.name === resource);
-  if (!entry) throw new CliError('RESOURCE_UNKNOWN', 'Unknown resource. Run servermon modules.');
+  if (!entry) {
+    const suggestions = getCliResourceSuggestions(resource);
+    throw new CliError(
+      'RESOURCE_UNKNOWN',
+      suggestions.length
+        ? 'Unknown resource. Try one of the listed resource commands.'
+        : 'Unknown resource. Run servermon modules.',
+      suggestions
+    );
+  }
   const descriptor = entry.actions.find((candidate) => candidate.name === action);
   if (!descriptor) {
-    throw new CliError('ACTION_UNKNOWN', 'Unknown action. Run servermon describe RESOURCE.');
+    const suggestions = getCliActionSuggestions(action, resource);
+    throw new CliError(
+      'ACTION_UNKNOWN',
+      suggestions.length
+        ? 'Unknown action for ' + resource + '. Try one of the listed commands.'
+        : 'Unknown action. Run servermon describe ' + resource + '.',
+      suggestions
+    );
   }
   return descriptor;
+}
+
+function distance(left: string, right: string) {
+  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= right.length; j++) {
+      const above = row[j];
+      row[j] = Math.min(
+        row[j] + 1,
+        row[j - 1] + 1,
+        diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
+      );
+      diagonal = above;
+    }
+  }
+  return row[right.length];
+}
+
+function actionUsage(
+  resource: (typeof resources)[number],
+  action: (typeof resources)[number]['actions'][number]
+) {
+  const direct = ['list', 'get', 'create', 'update'].includes(action.name);
+  const usage = direct
+    ? 'servermon ' + action.name + ' ' + resource.name
+    : 'servermon run ' + resource.name + ' ' + action.name;
+  const id = 'idField' in action ? ' ' + String(action.idField).toUpperCase() : '';
+  const needsInput =
+    ['create', 'update'].includes(action.name) ||
+    (action.key.startsWith('ai.') &&
+      ['validate', 'detect-git', 'bulk-update', 'launch', 'preview', 'import'].includes(
+        action.name
+      )) ||
+    action.key === 'ai.runs.start';
+  const input = needsInput ? ' --input FILE' : '';
+  const attachment = action.key === 'ai.attachments.upload' ? ' --file PATH' : '';
+  const requiresConfirmation =
+    ('confirmation' in action && action.confirmation === true) ||
+    [
+      'system.reboot',
+      'apps.deploy',
+      'apps.rollback',
+      'apps.delete',
+      'scripts.start',
+      'scripts.delete',
+      'scripts.runs.rerun',
+      'schedules.delete',
+    ].includes(action.key);
+  const confirm = requiresConfirmation ? ' -y' : '';
+  return usage + id + input + attachment + confirm;
+}
+
+export function getCliActionSuggestions(action: string, resourceName?: string) {
+  const candidates = resources.flatMap((resource) =>
+    resourceName && resource.name !== resourceName
+      ? []
+      : resource.actions.map((descriptor) => ({
+          name: descriptor.name,
+          score:
+            1 -
+            distance(action.toLowerCase(), descriptor.name.toLowerCase()) /
+              Math.max(action.length, descriptor.name.length, 1),
+          usage: actionUsage(resource, descriptor),
+        }))
+  );
+  return candidates
+    .filter(({ name, score }) => name.toLowerCase() === action.toLowerCase() || score >= 0.55)
+    .sort((a, b) => b.score - a.score || a.usage.localeCompare(b.usage))
+    .slice(0, 3)
+    .map(({ usage }) => usage);
+}
+
+export function getCliResourceSuggestions(resource: string) {
+  return resources
+    .map((entry) => ({
+      name: entry.name,
+      score:
+        1 -
+        distance(resource.toLowerCase(), entry.name.toLowerCase()) /
+          Math.max(resource.length, entry.name.length, 1),
+    }))
+    .filter(({ name, score }) => name.toLowerCase() === resource.toLowerCase() || score >= 0.65)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ name }) => 'servermon list ' + name);
 }
 
 export function getCliCapabilities(access: CliAccess) {
