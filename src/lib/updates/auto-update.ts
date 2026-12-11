@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { dirname } from 'node:path';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { systemUpdateService } from '@/lib/updates/system-service';
@@ -18,10 +18,25 @@ const DEFAULT_MAX_RETRIES = 1;
 const DEFAULT_SOURCE_REMOTE = 'origin';
 const DEFAULT_SOURCE_REF = 'main';
 
+export function isValidAutoUpdateTimezone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const TimeZ = z
   .string()
   .regex(/^([01]?\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm time')
   .transform(normalizeTime);
+
+export const AutoUpdateSchedulePatchZ = z.object({
+  enabled: z.boolean(),
+  time: TimeZ,
+  timezone: z.string().min(1).refine(isValidAutoUpdateTimezone, 'Invalid timezone'),
+});
 
 export const AutoUpdateSettingsZ = z.object({
   enabled: z.boolean().default(false),
@@ -137,7 +152,19 @@ async function loadServerMonInstallMetadata(): Promise<ServerMonInstallMetadata>
   return { installMode, repoDir, sourceRef };
 }
 
-export async function loadAutoUpdateSettings(
+const targetSaveQueues = new Map<LocalAutoUpdateTarget, Promise<unknown>>();
+
+function withTargetSaveLock<T>(target: LocalAutoUpdateTarget, fn: () => Promise<T>): Promise<T> {
+  const prev = targetSaveQueues.get(target) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  targetSaveQueues.set(
+    target,
+    next.catch(() => undefined)
+  );
+  return next;
+}
+
+async function loadAutoUpdateSettingsStrict(
   target: LocalAutoUpdateTarget = 'servermon'
 ): Promise<AutoUpdateSettings> {
   try {
@@ -145,9 +172,20 @@ export async function loadAutoUpdateSettings(
     const parsed = JSON.parse(raw) as unknown;
     return AutoUpdateSettingsZ.parse(parsed);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      log.warn('Failed to load local auto-update settings; using defaults', error);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return getDefaultAutoUpdateSettings();
     }
+    throw error;
+  }
+}
+
+export async function loadAutoUpdateSettings(
+  target: LocalAutoUpdateTarget = 'servermon'
+): Promise<AutoUpdateSettings> {
+  try {
+    return await loadAutoUpdateSettingsStrict(target);
+  } catch (error) {
+    log.warn('Failed to load local auto-update settings; using defaults', error);
     return getDefaultAutoUpdateSettings();
   }
 }
@@ -156,12 +194,16 @@ export async function saveAutoUpdateSettings(
   patch: Partial<AutoUpdateSettings>,
   target: LocalAutoUpdateTarget = 'servermon'
 ): Promise<AutoUpdateSettings> {
-  const current = await loadAutoUpdateSettings(target);
-  const next = AutoUpdateSettingsZ.parse({ ...current, ...patch });
-  const path = getAutoUpdateConfigPath(target);
-  await mkdir(dirname(path), { recursive: true, mode: 0o755 });
-  await writeFile(path, JSON.stringify(next, null, 2) + '\n', { mode: 0o644 });
-  return next;
+  return withTargetSaveLock(target, async () => {
+    const current = await loadAutoUpdateSettingsStrict(target);
+    const next = AutoUpdateSettingsZ.parse({ ...current, ...patch });
+    const path = getAutoUpdateConfigPath(target);
+    await mkdir(dirname(path), { recursive: true, mode: 0o755 });
+    const tmpPath = `${path}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}`;
+    await writeFile(tmpPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o644 });
+    await rename(tmpPath, path);
+    return next;
+  });
 }
 
 export function getAutoUpdateScheduleState(
@@ -268,10 +310,17 @@ export async function runLocalAutoUpdateOnce(
     const active = await systemUpdateService.getUpdateRunDetails(settings.activeRunId);
     activeRunStillRunning = active?.status === 'running';
     if (!activeRunStillRunning) {
+      const nextStatus = active?.status === 'unknown' ? 'failed' : active?.status;
       settings = await saveAutoUpdateSettings(
         {
           activeRunId: undefined,
-          lastRunStatus: active?.status,
+          lastRunStatus: nextStatus,
+          ...(active?.status === 'unknown'
+            ? {
+                lastRunAt: active.finishedAt ?? now.toISOString(),
+                lastRunMessage: 'Update outcome could not be verified',
+              }
+            : {}),
         },
         target
       );
@@ -285,15 +334,6 @@ export async function runLocalAutoUpdateOnce(
       reason: decision.reason,
       scheduledDate: decision.scheduledDate,
     };
-  }
-
-  if (decision.kind === 'catch-up') {
-    settings = await saveAutoUpdateSettings(
-      {
-        lastCatchUpDateAttempted: decision.scheduledDate,
-      },
-      target
-    );
   }
 
   if (target === 'agent') {
@@ -360,8 +400,18 @@ async function runServerMonAutoUpdate(
   const launched = await systemUpdateService.triggerUpdate({ trigger: 'scheduled' });
 
   if (!launched.success) {
+    if ('status' in launched && launched.status === 'busy') {
+      return {
+        launched: false,
+        reason: 'busy',
+        scheduledDate: decision.scheduledDate,
+      };
+    }
     await saveAutoUpdateSettings(
       {
+        ...(decision.kind === 'catch-up'
+          ? { lastCatchUpDateAttempted: decision.scheduledDate }
+          : {}),
         lastRunStatus: 'failed',
         lastRunAt: now.toISOString(),
         lastRunMessage: launched.message,
@@ -377,6 +427,7 @@ async function runServerMonAutoUpdate(
 
   await saveAutoUpdateSettings(
     {
+      ...(decision.kind === 'catch-up' ? { lastCatchUpDateAttempted: decision.scheduledDate } : {}),
       activeRunId: launched.runId,
       lastScheduledDateLaunched: decision.scheduledDate,
       lastRunStatus: 'running',
@@ -467,8 +518,18 @@ async function runAgentAutoUpdate(
 
   const launched = await systemUpdateService.triggerAgentUpdate({ trigger: 'scheduled' });
   if (!launched.success) {
+    if ('status' in launched && launched.status === 'busy') {
+      return {
+        launched: false,
+        reason: 'busy',
+        scheduledDate: decision.scheduledDate,
+      };
+    }
     await saveAutoUpdateSettings(
       {
+        ...(decision.kind === 'catch-up'
+          ? { lastCatchUpDateAttempted: decision.scheduledDate }
+          : {}),
         lastRunStatus: 'failed',
         lastRunAt: now.toISOString(),
         lastRunMessage: launched.message,
@@ -484,6 +545,7 @@ async function runAgentAutoUpdate(
 
   await saveAutoUpdateSettings(
     {
+      ...(decision.kind === 'catch-up' ? { lastCatchUpDateAttempted: decision.scheduledDate } : {}),
       activeRunId: launched.runId,
       lastScheduledDateLaunched: decision.scheduledDate,
       lastRunStatus: 'running',

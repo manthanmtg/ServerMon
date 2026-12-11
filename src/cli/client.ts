@@ -34,7 +34,13 @@ export async function cliRequest(
       },
       body: input === undefined ? undefined : JSON.stringify(input),
     });
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) {
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      const aborted = new Error('Aborted');
+      aborted.name = 'AbortError';
+      throw aborted;
+    }
     throw new CliError('TRANSPORT_ERROR', 'Could not reach the ServerMon instance.');
   }
   const body: unknown = await response.json().catch(() => undefined);

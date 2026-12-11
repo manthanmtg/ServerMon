@@ -28,6 +28,8 @@ interface CliOptions {
   file?: string[];
   idempotencyKey?: string;
   check?: boolean;
+  time?: string;
+  timezone?: string;
 }
 
 export interface CliArgs {
@@ -42,6 +44,7 @@ const rootCommands = [
   'tui',
   'describe',
   'update-self',
+  'updates',
   'list',
   'get',
   'create',
@@ -94,6 +97,7 @@ function unknownCommandError(args: string[]) {
   const children: Record<string, string[]> = {
     auth: ['login', 'status', 'logout'],
     context: ['list'],
+    updates: ['status', 'start', 'history', 'show', 'wait', 'logs', 'schedule'],
   };
   const childMatches = children[candidate]
     ?.map((command) => ({ command, distance: editDistance(child ?? '', command) }))
@@ -151,7 +155,11 @@ function missingArgumentMessage(args: string[]) {
     describe: 'servermon describe RESOURCE [ACTION]',
   };
   const path =
-    command === 'auth' && subcommand ? 'servermon auth ' + subcommand + ' --help' : usage[command];
+    command === 'auth' && subcommand
+      ? 'servermon auth ' + subcommand + ' --help'
+      : command === 'updates' && subcommand
+        ? 'servermon updates ' + subcommand + ' --help'
+        : usage[command];
   return path
     ? 'A required argument is missing. Usage: ' + path
     : 'A required argument is missing. Run servermon COMMAND --help.';
@@ -213,14 +221,14 @@ export function parseCliArguments(args: string[]): CliArgs | { help: string } {
     });
   }
 
-  function action(parent: Command, syntax: string, description: string, group?: string) {
+  function action(parent: Command, syntax: string, description: string, ...groups: string[]) {
     return parent
       .command(syntax)
       .description(description)
       .action(function (this: Command) {
         const operands = this.processedArgs.filter((value: unknown) => typeof value === 'string');
         invocation = {
-          positionals: [...(group ? [group] : []), this.name(), ...operands],
+          positionals: [...groups, this.name(), ...operands],
           values: this.optsWithGlobals<CliOptions>(),
         };
       });
@@ -250,7 +258,11 @@ Examples:
   servermon --context prod run script-runner.scripts start "$script_id" -y
   servermon --context prod run ai-runner.runs start --input task.json -y
   servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600
-  servermon --context prod run ai-runner.runs output "$run_id" --follow`
+  servermon --context prod run ai-runner.runs output "$run_id" --follow
+  servermon --context prod updates status
+  servermon --context prod updates start app --yes
+  servermon --context prod updates start agent --yes
+  servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes`
   );
 
   const auth = program.command('auth').description('Manage CLI credentials.');
@@ -278,9 +290,86 @@ Examples:
   const updateSelf = action(
     program,
     'update-self',
-    'Update the installed CLI from the connected server.'
+    'Update the installed CLI client from the connected server.'
   );
   add(updateSelf, new Option('--check', 'Report the available version without installing.'));
+
+  const updates = program
+    .command('updates')
+    .description('Inspect and manage ServerMon app and local agent updates.');
+  updates.action(function (this: Command) {
+    invocation = {
+      positionals: ['updates'],
+      values: this.optsWithGlobals<CliOptions>(),
+    };
+  });
+  updates.addHelpText(
+    'after',
+    `
+Examples:
+  servermon updates
+  servermon --context prod updates status app
+  servermon --context prod updates status agent --format json
+  servermon --context prod updates start app --yes
+  servermon --context prod updates start agent --yes
+  servermon --context prod updates wait "$run_id" --timeout 900
+  servermon --context prod updates logs "$run_id"
+  servermon --context prod updates history app --limit 20
+  servermon --context prod updates schedule show
+  servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
+  servermon --context prod updates schedule disable agent --yes`
+  );
+  action(updates, 'status [target]', 'Show readiness, schedule state, and latest run.', 'updates');
+  const updatesStart = action(
+    updates,
+    'start <target>',
+    'Launch the configured updater for app or agent.',
+    'updates'
+  );
+  add(updatesStart, new Option('-y, --yes', 'Confirm launching the update.'));
+  const updatesHistory = action(
+    updates,
+    'history [target]',
+    'List local app and agent update history.',
+    'updates'
+  );
+  add(updatesHistory, new Option('--limit <count>', 'Set the maximum number of results (1-50).'));
+  add(updatesHistory, new Option('--cursor <cursor>', 'Continue from the previous page.'));
+  action(updates, 'show <run-id>', 'Show one update run.', 'updates');
+  const updatesWait = action(
+    updates,
+    'wait <run-id>',
+    'Poll an update run until it reaches a terminal state.',
+    'updates'
+  );
+  add(
+    updatesWait,
+    new Option('--timeout <seconds>', 'Maximum seconds to wait (1-3600, default 900).')
+  );
+  action(updates, 'logs <run-id>', 'Print a bounded log snapshot for an update run.', 'updates');
+
+  const updatesSchedule = updates
+    .command('schedule')
+    .description('Inspect and manage daily auto-update schedules.');
+  action(updatesSchedule, 'show [target]', 'Show daily schedules.', 'updates', 'schedule');
+  const scheduleSet = action(
+    updatesSchedule,
+    'set <target>',
+    'Set and enable a daily auto-update schedule.',
+    'updates',
+    'schedule'
+  );
+  add(scheduleSet, new Option('--time <HH:mm>', 'Daily run time in 24-hour HH:mm format.'));
+  add(scheduleSet, new Option('--timezone <zone>', 'IANA timezone name (e.g. Asia/Kolkata).'));
+  add(scheduleSet, new Option('-y, --yes', 'Confirm saving the schedule.'));
+  const scheduleDisable = action(
+    updatesSchedule,
+    'disable <target>',
+    'Disable future automatic launches.',
+    'updates',
+    'schedule'
+  );
+  add(scheduleDisable, new Option('-y, --yes', 'Confirm disabling the schedule.'));
 
   const inputOption = () =>
     new Option('--input <file>', 'Read a JSON object from a file or - for stdin.');

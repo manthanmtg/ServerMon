@@ -10,6 +10,15 @@ export function escapeText(text: string) {
   }).join('');
 }
 
+export function escapeMultilineText(text: string) {
+  const normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', ' ');
+  return Array.from(normalized, (char) => {
+    if (char === '\n') return '\n';
+    const code = char.charCodeAt(0);
+    return code < 32 || (code >= 127 && code <= 159) ? ' ' : char;
+  }).join('');
+}
+
 function renderValue(value: unknown) {
   if (value === null || value === undefined) return '—';
   return escapeText(typeof value === 'object' ? JSON.stringify(value) : String(value));

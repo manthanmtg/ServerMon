@@ -1,0 +1,176 @@
+/** @vitest-environment node */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { parseCliArguments } from './arguments';
+import { escapeMultilineText } from './terminal';
+import { invokeServermonUpdates, renderUpdatesHuman } from './servermon-updates';
+
+const mockCliRequest = vi.fn();
+const mockResolveCredentials = vi.fn();
+
+vi.mock('./client', () => ({
+  cliRequest: (...args: unknown[]) => mockCliRequest(...args),
+}));
+
+vi.mock('./contexts', () => ({
+  defaultContext: 'default',
+  resolveCredentials: (...args: unknown[]) => mockResolveCredentials(...args),
+}));
+
+describe('servermon updates CLI', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockResolveCredentials.mockResolvedValue({
+      server: 'https://servermon.example.com',
+      token: 'servermon_pat_test',
+      source: 'context',
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('provides offline help for updates and nested schedule commands', () => {
+    const rootHelp = parseCliArguments(['updates', '--help']);
+    expect('help' in rootHelp && rootHelp.help).toContain('start [options] <target>');
+    expect('help' in rootHelp && rootHelp.help).toContain('--context prod');
+
+    const scheduleHelp = parseCliArguments(['updates', 'schedule', '--help']);
+    expect('help' in scheduleHelp && scheduleHelp.help).toContain('set [options] <target>');
+    expect(mockCliRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown targets, missing confirmation, and invalid timeouts locally with zero requests', async () => {
+    const badTarget = parseCliArguments(['updates', 'start', 'db', '--yes']);
+    if ('help' in badTarget) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(badTarget, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const missingConfirm = parseCliArguments(['updates', 'start', 'app']);
+    if ('help' in missingConfirm) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(missingConfirm, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const badTimeout = parseCliArguments([
+      'updates',
+      'wait',
+      '11111111-1111-4111-8111-111111111111',
+      '--timeout',
+      '9999',
+    ]);
+    if ('help' in badTimeout) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(badTimeout, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    expect(mockCliRequest).not.toHaveBeenCalled();
+  });
+
+  it('sends one start POST and prints show/wait guidance on transport loss', async () => {
+    const { CliError } = await import('../lib/cli/contract');
+    mockCliRequest.mockRejectedValueOnce(new CliError('TRANSPORT_ERROR', 'Connection reset'));
+
+    const args = parseCliArguments(['--context', 'prod', 'updates', 'start', 'app', '--yes']);
+    if ('help' in args) throw new Error('Expected args');
+
+    await expect(invokeServermonUpdates(args, false)).rejects.toMatchObject({
+      code: 'TRANSPORT_ERROR',
+      fields: [
+        expect.stringContaining('servermon --context prod updates show '),
+        expect.stringContaining('servermon --context prod updates wait '),
+      ],
+    });
+    expect(mockCliRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('escapes terminal control characters in logs while preserving newlines', () => {
+    const raw = 'line1\x1b[31mred\x1b[0m\r\nline2\rline3\x07\n';
+    const escaped = escapeMultilineText(raw);
+    expect(escaped).not.toContain('\x1b');
+    expect(escaped).not.toContain('\r');
+    expect(escaped).not.toContain('\x07');
+    expect(escaped).toContain('line1 [31mred [0m\nline2 line3 \n');
+  });
+
+  it('renders narrow-width status and unverified completed runs clearly', () => {
+    const args = parseCliArguments(['updates', 'status']);
+    if ('help' in args) throw new Error('Expected args');
+    const output = renderUpdatesHuman(
+      args,
+      [
+        {
+          target: 'servermon',
+          ready: true,
+          installed: true,
+          state: 'ready',
+          reason: null,
+          installMode: 'source',
+          versionTarget: null,
+          schedule: {
+            target: 'servermon',
+            enabled: true,
+            time: '03:00',
+            timezone: 'UTC',
+            nextRunAt: '2026-01-02T03:00:00.000Z',
+            lastRunStatus: null,
+            lastRunAt: null,
+          },
+          latestRun: {
+            runId: '1712345678901',
+            target: 'servermon',
+            trigger: 'manual',
+            status: 'completed',
+            startedAt: '2026-01-01T03:00:00.000Z',
+            finishedAt: '2026-01-01T03:01:00.000Z',
+            exitCode: null,
+          },
+        },
+      ],
+      40
+    );
+    expect(output).toContain('ServerMon app');
+    expect(output).toContain('Ready');
+    expect(output).toContain('Completed (unverified)');
+  });
+
+  it('retries transient transport errors during wait and exits non-zero on failure', async () => {
+    const { CliError } = await import('../lib/cli/contract');
+    const runId = '77777777-7777-4777-8777-777777777777';
+    mockCliRequest
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          runId,
+          target: 'servermon',
+          trigger: 'manual',
+          status: 'running',
+          startedAt: '2026-01-01T00:00:00.000Z',
+          finishedAt: null,
+          exitCode: null,
+        },
+        meta: { apiVersion: 1, requestId: 'r1' },
+      })
+      .mockRejectedValueOnce(new CliError('TRANSPORT_ERROR', 'Restarting'))
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          runId,
+          target: 'servermon',
+          trigger: 'manual',
+          status: 'completed',
+          startedAt: '2026-01-01T00:00:00.000Z',
+          finishedAt: '2026-01-01T00:01:00.000Z',
+          exitCode: 0,
+        },
+        meta: { apiVersion: 1, requestId: 'r2' },
+      });
+
+    const args = parseCliArguments(['updates', 'wait', runId, '--timeout', '30']);
+    if ('help' in args) throw new Error('Expected args');
+    const result = await invokeServermonUpdates(args, true);
+    expect(result.data).toMatchObject({ runId, status: 'completed', exitCode: 0 });
+    expect(mockCliRequest).toHaveBeenCalledTimes(3);
+  });
+});

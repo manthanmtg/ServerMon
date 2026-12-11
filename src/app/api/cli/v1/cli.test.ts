@@ -532,6 +532,7 @@ describe('CLI v1 API', () => {
       'ai-runner.autoflows',
       'ai-runner.settings',
       'ai-runner.bundle',
+      'servermon.updates',
     ]);
     scripts.list.mockResolvedValue({ data: [{ title: 'Disk usage' }], nextCursor: null });
     expect(await (await action('script-runner.scripts', 'list', '{}')).json()).toMatchObject({

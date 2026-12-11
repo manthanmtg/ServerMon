@@ -155,6 +155,24 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
       const data = await res.json();
 
       if (!res.ok || !data.success) {
+        if (res.status === 409) {
+          toast({
+            title: data.status === 'busy' ? 'Update already in progress' : 'Update unavailable',
+            description: data.error || 'Another update is currently running.',
+            variant: 'destructive',
+          });
+          return;
+        }
+        if (res.status === 503 || data.status === 'uncertain') {
+          toast({
+            title: 'Update outcome uncertain',
+            description: data.runId
+              ? `${data.error || 'Timed out waiting for admission.'} Run ID: ${data.runId}`
+              : data.error || 'Timed out waiting for update admission.',
+            variant: 'destructive',
+          });
+          return;
+        }
         throw new Error(data.error || 'Failed to trigger update');
       }
 

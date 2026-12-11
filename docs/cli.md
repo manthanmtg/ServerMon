@@ -251,6 +251,38 @@ servermon update-self --check    # report only
 
 If a CLI older than 0.1.4 reports that the downloaded bundle did not run correctly, run the [install one-liner](#install) once to get the fixed updater. The installer preserves saved contexts and tokens.
 
+## ServerMon app and agent updates
+
+`servermon updates` manages updates for the **ServerMon app** (`app`) and the colocated **Local agent** (`agent`) on the selected hub. (Use `servermon update-self` to update the CLI client itself.)
+
+### Permissions and platform limits
+
+- **Read** covers `updates` / `updates status`, `updates history`, `updates show`, and `updates schedule show`.
+- **Execute** covers `updates start`, `updates logs`, `updates schedule set`, and `updates schedule disable` because starting updates or configuring daily schedules can install host code, and update logs may contain sensitive output.
+- For the full workflow (`start` followed by `wait` and `logs`), issue a token with both **Read** and **Execute**.
+- Managed CLI updates require a Linux systemd installation with `systemd-run` and `scripts/run-managed-update.sh`. On hosts without the managed updater, `updates status` explains the limitation and `updates start` fails with `UPDATE_UNAVAILABLE` (exit 6).
+
+### Commands and restart recovery
+
+```sh
+servermon --context prod updates status
+servermon --context prod updates start app --yes
+servermon --context prod updates start agent --yes
+servermon --context prod updates wait "$run_id" --timeout 900
+servermon --context prod updates logs "$run_id"
+servermon --context prod updates history app --limit 20
+servermon --context prod updates show "$run_id"
+servermon --context prod updates schedule show
+servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
+servermon --context prod updates schedule disable agent --yes
+```
+
+An app update may briefly restart the ServerMon hub, and an agent update may briefly interrupt agent reporting:
+
+- `updates start` issues one request with a client-generated run ID and prints the `wait` and `logs` commands. If the connection drops after submitting, it prints the `show` and `wait` commands for the same context without re-submitting.
+- `updates wait` polls every 2 seconds (default timeout 900s, range 1–3600s) and retries transient transport failures up to the deadline. Pressing `Ctrl+C` exits with 130 and leaves the server-side update running.
+- Outcomes are reconciled on disk independently of the hub process. Only a verified exit code `0` completes `wait` with exit 0; failures return `UPDATE_FAILED` (exit 6), and missing durable outcomes return `UPDATE_OUTCOME_UNKNOWN` (exit 9).
+
 ## AI Runner
 
 AI Runner uses the same ServerMon token and context as every other CLI resource. Read covers run status and stored configuration. Write covers configuration changes. Execute covers launches, cancellations, captured output, complete profile details, and bundle export. Discover the actions your token can use with `servermon modules`, and use `servermon describe RESOURCE ACTION --format json` for command usage, inputs, permissions, and confirmation requirements. `describe ai-runner.runs` shows the available commands in a terminal table. JSON discovery includes the same commands and identifies `wait` as a client-only action.
@@ -293,11 +325,11 @@ Use `-y` for launches, profile tests, deletes, and bundle import. Start a saved 
 
 Every CLI action declares exactly one of three global permissions, and the same rulebook applies to every resource — no module has special grants:
 
-| Scope       | Covers                                                                                                                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Read**    | Observing host and service state: health, fleet nodes, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything. |
-| **Write**   | Modifying stored records: script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                              |
-| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, and reading captured run or endpoint-execution output.              |
+| Scope       | Covers                                                                                                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read**    | Observing host and service state: health, fleet nodes, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything.                                                     |
+| **Write**   | Modifying stored records: script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                                                                                  |
+| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, ServerMon app/agent update start, schedule set/disable, and reading captured run, update, or endpoint-execution output. |
 
 The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 

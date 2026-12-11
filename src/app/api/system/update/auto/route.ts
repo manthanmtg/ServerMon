@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { ZodError, z } from 'zod';
+import { ZodError } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 import {
+  AutoUpdateSchedulePatchZ,
   getAutoUpdateScheduleState,
   loadAutoUpdateSettings,
   saveAutoUpdateSettings,
@@ -12,12 +13,6 @@ import type { LocalAutoUpdateTarget } from '@/types/updates';
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:system:update:auto');
-
-const PatchZ = z.object({
-  enabled: z.boolean(),
-  time: z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/),
-  timezone: z.string().min(1).refine(isValidTimezone, 'Invalid timezone'),
-});
 
 export async function GET(request?: Request) {
   try {
@@ -47,7 +42,7 @@ export async function PATCH(request: Request) {
     }
 
     const target = getAutoUpdateTarget(request);
-    const parsed = PatchZ.parse(await request.json());
+    const parsed = AutoUpdateSchedulePatchZ.parse(await request.json());
     const settings = await saveAutoUpdateSettings(parsed, target);
     const schedule = getAutoUpdateScheduleState(settings);
     return NextResponse.json({ settings, schedule, type: target });
@@ -67,13 +62,4 @@ function getAutoUpdateTarget(request?: Request): LocalAutoUpdateTarget {
   if (!request) return 'servermon';
   const type = new URL(request.url).searchParams.get('type');
   return type === 'agent' ? 'agent' : 'servermon';
-}
-
-function isValidTimezone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date());
-    return true;
-  } catch {
-    return false;
-  }
 }

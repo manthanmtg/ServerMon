@@ -14,11 +14,17 @@ const {
 }));
 
 vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
-vi.mock('@/lib/updates/auto-update', () => ({
-  loadAutoUpdateSettings: mockLoadAutoUpdateSettings,
-  saveAutoUpdateSettings: mockSaveAutoUpdateSettings,
-  getAutoUpdateScheduleState: mockGetAutoUpdateScheduleState,
-}));
+vi.mock('@/lib/updates/auto-update', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/updates/auto-update')>(
+    '@/lib/updates/auto-update'
+  );
+  return {
+    ...actual,
+    loadAutoUpdateSettings: mockLoadAutoUpdateSettings,
+    saveAutoUpdateSettings: mockSaveAutoUpdateSettings,
+    getAutoUpdateScheduleState: mockGetAutoUpdateScheduleState,
+  };
+});
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));

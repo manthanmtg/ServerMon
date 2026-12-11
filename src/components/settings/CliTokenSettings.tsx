@@ -87,7 +87,16 @@ function cliHelpSections(info: InstallInfo | null, origin: string): CommandSecti
       ],
     },
     {
-      title: 'Update',
+      title: 'ServerMon updates',
+      commands: [
+        'servermon updates status',
+        'servermon updates start app --yes',
+        'servermon updates wait <run-id>',
+        'servermon updates schedule set app --time 03:00 --timezone UTC --yes',
+      ],
+    },
+    {
+      title: 'Update CLI client',
       commands: ['servermon update-self', 'servermon --version'],
     },
     {
@@ -167,8 +176,11 @@ function CliHelpModal({
         ))}
         <p className="border-t border-border pt-3 text-xs text-muted-foreground">
           Create a token here first — every CLI action declares read, write, or execute and the
-          server rejects anything the token lacks. Actions that trigger host work need{' '}
-          <code>-y</code>. Full guide: <code>docs/cli.md</code> in the repository.
+          server rejects anything the token lacks. Execute authorizes host work including starting
+          ServerMon app/agent updates, reading update logs, configuring daily auto-update schedules,
+          rebooting the host, and running scripts or app deployments. Actions that trigger host work
+          need <code>-y</code> / <code>--yes</code>. Full guide: <code>docs/cli.md</code> in the
+          repository.
         </p>
       </div>
     </Dialog>

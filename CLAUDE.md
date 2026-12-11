@@ -195,7 +195,8 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/` — application source (see sub-index below)
 - `e2e/` — Playwright end-to-end specs
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
-- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, and `update-self` verified in-place upgrades
+- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
+- `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, and AI Runner reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 
@@ -404,7 +405,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/models/` — Users & Settings models: User, BrandSettings, QuickAccessSettings, FileBrowserSettings, UpdateHistory, AnalyticsEvent
 - `src/modules/users/` — Users & Permissions module definition and UI for managing system users, SSH access, sudo privileges, and ServerMon web access controls
-- `src/modules/updates/`, `src/lib/updates/` — System Updates module definition, UI, and host-level update discovery, scheduling, and package manager integration
+- `src/modules/updates/`, `src/lib/updates/`, `scripts/run-managed-update.sh` — System Updates module definition, UI, host-level update discovery, managed update wrapper (`run-managed-update.sh`), run ID validation (`run-id.ts`), scheduling, and package manager integration
 - `src/app/api/modules/users/`, `src/app/api/modules/updates/`, `src/app/api/settings/` — API routes for users, system updates, and global settings (branding, quick-access)
 - `src/lib/passkey-utils.ts`, `src/lib/auth-utils.ts` — Utility functions for WebAuthn passkey registration/authentication and general JWT/session auth logic
 - `src/lib/analytics.ts` — Internal analytics event tracking and persistence logic

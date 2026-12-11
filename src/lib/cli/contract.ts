@@ -16,7 +16,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.5';
+export const CLI_CLIENT_VERSION = '0.1.6';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -261,6 +261,132 @@ export const cliPermissionContract = {
     'Every action declares exactly one scope. A token carries any subset of the three permissions. A missing permission returns INSUFFICIENT_SCOPE (HTTP 403, exit 4), and discovery hides actions the token cannot use.',
   modules: 'No module has special permissions; the same three scopes apply to every resource.',
 } as const;
+
+const localUpdateTarget = z.enum(['servermon', 'agent']);
+const updateRunLookupId = z
+  .string()
+  .regex(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{1,20})$/i)
+  .transform((value) => (/^[0-9]+$/.test(value) ? value : value.toLowerCase()));
+const updateScheduleTime = z
+  .string()
+  .regex(/^([01]?\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm time')
+  .transform((value) => {
+    const [hour, minute] = value.split(':');
+    return `${String(Number(hour)).padStart(2, '0')}:${String(Number(minute)).padStart(2, '0')}`;
+  });
+const updateScheduleTimezone = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((value) => isNamedTimeZone(value), 'Invalid timezone');
+
+const servermonUpdatesStatusInput = z.strictObject({
+  target: localUpdateTarget.optional(),
+});
+const servermonUpdatesStartInput = z.strictObject({
+  target: localUpdateTarget,
+  runId: uuid,
+  confirm: z.literal(true).describe('Explicit confirmation to start a local update'),
+});
+const servermonUpdatesHistoryInput = z.strictObject({
+  target: localUpdateTarget.optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).max(1024).optional(),
+});
+const servermonUpdatesRunInput = z.strictObject({
+  runId: updateRunLookupId,
+});
+const servermonUpdatesScheduleShowInput = z.strictObject({
+  target: localUpdateTarget.optional(),
+});
+const servermonUpdatesScheduleSetInput = z.strictObject({
+  target: localUpdateTarget,
+  time: updateScheduleTime,
+  timezone: updateScheduleTimezone,
+  confirm: z.literal(true).describe('Explicit confirmation to update the daily update schedule'),
+});
+const servermonUpdatesScheduleDisableInput = z.strictObject({
+  target: localUpdateTarget,
+  confirm: z.literal(true).describe('Explicit confirmation to disable the daily update schedule'),
+});
+
+export const servermonUpdatesResources = [
+  {
+    name: 'servermon.updates',
+    description: 'ServerMon app and local agent updates and daily schedules',
+    actions: [
+      {
+        name: 'status',
+        key: 'updates.status',
+        scope: 'read',
+        description: 'Inspect readiness, schedule state, and latest run for app and local agent',
+        usage: 'servermon updates status [app|agent]',
+        schema: servermonUpdatesStatusInput,
+      },
+      {
+        name: 'start',
+        key: 'updates.start',
+        scope: 'execute',
+        description: 'Start a managed ServerMon app or local agent update',
+        usage: 'servermon updates start <app|agent> --yes',
+        confirmation: true,
+        schema: servermonUpdatesStartInput,
+      },
+      {
+        name: 'history',
+        key: 'updates.history',
+        scope: 'read',
+        description: 'List local ServerMon app and agent update history',
+        usage: 'servermon updates history [app|agent] [--limit N] [--cursor CURSOR]',
+        schema: servermonUpdatesHistoryInput,
+      },
+      {
+        name: 'show',
+        key: 'updates.show',
+        scope: 'read',
+        description: 'Show one local ServerMon app or agent update run',
+        usage: 'servermon updates show <run-id>',
+        idField: 'runId',
+        schema: servermonUpdatesRunInput,
+      },
+      {
+        name: 'logs',
+        key: 'updates.logs',
+        scope: 'execute',
+        description: 'Read a bounded log snapshot for a local ServerMon app or agent update run',
+        usage: 'servermon updates logs <run-id>',
+        idField: 'runId',
+        schema: servermonUpdatesRunInput,
+      },
+      {
+        name: 'schedule-show',
+        key: 'updates.schedule-show',
+        scope: 'read',
+        description: 'Show daily auto-update schedules for app or local agent',
+        usage: 'servermon updates schedule show [app|agent]',
+        schema: servermonUpdatesScheduleShowInput,
+      },
+      {
+        name: 'schedule-set',
+        key: 'updates.schedule-set',
+        scope: 'execute',
+        description: 'Set and enable the daily auto-update schedule for app or local agent',
+        usage: 'servermon updates schedule set <app|agent> --time HH:mm --timezone ZONE --yes',
+        confirmation: true,
+        schema: servermonUpdatesScheduleSetInput,
+      },
+      {
+        name: 'schedule-disable',
+        key: 'updates.schedule-disable',
+        scope: 'execute',
+        description: 'Disable the daily auto-update schedule for app or local agent',
+        usage: 'servermon updates schedule disable <app|agent> --yes',
+        confirmation: true,
+        schema: servermonUpdatesScheduleDisableInput,
+      },
+    ],
+  },
+] as const;
 
 const resources = [
   {
@@ -672,6 +798,7 @@ const resources = [
     ],
   },
   ...aiRunnerResources,
+  ...servermonUpdatesResources,
 ] as const;
 
 export function findCliAction(resource: string, action: string) {
@@ -722,6 +849,9 @@ function actionUsage(
   resource: (typeof resources)[number],
   action: (typeof resources)[number]['actions'][number]
 ) {
+  if ('usage' in action && typeof action.usage === 'string') {
+    return action.usage;
+  }
   const direct = ['list', 'get', 'create', 'update'].includes(action.name);
   const usage = direct
     ? 'servermon ' + action.name + ' ' + resource.name
@@ -801,6 +931,7 @@ export function getCliCapabilities(access: CliAccess) {
           ...('filters' in action && { filters: action.filters }),
           ...('idField' in action && { idField: action.idField }),
           ...('confirmation' in action && { confirmation: action.confirmation }),
+          ...('usage' in action && { usage: action.usage }),
           ...('inputLimit' in action && { inputLimit: action.inputLimit }),
           inputSchema: z.toJSONSchema(action.schema, { io: 'input' }),
         }));
@@ -818,6 +949,10 @@ const errorStatuses = {
   INSUFFICIENT_SCOPE: [403, 4],
   RECORD_NOT_FOUND: [404, 5],
   CONFLICT: [409, 6],
+  UPDATE_UNAVAILABLE: [409, 6],
+  UPDATE_FAILED: [409, 6],
+  UPDATE_OUTCOME_UNKNOWN: [503, 9],
+  UPDATE_WAIT_TIMEOUT: [503, 9],
   CHECKSUM_MISMATCH: [502, 8],
   CLI_DISABLED: [404, 8],
   INCOMPATIBLE_VERSION: [426, 8],

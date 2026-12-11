@@ -29,6 +29,7 @@ import {
 import { escapeText, renderResult } from './terminal';
 import { runUpdateSelf } from './update';
 import { describeRunnerResources, followAiRunnerOutput, invokeAiRunner } from './ai-runner';
+import { invokeServermonUpdates, renderUpdatesHuman } from './servermon-updates';
 
 function localMeta(requestId: string = randomUUID()) {
   return { apiVersion: CLI_API_VERSION, requestId };
@@ -211,6 +212,8 @@ async function execute(args: CliArgs, machine: boolean) {
       checkOptions(args, ['check']);
       return localResult(await runUpdateSelf(args, machine));
     }
+    case 'updates':
+      return invokeServermonUpdates(args, machine);
     case 'list':
     case 'get':
     case 'update':
@@ -318,6 +321,15 @@ async function main(argv: string[]) {
     const result = await execute(args, machine);
     if (machine) {
       process.stdout.write(JSON.stringify(result) + '\n');
+    } else if (args.positionals[0] === 'updates') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderUpdatesHuman(args, result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
     } else {
       const data =
         args.positionals[0] === 'modules'

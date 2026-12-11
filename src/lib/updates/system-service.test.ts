@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { spawn, execFile } from 'node:child_process';
 import { existsSync, openSync, Stats } from 'node:fs';
-import { readdir, readFile, writeFile, mkdir, stat, unlink } from 'node:fs/promises';
+import { open, readdir, readFile, rename, writeFile, mkdir, stat, unlink } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { UpdateRunStatus } from '@/types/updates';
@@ -22,8 +22,10 @@ vi.mock('node:fs', () => ({
 
 // Mock fs/promises
 vi.mock('node:fs/promises', () => ({
+  open: vi.fn(),
   readdir: vi.fn(),
   readFile: vi.fn(),
+  rename: vi.fn(),
   stat: vi.fn(),
   unlink: vi.fn(),
   writeFile: vi.fn(),
@@ -85,6 +87,11 @@ describe('SystemUpdateService', () => {
     vi.mocked(existsSync).mockReturnValue(true);
     vi.mocked(mkdir).mockResolvedValue(undefined);
     vi.mocked(writeFile).mockResolvedValue(undefined);
+    vi.mocked(rename).mockResolvedValue(undefined);
+    vi.mocked(open).mockResolvedValue({
+      writeFile: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    } as never);
     vi.mocked(readdir).mockResolvedValue([]);
     vi.mocked(openSync).mockReturnValue(10);
 
@@ -125,6 +132,16 @@ describe('SystemUpdateService', () => {
         ) => void;
         callback(null, { stdout: 'v255', stderr: '' });
       });
+      vi.mocked(readFile).mockImplementation((async (path: unknown) => {
+        if (String(path).endsWith('.admission.json')) {
+          return JSON.stringify({
+            runId: 'test-run',
+            admitted: true,
+            wrapperIdentity: { pid: 1234 },
+          });
+        }
+        throw new Error('ENOENT');
+      }) as unknown as typeof readFile);
       const child = mockChild(1234);
       (spawn as unknown as { mockReturnValue: (v: unknown) => void }).mockReturnValue(child);
 
@@ -351,6 +368,16 @@ describe('SystemUpdateService', () => {
         ) => void;
         callback(null, { stdout: 'v255', stderr: '' });
       });
+      vi.mocked(readFile).mockImplementation((async (path: unknown) => {
+        if (String(path).endsWith('.admission.json')) {
+          return JSON.stringify({
+            runId: 'test-run',
+            admitted: true,
+            wrapperIdentity: { pid: 1357 },
+          });
+        }
+        throw new Error('ENOENT');
+      }) as unknown as typeof readFile);
       const child = mockChild(1357);
       vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
 
@@ -385,6 +412,16 @@ describe('SystemUpdateService', () => {
         ) => void;
         callback(null, { stdout: 'v255', stderr: '' });
       });
+      vi.mocked(readFile).mockImplementation((async (path: unknown) => {
+        if (String(path).endsWith('.admission.json')) {
+          return JSON.stringify({
+            runId: 'test-run',
+            admitted: true,
+            wrapperIdentity: { pid: 2469 },
+          });
+        }
+        throw new Error('ENOENT');
+      }) as unknown as typeof readFile);
       const child = mockChild(2469);
       vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
 

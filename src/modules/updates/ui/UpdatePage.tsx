@@ -66,6 +66,7 @@ const RUN_COPY: Record<
 function updateRunOperationStatus(status: UpdateRunStatus['status']): OperationStatus {
   if (status === 'completed') return 'succeeded';
   if (status === 'skipped') return 'unchanged';
+  if (status === 'unknown') return 'failed';
   return status;
 }
 

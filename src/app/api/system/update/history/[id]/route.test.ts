@@ -35,17 +35,17 @@ describe('GET /api/system/update/history/[id]', () => {
 
   it('returns update run details', async () => {
     const details = {
-      id: 'run-abc',
+      id: '123456',
       status: 'completed',
       startedAt: '2024-01-01T00:00:00Z',
       completedAt: '2024-01-01T00:05:00Z',
       packages: [{ name: 'bash', from: '5.1', to: '5.2' }],
     };
     mockGetUpdateRunDetails.mockResolvedValue(details);
-    const res = await GET(new NextRequest('http://localhost'), makeContext('run-abc'));
+    const res = await GET(new NextRequest('http://localhost'), makeContext('123456'));
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.id).toBe('run-abc');
+    expect(json.id).toBe('123456');
     expect(json.status).toBe('completed');
     expect(json.packages).toHaveLength(1);
   });
@@ -60,7 +60,7 @@ describe('GET /api/system/update/history/[id]', () => {
 
   it('returns 500 on service error', async () => {
     mockGetUpdateRunDetails.mockRejectedValue(new Error('db error'));
-    const res = await GET(new NextRequest('http://localhost'), makeContext('run-abc'));
+    const res = await GET(new NextRequest('http://localhost'), makeContext('123456'));
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.error).toBe('Failed to get update run details');

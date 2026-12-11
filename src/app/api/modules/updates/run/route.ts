@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
+import { normalizeUpdateRunId } from '@/lib/updates/run-id';
 import { systemUpdateService } from '@/lib/updates/system-service';
 
 import { getSession } from '@/lib/session';
@@ -18,9 +19,13 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const runId = searchParams.get('runId');
+    const rawRunId = searchParams.get('runId');
 
-    if (runId) {
+    if (rawRunId) {
+      const runId = normalizeUpdateRunId(rawRunId, { allowPrefix: true });
+      if (!runId) {
+        return NextResponse.json({ error: 'Run not found' }, { status: 404 });
+      }
       const details = await systemUpdateService.getUpdateRunDetails(runId);
       if (!details) {
         return NextResponse.json({ error: 'Run not found' }, { status: 404 });
@@ -68,15 +73,26 @@ export async function POST(request: Request) {
         pid: result.pid,
         runId: result.runId,
       });
-    } else {
-      return NextResponse.json(
-        {
-          success: false,
-          error: result.message,
-        },
-        { status: 500 }
-      );
     }
+
+    const status =
+      'status' in result && result.status === 'busy'
+        ? 409
+        : 'status' in result && result.status === 'unsupported'
+          ? 409
+          : 'status' in result && result.status === 'uncertain'
+            ? 503
+            : 500;
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: result.message,
+        ...('status' in result ? { status: result.status } : {}),
+        ...('runId' in result && result.runId ? { runId: result.runId } : {}),
+      },
+      { status }
+    );
   } catch (error) {
     log.error('Failed to trigger update', error);
     return NextResponse.json(

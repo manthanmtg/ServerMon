@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
+import { normalizeUpdateRunId } from '@/lib/updates/run-id';
 import { systemUpdateService } from '@/lib/updates/system-service';
 import { getSession } from '@/lib/session';
 
@@ -15,7 +16,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const { id } = await params;
-    const details = await systemUpdateService.getUpdateRunDetails(id);
+    const normalizedId = normalizeUpdateRunId(id, { allowPrefix: true });
+    if (!normalizedId) {
+      return NextResponse.json({ error: 'Update run not found' }, { status: 404 });
+    }
+    const details = await systemUpdateService.getUpdateRunDetails(normalizedId);
 
     if (!details) {
       return NextResponse.json({ error: 'Update run not found' }, { status: 404 });

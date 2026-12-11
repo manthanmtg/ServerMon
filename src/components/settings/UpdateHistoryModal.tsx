@@ -176,7 +176,7 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                       variant={
                         selectedRun.status === 'completed'
                           ? 'success'
-                          : selectedRun.status === 'running'
+                          : selectedRun.status === 'running' || selectedRun.status === 'unknown'
                             ? 'warning'
                             : 'destructive'
                       }
@@ -186,7 +186,7 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                           'animate-pulse shadow-[0_0_15px_rgba(var(--warning),0.4)]'
                       )}
                     >
-                      {selectedRun.status}
+                      {selectedRun.status === 'unknown' ? 'Outcome unknown' : selectedRun.status}
                     </Badge>
                     {selectedRun.status === 'running' && (
                       <div className="flex items-center gap-2 px-3 h-6 rounded-full bg-primary/10 border border-primary/30 shadow-[0_0_12px_rgba(var(--primary),0.2)]">

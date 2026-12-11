@@ -45,6 +45,16 @@ import {
   updateCliScriptSchedule,
   deleteCliScriptSchedule,
 } from '@/lib/cli/script-runner';
+import {
+  disableCliUpdateSchedule,
+  getCliUpdateLogs,
+  getCliUpdateRun,
+  getCliUpdateSchedule,
+  getCliUpdatesStatus,
+  listCliUpdateHistory,
+  setCliUpdateSchedule,
+  startCliUpdate,
+} from '@/lib/cli/servermon-updates';
 
 export const dynamic = 'force-dynamic';
 
@@ -245,6 +255,22 @@ export function POST(
         }
         return { data };
       }
+      case 'updates.status':
+        return getCliUpdatesStatus(parseCliInput(descriptor.schema, body));
+      case 'updates.start':
+        return startCliUpdate(credential, parseCliInput(descriptor.schema, body));
+      case 'updates.history':
+        return listCliUpdateHistory(parseCliInput(descriptor.schema, body));
+      case 'updates.show':
+        return getCliUpdateRun(parseCliInput(descriptor.schema, body));
+      case 'updates.logs':
+        return getCliUpdateLogs(parseCliInput(descriptor.schema, body));
+      case 'updates.schedule-show':
+        return getCliUpdateSchedule(parseCliInput(descriptor.schema, body));
+      case 'updates.schedule-set':
+        return setCliUpdateSchedule(credential, parseCliInput(descriptor.schema, body));
+      case 'updates.schedule-disable':
+        return disableCliUpdateSchedule(credential, parseCliInput(descriptor.schema, body));
       default:
         return handleAiRunnerCliAction(descriptor, body);
     }
