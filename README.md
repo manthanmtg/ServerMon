@@ -176,7 +176,7 @@ Open **http://localhost:8912** — the setup wizard will create your admin accou
 
 ## Managing the Service
 
-The [ServerMon CLI](docs/cli.md) reads instance health, fleet nodes, and the latest heartbeat
+The [ServerMon CLI](docs/cli.md) supports [AI Runner](docs/cli.md#ai-runner) and reads instance health, fleet nodes, and the latest heartbeat
 metrics, and can deploy, roll back, and delete managed apps. Install it from the
 running instance with one command — no source checkout needed:
 

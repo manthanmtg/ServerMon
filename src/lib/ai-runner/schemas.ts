@@ -3,8 +3,8 @@ import {
   MAX_PROMPT_ATTACHMENT_BYTES,
   MAX_PROMPT_ATTACHMENTS,
   MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES,
-} from './attachments';
-import { MAX_CONCURRENT_RUNS_CAP } from './shared';
+  MAX_CONCURRENT_RUNS_CAP,
+} from './limits';
 
 const agentTypeSchema = z.enum([
   'claude-code',
@@ -19,15 +19,15 @@ const runAsUserSchema = z
   .string()
   .trim()
   .max(64)
-  .optional()
-  .transform((value) => (value ? value : undefined))
   .refine((value) => !value || /^[A-Za-z_][A-Za-z0-9_.-]{0,62}\$?$/.test(value), {
     message: 'Run as user must be a valid OS username',
-  });
+  })
+  .optional()
+  .transform((value) => value || undefined);
 
 const promptTypeSchema = z.enum(['inline', 'file-reference']);
 const autoflowModeSchema = z.enum(['sequential', 'parallel']);
-const portableResourceSchema = z.enum([
+export const portableResourceSchema = z.enum([
   'settings',
   'profiles',
   'workspaces',
@@ -43,7 +43,7 @@ const base64DataSchema = z
     message: 'Attachment data must be base64 encoded',
   });
 
-const promptAttachmentSchema = z.object({
+export const promptAttachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
   contentType: z.string().trim().min(1).max(255).default('application/octet-stream'),
   size: z.number().int().min(0).max(MAX_PROMPT_ATTACHMENT_BYTES),
@@ -57,7 +57,7 @@ const promptAttachmentRefSchema = z.object({
   size: z.number().int().min(0).max(MAX_PROMPT_ATTACHMENT_BYTES),
 });
 
-function validateAttachmentTotal(
+export function validateAttachmentTotal(
   attachments: Array<{ size: number }> | undefined,
   ctx: z.RefinementCtx
 ) {
@@ -249,60 +249,60 @@ export const autoflowCreateSchema = z.object({
 
 export const autoflowUpdateSchema = autoflowCreateSchema.omit({ startImmediately: true }).partial();
 
-export const runExecuteSchema = z
-  .object({
-    promptId: z.string().trim().min(1).optional(),
-    name: z.string().trim().max(160).optional(),
-    content: z.string().max(100_000).optional(),
-    type: promptTypeSchema.optional(),
-    attachments: z.array(promptAttachmentRefSchema).max(MAX_PROMPT_ATTACHMENTS).default([]),
-    agentProfileId: z.string().trim().min(1).optional(),
-    workspaceId: z.string().trim().min(1).optional(),
-    workingDirectory: z.string().trim().max(2000).optional(),
-    timeout: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 60)
-      .optional(),
-    scheduleId: z.string().trim().min(1).optional(),
-    autoflowId: z.string().trim().min(1).optional(),
-    autoflowItemId: z.string().trim().min(1).optional(),
-    triggeredBy: z.enum(['manual', 'schedule', 'autoflow']).optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (!value.promptId) {
-      if (!value.content) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['content'],
-          message: 'Content is required when promptId is not provided',
-        });
-      }
-      if (!value.type) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['type'],
-          message: 'Type is required when promptId is not provided',
-        });
-      }
-    }
-    if (!value.scheduleId && !value.agentProfileId) {
+export const runExecuteFields = z.object({
+  promptId: z.string().trim().min(1).optional(),
+  name: z.string().trim().max(160).optional(),
+  content: z.string().max(100_000).optional(),
+  type: promptTypeSchema.optional(),
+  attachments: z.array(promptAttachmentRefSchema).max(MAX_PROMPT_ATTACHMENTS).default([]),
+  agentProfileId: z.string().trim().min(1).optional(),
+  workspaceId: z.string().trim().min(1).optional(),
+  workingDirectory: z.string().trim().max(2000).optional(),
+  timeout: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60)
+    .optional(),
+  scheduleId: z.string().trim().min(1).optional(),
+  autoflowId: z.string().trim().min(1).optional(),
+  autoflowItemId: z.string().trim().min(1).optional(),
+  triggeredBy: z.enum(['manual', 'schedule', 'autoflow']).optional(),
+});
+
+export const runExecuteSchema = runExecuteFields.superRefine((value, ctx) => {
+  if (!value.promptId) {
+    if (!value.content) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['agentProfileId'],
-        message: 'Agent profile is required when scheduleId is not provided',
+        path: ['content'],
+        message: 'Content is required when promptId is not provided',
       });
     }
-    if (!value.scheduleId && !value.workingDirectory) {
+    if (!value.type) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['workingDirectory'],
-        message: 'Working directory is required when scheduleId is not provided',
+        path: ['type'],
+        message: 'Type is required when promptId is not provided',
       });
     }
-    validateAttachmentTotal(value.attachments, ctx);
-  });
+  }
+  if (!value.scheduleId && !value.agentProfileId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['agentProfileId'],
+      message: 'Agent profile is required when scheduleId is not provided',
+    });
+  }
+  if (!value.scheduleId && !value.workingDirectory) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['workingDirectory'],
+      message: 'Working directory is required when scheduleId is not provided',
+    });
+  }
+  validateAttachmentTotal(value.attachments, ctx);
+});
 
 export const exportBundleQuerySchema = z.object({
   resources: z

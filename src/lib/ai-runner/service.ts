@@ -95,7 +95,7 @@ export interface AIRunnerBulkScheduleRowError {
   message: string;
 }
 
-class AIRunnerBulkScheduleUpdateError extends Error {
+export class AIRunnerBulkScheduleUpdateError extends Error {
   rowErrors: AIRunnerBulkScheduleRowError[];
 
   constructor(rowErrors: AIRunnerBulkScheduleRowError[]) {
@@ -1183,6 +1183,12 @@ export class AIRunnerService {
     return docs.map(mapAutoflow);
   }
 
+  async getAutoflow(id: string): Promise<AIRunnerAutoflowDTO | null> {
+    await connectDB();
+    const doc = await AIRunnerAutoflow.findById(id).lean();
+    return doc ? mapAutoflow(doc) : null;
+  }
+
   async createAutoflow(input: AIRunnerAutoflowCreateInput): Promise<AIRunnerAutoflowDTO> {
     await connectDB();
     const settings = await getAIRunnerSettings();
@@ -1272,20 +1278,27 @@ export class AIRunnerService {
     agentProfileId?: string;
     workingDirectory?: string;
     search?: string;
+    literalSearch?: boolean;
     limit?: number;
     offset?: number;
+    byId?: boolean;
+    beforeId?: string;
   }): Promise<{ runs: AIRunnerRunDTO[]; total: number }> {
     await connectDB();
     const filter: Record<string, unknown> = {};
+    if (options?.beforeId) filter._id = { $lt: options.beforeId };
     if (options?.status) filter.status = options.status;
     if (options?.triggeredBy) filter.triggeredBy = options.triggeredBy;
     if (options?.agentProfileId) filter.agentProfileId = options.agentProfileId;
     if (options?.workingDirectory) filter.workingDirectory = options.workingDirectory;
     if (options?.search) {
+      const search = options.literalSearch
+        ? options.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        : options.search;
       filter.$or = [
-        { promptContent: { $regex: options.search, $options: 'i' } },
-        { workingDirectory: { $regex: options.search, $options: 'i' } },
-        { command: { $regex: options.search, $options: 'i' } },
+        { promptContent: { $regex: search, $options: 'i' } },
+        { workingDirectory: { $regex: search, $options: 'i' } },
+        { command: { $regex: search, $options: 'i' } },
       ];
     }
 
@@ -1295,7 +1308,7 @@ export class AIRunnerService {
     const [runs, total] = await Promise.all([
       AIRunnerRun.find(filter)
         .select(RUN_LIST_PROJECTION)
-        .sort({ queuedAt: -1, startedAt: -1, createdAt: -1 })
+        .sort(options?.byId ? { _id: -1 } : { queuedAt: -1, startedAt: -1, createdAt: -1 })
         .skip(offset)
         .limit(limit)
         .lean(),
@@ -1303,6 +1316,12 @@ export class AIRunnerService {
     ]);
 
     return { runs: runs.map(mapRun), total };
+  }
+
+  async getRunMetadata(id: string): Promise<AIRunnerRunDTO | null> {
+    await connectDB();
+    const run = await AIRunnerRun.findById(id).select(RUN_LIST_PROJECTION).lean();
+    return run ? mapRun(run) : null;
   }
 
   async getRun(id: string): Promise<AIRunnerRunDTO | null> {
@@ -1424,8 +1443,13 @@ export class AIRunnerService {
     return true;
   }
 
-  async executeRun(request: AIRunnerExecuteRequest): Promise<AIRunnerRunDTO> {
-    const run = await enqueueRunRequest(request);
+  async executeRun(
+    request: AIRunnerExecuteRequest,
+    options?: { submission?: { key: string; fingerprint: string } }
+  ): Promise<AIRunnerRunDTO> {
+    const run = options
+      ? await enqueueRunRequest(request, options)
+      : await enqueueRunRequest(request);
     ensureAIRunnerSupervisor();
     return run;
   }

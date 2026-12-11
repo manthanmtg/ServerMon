@@ -177,9 +177,6 @@ export async function resolveExecutionRequest(
     (typeof legacyPromptRuntime?.workingDirectory === 'string'
       ? legacyPromptRuntime.workingDirectory
       : undefined);
-  if (!workingDirectory) {
-    throw new Error('Working directory is required');
-  }
   const workspace = await resolveWorkspace({
     workspaceId:
       request.workspaceId ??
@@ -187,6 +184,9 @@ export async function resolveExecutionRequest(
     workingDirectory,
   });
   const resolvedWorkingDirectory = workspace.workingDirectory ?? workingDirectory;
+  if (!resolvedWorkingDirectory) {
+    throw new Error('Working directory is required');
+  }
   await ensureDirectoryExists(resolvedWorkingDirectory);
 
   const promptType = request.type ?? promptDoc?.type;
@@ -244,22 +244,53 @@ export async function resolveExecutionRequest(
   };
 }
 
+interface RunSubmission {
+  key: string;
+  fingerprint: string;
+}
+
+export class AIRunnerSubmissionConflict extends Error {}
+
+async function getSubmittedRun(submission: RunSubmission): Promise<AIRunnerRunDTO | null> {
+  const run = await AIRunnerRun.findOne({ submissionKey: submission.key })
+    .select({ stdout: 0, stderr: 0, rawOutput: 0 })
+    .lean();
+  if (!run) return null;
+  if (run.submissionFingerprint !== submission.fingerprint) {
+    throw new AIRunnerSubmissionConflict(
+      'This idempotency key already belongs to a different run request.'
+    );
+  }
+  if (!run.jobId && run.status === 'queued') {
+    throw new AIRunnerSubmissionConflict(
+      'This run is being queued. Retry with the same idempotency key.'
+    );
+  }
+  return mapRun(run);
+}
+
 export async function enqueueResolvedRun(
   resolved: AIRunnerResolvedExecution,
   options?: {
     scheduledFor?: Date;
     requestedAt?: Date;
     maxAttempts?: number;
+    submission?: RunSubmission;
   }
 ): Promise<AIRunnerRunDTO> {
   await connectDB();
 
+  const submission = options?.submission && {
+    submissionKey: options.submission.key,
+    submissionFingerprint: options.submission.fingerprint,
+  };
   const queuedAt = options?.requestedAt ?? new Date();
   const jobScheduledFor = options?.scheduledFor ?? (resolved.scheduleId ? queuedAt : undefined);
 
   if (resolved.profile.locked) {
     const message = getProfileLockMessage(resolved);
     const runDoc = await AIRunnerRun.create({
+      ...submission,
       promptId: resolved.promptId,
       scheduleId: resolved.scheduleId,
       autoflowId: resolved.autoflowId,
@@ -320,6 +351,7 @@ export async function enqueueResolvedRun(
     await assertWorkspaceCanQueue(resolved);
   }
   const runDoc = await AIRunnerRun.create({
+    ...submission,
     promptId: resolved.promptId,
     scheduleId: resolved.scheduleId,
     autoflowId: resolved.autoflowId,
@@ -417,11 +449,27 @@ export async function enqueueRunRequest(
     requestedAt?: Date;
     maxAttempts?: number;
     triggeredBy?: AIRunnerTrigger;
+    submission?: RunSubmission;
   }
 ): Promise<AIRunnerRunDTO> {
-  const resolved = await resolveExecutionRequest({
-    ...request,
-    triggeredBy: options?.triggeredBy ?? request.triggeredBy,
-  });
-  return enqueueResolvedRun(resolved, options);
+  const submission = options?.submission;
+  if (submission) {
+    await connectDB();
+    await AIRunnerRun.init();
+    const existing = await getSubmittedRun(submission);
+    if (existing) return existing;
+  }
+  try {
+    const resolved = await resolveExecutionRequest({
+      ...request,
+      triggeredBy: options?.triggeredBy ?? request.triggeredBy,
+    });
+    return await enqueueResolvedRun(resolved, options);
+  } catch (error) {
+    if (submission) {
+      const existing = await getSubmittedRun(submission);
+      if (existing) return existing;
+    }
+    throw error;
+  }
 }

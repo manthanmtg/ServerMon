@@ -16,6 +16,11 @@ interface CliOptions {
   folder?: string;
   release?: string;
   execution?: string;
+  stream?: string;
+  timeout?: string;
+  follow?: boolean;
+  file?: string[];
+  idempotencyKey?: string;
   check?: boolean;
 }
 
@@ -104,12 +109,20 @@ export function parseCliArguments(args: string[]): CliArgs | { help: string } {
   program.addHelpText(
     'after',
     `
+Discovery:
+  servermon --context prod modules
+  servermon --context prod describe ai-runner.runs
+  servermon --context prod describe ai-runner.runs start --format json
+
 Examples:
   servermon --context prod list fleet.nodes --filter status offline
   servermon describe fleet.nodes list --format json
   servermon --context prod run system reboot -y
   servermon --context prod run apps deploy web -y
-  servermon --context prod run script-runner.scripts start "$script_id" -y`
+  servermon --context prod run script-runner.scripts start "$script_id" -y
+  servermon --context prod run ai-runner.runs start --input task.json -y
+  servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600
+  servermon --context prod run ai-runner.runs output "$run_id" --follow`
   );
 
   const auth = program.command('auth').description('Manage CLI credentials.');
@@ -179,6 +192,25 @@ Examples:
     run,
     new Option('--execution <id>', 'Select one execution of an endpoint for the output action.')
   );
+  add(
+    run,
+    new Option('--stream <name>', 'Select combined, stdout, or stderr for AI Runner output.')
+  );
+  add(run, new Option('--timeout <seconds>', 'Limit AI Runner wait or follow time.'));
+  add(
+    run,
+    new Option('--follow', 'Follow AI Runner output. JSON mode emits one envelope per line.')
+  );
+  add(
+    run,
+    new Option('--idempotency-key <key>', 'Deduplicate a retried AI Runner run submission.')
+  );
+  run.addOption(
+    new Option(
+      '--file <path>',
+      'Upload a local AI Runner attachment. Repeat for more files.'
+    ).argParser((value: string, previous: string[] = []) => [...previous, value])
+  );
   add(run, new Option('-y, --yes', 'Confirm actions that require explicit approval.'));
 
   if (!args.length) return { help: program.helpInformation() };
@@ -218,7 +250,7 @@ export function checkOptions(args: CliArgs, allowed: readonly string[]) {
   }
 }
 
-export async function readCliText(stream: AsyncIterable<Buffer | Uint8Array>, limit: number) {
+export async function readCliBytes(stream: AsyncIterable<Buffer | Uint8Array>, limit: number) {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of stream) {
@@ -226,7 +258,11 @@ export async function readCliText(stream: AsyncIterable<Buffer | Uint8Array>, li
     if (size > limit) throw new CliError('INPUT_TOO_LARGE', 'Input exceeds the size limit.');
     chunks.push(chunk);
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
+}
+
+export async function readCliText(stream: AsyncIterable<Buffer | Uint8Array>, limit: number) {
+  return new TextDecoder('utf-8', { fatal: true }).decode(await readCliBytes(stream, limit));
 }
 
 export async function buildCliInput(
@@ -239,21 +275,50 @@ export async function buildCliInput(
   const { schema } = descriptor;
   const options = args.values;
   if (options.input !== undefined) {
+    const mergeIdentifier =
+      resource.startsWith('ai-runner.') && identifier !== undefined && 'idField' in descriptor;
     if (
-      identifier !== undefined ||
+      (identifier !== undefined && !mergeIdentifier) ||
       options.filter ||
       options.limit !== undefined ||
       options.cursor !== undefined ||
       options.title !== undefined ||
       options.folder !== undefined ||
       options.release !== undefined ||
-      options.execution !== undefined
+      options.execution !== undefined ||
+      options.stream !== undefined ||
+      options.file !== undefined
     ) {
       throw new CliError('INVALID_INPUT', 'Use --input as the complete action input.');
     }
     try {
       const stream = options.input === '-' ? process.stdin : createReadStream(options.input);
-      const raw: unknown = JSON.parse(await readCliText(stream, CLI_INPUT_LIMIT));
+      const limit = 'inputLimit' in descriptor ? descriptor.inputLimit : CLI_INPUT_LIMIT;
+      const raw: unknown = JSON.parse(await readCliText(stream, limit));
+      if (
+        resource.startsWith('ai-runner.') &&
+        typeof raw === 'object' &&
+        raw !== null &&
+        !Array.isArray(raw)
+      ) {
+        if (
+          (mergeIdentifier && Object.hasOwn(raw, descriptor.idField)) ||
+          (options.idempotencyKey !== undefined && Object.hasOwn(raw, 'idempotencyKey'))
+        ) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Supply the identifier and idempotency key only once.'
+          );
+        }
+        const input = {
+          ...raw,
+          ...(mergeIdentifier && { [descriptor.idField]: identifier }),
+          ...(options.yes && { confirm: true }),
+          ...(options.idempotencyKey !== undefined && { idempotencyKey: options.idempotencyKey }),
+        };
+        parseCliInput(schema, input);
+        return input;
+      }
       return parseCliInput(schema, raw);
     } catch (error) {
       if (error instanceof CliError) throw error;
@@ -275,6 +340,8 @@ export async function buildCliInput(
   if (options.folder !== undefined) body.folder = options.folder;
   if (options.release !== undefined) body.releaseId = options.release;
   if (options.execution !== undefined) body.executionId = options.execution;
+  if (options.stream !== undefined) body.stream = options.stream;
+  if (options.idempotencyKey !== undefined) body.idempotencyKey = options.idempotencyKey;
   const filters: readonly string[] = 'filters' in descriptor ? descriptor.filters : [];
   for (const entry of options.filter ?? []) {
     const separator = entry.indexOf('=');

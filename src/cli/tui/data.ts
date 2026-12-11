@@ -7,6 +7,7 @@ export const viewLabels = {
   overview: 'Overview',
   fleet: 'Fleet',
   scripts: 'Script Runner',
+  aiRunner: 'AI Runner',
 };
 export type DashboardView = keyof typeof viewLabels;
 export type ListView = Exclude<DashboardView, 'overview'>;
@@ -14,6 +15,7 @@ export type ScriptRunnerSection = 'scripts' | 'runs';
 
 const resources = {
   fleet: 'fleet.nodes',
+  aiRunner: 'ai-runner.runs',
 } as const;
 const sectionResources = {
   scripts: 'script-runner.scripts',
@@ -36,6 +38,7 @@ export function getViews(catalog: CliCatalog): DashboardView[] {
   ) {
     views.push('scripts');
   }
+  if (hasAction(catalog, resources.aiRunner, 'list')) views.push('aiRunner');
   return views;
 }
 
@@ -88,6 +91,16 @@ const script = z.object({
   folder: z.string().nullish(),
   language: z.string(),
   updatedAt: z.string(),
+});
+const aiRun = z.object({
+  _id: z.string(),
+  workingDirectory: z.string(),
+  status: z.string(),
+  triggeredBy: z.string(),
+  queuedAt: z.string().nullish(),
+  startedAt: z.string().nullish(),
+  finishedAt: z.string().nullish(),
+  exitCode: z.number().nullish(),
 });
 const run = z.object({
   id: z.string(),
@@ -215,6 +228,16 @@ export async function readPage(
           detail: entry.folder || '—',
         })),
       };
+    case 'aiRunner':
+      return {
+        nextCursor,
+        rows: parseReply(z.array(aiRun), response.data).map((entry) => ({
+          id: entry._id,
+          title: entry._id,
+          state: entry.status,
+          detail: formatTime(entry.queuedAt),
+        })),
+      };
     case 'runs':
       return {
         nextCursor,
@@ -274,6 +297,22 @@ export async function readRecord(
           ['Language', entry.language],
           ['Folder', entry.folder || '—'],
           ['Updated', formatTime(entry.updatedAt)],
+        ],
+      };
+    }
+    case 'aiRunner': {
+      const entry = parseReply(aiRun, response.data);
+      return {
+        title: 'AI Runner run',
+        fields: [
+          ['ID', entry._id],
+          ['Status', entry.status],
+          ['Trigger', entry.triggeredBy],
+          ['Workspace path', entry.workingDirectory],
+          ['Queued', formatTime(entry.queuedAt)],
+          ['Started', formatTime(entry.startedAt)],
+          ['Finished', formatTime(entry.finishedAt)],
+          ['Exit code', entry.exitCode == null ? '—' : String(entry.exitCode)],
         ],
       };
     }

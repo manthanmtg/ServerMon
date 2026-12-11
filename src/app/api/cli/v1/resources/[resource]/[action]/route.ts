@@ -1,4 +1,5 @@
 import { canUseCliScope, CliError, findCliAction, parseCliInput } from '@/lib/cli/contract';
+import { handleAiRunnerCliAction } from '@/lib/cli/ai-runner';
 import { handleCliRequest, readCliRequestBody } from '@/lib/cli/http';
 import {
   getCliDisk,
@@ -63,7 +64,10 @@ export function POST(
     if (!canUseCliScope(credential, descriptor.scope)) {
       throw new CliError('INSUFFICIENT_SCOPE', 'Use a token with ' + descriptor.scope + ' access.');
     }
-    const body = await readCliRequestBody(request);
+    const body = await readCliRequestBody(
+      request,
+      'inputLimit' in descriptor ? descriptor.inputLimit : undefined
+    );
     switch (descriptor.key) {
       case 'system.health':
         parseCliInput(descriptor.schema, body);
@@ -241,6 +245,8 @@ export function POST(
         }
         return { data };
       }
+      default:
+        return handleAiRunnerCliAction(descriptor, body);
     }
   });
 }

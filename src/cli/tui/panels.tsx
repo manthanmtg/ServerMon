@@ -141,6 +141,7 @@ const headings = {
   fleet: ['NODE', 'STATUS', 'LAST SEEN'],
   scripts: ['SCRIPT', 'LANGUAGE', 'FOLDER'],
   runs: ['RUN', 'STATUS', 'CREATED'],
+  aiRunner: ['RUN ID', 'STATUS', 'QUEUED'],
 } as const;
 
 export function ListPanel({

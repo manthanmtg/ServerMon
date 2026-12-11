@@ -38,6 +38,16 @@ const endpoints = vi.hoisted(() => ({
   logs: vi.fn(),
   output: vi.fn(),
 }));
+const aiRunner = vi.hoisted(() => ({
+  executeRun: vi.fn(),
+  getRunMetadata: vi.fn(),
+  getRun: vi.fn(),
+  createAutoflow: vi.fn(),
+}));
+vi.mock('@/lib/ai-runner/service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai-runner/service')>()),
+  getAIRunnerService: () => aiRunner,
+}));
 const reboot = vi.hoisted(() => vi.fn());
 const inventory = vi.hoisted(() => ({
   apps: vi.fn(),
@@ -137,6 +147,124 @@ describe('CLI v1 API', () => {
     vi.stubEnv('SERVERMON_CLI_TOKEN_EXPIRES_AT', '2099-01-01T00:00:00Z');
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it('discovers AI Runner by existing token permissions and gates output and launch', async () => {
+    const id = 'a'.repeat(24);
+    const launch = {
+      content: 'Summarize the test results',
+      agentProfileId: id,
+      workingDirectory: '/repo',
+    };
+    const response = await capabilities(request('capabilities'));
+    const catalog = (await response.json()).data.resources;
+    const runs = catalog.find(({ name }: { name: string }) => name === 'ai-runner.runs');
+    expect(runs.actions.map(({ name }: { name: string }) => name)).toEqual([
+      'list',
+      'get',
+      'active',
+    ]);
+    expect((await action('ai-runner.runs', 'output', JSON.stringify({ id }))).status).toBe(403);
+    expect(
+      (await action('ai-runner.runs', 'start', JSON.stringify({ ...launch, confirm: true }))).status
+    ).toBe(403);
+
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockReturnValue({
+      name: 'Runner',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['execute'],
+    });
+    expect((await action('ai-runner.runs', 'start', JSON.stringify(launch))).status).toBe(400);
+    expect(aiRunner.executeRun).not.toHaveBeenCalled();
+    aiRunner.executeRun.mockResolvedValue({ _id: id, status: 'queued', stdout: 'private' });
+    expect(
+      await (
+        await action('ai-runner.runs', 'start', JSON.stringify({ ...launch, confirm: true }))
+      ).json()
+    ).toMatchObject({ success: true, data: { _id: id, status: 'queued' } });
+    expect(aiRunner.executeRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...launch,
+        type: 'inline',
+        triggeredBy: 'manual',
+      })
+    );
+  });
+
+  it('allows Write to save a draft AutoFlow without allowing immediate launch', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockReturnValue({
+      name: 'Writer',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['write'],
+    });
+    const id = 'b'.repeat(24);
+    const flow = {
+      name: 'Tests',
+      items: [
+        {
+          name: 'Run tests',
+          promptContent: 'Run tests',
+          agentProfileId: id,
+          workingDirectory: '/repo',
+          timeout: 10,
+        },
+      ],
+    };
+    expect(
+      (
+        await action(
+          'ai-runner.autoflows',
+          'create',
+          JSON.stringify({ ...flow, startImmediately: true })
+        )
+      ).status
+    ).toBe(400);
+    expect(
+      (await action('ai-runner.autoflows', 'start', JSON.stringify({ id, confirm: true }))).status
+    ).toBe(403);
+    aiRunner.createAutoflow.mockResolvedValue({ status: 'draft' });
+    expect((await action('ai-runner.autoflows', 'create', JSON.stringify(flow))).status).toBe(200);
+    expect(aiRunner.createAutoflow).toHaveBeenCalledWith(
+      expect.objectContaining({ startImmediately: false })
+    );
+  });
+
+  it('keeps captured output out of Read responses and serves legacy output to Execute', async () => {
+    const id = 'c'.repeat(24);
+    aiRunner.getRunMetadata.mockResolvedValue({
+      _id: id,
+      status: 'completed',
+      stdout: 'private',
+      command: 'private',
+      promptContent: 'private',
+    });
+    const metadata = await action('ai-runner.runs', 'get', JSON.stringify({ id }));
+    const reply = await metadata.json();
+    expect(reply.data).toEqual({ _id: id, status: 'completed' });
+    expect(aiRunner.getRunMetadata).toHaveBeenCalledWith(id);
+    const denied = await action('ai-runner.runs', 'output', JSON.stringify({ id }));
+    expect(denied.status).toBe(403);
+    expect(aiRunner.getRun).not.toHaveBeenCalled();
+
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockReturnValue({
+      name: 'Runner',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['execute'],
+    });
+    aiRunner.getRun.mockResolvedValue({
+      _id: id,
+      status: 'completed',
+      rawOutput: 'task finished\n',
+    });
+    const output = await action('ai-runner.runs', 'output', JSON.stringify({ id }));
+    expect(await output.json()).toMatchObject({
+      success: true,
+      data: { id, status: 'completed', text: 'task finished\n' },
+      meta: { nextCursor: null },
+    });
+  });
 
   it('requires Execute and explicit confirmation before requesting a reboot', async () => {
     expect((await action('system', 'reboot', '{"confirm":true}')).status).toBe(403);
@@ -394,6 +522,16 @@ describe('CLI v1 API', () => {
       'script-runner',
       'script-runner.scripts',
       'script-runner.runs',
+      'ai-runner',
+      'ai-runner.runs',
+      'ai-runner.profiles',
+      'ai-runner.prompts',
+      'ai-runner.prompt-templates',
+      'ai-runner.workspaces',
+      'ai-runner.schedules',
+      'ai-runner.autoflows',
+      'ai-runner.settings',
+      'ai-runner.bundle',
     ]);
     scripts.list.mockResolvedValue({ data: [{ title: 'Disk usage' }], nextCursor: null });
     expect(await (await action('script-runner.scripts', 'list', '{}')).json()).toMatchObject({

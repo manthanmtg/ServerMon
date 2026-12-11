@@ -6,6 +6,8 @@ import type {
 } from '@/modules/ai-runner/types';
 
 export interface IAIRunnerRun extends Document {
+  submissionKey?: string;
+  submissionFingerprint?: string;
   jobId?: mongoose.Types.ObjectId;
   promptId?: mongoose.Types.ObjectId;
   scheduleId?: mongoose.Types.ObjectId;
@@ -59,6 +61,8 @@ export interface IAIRunnerRun extends Document {
 
 const AIRunnerRunSchema = new Schema<IAIRunnerRun>(
   {
+    submissionKey: { type: String, unique: true, sparse: true },
+    submissionFingerprint: { type: String },
     jobId: { type: Schema.Types.ObjectId, ref: 'AIRunnerJob' },
     promptId: { type: Schema.Types.ObjectId, ref: 'AIRunnerPrompt' },
     scheduleId: { type: Schema.Types.ObjectId, ref: 'AIRunnerSchedule' },

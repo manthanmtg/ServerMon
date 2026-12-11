@@ -1,6 +1,6 @@
 # ServerMon CLI
 
-The CLI supports named contexts for switching between ServerMon instances. Use it to monitor instance health, fleet nodes, apps, custom endpoints, Python environments, disk usage, processes, and Script Runner.
+The CLI supports named contexts for switching between ServerMon instances. Use it to monitor instance health, fleet nodes, apps, custom endpoints, Python environments, disk usage, processes, Script Runner, and AI Runner.
 
 ## Install
 
@@ -66,7 +66,7 @@ An explicit `--context NAME` selects only that saved credential. Without `--cont
 ./scripts/servermon --context prod tui
 ```
 
-The dashboard opens in an interactive terminal. The selected context supplies the server and token. The token's read access determines which views appear. Overview shows live host health, CPU, memory, uptime, and database status. Fleet and Script Runner provide paginated lists with record details.
+The dashboard opens in an interactive terminal. The selected context supplies the server and token. The token's read access determines which views appear. Overview shows live host health, CPU, memory, uptime, and database status. Fleet, Script Runner, and AI Runner provide paginated lists with record details.
 
 Switch views with **Tab**, the left and right arrows, or the displayed number. Use **↑/↓** to select a row, **Enter** for details, **Esc** to go back, and **p/n** to page. Press **r** to refresh or **q** to quit. Overview refreshes every 15 seconds.
 
@@ -81,7 +81,7 @@ printf '%s\n' '{"status":"offline","limit":20}' |
   servermon --context prod list fleet.nodes --input - --format json
 ```
 
-`describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The size limit is 128 KiB.
+`describe` shows the action's input schema. Use flags and positional arguments or supply the complete input as a JSON object with `--input FILE` or `--input -`. The default size limit is 128 KiB. AI Runner actions that accept larger inputs publish their byte limit as `inputLimit` in discovery.
 
 Paginated lists default to 50 records and accept up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, keeping the same resource and filters. Each request reflects the current data. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
 
@@ -244,6 +244,44 @@ servermon update-self --check    # report only
 
 Fallback: run the install one-liner from [Install](#install) again.
 
+## AI Runner
+
+AI Runner uses the same ServerMon token and context as every other CLI resource. Read covers run status and stored configuration. Write covers configuration changes. Execute covers launches, cancellations, captured output, complete profile details, and bundle export. Discover the actions your token can use with `servermon modules`, and use `servermon describe RESOURCE ACTION --format json` for command usage, inputs, permissions, and confirmation requirements. `describe ai-runner.runs` shows the available commands in a terminal table. JSON discovery includes the same commands and identifies `wait` as a client-only action.
+
+### Run a task from an assistant or script
+
+```sh
+servermon --context prod list ai-runner.profiles --format json
+servermon --context prod list ai-runner.workspaces --format json
+servermon --context prod run ai-runner.runs start --input task.json -y --format json
+servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600 --format json
+servermon --context prod run ai-runner.runs output "$run_id" --format json
+```
+
+In `task.json`, set `agentProfileId` and either `workspaceId` or `workingDirectory`. Send a saved `promptId` or an inline `content` string. Optional fields include `timeout` in minutes and attachment references. Read the returned run ID from `data._id`. Pass `--idempotency-key KEY` on starts or schedule run-now requests and reuse the same key and payload after a transport failure. A different payload with the same key returns `CONFLICT`. Keys are retained with run history.
+
+`wait` returns the last run or AutoFlow status with `data.timedOut`. The timeout is in seconds and does not cancel the job. In scripts, inspect `data.status` and `data.exitCode` to determine whether the task succeeded. Use `run ai-runner.runs cancel ID` to request cancellation. Use `list ai-runner.runs --filter status failed` to find failures.
+
+Use `--stream combined|stdout|stderr` to select run output and `--cursor` to resume. `meta.nextCursor` signals another available page. `data.resumeCursor` also works at the current end of a running job. Use `--follow` for live output or runner logs. With `--format json`, follow mode emits one JSON envelope per line.
+
+### Manage AI Runner
+
+| Resource                                          | Actions                                                                          |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `ai-runner`                                       | Runner status and queue counts                                                   |
+| `ai-runner.runs`                                  | List, get, active, start, wait, output, cancel                                   |
+| `ai-runner.profiles`                              | List, get, details, create, update, lock, delete, validate, validate-saved, test |
+| `ai-runner.prompts`, `ai-runner.prompt-templates` | List, get, create, update, delete                                                |
+| `ai-runner.workspaces`                            | List, get, create, update, delete, directories, detect-git                       |
+| `ai-runner.schedules`                             | List, get, create, update, bulk-update, enable, disable, toggle, delete, run-now |
+| `ai-runner.autoflows`                             | List, get, create a draft, update, launch immediately, start, wait, cancel       |
+| `ai-runner.settings`                              | Get and update settings                                                          |
+| `ai-runner.logs`                                  | Recent structured entries and resumable raw output                               |
+| `ai-runner.attachments`                           | Upload local files with repeatable `--file PATH` or provide base64 files in JSON |
+| `ai-runner.bundle`                                | Export, preview import conflicts, apply an import                                |
+
+Use `-y` for launches, profile tests, deletes, and bundle import. Start a saved AutoFlow with `run ai-runner.autoflows start ID -y`. Use `--input FILE` or `--input -` for configuration changes, and use the attachment references returned by upload in task and AutoFlow inputs. Keep bundle exports private because profile environment values are included.
+
 ## Permission contract (RWX)
 
 Every CLI action declares exactly one of three global permissions, and the same rulebook applies to every resource — no module has special grants:
@@ -257,12 +295,12 @@ Every CLI action declares exactly one of three global permissions, and the same 
 The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 
 - A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
-- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, and schedule removal.
+- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, schedule removal, and AI Runner actions marked with `confirmation` in discovery.
 - Adding a module never changes the model: its actions pick read, write, or execute, and existing tokens see it according to the permissions they already hold.
 
 ## Output and API
 
-The CLI defaults to tables in a terminal and JSON when stdout is redirected. Tables wrap to fit the terminal, and wide records switch to a field-and-value layout on narrow screens. Use `--format json` explicitly in automation. JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
+The CLI defaults to tables in a terminal and JSON when stdout is redirected. Tables wrap to fit the terminal, and wide records switch to a field-and-value layout on narrow screens. Use `--format json` explicitly in automation. Outside of follow mode, JSON success is one `{success, data, meta}` document on stdout. Failure is one `{success, error, meta}` document on stderr, with empty stdout. `meta` includes `apiVersion` and `requestId`. A degraded instance or an offline node is a successful observation and returns its status in `data`.
 
 If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and exits with code 3. Sign in again for the selected context or replace `SERVERMON_TOKEN` in the environment.
 

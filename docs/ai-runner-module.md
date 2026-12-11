@@ -2,6 +2,8 @@
 
 AI Runner turns saved prompts, one-step AutoFlows, schedules, and multi-step AutoFlows into one queue backed by durable run history.
 
+AI Runner is also available through the [ServerMon CLI](cli.md#ai-runner) with existing Read, Write, and Execute token permissions.
+
 ## Workspaces
 
 Workspaces are named folder paths, such as `ServerMon Repo` -> `/root/repos/ServerMon`.

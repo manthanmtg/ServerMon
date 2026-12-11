@@ -10,7 +10,11 @@ let config: string;
 const servers: Server[] = [];
 const token = 'servermon_pat_' + 'b'.repeat(43);
 
-async function instance(name: string, expectedToken: string) {
+async function instance(
+  name: string,
+  expectedToken: string,
+  reply?: (url: string | undefined, input: unknown) => unknown
+) {
   const server = createServer((req, res) => {
     let input = '';
     req.on('data', (chunk) => (input += chunk));
@@ -22,7 +26,11 @@ async function instance(name: string, expectedToken: string) {
         JSON.stringify({
           success,
           ...(success
-            ? { data: { name, input: input ? JSON.parse(input) : null } }
+            ? {
+                data: reply
+                  ? reply(req.url, input ? JSON.parse(input) : null)
+                  : { name, input: input ? JSON.parse(input) : null },
+              }
             : { error: { code: 'INVALID_TOKEN', message: 'Invalid token' } }),
           meta: { apiVersion: 1, requestId: 'test' },
         })
@@ -120,6 +128,118 @@ describe('servermon executable', () => {
     expect(invalid.exit).toBe(2);
     expect(invalid.stdout).toBe('');
     expect(JSON.parse(invalid.stderr).error.code).toBe('INVALID_INPUT');
+  });
+
+  it('confirms AI Runner JSON launch and supports positional updates and output cursors', async () => {
+    const origin = await instance('ai-runner-test', token);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const id = 'a'.repeat(24);
+    const launch = JSON.stringify({ content: 'Run tests', workspaceId: id, agentProfileId: id });
+    expect((await cli(['run', 'ai-runner.runs', 'start', '--input', '-'], launch, env)).exit).toBe(
+      2
+    );
+    const started = await cli(
+      ['run', 'ai-runner.runs', 'start', '--input', '-', '-y'],
+      launch,
+      env
+    );
+    expect(started.exit, started.stderr).toBe(0);
+    expect(JSON.parse(started.stdout).data.input).toMatchObject({
+      confirm: true,
+      content: 'Run tests',
+      workspaceId: id,
+      agentProfileId: id,
+    });
+    const update = await cli(
+      ['update', 'ai-runner.prompts', id, '--input', '-'],
+      '{"name":"Tests"}',
+      env
+    );
+    expect(update.exit, update.stderr).toBe(0);
+    expect(JSON.parse(update.stdout).data.input).toMatchObject({ id, name: 'Tests' });
+    const output = await cli(
+      ['run', 'ai-runner.runs', 'output', id, '--stream', 'stderr', '--cursor', 'abc'],
+      '',
+      env
+    );
+    expect(output.exit, output.stderr).toBe(0);
+    expect(JSON.parse(output.stdout).data.input).toEqual({ id, stream: 'stderr', cursor: 'abc' });
+  });
+
+  it('waits for AI Runner completion and follows output through its resume cursor', async () => {
+    const id = 'a'.repeat(24);
+    let polls = 0;
+    const requests: unknown[] = [];
+    const origin = await instance('ai-runner-smoke', token, (url, input) => {
+      requests.push(input);
+      if (url?.endsWith('/get')) return { _id: id, status: ++polls === 1 ? 'queued' : 'completed' };
+      return requests.length === 3
+        ? { status: 'running', text: 'first\n', resumeCursor: 'next' }
+        : { status: 'completed', text: 'second\n', resumeCursor: 'done' };
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const result = await cli(['run', 'ai-runner.runs', 'wait', id, '--timeout', '3'], '', env);
+    expect(result.exit, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).data).toEqual({
+      _id: id,
+      status: 'completed',
+      timedOut: false,
+    });
+    const followed = await cli(
+      ['run', 'ai-runner.runs', 'output', id, '--follow', '--timeout', '3'],
+      '',
+      env
+    );
+    expect(followed.exit, followed.stderr).toBe(0);
+    expect(
+      followed.stdout
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).data.text)
+    ).toEqual(['first\n', 'second\n']);
+    expect(requests).toEqual([
+      { id },
+      { id },
+      { id, stream: 'combined' },
+      { id, stream: 'combined', cursor: 'next' },
+    ]);
+  });
+
+  it('discovers AI Runner wait and shows how to start an inline task', async () => {
+    const origin = await instance('ai-runner-discovery', token, () => ({
+      resources: [
+        {
+          name: 'ai-runner.runs',
+          description: 'Runs',
+          actions: [
+            { name: 'get', scope: 'read', idField: 'id' },
+            { name: 'start', scope: 'execute', confirmation: true },
+          ],
+        },
+        {
+          name: 'ai-runner.autoflows',
+          description: 'AutoFlows',
+          actions: [{ name: 'start', scope: 'execute', confirmation: true, idField: 'id' }],
+        },
+      ],
+    }));
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const modules = await cli(['modules'], '', env);
+    const resources = JSON.parse(modules.stdout).data;
+    expect(resources[0].actions.map(({ name }: { name: string }) => name)).toContain('wait');
+    expect(resources[1].actions.map(({ name }: { name: string }) => name)).not.toContain('wait');
+    const wait = await cli(['describe', 'ai-runner.runs', 'wait'], '', env);
+    expect(wait.exit, wait.stderr).toBe(0);
+    expect(JSON.parse(wait.stdout).data).toMatchObject({
+      scope: 'read',
+      clientOnly: true,
+      usage: 'servermon run ai-runner.runs wait ID [--timeout SECONDS]',
+    });
+    const start = await cli(['describe', 'ai-runner.runs', 'start'], '', env);
+    expect(JSON.parse(start.stdout).data).toMatchObject({
+      usage: 'servermon run ai-runner.runs start --input FILE -y',
+      exampleInput: { content: 'Summarize the test results.' },
+    });
   });
 
   it('requires -y for system reboot and rejects confirmation on other commands', async () => {

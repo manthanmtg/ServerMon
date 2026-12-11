@@ -23,6 +23,7 @@ import {
 } from './contexts';
 import { escapeText, renderResult } from './terminal';
 import { runUpdateSelf } from './update';
+import { describeRunnerResources, followAiRunnerOutput, invokeAiRunner } from './ai-runner';
 
 function localMeta(requestId: string = randomUUID()) {
   return { apiVersion: CLI_API_VERSION, requestId };
@@ -100,16 +101,28 @@ async function authenticate(args: CliArgs, machine: boolean) {
   }
 }
 
-async function discover(args: CliArgs) {
+async function discover(args: CliArgs, machine: boolean) {
   const [command, resource, action] = args.positionals;
   const credential = await resolveCredentials(args.values.context);
   const response = await readCapabilities(credential);
-  if (command === 'modules') return { ...response, data: response.data.resources };
-  const entry = response.data.resources.find(({ name }) => name === resource);
+  const resources = describeRunnerResources(response.data.resources);
+  if (command === 'modules') return { ...response, data: resources };
+  const entry = resources.find(({ name }) => name === resource);
   if (!entry) throw new CliError('RESOURCE_UNKNOWN', 'Unknown resource. Run servermon modules.');
-  if (!action) return { ...response, data: entry };
+  if (!action) {
+    const isRunner = entry.name === 'ai-runner' || entry.name.startsWith('ai-runner.');
+    const data =
+      isRunner && !machine
+        ? entry.actions.map(({ name, scope, usage }) => ({ action: name, scope, usage }))
+        : entry;
+    return { ...response, data };
+  }
   const descriptor = entry.actions.find(({ name }) => name === action);
-  if (!descriptor) throw new CliError('ACTION_UNKNOWN', 'Unknown action for this resource.');
+  if (!descriptor)
+    throw new CliError(
+      'ACTION_UNKNOWN',
+      'Action unavailable. Run servermon describe ' + resource + ' to list authorized actions.'
+    );
   return { ...response, data: descriptor };
 }
 
@@ -123,7 +136,7 @@ async function execute(args: CliArgs, machine: boolean) {
       return localResult(await listContexts());
     case 'modules':
     case 'describe':
-      return discover(args);
+      return discover(args, machine);
     case 'create': {
       checkOptions(args, ['input']);
       if (args.values.input === undefined) {
@@ -132,6 +145,7 @@ async function execute(args: CliArgs, machine: boolean) {
           'Provide the complete record as --input FILE or --input -.'
         );
       }
+      if (resource.startsWith('ai-runner.')) return invokeAiRunner(args, resource, 'create');
       const input = await buildCliInput(args, resource, 'create');
       const credentials = await resolveCredentials(args.values.context);
       return cliRequest(credentials, '/resources/' + resource + '/create', input);
@@ -145,6 +159,10 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'update':
     case 'run': {
       const action = command === 'run' ? third : command;
+      const identifier = command === 'get' || command === 'update' ? third : fourth;
+      if (resource === 'ai-runner' || resource.startsWith('ai-runner.')) {
+        return invokeAiRunner(args, resource, action, identifier);
+      }
       if (resource === 'system' && action === 'reboot') {
         checkOptions(args, ['yes']);
         if (!args.values.yes) {
@@ -182,7 +200,6 @@ async function execute(args: CliArgs, machine: boolean) {
       } else {
         checkOptions(args, action === 'list' ? ['input', 'filter', 'limit', 'cursor'] : ['input']);
       }
-      const identifier = command === 'get' || command === 'update' ? third : fourth;
       const input = await buildCliInput(args, resource, action, identifier);
       const credentials = await resolveCredentials(args.values.context);
       return cliRequest(credentials, '/resources/' + resource + '/' + action, input);
@@ -235,6 +252,10 @@ async function main(argv: string[]) {
           ? 'Environment'
           : (args.values.context ?? defaultContext)
       );
+      return 0;
+    }
+    if (args.values.follow) {
+      await followAiRunnerOutput(args, machine);
       return 0;
     }
     const result = await execute(args, machine);

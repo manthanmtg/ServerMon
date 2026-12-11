@@ -106,7 +106,7 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
         }
       });
     return () => controller.abort();
-  }, [catalog, credentials, cursor, detail, exit, key, refresh, view]);
+  }, [catalog, credentials, cursor, detail, exit, key, refresh, section, view]);
 
   useEffect(() => {
     if (view !== 'overview') return;

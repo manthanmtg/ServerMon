@@ -7,9 +7,11 @@ import type {
   AIRunnerPromptAttachmentRefDTO,
 } from '@/modules/ai-runner/types';
 
-export const MAX_PROMPT_ATTACHMENTS = 8;
-export const MAX_PROMPT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-export const MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES = 10 * 1024 * 1024;
+export {
+  MAX_PROMPT_ATTACHMENTS,
+  MAX_PROMPT_ATTACHMENT_BYTES,
+  MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES,
+} from './limits';
 export const PROMPT_ATTACHMENT_TMP_DIR = join(tmpdir(), 'servermon-ai-runner-attachments');
 
 export interface StoredPromptAttachment {

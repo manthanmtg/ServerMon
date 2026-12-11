@@ -196,7 +196,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `e2e/` — Playwright end-to-end specs
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, and `update-self` verified in-place upgrades
-- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, and Script Runner reads
+- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, and AI Runner reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 
 **CLI bundle rule (mandatory):** `public/cli/servermon-<version>.mjs` is a committed build artifact

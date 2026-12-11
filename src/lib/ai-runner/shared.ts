@@ -22,10 +22,11 @@ import type { IAIRunnerSchedule } from '@/models/AIRunnerSchedule';
 import type { IAIRunnerWorkspace } from '@/models/AIRunnerWorkspace';
 import { computeNextRuns } from '@/lib/crons/service';
 import { encodeStoredPromptAttachment, normalizeAttachmentRefs } from './attachments';
+import { MAX_CONCURRENT_RUNS_CAP } from './limits';
 import { normalizeRunAsUser, RUN_AS_USER_AUTH_MODE } from './run-as-user';
 
 export const DEFAULT_MAX_CONCURRENT_RUNS = 3;
-export const MAX_CONCURRENT_RUNS_CAP = 8;
+export { MAX_CONCURRENT_RUNS_CAP } from './limits';
 export const DEFAULT_OUTPUT_LIMIT = 1_000_000;
 export const DEFAULT_SUPERVISOR_TICK_MS = 5_000;
 export const DEFAULT_LEASE_TTL_MS = 20_000;
