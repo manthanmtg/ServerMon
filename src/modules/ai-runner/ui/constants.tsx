@@ -5,6 +5,7 @@ import {
   FolderOpen,
   History,
   ListChecks,
+  Play,
   Save,
   Settings2,
   Sparkles,
@@ -15,6 +16,7 @@ import type { ProfileFormState, IconPresetKey, ViewTab } from './types';
 
 export const TAB_META: Array<{ id: ViewTab; label: string; icon: ReactNode }> = [
   { id: 'autoflows', label: 'AutoFlow', icon: <ListChecks className="w-4 h-4" /> },
+  { id: 'autoflow-runs', label: 'AutoFlow Runs', icon: <Play className="w-4 h-4" /> },
   { id: 'prompts', label: 'Saved Prompts', icon: <Save className="w-4 h-4" /> },
   { id: 'schedules', label: 'Schedules', icon: <CalendarClock className="w-4 h-4" /> },
   { id: 'history', label: 'History', icon: <History className="w-4 h-4" /> },

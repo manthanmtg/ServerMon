@@ -20,7 +20,14 @@ export type {
   AIRunnerWorkspaceDTO,
 };
 
-export type ViewTab = 'prompts' | 'schedules' | 'autoflows' | 'history' | 'settings' | 'logs';
+export type ViewTab =
+  | 'prompts'
+  | 'schedules'
+  | 'autoflows'
+  | 'autoflow-runs'
+  | 'history'
+  | 'settings'
+  | 'logs';
 
 export type HistoryDetailSection = 'summary' | 'output' | 'command' | 'metadata' | 'resources';
 

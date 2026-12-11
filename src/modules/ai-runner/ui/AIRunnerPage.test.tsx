@@ -334,14 +334,16 @@ describe('AIRunnerPage', () => {
     vi.useRealTimers();
   });
 
-  it('opens on AutoFlow and removes the separate Run tab', async () => {
+  it('opens on AutoFlow without a builder heading and separates AutoFlow Runs into its own tab', async () => {
     await act(async () => {
       render(<AIRunnerPage />);
     });
 
     await waitFor(() => expect(screen.getByText('AI Agent Runner')).toBeInTheDocument());
 
-    expect(screen.getByText('AutoFlow Builder')).toBeInTheDocument();
+    expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument();
+    expect(screen.queryByText('AutoFlow Builder')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^AutoFlow Runs$/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^Run$/i })).not.toBeInTheDocument();
   });
 
@@ -381,7 +383,7 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByText('AutoFlow Builder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
@@ -420,7 +422,7 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByText('AutoFlow Builder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
@@ -462,7 +464,7 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByText('AutoFlow Builder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
 
     await act(async () => {
       fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
@@ -1071,6 +1073,10 @@ describe('AIRunnerPage', () => {
       });
 
       await waitFor(() => expect(screen.getByText('AI Agent Runner')).toBeInTheDocument());
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('tab', { name: /^AutoFlow Runs$/i }));
+      });
 
       await act(async () => {
         fireEvent.click(screen.getByTitle('Open this step in history'));
