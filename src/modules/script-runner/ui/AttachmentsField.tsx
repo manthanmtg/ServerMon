@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Eye, Paperclip, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { attachmentByteLength, validAttachmentName } from '../attachments';
@@ -10,7 +11,13 @@ import {
   type ScriptAttachment,
 } from '../types';
 import { errorMessage } from './client';
-import AttachmentPreview from './AttachmentPreview';
+
+// The preview renders pdf.js and the full CodeMirror language set; load them
+// only when the user actually opens a preview instead of the page's initial bundle.
+const AttachmentPreview = dynamic(() => import('./AttachmentPreview'), {
+  ssr: false,
+  loading: () => <p className="sr-muted">Loading preview…</p>,
+});
 
 function readAttachment(file: File): Promise<ScriptAttachment> {
   return new Promise((resolve, reject) => {
