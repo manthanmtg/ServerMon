@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import {
+  CalendarClock,
   ChevronRight,
   History,
   ListChecks,
   MoreHorizontal,
   RefreshCcw,
-  TerminalSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -29,22 +29,22 @@ export function RunnerMobileNavigation({
   const [moreOpen, setMoreOpen] = useState(false);
   const isRuns = activeTab === 'history' || activeTab === 'autoflow-runs';
   const moreTabs = TAB_META.filter(
-    ({ id }) => id === 'prompts' || id === 'schedules' || id === 'settings'
+    ({ id }) => id === 'prompts' || id === 'logs' || id === 'settings'
   );
   const title = TAB_META.find(({ id }) => id === activeTab)?.label;
   const destinations = [
-    { label: 'Runs', Icon: History, current: isRuns, select: () => onNavigate('history') },
     {
       label: 'AutoFlow',
       Icon: ListChecks,
       current: activeTab === 'autoflows',
       select: () => onNavigate('autoflows'),
     },
+    { label: 'Runs', Icon: History, current: isRuns, select: () => onNavigate('history') },
     {
-      label: 'Logs',
-      Icon: TerminalSquare,
-      current: activeTab === 'logs',
-      select: () => onNavigate('logs'),
+      label: 'Schedules',
+      Icon: CalendarClock,
+      current: activeTab === 'schedules',
+      select: () => onNavigate('schedules'),
     },
     {
       label: 'More',
