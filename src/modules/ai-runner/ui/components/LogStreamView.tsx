@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
-import { RefreshCcw } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronsDown, MoreHorizontal, RefreshCcw } from 'lucide-react';
+import { useTailViewport } from '@/components/operations/useTailViewport';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import type { AIRunnerLogEntry } from '../../types';
-import { CompactStat } from './AIRunnerShared';
 import { formatDateTime } from '../utils';
 
 interface LogStreamViewProps {
@@ -19,8 +19,15 @@ interface LogStreamViewProps {
   onRefreshTail: () => Promise<void>;
   isRefreshing: boolean;
   logsError: string | null;
-  logViewportRef: React.RefObject<HTMLDivElement | null>;
+  sessionRestarted: boolean;
 }
+
+const levelVariant = {
+  error: 'destructive',
+  warn: 'warning',
+  info: 'outline',
+  debug: 'secondary',
+} as const;
 
 export function LogStreamView({
   logEntries,
@@ -32,149 +39,183 @@ export function LogStreamView({
   onRefreshTail,
   isRefreshing,
   logsError,
-  logViewportRef,
+  sessionRestarted,
 }: LogStreamViewProps) {
-  const filteredLogEntries = useMemo(() => {
-    if (logLevelFilter === 'all') return logEntries;
-    return logEntries.filter((entry) => entry.level === logLevelFilter);
-  }, [logEntries, logLevelFilter]);
+  const entries = useMemo(
+    () =>
+      logLevelFilter === 'all'
+        ? logEntries
+        : logEntries.filter(({ level }) => level === logLevelFilter),
+    [logEntries, logLevelFilter]
+  );
+  const tail = useTailViewport(entries);
+  const { viewportRef, following } = tail;
+  const anchor = useRef<{ id: string; offset: number } | null>(null);
+  const [expiredAnchor, setExpiredAnchor] = useState<string | null>(null);
+
+  function rememberAnchor() {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const top = viewport.getBoundingClientRect().top;
+    const row = Array.from(viewport.querySelectorAll<HTMLElement>('[data-log-id]')).find(
+      (element) => element.getBoundingClientRect().bottom > top
+    );
+    if (row?.dataset.logId)
+      anchor.current = { id: row.dataset.logId, offset: row.getBoundingClientRect().top - top };
+  }
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const saved = anchor.current;
+    if (following || !viewport || !saved) return;
+    const first = viewport.querySelector<HTMLElement>('[data-log-id]');
+    const row = Array.from(viewport.querySelectorAll<HTMLElement>('[data-log-id]')).find(
+      (element) => element.dataset.logId === saved.id
+    );
+    if (row) {
+      viewport.scrollTop +=
+        row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.offset;
+    } else if (first && first.dataset.logId && entries.length) {
+      viewport.scrollTop = 0;
+      anchor.current = { id: first.dataset.logId, offset: 0 };
+      const frame = requestAnimationFrame(() => setExpiredAnchor(saved.id));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [entries, following, viewportRef]);
+
+  function jump() {
+    anchor.current = null;
+    setExpiredAnchor(null);
+    tail.jumpToLatest();
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle className="text-sm">AI Runner Debug Stream</CardTitle>
-            <CardDescription>
-              Restart-scoped structured logs from the queue, supervisor, and worker lifecycle.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-3">
-            <CompactStat
-              label="Entries"
-              value={logEntries.length}
-              tone="primary"
-              detail="Current in-browser tail for this session."
-            />
-            <CompactStat
-              label="Stream"
-              value={logStreamConnected ? 'Live' : 'Retrying'}
-              tone={logStreamConnected ? 'success' : 'warning'}
-              detail="SSE connection state for new log events."
-            />
-            <CompactStat
-              label="Session"
-              value={logSessionId ? logSessionId.slice(0, 8) : '—'}
-              detail="Fresh log file created on each app restart."
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle className="text-sm">Tail Controls</CardTitle>
-            <CardDescription>
-              Filter noise, inspect the current `/tmp` file, and refresh the recent tail.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <label className="space-y-1">
-              <span className="text-xs font-medium text-muted-foreground">Level</span>
-              <select
-                value={logLevelFilter}
-                onChange={(event) =>
-                  onLogLevelFilterChange(event.target.value as typeof logLevelFilter)
-                }
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-              >
-                <option value="all">All levels</option>
-                <option value="debug">Debug</option>
-                <option value="info">Info</option>
-                <option value="warn">Warn</option>
-                <option value="error">Error</option>
-              </select>
-            </label>
-            <div className="rounded-xl border border-border/60 bg-secondary/20 px-3 py-2">
-              <p className="text-xs font-medium text-muted-foreground">Current log file</p>
-              <p className="mt-1 break-all font-mono text-xs">{logFilePath || '—'}</p>
-            </div>
+    <section
+      className="min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm"
+      aria-label="Runner log feed"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-3 py-2">
+        <select
+          aria-label="Log level"
+          value={logLevelFilter}
+          onChange={(event) => {
+            jump();
+            onLogLevelFilterChange(event.target.value as typeof logLevelFilter);
+          }}
+          className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-2 text-sm"
+        >
+          <option value="all">All levels</option>
+          <option value="debug">Debug</option>
+          <option value="info">Info</option>
+          <option value="warn">Warn</option>
+          <option value="error">Error</option>
+        </select>
+        <span className="ml-auto flex items-center gap-1.5 text-xs font-medium" role="status">
+          <span
+            aria-hidden="true"
+            className={cn('size-2 rounded-full', logStreamConnected ? 'bg-success' : 'bg-warning')}
+          />
+          {logStreamConnected ? 'Live' : 'Reconnecting'}
+        </span>
+        <details className="relative">
+          <summary
+            aria-label="Log options"
+            className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-border hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <MoreHorizontal aria-hidden="true" className="size-5" />
+          </summary>
+          <div className="absolute right-0 top-full z-10 mt-1 w-60 max-w-[calc(100vw-3.5rem)] rounded-xl border border-border bg-popover p-3 text-xs shadow-lg">
+            <p className="font-medium">
+              {entries.length} visible · Session {logSessionId.slice(0, 8) || '—'}
+            </p>
+            {logFilePath && (
+              <p className="my-2 font-mono wrap-anywhere text-muted-foreground">{logFilePath}</p>
+            )}
             <Button
               variant="outline"
+              className="min-h-11 w-full"
               onClick={onRefreshTail}
               loading={isRefreshing}
-              className="w-full"
             >
-              <RefreshCcw className="w-4 h-4" />
-              Refresh Tail
+              <RefreshCcw aria-hidden="true" className="size-4" /> Refresh tail
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </details>
       </div>
-
-      {logsError ? (
-        <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-muted-foreground">
-          {logsError}
-        </div>
-      ) : null}
-
-      <Card className="border-border/60">
-        <CardContent className="p-0">
-          <div className="grid grid-cols-[170px_170px_minmax(180px,220px)_minmax(180px,220px)_minmax(320px,1fr)] border-b border-border/60 bg-secondary/20 px-4 py-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            <span>Time</span>
-            <span>Level</span>
-            <span>Component</span>
-            <span>Event</span>
-            <span>Message & Data</span>
-          </div>
-          <div
-            ref={logViewportRef}
-            className="max-h-[620px] overflow-auto bg-background/80 font-mono text-xs"
+      {(logsError || sessionRestarted || expiredAnchor) && (
+        <p
+          role="status"
+          className="border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+        >
+          {logsError ??
+            (expiredAnchor
+              ? 'Older entries expired from the visible tail.'
+              : 'The runner restarted. Showing the new log session.')}
+        </p>
+      )}
+      <div
+        ref={viewportRef}
+        role="region"
+        aria-label="System log entries"
+        tabIndex={0}
+        onScroll={() => {
+          rememberAnchor();
+          tail.onScroll();
+        }}
+        className="h-[max(14rem,calc(100dvh-16rem))] overflow-auto overscroll-contain bg-background/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] lg:h-[min(63dvh,44rem)]"
+      >
+        {!entries.length && (
+          <p className="p-8 text-center text-sm text-muted-foreground">
+            No log entries match this level.
+          </p>
+        )}
+        {entries.map((entry) => (
+          <details
+            key={entry.id}
+            data-log-id={entry.id}
+            className="group border-b border-border/60 last:border-0"
+            onToggle={(event) => {
+              if (event.currentTarget.open) {
+                rememberAnchor();
+                tail.pause();
+              }
+            }}
           >
-            {filteredLogEntries.length === 0 ? (
-              <div className="px-6 py-16 text-center text-sm text-muted-foreground">
-                No AI Runner log entries match the current filter.
-              </div>
-            ) : (
-              filteredLogEntries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="grid grid-cols-[170px_170px_minmax(180px,220px)_minmax(180px,220px)_minmax(320px,1fr)] gap-3 border-b border-border/40 px-4 py-3 align-top"
+            <summary className="grid min-h-13 cursor-pointer list-none items-start gap-1 px-3 py-2.5 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-4">
+              <span className="flex min-w-0 items-center gap-2">
+                <Badge variant={levelVariant[entry.level]} className="font-mono uppercase">
+                  {entry.level}
+                </Badge>
+                <time
+                  dateTime={entry.timestamp}
+                  className="text-xs tabular-nums text-muted-foreground"
                 >
-                  <div>
-                    <p>{formatDateTime(entry.timestamp)}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">pid {entry.pid}</p>
-                  </div>
-                  <div>
-                    <Badge
-                      variant={
-                        entry.level === 'error'
-                          ? 'destructive'
-                          : entry.level === 'warn'
-                            ? 'secondary'
-                            : entry.level === 'info'
-                              ? 'outline'
-                              : 'default'
-                      }
-                    >
-                      {entry.level}
-                    </Badge>
-                  </div>
-                  <div className="break-all text-muted-foreground">{entry.component}</div>
-                  <div className="break-all">{entry.event}</div>
-                  <div className="space-y-2">
-                    <p className="font-sans text-sm leading-6">{entry.message}</p>
-                    {entry.data ? (
-                      <pre className="overflow-x-auto rounded-lg border border-border/60 bg-secondary/20 p-3 text-[11px] leading-5 whitespace-pre-wrap break-words">
-                        {JSON.stringify(entry.data, null, 2)}
-                      </pre>
-                    ) : null}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+                  {formatDateTime(entry.timestamp, { includeSeconds: true })}
+                </time>
+              </span>
+              <span className="min-w-0 wrap-anywhere text-sm leading-relaxed">{entry.message}</span>
+            </summary>
+            <div className="space-y-2 px-3 pb-3 text-xs text-muted-foreground">
+              <p className="font-mono wrap-anywhere">
+                {entry.component} · {entry.event} · PID {entry.pid}
+              </p>
+              {entry.data && (
+                <pre className="rounded-xl border border-border bg-muted/35 p-3 font-mono whitespace-pre-wrap wrap-anywhere">
+                  {JSON.stringify(entry.data, null, 2)}
+                </pre>
+              )}
+            </div>
+          </details>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-border/70 px-3">
+        <span className="text-xs text-muted-foreground">
+          {following ? 'Following latest' : 'Reading earlier entries'}
+        </span>
+        <Button variant="ghost" size="sm" onClick={jump} className="min-h-11 px-1.5">
+          <ChevronsDown className="size-4" aria-hidden="true" /> Jump to latest
+        </Button>
+      </div>
+    </section>
   );
 }

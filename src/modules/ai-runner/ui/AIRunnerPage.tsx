@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   Bot,
@@ -24,7 +23,6 @@ import {
   Trash2,
   UnlockKeyhole,
   Upload,
-  X,
   Zap,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -34,6 +32,7 @@ import { Badge } from '@/components/ui/badge';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { Dialog } from '@/components/ui/Dialog';
 import { cn } from '@/lib/utils';
 import type {
   AIRunnerLogEntry,
@@ -68,6 +67,9 @@ import { CompactStat, LabelWithHint, ProfileIconPreview } from './components/AIR
 import { AutoFlowView } from './components/AutoFlowView';
 import { AutoFlowRunsView } from './components/AutoFlowRunsView';
 import { HistoryView } from './components/HistoryView';
+import { RunnerMobileNavigation } from './components/RunnerMobileNavigation';
+import { RunnerMobileSchedules } from './components/RunnerMobileSchedules';
+import { RunnerSettingsIndex } from './components/RunnerSettingsIndex';
 import type {
   HistoryDetailSection,
   AutoflowItemDraft,
@@ -75,10 +77,11 @@ import type {
   PromptFormState,
   PromptTemplateFormState,
   ScheduleFormState,
-  ViewTab,
   WorkspaceFormState,
 } from './types';
 import { useRealtimeNow } from './useRealtimeNow';
+import { useRunnerNavigation } from './useRunnerNavigation';
+import { useRunnerMobile } from './useRunnerMobile';
 import {
   acceptAttachmentDrag,
   applyPromptTemplate,
@@ -394,19 +397,20 @@ function getResourceLabel(resource: AIRunnerPortableResource): string {
   return PORTABLE_RESOURCE_OPTIONS.find((item) => item.id === resource)?.label ?? resource;
 }
 
-function isViewTab(value: string | null): value is ViewTab {
-  return TAB_META.some((tab) => tab.id === value);
-}
-
-function parseViewTab(value: string | null): ViewTab {
-  return isViewTab(value) ? value : 'autoflows';
-}
-
 export default function AIRunnerPage() {
   const { toast } = useToast();
-  const searchParams = useSearchParams();
-  const requestedTab = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<ViewTab>(() => parseViewTab(requestedTab));
+  const {
+    tab: activeTab,
+    run: detailRunId,
+    section: historyDetailSection,
+    navigate: setActiveTab,
+    openRun,
+    changeSection,
+    closeRun,
+    settings: settingsSection,
+    openSettingsSection,
+  } = useRunnerNavigation();
+  const mobile = useRunnerMobile();
   const liveNow = useRealtimeNow(activeTab === 'schedules' || activeTab === 'settings');
   const [loading, setLoading] = useState(true);
   const [metadataLoaded, setMetadataLoaded] = useState(false);
@@ -435,7 +439,12 @@ export default function AIRunnerPage() {
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<AIRunnerRuntimeDiagnostics | null>(
     null
   );
-  const [selectedRun, setSelectedRun] = useState<AIRunnerRunDTO | null>(null);
+  const [runSnapshot, setRunSnapshot] = useState<AIRunnerRunDTO | null>(null);
+  const [loadedRunId, setLoadedRunId] = useState<string | null>(null);
+  const selectedRun = detailRunId && runSnapshot?._id === detailRunId ? runSnapshot : null;
+  const [runReadError, setRunReadError] = useState<{ id: string; message: string } | null>(null);
+  const [runReadAttempt, setRunReadAttempt] = useState(0);
+  const detailError = runReadError?.id === detailRunId ? runReadError?.message : undefined;
   const [runSearch, setRunSearch] = useState('');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<'all' | AIRunnerRunDTO['status']>(
     'all'
@@ -445,8 +454,6 @@ export default function AIRunnerPage() {
   >('all');
   const [historyProfileFilter, setHistoryProfileFilter] = useState<string>('all');
   const [historyScheduleFilter, setHistoryScheduleFilter] = useState<string>('all');
-  const [historyDetailOpen, setHistoryDetailOpen] = useState(false);
-  const [historyDetailSection, setHistoryDetailSection] = useState<HistoryDetailSection>('summary');
   const [focusedHistoryRunId, setFocusedHistoryRunId] = useState<string | null>(null);
   const [selectedPromptId, setSelectedPromptId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -462,6 +469,7 @@ export default function AIRunnerPage() {
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
   const [bundleModalOpen, setBundleModalOpen] = useState(false);
   const [bundleMode, setBundleMode] = useState<'export' | 'import'>('export');
+  const [bundleOptionsOpen, setBundleOptionsOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [multiScheduleEditorOpen, setMultiScheduleEditorOpen] = useState(false);
   const [scheduleVisualizationOpen, setScheduleVisualizationOpen] = useState(false);
@@ -491,7 +499,9 @@ export default function AIRunnerPage() {
   const [bundlePending, setBundlePending] = useState(false);
   const [scheduleForm, setScheduleForm] = useState<ScheduleFormState>(emptyScheduleForm());
   const [autoflowName, setAutoflowName] = useState('');
+  const [editingAutoflowStep, setEditingAutoflowStep] = useState<number | null>(null);
   const [autoflowMode, setAutoflowMode] = useState<'sequential' | 'parallel'>('sequential');
+  const autoflowModeOverridden = useRef(false);
   const [autoflowContinueOnFailure, setAutoflowContinueOnFailure] = useState(false);
   const [autoflowItems, setAutoflowItems] = useState<AutoflowItemDraft[]>([]);
   const [autoflowDraftLoopCount, setAutoflowDraftLoopCount] = useState(1);
@@ -522,8 +532,11 @@ export default function AIRunnerPage() {
   const metadataAbortRef = useRef<AbortController | null>(null);
   const schedulesAbortRef = useRef<AbortController | null>(null);
   const pendingActionsRef = useRef<Set<string>>(new Set());
-  const logViewportRef = useRef<HTMLDivElement | null>(null);
-  const logsEventSourceRef = useRef<EventSource | null>(null);
+  const activeLogSession = useRef('');
+  const retiredLogSessions = useRef(new Set<string>());
+  const logSessionGeneration = useRef(0);
+  const logRequest = useRef(0);
+  const [logSessionRestarted, setLogSessionRestarted] = useState(false);
   const historyRowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   const setActionPending = useCallback((key: string, pending: boolean) => {
@@ -714,7 +727,7 @@ export default function AIRunnerPage() {
         if (controller.signal.aborted) return;
         setRunnerSettings(payload);
         setStorageSettingsForm(storageSettingsFormFromSettings(payload));
-        setAutoflowMode(payload.autoflowMode);
+        if (!autoflowModeOverridden.current) setAutoflowMode(payload.autoflowMode);
       }
 
       setMetadataLoaded(true);
@@ -763,7 +776,25 @@ export default function AIRunnerPage() {
     }
   }, []);
 
+  const receiveLogSession = useCallback((sessionId: string) => {
+    const previous = activeLogSession.current;
+    if (!sessionId || sessionId === previous) return true;
+    if (retiredLogSessions.current.has(sessionId)) return false;
+    activeLogSession.current = sessionId;
+    logSessionGeneration.current += 1;
+    setLogSessionId(sessionId);
+    if (previous) {
+      retiredLogSessions.current.add(previous);
+      setLogEntries([]);
+      setLogFilePath('');
+      setLogSessionRestarted(true);
+    }
+    return true;
+  }, []);
+
   const loadLogs = useCallback(async () => {
+    const request = ++logRequest.current;
+    const generation = logSessionGeneration.current;
     try {
       const response = await fetch('/api/modules/ai-runner/logs?limit=250', {
         cache: 'no-store',
@@ -772,9 +803,15 @@ export default function AIRunnerPage() {
         throw new Error('Failed to load AI Runner logs');
       }
       const payload: AIRunnerLogsResponse = await response.json();
-      setLogEntries(payload.entries ?? []);
+      if (request !== logRequest.current) return;
+      if (
+        generation !== logSessionGeneration.current &&
+        payload.sessionId !== activeLogSession.current
+      )
+        return;
+      if (!receiveLogSession(payload.sessionId)) return;
+      setLogEntries((current) => mergeLogEntries(current, payload.entries ?? []));
       setLogFilePath(payload.filePath ?? '');
-      setLogSessionId(payload.sessionId ?? '');
       setLogsError(null);
     } catch (error) {
       toast({
@@ -783,7 +820,7 @@ export default function AIRunnerPage() {
         variant: 'destructive',
       });
     }
-  }, [toast]);
+  }, [receiveLogSession, toast]);
 
   const loadAll = useCallback(
     async (searchOverride?: string) => {
@@ -919,31 +956,66 @@ export default function AIRunnerPage() {
     return () => window.clearInterval(interval);
   }, [activeTab, loadActiveRuns, metadataLoaded]);
 
+  const hasRunningAutoflows = autoflows.some((flow) => flow.status === 'running');
+  useEffect(() => {
+    if (!metadataLoaded || activeTab !== 'autoflow-runs') return;
+
+    const controller = new AbortController();
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        const response = await fetch('/api/modules/ai-runner/autoflows', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data: AIRunnerAutoflowDTO[] = await response.json();
+        if (!controller.signal.aborted) setAutoflows(data);
+      } catch {
+        // Keep the last progress snapshot available during a connection failure.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const interval = hasRunningAutoflows ? window.setInterval(refresh, 5000) : undefined;
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [activeTab, hasRunningAutoflows, metadataLoaded]);
+
   useEffect(() => {
     if (!metadataLoaded || activeTab !== 'logs') return;
     void loadLogs();
   }, [activeTab, loadLogs, metadataLoaded]);
 
   useEffect(() => {
-    if (activeTab !== 'logs') {
-      logsEventSourceRef.current?.close();
-      logsEventSourceRef.current = null;
-      setLogStreamConnected(false);
-      return;
-    }
-
+    if (activeTab !== 'logs' || typeof EventSource === 'undefined') return;
     const source = new EventSource('/api/modules/ai-runner/logs/stream');
-    logsEventSourceRef.current = source;
+    let connectedBefore = false;
 
     source.onopen = () => {
       setLogStreamConnected(true);
       setLogsError(null);
+      if (connectedBefore) void loadLogs();
+      connectedBefore = true;
     };
 
     source.onmessage = (event) => {
       try {
         const entry = JSON.parse(event.data) as AIRunnerLogEntry;
+        if (!entry.id || !entry.timestamp || !entry.message) return;
+        const changedSession = Boolean(
+          entry.sessionId && entry.sessionId !== activeLogSession.current
+        );
+        if (!receiveLogSession(entry.sessionId)) return;
         setLogEntries((current) => mergeLogEntries(current, [entry]));
+        if (changedSession) void loadLogs();
       } catch {
         /* ignore malformed stream payloads */
       }
@@ -951,61 +1023,73 @@ export default function AIRunnerPage() {
 
     source.onerror = () => {
       setLogStreamConnected(false);
-      setLogsError('Live stream disconnected. Waiting to reconnect...');
+      setLogsError('Live stream disconnected. Waiting to reconnect…');
     };
 
     return () => {
       source.close();
-      if (logsEventSourceRef.current === source) {
-        logsEventSourceRef.current = null;
-      }
+      logRequest.current += 1;
       setLogStreamConnected(false);
     };
-  }, [activeTab]);
+  }, [activeTab, loadLogs, receiveLogSession]);
 
   useEffect(() => {
-    if (activeTab !== 'logs' || !logViewportRef.current) return;
-    logViewportRef.current.scrollTop = logViewportRef.current.scrollHeight;
-  }, [activeTab, logEntries]);
+    const runId = detailRunId;
+    if (!runId) return;
 
-  // Poll the currently-selected run while it's active. Depend only on the
-  // run id/status so setSelectedRun(run) inside the interval doesn't tear
-  // down and recreate the interval on every tick.
-  const selectedRunId = selectedRun?._id;
-  const selectedRunStatus = selectedRun?.status;
-  useEffect(() => {
-    setActiveTab(parseViewTab(requestedTab));
-  }, [requestedTab]);
-
-  useEffect(() => {
-    if (!selectedRunId || !selectedRunStatus) return;
-    if (!['queued', 'running', 'retrying'].includes(selectedRunStatus)) return;
-
-    let cancelled = false;
     const controller = new AbortController();
-
-    const interval = window.setInterval(async () => {
+    let timer: number | undefined;
+    let pending = false;
+    let done = false;
+    const refreshRun = async () => {
+      if (pending || done || document.visibilityState === 'hidden' || controller.signal.aborted)
+        return;
+      pending = true;
       try {
-        const response = await fetch(`/api/modules/ai-runner/runs/${selectedRunId}`, {
+        const response = await fetch(`/api/modules/ai-runner/runs/${encodeURIComponent(runId)}`, {
           cache: 'no-store',
           signal: controller.signal,
         });
-        if (!response.ok || cancelled) return;
+        if (controller.signal.aborted) return;
+        if (response.status === 404) {
+          done = true;
+          setRunSnapshot((current) => (current?._id === detailRunId ? null : current));
+          throw new Error('This run is no longer available in History.');
+        }
+        if (!response.ok) throw new Error('Could not refresh run output.');
         const run: AIRunnerRunDTO = await response.json();
-        if (cancelled) return;
-        setSelectedRun((current) => (current?._id === run._id ? run : current));
-        setRuns((current) => current.map((item) => (item._id === run._id ? run : item)));
-      } catch {
-        /* aborted or transient — ignored */
+        if (controller.signal.aborted) return;
+        setRunSnapshot(run);
+        setLoadedRunId(runId);
+        setRunReadError(null);
+        done = !['queued', 'running', 'retrying'].includes(run.status);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setRunReadError({
+            id: runId,
+            message: error instanceof Error ? error.message : 'Could not load this run.',
+          });
+        }
+      } finally {
+        pending = false;
+        if (!done && !controller.signal.aborted && document.visibilityState === 'visible') {
+          timer = window.setTimeout(refreshRun, 2000);
+        }
       }
-    }, 2000);
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(interval);
     };
-  }, [selectedRunId, selectedRunStatus]);
+
+    function handleVisibility() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'visible') void refreshRun();
+    }
+    document.addEventListener('visibilitychange', handleVisibility);
+    void refreshRun();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [detailRunId, runReadAttempt]);
 
   const profileMap = useMemo(
     () => Object.fromEntries(profiles.map((profile) => [profile._id, profile])),
@@ -1245,19 +1329,22 @@ export default function AIRunnerPage() {
     setActiveTab('settings');
   };
 
-  const selectPromptForEdit = useCallback((prompt: AIRunnerPromptDTO) => {
-    setSelectedPromptId(prompt._id);
-    setEditingPromptId(prompt._id);
-    setPromptForm({
-      name: prompt.name,
-      content: prompt.content,
-      type: prompt.type,
-      tags: prompt.tags,
-      attachments: prompt.attachments,
-    });
-    setPromptModalOpen(true);
-    setActiveTab('prompts');
-  }, []);
+  const selectPromptForEdit = useCallback(
+    (prompt: AIRunnerPromptDTO) => {
+      setSelectedPromptId(prompt._id);
+      setEditingPromptId(prompt._id);
+      setPromptForm({
+        name: prompt.name,
+        content: prompt.content,
+        type: prompt.type,
+        tags: prompt.tags,
+        attachments: prompt.attachments,
+      });
+      setPromptModalOpen(true);
+      setActiveTab('prompts');
+    },
+    [setActiveTab]
+  );
 
   const selectPromptTemplateForEdit = (template: AIRunnerPromptTemplateDTO) => {
     setEditingPromptTemplateId(template._id);
@@ -1349,6 +1436,7 @@ export default function AIRunnerPage() {
   }, []);
 
   const openBundleModal = (mode: 'export' | 'import') => {
+    setBundleOptionsOpen(false);
     setBundleMode(mode);
     setBundleModalOpen(true);
     setActiveTab('settings');
@@ -1376,7 +1464,7 @@ export default function AIRunnerPage() {
     resetPromptForm();
     setPromptModalOpen(true);
     setActiveTab('prompts');
-  }, [resetPromptForm]);
+  }, [resetPromptForm, setActiveTab]);
 
   const openCreatePromptTemplateModal = () => {
     setEditingPromptTemplateId(null);
@@ -1573,7 +1661,7 @@ export default function AIRunnerPage() {
         });
       }
     },
-    [loadRuns, toast]
+    [loadRuns, setActiveTab, toast]
   );
 
   useEffect(() => {
@@ -1585,27 +1673,11 @@ export default function AIRunnerPage() {
   }, [activeTab, filteredHistoryRuns, focusedHistoryRunId]);
 
   const openRunDetail = (run: AIRunnerRunDTO, section: HistoryDetailSection = 'summary') => {
-    setSelectedRun(run);
-    setHistoryDetailSection(section);
-    setHistoryDetailOpen(true);
-    void (async () => {
-      try {
-        const response = await fetch(`/api/modules/ai-runner/runs/${run._id}`, {
-          cache: 'no-store',
-        });
-        if (!response.ok) return;
-        const detail: AIRunnerRunDTO = await response.json();
-        setSelectedRun((current) => (current?._id === detail._id ? detail : current));
-        setRuns((current) => current.map((item) => (item._id === detail._id ? detail : item)));
-      } catch {
-        /* keep drawer usable with summary data */
-      }
-    })();
+    setRunReadError(null);
+    setLoadedRunId(null);
+    setRunSnapshot(run);
+    openRun(run._id, section);
   };
-
-  const handleTabChange = useCallback((tab: ViewTab) => {
-    setActiveTab(tab);
-  }, []);
 
   const rerunHistoryItem = async (run: AIRunnerRunDTO) => {
     try {
@@ -1630,10 +1702,7 @@ export default function AIRunnerPage() {
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to rerun item');
       }
-      setSelectedRun(payload);
-      setHistoryDetailSection('summary');
-      setHistoryDetailOpen(true);
-      setActiveTab('history');
+      openRunDetail(payload, mobile ? 'output' : 'summary');
       await loadAll();
       toast({
         title:
@@ -1655,7 +1724,6 @@ export default function AIRunnerPage() {
     const prompt = promptMap[run.promptId];
     if (!prompt) return;
     selectPromptForEdit(prompt);
-    setHistoryDetailOpen(false);
   };
 
   const openRunSchedule = (run: AIRunnerRunDTO) => {
@@ -1663,7 +1731,6 @@ export default function AIRunnerPage() {
     const schedule = scheduleMap[run.scheduleId];
     if (!schedule) return;
     selectScheduleForEdit(schedule);
-    setHistoryDetailOpen(false);
   };
 
   const submitProfile = async () => {
@@ -1738,10 +1805,7 @@ export default function AIRunnerPage() {
       description: 'A quick validation run is now executing.',
       variant: 'success',
     });
-    setSelectedRun(payload);
-    setHistoryDetailSection('summary');
-    setHistoryDetailOpen(true);
-    setActiveTab('history');
+    openRunDetail(payload, mobile ? 'output' : 'summary');
     await loadAll();
   };
 
@@ -2156,6 +2220,7 @@ export default function AIRunnerPage() {
   };
 
   const clearAutoflowDraft = useCallback(() => {
+    setEditingAutoflowStep(null);
     setAutoflowDraft((current) => ({
       ...current,
       promptId: undefined,
@@ -2167,13 +2232,15 @@ export default function AIRunnerPage() {
   }, []);
 
   const clearAutoflowEdit = useCallback(() => {
+    autoflowModeOverridden.current = false;
+    setAutoflowMode(runnerSettings?.autoflowMode ?? 'sequential');
     setEditingAutoflowId(null);
     setAutoflowName('');
     setAutoflowShouldStart(true);
     setAutoflowContinueOnFailure(false);
     setAutoflowItems([]);
     clearAutoflowDraft();
-  }, [clearAutoflowDraft]);
+  }, [clearAutoflowDraft, runnerSettings?.autoflowMode]);
 
   const openPromptInAutoflow = useCallback(
     (promptId: string) => {
@@ -2192,7 +2259,7 @@ export default function AIRunnerPage() {
       setAutoflowDraftLoopCount(1);
       setActiveTab('autoflows');
     },
-    [promptMap, clearAutoflowEdit]
+    [promptMap, clearAutoflowEdit, setActiveTab]
   );
 
   const runScheduleNow = async (schedule: AIRunnerScheduleDTO) => {
@@ -2214,10 +2281,7 @@ export default function AIRunnerPage() {
       });
       return;
     }
-    setSelectedRun(payload);
-    setHistoryDetailSection('summary');
-    setHistoryDetailOpen(true);
-    setActiveTab('history');
+    openRunDetail(payload, mobile ? 'output' : 'summary');
     await loadAll();
   };
 
@@ -2268,7 +2332,7 @@ export default function AIRunnerPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Unable to update AutoFlow mode');
       setRunnerSettings(payload);
-      setAutoflowMode(mode);
+      if (!autoflowModeOverridden.current) setAutoflowMode(mode);
       toast({
         title: 'AutoFlow default updated',
         description: `New AutoFlows default to ${mode}.`,
@@ -2621,7 +2685,7 @@ export default function AIRunnerPage() {
 
   const addAutoflowItem = (replaceStepIndex: number | null = null) => {
     const items = buildAutoflowDraftItems();
-    if (!items) return;
+    if (!items) return false;
     const nextItemCount = autoflowItems.length + items.length - (replaceStepIndex === null ? 0 : 1);
     if (nextItemCount > MAX_AUTOFLOW_ITEMS) {
       toast({
@@ -2629,7 +2693,7 @@ export default function AIRunnerPage() {
         description: `AutoFlows support up to ${MAX_AUTOFLOW_ITEMS} steps.`,
         variant: 'warning',
       });
-      return;
+      return false;
     }
     setAutoflowItems((current) => {
       if (replaceStepIndex === null) {
@@ -2641,9 +2705,10 @@ export default function AIRunnerPage() {
       return next;
     });
     clearAutoflowDraft();
+    return true;
   };
 
-  const submitAutoflow = async () => {
+  const submitAutoflow = async (startImmediately = autoflowShouldStart) => {
     try {
       const isEditingFlow = Boolean(editingAutoflowId);
       const payload = {
@@ -2663,7 +2728,7 @@ export default function AIRunnerPage() {
         });
         const responsePayload = await response.json();
         if (!response.ok) throw new Error(responsePayload.error || 'Unable to update AutoFlow');
-        if (autoflowShouldStart) {
+        if (startImmediately) {
           const startResponse = await fetch(
             `/api/modules/ai-runner/autoflows/${editingAutoflowId}/start`,
             { method: 'POST' }
@@ -2677,7 +2742,7 @@ export default function AIRunnerPage() {
         const response = await fetch('/api/modules/ai-runner/autoflows', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, items, startImmediately: autoflowShouldStart }),
+          body: JSON.stringify({ ...payload, items, startImmediately }),
         });
         const responsePayload = await response.json();
         if (!response.ok) {
@@ -2689,14 +2754,14 @@ export default function AIRunnerPage() {
       toast({
         title: isEditingFlow
           ? 'AutoFlow saved'
-          : autoflowShouldStart
+          : startImmediately
             ? 'AutoFlow started'
             : 'AutoFlow draft saved',
         description: isEditingFlow
-          ? autoflowShouldStart
+          ? startImmediately
             ? 'Your changes were saved and execution started.'
             : 'Your changes were saved to the selected AutoFlow.'
-          : autoflowShouldStart
+          : startImmediately
             ? 'Steps were queued according to the selected run mode and workspace locks.'
             : 'AutoFlow was saved as a draft.',
         variant: 'success',
@@ -2733,6 +2798,7 @@ export default function AIRunnerPage() {
 
     setEditingAutoflowId(id);
     setAutoflowName(autoflow.name);
+    autoflowModeOverridden.current = true;
     setAutoflowMode(autoflow.mode);
     setAutoflowContinueOnFailure(autoflow.continueOnFailure);
     setAutoflowItems(
@@ -2814,9 +2880,15 @@ export default function AIRunnerPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <Card className="border-border/60 overflow-hidden">
-        <CardHeader className="border-b border-border/60 bg-card/60">
+    <div className="min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:space-y-6 lg:pb-0">
+      <RunnerMobileNavigation
+        activeTab={activeTab}
+        onNavigate={setActiveTab}
+        onRefresh={() => void runExclusiveAction('refresh:all', () => loadAll())}
+        refreshing={refreshing || isActionPending('refresh:all')}
+      />
+      <Card className="min-w-0 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none lg:overflow-hidden">
+        <CardHeader className="hidden border-b border-border/60 bg-card/60 lg:block">
           <div className="flex flex-col gap-4">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -2839,7 +2911,7 @@ export default function AIRunnerPage() {
                       id={`tab-${tab.id}`}
                       variant={activeTab === tab.id ? 'default' : 'ghost'}
                       size="default"
-                      onClick={() => handleTabChange(tab.id)}
+                      onClick={() => setActiveTab(tab.id)}
                       className="h-10 min-w-[7.75rem] justify-center whitespace-nowrap px-3"
                       role="tab"
                       aria-selected={activeTab === tab.id}
@@ -2864,7 +2936,7 @@ export default function AIRunnerPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-5">
+        <CardContent className="min-w-0 max-lg:px-0 max-lg:pb-0 lg:px-6 lg:pt-5 lg:pb-6">
           {schedulerReliabilityWarning ? (
             <div className="mb-5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
               <div className="flex gap-3">
@@ -2914,593 +2986,431 @@ export default function AIRunnerPage() {
               aria-labelledby="tab-schedules"
               className="space-y-5"
             >
-              <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-start">
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <CompactStat
-                    label="Enabled"
-                    value={enabledScheduleCount}
-                    tone="primary"
-                    detail="Schedules ready to run."
-                  />
-                  <CompactStat
-                    label="Next Launch"
-                    value={
-                      !schedulesGloballyEnabled
-                        ? 'Globally paused'
-                        : nextSchedule?.nextRunTime
-                          ? formatScheduleDate(nextSchedule.nextRunTime)
-                          : 'No launch queued'
-                    }
-                    tone="warning"
-                    detail={
-                      !schedulesGloballyEnabled
-                        ? 'Automatic queueing is paused for every schedule.'
-                        : nextSchedule?.nextRunTime
-                          ? nextScheduleStatusLabel
-                            ? `${nextSchedule.name} ${nextScheduleStatusLabel}`
-                            : `${nextSchedule.name} ${formatCountdown(nextSchedule.nextRunTime, liveNow)}`
-                          : 'Enable a schedule to populate this.'
-                    }
-                  />
-                  <CompactStat
-                    label="Recently Active"
-                    value={recentlyActiveScheduleCount}
-                    tone="success"
-                    detail="Ran within the last 24 hours."
-                  />
-                </div>
-
-                <div className="flex flex-col gap-3 xl:sticky xl:top-4">
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    onClick={() =>
-                      void runExclusiveAction('schedule:visualize:all', () =>
-                        openScheduleVisualization()
-                      )
-                    }
-                    loading={isActionPending('schedule:visualize:all')}
-                    className="w-full justify-start"
-                  >
-                    <Eye className="w-4 h-4" />
-                    Visualize Schedule
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    onClick={() =>
-                      void runExclusiveAction('schedule:multi-editor', openMultiScheduleEditor)
-                    }
-                    loading={isActionPending('schedule:multi-editor')}
-                    className="w-full justify-start"
-                  >
-                    <FileJson className="w-4 h-4" />
-                    Multi Schedule Editor
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    loading={
-                      globalScheduleTogglePending || isActionPending('schedule:global-toggle')
-                    }
-                    onClick={() =>
-                      void runExclusiveAction('schedule:global-toggle', toggleGlobalScheduleQueue)
-                    }
-                    className={cn(
-                      'w-full justify-start border-2',
-                      schedulesGloballyEnabled
-                        ? 'border-success/25 bg-success/10 text-success hover:bg-success/15 hover:text-success'
-                        : 'border-destructive/25 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive'
-                    )}
-                  >
-                    {schedulesGloballyEnabled ? (
-                      <Play className="w-4 h-4" />
-                    ) : (
-                      <Square className="w-4 h-4" />
-                    )}
-                    {schedulesGloballyEnabled ? 'Global Auto-Queue ON' : 'Global Auto-Queue OFF'}
-                  </Button>
-                  <Button
-                    size="lg"
-                    onClick={openCreateScheduleModal}
-                    className="w-full justify-start"
-                  >
-                    <CalendarClock className="w-4 h-4" />
-                    Create Schedule
-                  </Button>
-                </div>
-              </div>
-
-              {!schedulesGloballyEnabled ? (
-                <div className="rounded-[24px] border border-destructive/20 bg-destructive/5 px-5 py-4">
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 text-destructive" />
-                    <div>
-                      <p className="text-sm font-semibold text-destructive">
-                        Global schedule pause is active
-                      </p>
-                      <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                        Individual schedules can stay enabled, but none of them will be queued
-                        automatically until global auto-queue is turned back on.
-                      </p>
+              {mobile ? (
+                <RunnerMobileSchedules
+                  rows={sortedSchedules.map((schedule) => ({
+                    schedule,
+                    prompt: promptMap[schedule.promptId]?.name || 'Unknown prompt',
+                    profile: profileMap[schedule.agentProfileId]?.name || 'Unknown profile',
+                    workspace:
+                      (schedule.workspaceId && workspaceMap[schedule.workspaceId]?.name) ||
+                      schedule.workingDirectory,
+                    next:
+                      getActiveScheduleRunLabel(activeScheduleRunMap[schedule._id]) ??
+                      (schedule.enabled && schedulesGloballyEnabled && schedule.nextRunTime
+                        ? formatCountdown(schedule.nextRunTime, liveNow)
+                        : 'No automatic launch'),
+                    missing: getScheduleMissingReferences(schedule),
+                  }))}
+                  nextLaunch={
+                    schedulesGloballyEnabled && nextSchedule?.nextRunTime
+                      ? `Next launch ${formatScheduleDate(nextSchedule.nextRunTime)}`
+                      : 'No automatic launch queued'
+                  }
+                  queueEnabled={schedulesGloballyEnabled}
+                  queuePending={
+                    globalScheduleTogglePending || isActionPending('schedule:global-toggle')
+                  }
+                  onNew={openCreateScheduleModal}
+                  onToggleQueue={() =>
+                    void runExclusiveAction('schedule:global-toggle', toggleGlobalScheduleQueue)
+                  }
+                  onVisualize={() =>
+                    void runExclusiveAction('schedule:visualize:all', () =>
+                      openScheduleVisualization()
+                    )
+                  }
+                  onBulkEdit={() =>
+                    void runExclusiveAction('schedule:multi-editor', openMultiScheduleEditor)
+                  }
+                  onEdit={selectScheduleForEdit}
+                  onDuplicate={(row) =>
+                    void runExclusiveAction(`schedule:duplicate:${row._id}`, () =>
+                      duplicateSchedule(row)
+                    )
+                  }
+                  onDelete={(id) =>
+                    void runExclusiveAction(`schedule:delete:${id}`, () => deleteSchedule(id))
+                  }
+                  onToggle={(id) =>
+                    void runExclusiveAction(`schedule:toggle:${id}`, () => toggleSchedule(id))
+                  }
+                  onRun={(row) =>
+                    void runExclusiveAction(`schedule:run:${row._id}`, () => runScheduleNow(row))
+                  }
+                  isPending={isActionPending}
+                />
+              ) : (
+                <>
+                  <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_260px] xl:items-start">
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      <CompactStat
+                        label="Enabled"
+                        value={enabledScheduleCount}
+                        tone="primary"
+                        detail="Schedules ready to run."
+                      />
+                      <CompactStat
+                        label="Next Launch"
+                        value={
+                          !schedulesGloballyEnabled
+                            ? 'Globally paused'
+                            : nextSchedule?.nextRunTime
+                              ? formatScheduleDate(nextSchedule.nextRunTime)
+                              : 'No launch queued'
+                        }
+                        tone="warning"
+                        detail={
+                          !schedulesGloballyEnabled
+                            ? 'Automatic queueing is paused for every schedule.'
+                            : nextSchedule?.nextRunTime
+                              ? nextScheduleStatusLabel
+                                ? `${nextSchedule.name} ${nextScheduleStatusLabel}`
+                                : `${nextSchedule.name} ${formatCountdown(nextSchedule.nextRunTime, liveNow)}`
+                              : 'Enable a schedule to populate this.'
+                        }
+                      />
+                      <CompactStat
+                        label="Recently Active"
+                        value={recentlyActiveScheduleCount}
+                        tone="success"
+                        detail="Ran within the last 24 hours."
+                      />
                     </div>
-                  </div>
-                </div>
-              ) : null}
 
-              <Card className="overflow-hidden border-border/60">
-                <CardHeader className="border-b border-border/60">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                    <div>
-                      <CardTitle className="text-xl tracking-tight">Schedule List</CardTitle>
-                      <CardDescription className="mt-2 leading-6">
-                        Cleaner rows for cadence, runtime context, and execution health.
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      <Badge variant="success">{enabledScheduleCount} enabled</Badge>
-                      <Badge variant="warning">{pausedScheduleCount} paused</Badge>
-                      {!schedulesGloballyEnabled ? (
-                        <Badge variant="destructive">global auto-queue off</Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-2">
-                  {sortedSchedules.map((schedule, index) => {
-                    const missingReferences = getScheduleMissingReferences(schedule);
-                    const hasMissingReferences = missingReferences.length > 0;
-                    const canStartSchedule = !hasMissingReferences;
-                    const canToggleSchedule = schedule.enabled || !hasMissingReferences;
-                    const missingReferenceLabel = missingReferences.join(', ');
-
-                    return (
-                      <div
-                        key={schedule._id}
+                    <div className="flex flex-col gap-3 xl:sticky xl:top-4">
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        onClick={() =>
+                          void runExclusiveAction('schedule:visualize:all', () =>
+                            openScheduleVisualization()
+                          )
+                        }
+                        loading={isActionPending('schedule:visualize:all')}
+                        className="w-full justify-start"
+                      >
+                        <Eye className="w-4 h-4" />
+                        Visualize Schedule
+                      </Button>
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        onClick={() =>
+                          void runExclusiveAction('schedule:multi-editor', openMultiScheduleEditor)
+                        }
+                        loading={isActionPending('schedule:multi-editor')}
+                        className="w-full justify-start"
+                      >
+                        <FileJson className="w-4 h-4" />
+                        Multi Schedule Editor
+                      </Button>
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        loading={
+                          globalScheduleTogglePending || isActionPending('schedule:global-toggle')
+                        }
+                        onClick={() =>
+                          void runExclusiveAction(
+                            'schedule:global-toggle',
+                            toggleGlobalScheduleQueue
+                          )
+                        }
                         className={cn(
-                          'border-b border-border/60 px-5 py-4 last:border-b-0',
-                          schedule.enabled ? 'bg-card/40' : 'bg-muted/10'
+                          'w-full justify-start border-2',
+                          schedulesGloballyEnabled
+                            ? 'border-success/25 bg-success/10 text-success hover:bg-success/15 hover:text-success'
+                            : 'border-destructive/25 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive'
                         )}
                       >
-                        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-x-6 xl:gap-y-3">
-                          <div className="min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Badge variant={schedule.enabled ? 'success' : 'warning'}>
-                                {schedule.enabled ? 'Enabled' : 'Paused'}
-                              </Badge>
-                              {hasMissingReferences ? (
-                                <Badge variant="destructive">Missing {missingReferenceLabel}</Badge>
-                              ) : null}
-                              <Badge variant="outline">
-                                {getScheduleModeLabel(schedule.cronExpression)}
-                              </Badge>
-                              {schedule.lastRunStatus ? (
-                                <Badge variant={getScheduleStatusVariant(schedule.lastRunStatus)}>
-                                  {schedule.lastRunStatus}
-                                </Badge>
-                              ) : null}
-                              <span className="text-xs text-muted-foreground">#{index + 1}</span>
-                            </div>
-                            <div>
-                              <h3 className="text-base font-semibold tracking-tight">
-                                {schedule.name}
-                              </h3>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                {humanizeCron(schedule.cronExpression)}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-2 xl:justify-end">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                void runExclusiveAction(`schedule:duplicate:${schedule._id}`, () =>
-                                  duplicateSchedule(schedule)
-                                )
-                              }
-                              loading={isActionPending(`schedule:duplicate:${schedule._id}`)}
-                              title="Duplicate Schedule"
-                            >
-                              <Copy className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                void runExclusiveAction(`schedule:run:${schedule._id}`, () =>
-                                  runScheduleNow(schedule)
-                                )
-                              }
-                              loading={isActionPending(`schedule:run:${schedule._id}`)}
-                              disabled={!canStartSchedule}
-                              title={
-                                canStartSchedule
-                                  ? 'Run schedule now'
-                                  : `Repair missing ${missingReferenceLabel} before running`
-                              }
-                            >
-                              <Play className="w-4 h-4" />
-                              Run Now
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                void runExclusiveAction(`schedule:toggle:${schedule._id}`, () =>
-                                  toggleSchedule(schedule._id)
-                                )
-                              }
-                              loading={isActionPending(`schedule:toggle:${schedule._id}`)}
-                              disabled={!canToggleSchedule}
-                              title={
-                                canToggleSchedule
-                                  ? schedule.enabled
-                                    ? 'Pause schedule'
-                                    : 'Enable schedule'
-                                  : `Repair missing ${missingReferenceLabel} before enabling`
-                              }
-                            >
-                              <Clock3 className="w-4 h-4" />
-                              {schedule.enabled ? 'Pause' : 'Enable'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => selectScheduleForEdit(schedule)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() =>
-                                void runExclusiveAction(`schedule:delete:${schedule._id}`, () =>
-                                  deleteSchedule(schedule._id)
-                                )
-                              }
-                              loading={isActionPending(`schedule:delete:${schedule._id}`)}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              Delete
-                            </Button>
-                          </div>
-                          <div className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:col-span-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.15fr)_minmax(150px,0.9fr)_minmax(150px,0.9fr)_minmax(0,1.5fr)]">
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground">Prompt</span>
-                              <p className="mt-1 font-medium leading-6 whitespace-normal break-words">
-                                {promptMap[schedule.promptId]?.name || 'Unknown prompt'}
-                              </p>
-                            </div>
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground">Profile</span>
-                              <p className="mt-1 font-medium leading-6 whitespace-normal break-words">
-                                {profileMap[schedule.agentProfileId]?.name || 'Unknown profile'}
-                              </p>
-                            </div>
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground">Next launch</span>
-                              <p className="mt-1 font-medium">
-                                {formatScheduleDate(schedule.nextRunTime)}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {getActiveScheduleRunLabel(activeScheduleRunMap[schedule._id]) ??
-                                  formatCountdown(schedule.nextRunTime, liveNow)}
-                              </p>
-                            </div>
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground">Last run</span>
-                              <p className="mt-1 font-medium">
-                                {schedule.lastRunAt
-                                  ? formatScheduleDate(schedule.lastRunAt)
-                                  : 'No runs yet'}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {schedule.lastRunAt
-                                  ? formatRelative(schedule.lastRunAt)
-                                  : 'Fresh automation'}
-                              </p>
-                            </div>
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground">Workspace</span>
-                              <p className="mt-1 text-sm font-medium">
-                                {schedule.workspaceId
-                                  ? workspaceMap[schedule.workspaceId]?.name || 'Unknown workspace'
-                                  : 'Custom path'}
-                              </p>
-                              <p className="mt-1 font-mono text-xs leading-5 whitespace-normal break-all">
-                                {schedule.workingDirectory || 'No directory'}
-                              </p>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {schedule.timeout} min runtime
-                                {' · '}
-                                {schedule.retries === 0
-                                  ? 'no retries'
-                                  : `${schedule.retries} retr${schedule.retries === 1 ? 'y' : 'ies'}`}
-                              </p>
-                            </div>
-                          </div>
+                        {schedulesGloballyEnabled ? (
+                          <Play className="w-4 h-4" />
+                        ) : (
+                          <Square className="w-4 h-4" />
+                        )}
+                        {schedulesGloballyEnabled
+                          ? 'Global Auto-Queue ON'
+                          : 'Global Auto-Queue OFF'}
+                      </Button>
+                      <Button
+                        size="lg"
+                        onClick={openCreateScheduleModal}
+                        className="w-full justify-start"
+                      >
+                        <CalendarClock className="w-4 h-4" />
+                        Create Schedule
+                      </Button>
+                    </div>
+                  </div>
+
+                  {!schedulesGloballyEnabled ? (
+                    <div className="rounded-[24px] border border-destructive/20 bg-destructive/5 px-5 py-4">
+                      <div className="flex items-start gap-3">
+                        <AlertTriangle className="mt-0.5 h-5 w-5 text-destructive" />
+                        <div>
+                          <p className="text-sm font-semibold text-destructive">
+                            Global schedule pause is active
+                          </p>
+                          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                            Individual schedules can stay enabled, but none of them will be queued
+                            automatically until global auto-queue is turned back on.
+                          </p>
                         </div>
                       </div>
-                    );
-                  })}
-
-                  {sortedSchedules.length === 0 && (
-                    <div className="rounded-[28px] border border-dashed border-primary/25 bg-gradient-to-br from-primary/5 via-background to-warning/5 px-6 py-16 text-center">
-                      <h3 className="mt-3 text-xl font-semibold tracking-tight">
-                        No schedules configured yet
-                      </h3>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                        Use the create button above to open a wide schedule studio and build your
-                        first automation.
-                      </p>
-                      <div className="mt-6">
-                        <Button onClick={openCreateScheduleModal}>
-                          <CalendarClock className="w-4 h-4" />
-                          Create Schedule
-                        </Button>
-                      </div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
+                  ) : null}
+
+                  <Card className="overflow-hidden border-border/60">
+                    <CardHeader className="border-b border-border/60">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                        <div>
+                          <CardTitle className="text-xl tracking-tight">Schedule List</CardTitle>
+                          <CardDescription className="mt-2 leading-6">
+                            Cleaner rows for cadence, runtime context, and execution health.
+                          </CardDescription>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs">
+                          <Badge variant="success">{enabledScheduleCount} enabled</Badge>
+                          <Badge variant="warning">{pausedScheduleCount} paused</Badge>
+                          {!schedulesGloballyEnabled ? (
+                            <Badge variant="destructive">global auto-queue off</Badge>
+                          ) : null}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-2">
+                      {sortedSchedules.map((schedule, index) => {
+                        const missingReferences = getScheduleMissingReferences(schedule);
+                        const hasMissingReferences = missingReferences.length > 0;
+                        const canStartSchedule = !hasMissingReferences;
+                        const canToggleSchedule = schedule.enabled || !hasMissingReferences;
+                        const missingReferenceLabel = missingReferences.join(', ');
+
+                        return (
+                          <div
+                            key={schedule._id}
+                            className={cn(
+                              'border-b border-border/60 px-5 py-4 last:border-b-0',
+                              schedule.enabled ? 'bg-card/40' : 'bg-muted/10'
+                            )}
+                          >
+                            <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-x-6 xl:gap-y-3">
+                              <div className="min-w-0 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge variant={schedule.enabled ? 'success' : 'warning'}>
+                                    {schedule.enabled ? 'Enabled' : 'Paused'}
+                                  </Badge>
+                                  {hasMissingReferences ? (
+                                    <Badge variant="destructive">
+                                      Missing {missingReferenceLabel}
+                                    </Badge>
+                                  ) : null}
+                                  <Badge variant="outline">
+                                    {getScheduleModeLabel(schedule.cronExpression)}
+                                  </Badge>
+                                  {schedule.lastRunStatus ? (
+                                    <Badge
+                                      variant={getScheduleStatusVariant(schedule.lastRunStatus)}
+                                    >
+                                      {schedule.lastRunStatus}
+                                    </Badge>
+                                  ) : null}
+                                  <span className="text-xs text-muted-foreground">
+                                    #{index + 1}
+                                  </span>
+                                </div>
+                                <div>
+                                  <h3 className="text-base font-semibold tracking-tight">
+                                    {schedule.name}
+                                  </h3>
+                                  <p className="mt-1 text-sm text-muted-foreground">
+                                    {humanizeCron(schedule.cronExpression)}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-2 xl:justify-end">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    void runExclusiveAction(
+                                      `schedule:duplicate:${schedule._id}`,
+                                      () => duplicateSchedule(schedule)
+                                    )
+                                  }
+                                  loading={isActionPending(`schedule:duplicate:${schedule._id}`)}
+                                  title="Duplicate Schedule"
+                                >
+                                  <Copy className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  onClick={() =>
+                                    void runExclusiveAction(`schedule:run:${schedule._id}`, () =>
+                                      runScheduleNow(schedule)
+                                    )
+                                  }
+                                  loading={isActionPending(`schedule:run:${schedule._id}`)}
+                                  disabled={!canStartSchedule}
+                                  title={
+                                    canStartSchedule
+                                      ? 'Run schedule now'
+                                      : `Repair missing ${missingReferenceLabel} before running`
+                                  }
+                                >
+                                  <Play className="w-4 h-4" />
+                                  Run Now
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    void runExclusiveAction(`schedule:toggle:${schedule._id}`, () =>
+                                      toggleSchedule(schedule._id)
+                                    )
+                                  }
+                                  loading={isActionPending(`schedule:toggle:${schedule._id}`)}
+                                  disabled={!canToggleSchedule}
+                                  title={
+                                    canToggleSchedule
+                                      ? schedule.enabled
+                                        ? 'Pause schedule'
+                                        : 'Enable schedule'
+                                      : `Repair missing ${missingReferenceLabel} before enabling`
+                                  }
+                                >
+                                  <Clock3 className="w-4 h-4" />
+                                  {schedule.enabled ? 'Pause' : 'Enable'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => selectScheduleForEdit(schedule)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() =>
+                                    void runExclusiveAction(`schedule:delete:${schedule._id}`, () =>
+                                      deleteSchedule(schedule._id)
+                                    )
+                                  }
+                                  loading={isActionPending(`schedule:delete:${schedule._id}`)}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  Delete
+                                </Button>
+                              </div>
+                              <div className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:col-span-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.15fr)_minmax(150px,0.9fr)_minmax(150px,0.9fr)_minmax(0,1.5fr)]">
+                                <div className="min-w-0">
+                                  <span className="text-xs text-muted-foreground">Prompt</span>
+                                  <p className="mt-1 font-medium leading-6 whitespace-normal break-words">
+                                    {promptMap[schedule.promptId]?.name || 'Unknown prompt'}
+                                  </p>
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs text-muted-foreground">Profile</span>
+                                  <p className="mt-1 font-medium leading-6 whitespace-normal break-words">
+                                    {profileMap[schedule.agentProfileId]?.name || 'Unknown profile'}
+                                  </p>
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs text-muted-foreground">Next launch</span>
+                                  <p className="mt-1 font-medium">
+                                    {formatScheduleDate(schedule.nextRunTime)}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {getActiveScheduleRunLabel(
+                                      activeScheduleRunMap[schedule._id]
+                                    ) ?? formatCountdown(schedule.nextRunTime, liveNow)}
+                                  </p>
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs text-muted-foreground">Last run</span>
+                                  <p className="mt-1 font-medium">
+                                    {schedule.lastRunAt
+                                      ? formatScheduleDate(schedule.lastRunAt)
+                                      : 'No runs yet'}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {schedule.lastRunAt
+                                      ? formatRelative(schedule.lastRunAt)
+                                      : 'Fresh automation'}
+                                  </p>
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs text-muted-foreground">Workspace</span>
+                                  <p className="mt-1 text-sm font-medium">
+                                    {schedule.workspaceId
+                                      ? workspaceMap[schedule.workspaceId]?.name ||
+                                        'Unknown workspace'
+                                      : 'Custom path'}
+                                  </p>
+                                  <p className="mt-1 font-mono text-xs leading-5 whitespace-normal break-all">
+                                    {schedule.workingDirectory || 'No directory'}
+                                  </p>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {schedule.timeout} min runtime
+                                    {' · '}
+                                    {schedule.retries === 0
+                                      ? 'no retries'
+                                      : `${schedule.retries} retr${schedule.retries === 1 ? 'y' : 'ies'}`}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {sortedSchedules.length === 0 && (
+                        <div className="rounded-[28px] border border-dashed border-primary/25 bg-gradient-to-br from-primary/5 via-background to-warning/5 px-6 py-16 text-center">
+                          <h3 className="mt-3 text-xl font-semibold tracking-tight">
+                            No schedules configured yet
+                          </h3>
+                          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                            Use the create button above to open a wide schedule studio and build
+                            your first automation.
+                          </p>
+                          <div className="mt-6">
+                            <Button onClick={openCreateScheduleModal}>
+                              <CalendarClock className="w-4 h-4" />
+                              Create Schedule
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </>
+              )}
 
               {scheduleModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300"
-                    onClick={closeScheduleModal}
-                  />
-                  <div className="relative flex max-h-[92dvh] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300">
-                    <div className="flex items-center justify-between border-b border-border/60 bg-background/80 px-6 py-5 backdrop-blur">
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-primary">Automation</p>
-                        <h3 className="mt-2 text-2xl font-semibold">
-                          {editingScheduleId ? 'Edit schedule' : 'Create schedule'}
-                        </h3>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          Set the prompt, runtime, and cron cadence in one pass.
-                        </p>
-                      </div>
-                      <button
-                        onClick={closeScheduleModal}
-                        className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                        aria-label="Close schedule modal"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-
-                    <div className="overflow-y-auto px-6 py-6">
-                      <div className="space-y-6">
-                        <div className="grid gap-6 2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-                          <div className="min-w-0 space-y-6">
-                            <div className="rounded-lg border border-border/60 bg-background/80 p-5 space-y-4">
-                              <div>
-                                <p className="text-sm font-semibold">Identity</p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  Give this automation a clear name and pair it with the right
-                                  prompt and execution profile.
-                                </p>
-                              </div>
-                              <Input
-                                label="Name"
-                                value={scheduleForm.name}
-                                onChange={(event) =>
-                                  setScheduleForm((current) => ({
-                                    ...current,
-                                    name: event.target.value,
-                                  }))
-                                }
-                                placeholder="Weekday backlog triage"
-                              />
-                              <label className="space-y-1.5">
-                                <span className="block text-sm font-medium">Saved Prompt</span>
-                                <select
-                                  value={scheduleForm.promptId}
-                                  onChange={(event) =>
-                                    setScheduleForm((current) => ({
-                                      ...current,
-                                      promptId: event.target.value,
-                                    }))
-                                  }
-                                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                >
-                                  <option value="">Select a prompt</option>
-                                  {prompts.map((prompt) => (
-                                    <option key={prompt._id} value={prompt._id}>
-                                      {prompt.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label className="space-y-1.5">
-                                <span className="block text-sm font-medium">Agent Profile</span>
-                                <select
-                                  value={scheduleForm.agentProfileId}
-                                  onChange={(event) => {
-                                    const profile = profileMap[event.target.value];
-                                    setScheduleForm((current) => ({
-                                      ...current,
-                                      agentProfileId: event.target.value,
-                                      timeout: profile?.defaultTimeout ?? current.timeout,
-                                    }));
-                                  }}
-                                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                >
-                                  <option value="">Select a profile</option>
-                                  {profiles
-                                    .filter((profile) => profile.enabled)
-                                    .map((profile) => (
-                                      <option key={profile._id} value={profile._id}>
-                                        {profile.name}
-                                      </option>
-                                    ))}
-                                </select>
-                              </label>
-                            </div>
-
-                            <div className="rounded-lg border border-border/60 bg-background/80 p-5 space-y-4">
-                              <div>
-                                <p className="text-sm font-semibold">Runtime Scene</p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  Tell the schedule where to run, how long it is allowed to stay
-                                  active, and how many retries it gets after a failure.
-                                </p>
-                              </div>
-                              <div
-                                data-testid="schedule-runtime-fields"
-                                className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2"
-                              >
-                                <label className="min-w-0 space-y-1.5">
-                                  <span className="block text-sm font-medium">Workspace</span>
-                                  <select
-                                    value={scheduleForm.workspaceId ?? ''}
-                                    onChange={(event) => {
-                                      const workspace = workspaceMap[event.target.value];
-                                      setScheduleForm((current) => ({
-                                        ...current,
-                                        workspaceId: event.target.value || undefined,
-                                        workingDirectory:
-                                          workspace?.path ?? current.workingDirectory,
-                                      }));
-                                    }}
-                                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                  >
-                                    <option value="">Custom</option>
-                                    {workspaces
-                                      .filter((workspace) => workspace.enabled)
-                                      .map((workspace) => (
-                                        <option key={workspace._id} value={workspace._id}>
-                                          {workspace.name}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                                <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-1">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <label
-                                      htmlFor="schedule-directory"
-                                      className="block text-sm font-medium"
-                                    >
-                                      Workspace Path
-                                    </label>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        openCreateWorkspaceModal(scheduleForm.workingDirectory)
-                                      }
-                                      className="text-xs font-medium text-primary hover:underline"
-                                    >
-                                      Save workspace
-                                    </button>
-                                  </div>
-                                  <input
-                                    id="schedule-directory"
-                                    list="runner-directories"
-                                    value={scheduleForm.workingDirectory}
-                                    onChange={(event) =>
-                                      setScheduleForm((current) => ({
-                                        ...current,
-                                        workspaceId:
-                                          workspaces.find(
-                                            (workspace) => workspace.path === event.target.value
-                                          )?._id ?? undefined,
-                                        workingDirectory: event.target.value,
-                                      }))
-                                    }
-                                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                    placeholder="/srv/repos/project"
-                                  />
-                                </div>
-                                <Input
-                                  label="Timeout"
-                                  type="number"
-                                  value={scheduleForm.timeout}
-                                  onChange={(event) =>
-                                    setScheduleForm((current) => ({
-                                      ...current,
-                                      timeout: Number(event.target.value) || 1,
-                                    }))
-                                  }
-                                  min={1}
-                                />
-                                <Input
-                                  label="Retries"
-                                  type="number"
-                                  value={scheduleForm.retries}
-                                  onChange={(event) =>
-                                    setScheduleForm((current) => ({
-                                      ...current,
-                                      retries: Math.min(
-                                        Math.max(Number(event.target.value) || 0, 0),
-                                        9
-                                      ),
-                                    }))
-                                  }
-                                  min={0}
-                                  max={9}
-                                />
-                              </div>
-
-                              <div className="rounded-xl border border-border/60 bg-card/70 p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div className="space-y-1">
-                                    <label className="flex items-center gap-3 text-sm font-medium">
-                                      <input
-                                        type="checkbox"
-                                        checked={scheduleForm.enabled}
-                                        onChange={(event) =>
-                                          setScheduleForm((current) => ({
-                                            ...current,
-                                            enabled: event.target.checked,
-                                          }))
-                                        }
-                                        className="h-4 w-4 rounded border-input"
-                                      />
-                                      Keep this schedule enabled after saving
-                                    </label>
-                                    <p className="text-xs text-muted-foreground">
-                                      {scheduleForm.retries === 0
-                                        ? 'No automatic retry after a failed scheduled run.'
-                                        : `${scheduleForm.retries} retr${scheduleForm.retries === 1 ? 'y' : 'ies'} allowed after a failed scheduled run.`}
-                                    </p>
-                                  </div>
-                                  <div className="flex flex-wrap gap-2">
-                                    <Badge variant={scheduleForm.enabled ? 'success' : 'warning'}>
-                                      {scheduleForm.enabled ? 'Auto-run on' : 'Saved as paused'}
-                                    </Badge>
-                                    <Badge variant="outline">
-                                      {scheduleForm.retries === 0
-                                        ? 'No retries'
-                                        : `${scheduleForm.retries} retr${scheduleForm.retries === 1 ? 'y' : 'ies'}`}
-                                    </Badge>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="min-w-0">
-                            <ScheduleBuilder
-                              cronExpression={scheduleForm.cronExpression}
-                              onChange={(value) =>
-                                setScheduleForm((current) => ({
-                                  ...current,
-                                  cronExpression: value,
-                                }))
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col-reverse gap-3 border-t border-border/60 bg-background/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <Dialog
+                  open
+                  title={editingScheduleId ? 'Edit schedule' : 'Create schedule'}
+                  onOpenChange={(open) => !open && closeScheduleModal()}
+                  closeLabel="Close schedule modal"
+                  size={mobile ? 'viewport' : 'xl'}
+                  className="p-0 lg:p-4"
+                  contentClassName="max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:min-h-11">
+                      {' '}
                       <Button variant="outline" onClick={closeScheduleModal}>
                         Cancel
                       </Button>
                       <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" onClick={resetScheduleForm}>
+                        <Button
+                          variant="outline"
+                          className="hidden lg:inline-flex"
+                          onClick={resetScheduleForm}
+                        >
                           Reset
                         </Button>
                         <Button
@@ -3512,18 +3422,245 @@ export default function AIRunnerPage() {
                         </Button>
                       </div>
                     </div>
+                  }
+                >
+                  <div className="space-y-6">
+                    <div className="grid gap-6 2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                      <div className="min-w-0 space-y-6">
+                        <div className="rounded-lg border border-border/60 bg-background/80 p-5 space-y-4">
+                          <div>
+                            <p className="text-sm font-semibold">Identity</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Give this automation a clear name and pair it with the right prompt
+                              and execution profile.
+                            </p>
+                          </div>
+                          <Input
+                            label="Name"
+                            value={scheduleForm.name}
+                            onChange={(event) =>
+                              setScheduleForm((current) => ({
+                                ...current,
+                                name: event.target.value,
+                              }))
+                            }
+                            placeholder="Weekday backlog triage"
+                          />
+                          <label className="space-y-1.5">
+                            <span className="block text-sm font-medium">Saved Prompt</span>
+                            <select
+                              value={scheduleForm.promptId}
+                              onChange={(event) =>
+                                setScheduleForm((current) => ({
+                                  ...current,
+                                  promptId: event.target.value,
+                                }))
+                              }
+                              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                            >
+                              <option value="">Select a prompt</option>
+                              {prompts.map((prompt) => (
+                                <option key={prompt._id} value={prompt._id}>
+                                  {prompt.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="space-y-1.5">
+                            <span className="block text-sm font-medium">Agent Profile</span>
+                            <select
+                              value={scheduleForm.agentProfileId}
+                              onChange={(event) => {
+                                const profile = profileMap[event.target.value];
+                                setScheduleForm((current) => ({
+                                  ...current,
+                                  agentProfileId: event.target.value,
+                                  timeout: profile?.defaultTimeout ?? current.timeout,
+                                }));
+                              }}
+                              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                            >
+                              <option value="">Select a profile</option>
+                              {profiles
+                                .filter((profile) => profile.enabled)
+                                .map((profile) => (
+                                  <option key={profile._id} value={profile._id}>
+                                    {profile.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                        </div>
+
+                        <div className="rounded-lg border border-border/60 bg-background/80 p-5 space-y-4">
+                          <div>
+                            <p className="text-sm font-semibold">Runtime Scene</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Tell the schedule where to run, how long it is allowed to stay active,
+                              and how many retries it gets after a failure.
+                            </p>
+                          </div>
+                          <div
+                            data-testid="schedule-runtime-fields"
+                            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2"
+                          >
+                            <label className="min-w-0 space-y-1.5">
+                              <span className="block text-sm font-medium">Workspace</span>
+                              <select
+                                value={scheduleForm.workspaceId ?? ''}
+                                onChange={(event) => {
+                                  const workspace = workspaceMap[event.target.value];
+                                  setScheduleForm((current) => ({
+                                    ...current,
+                                    workspaceId: event.target.value || undefined,
+                                    workingDirectory: workspace?.path ?? current.workingDirectory,
+                                  }));
+                                }}
+                                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                              >
+                                <option value="">Custom</option>
+                                {workspaces
+                                  .filter((workspace) => workspace.enabled)
+                                  .map((workspace) => (
+                                    <option key={workspace._id} value={workspace._id}>
+                                      {workspace.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                            <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label
+                                  htmlFor="schedule-directory"
+                                  className="block text-sm font-medium"
+                                >
+                                  Workspace Path
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openCreateWorkspaceModal(scheduleForm.workingDirectory)
+                                  }
+                                  className="text-xs font-medium text-primary hover:underline"
+                                >
+                                  Save workspace
+                                </button>
+                              </div>
+                              <input
+                                id="schedule-directory"
+                                list="runner-directories"
+                                value={scheduleForm.workingDirectory}
+                                onChange={(event) =>
+                                  setScheduleForm((current) => ({
+                                    ...current,
+                                    workspaceId:
+                                      workspaces.find(
+                                        (workspace) => workspace.path === event.target.value
+                                      )?._id ?? undefined,
+                                    workingDirectory: event.target.value,
+                                  }))
+                                }
+                                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                                placeholder="/srv/repos/project"
+                              />
+                            </div>
+                            <Input
+                              label="Timeout"
+                              type="number"
+                              value={scheduleForm.timeout}
+                              onChange={(event) =>
+                                setScheduleForm((current) => ({
+                                  ...current,
+                                  timeout: Number(event.target.value) || 1,
+                                }))
+                              }
+                              min={1}
+                            />
+                            <Input
+                              label="Retries"
+                              type="number"
+                              value={scheduleForm.retries}
+                              onChange={(event) =>
+                                setScheduleForm((current) => ({
+                                  ...current,
+                                  retries: Math.min(
+                                    Math.max(Number(event.target.value) || 0, 0),
+                                    9
+                                  ),
+                                }))
+                              }
+                              min={0}
+                              max={9}
+                            />
+                          </div>
+
+                          <div className="rounded-xl border border-border/60 bg-card/70 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <label className="flex items-center gap-3 text-sm font-medium">
+                                  <input
+                                    type="checkbox"
+                                    checked={scheduleForm.enabled}
+                                    onChange={(event) =>
+                                      setScheduleForm((current) => ({
+                                        ...current,
+                                        enabled: event.target.checked,
+                                      }))
+                                    }
+                                    className="h-4 w-4 rounded border-input"
+                                  />
+                                  Keep this schedule enabled after saving
+                                </label>
+                                <p className="text-xs text-muted-foreground">
+                                  {scheduleForm.retries === 0
+                                    ? 'No automatic retry after a failed scheduled run.'
+                                    : `${scheduleForm.retries} retr${scheduleForm.retries === 1 ? 'y' : 'ies'} allowed after a failed scheduled run.`}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Badge variant={scheduleForm.enabled ? 'success' : 'warning'}>
+                                  {scheduleForm.enabled ? 'Auto-run on' : 'Saved as paused'}
+                                </Badge>
+                                <Badge variant="outline">
+                                  {scheduleForm.retries === 0
+                                    ? 'No retries'
+                                    : `${scheduleForm.retries} retr${scheduleForm.retries === 1 ? 'y' : 'ies'}`}
+                                </Badge>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <ScheduleBuilder
+                          cronExpression={scheduleForm.cronExpression}
+                          onChange={(value) =>
+                            setScheduleForm((current) => ({
+                              ...current,
+                              cronExpression: value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </Dialog>
               )}
             </div>
           )}
 
           {activeTab === 'autoflows' && (
             <AutoFlowView
+              editingStepIndex={editingAutoflowStep}
+              setEditingStepIndex={setEditingAutoflowStep}
               autoflowName={autoflowName}
               setAutoflowName={setAutoflowName}
               autoflowMode={autoflowMode}
-              setAutoflowMode={setAutoflowMode}
+              setAutoflowMode={(mode) => {
+                autoflowModeOverridden.current = true;
+                setAutoflowMode(mode);
+              }}
               autoflowDraft={autoflowDraft}
               setAutoflowDraft={setAutoflowDraft}
               profiles={profiles}
@@ -3561,7 +3698,7 @@ export default function AIRunnerPage() {
               startAutoflow={startAutoflow}
               cancelAutoflow={cancelAutoflow}
               editAutoflow={editAutoflow}
-              revealHistoryRun={revealHistoryRun}
+              revealHistoryRun={mobile ? async (id) => openRun(id, 'output') : revealHistoryRun}
               isActionPending={isActionPending}
               runExclusiveAction={runExclusiveAction}
               onCreateNew={() => {
@@ -3607,748 +3744,662 @@ export default function AIRunnerPage() {
               aria-labelledby="tab-settings"
               className="space-y-5"
             >
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-                <CompactStat
-                  label="Profiles"
-                  value={profiles.length}
-                  tone="primary"
-                  detail="Reusable AI CLI configurations."
+              {mobile && (
+                <RunnerSettingsIndex
+                  section={settingsSection}
+                  onSelect={openSettingsSection}
+                  enabledProfiles={enabledProfileCount}
+                  workspaceCount={workspaces.length}
+                  templateCount={promptTemplates.length}
                 />
-                <CompactStat
-                  label="Workspaces"
-                  value={activeWorkspaceCount}
-                  tone="success"
-                  detail={`${blockingWorkspaceCount} blocking workspace${blockingWorkspaceCount === 1 ? '' : 's'}.`}
-                />
-                <CompactStat
-                  label="Templates"
-                  value={promptTemplates.length}
-                  tone="warning"
-                  detail="Reusable wrappers for prompt editors."
-                />
-                <CompactStat
-                  label="Enabled Profiles"
-                  value={enabledProfileCount}
-                  tone="success"
-                  detail="Available for runs and schedules."
-                />
-                <CompactStat
-                  label="Scheduled Profiles"
-                  value={scheduledProfileCount}
-                  detail="Profiles currently attached to automations."
-                />
-              </div>
+              )}
+              {!mobile && (
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                  <CompactStat
+                    label="Profiles"
+                    value={profiles.length}
+                    tone="primary"
+                    detail="Reusable AI CLI configurations."
+                  />
+                  <CompactStat
+                    label="Workspaces"
+                    value={activeWorkspaceCount}
+                    tone="success"
+                    detail={`${blockingWorkspaceCount} blocking workspace${blockingWorkspaceCount === 1 ? '' : 's'}.`}
+                  />
+                  <CompactStat
+                    label="Templates"
+                    value={promptTemplates.length}
+                    tone="warning"
+                    detail="Reusable wrappers for prompt editors."
+                  />
+                  <CompactStat
+                    label="Enabled Profiles"
+                    value={enabledProfileCount}
+                    tone="success"
+                    detail="Available for runs and schedules."
+                  />
+                  <CompactStat
+                    label="Scheduled Profiles"
+                    value={scheduledProfileCount}
+                    detail="Profiles currently attached to automations."
+                  />
+                </div>
+              )}
 
-              <Card className="border-border/60">
-                <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <FileJson className="w-4 h-4 text-primary" />
-                      <p className="text-sm font-semibold">Portable Configuration</p>
-                    </div>
-                    <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
-                      Export or import AI Runner profiles, saved prompts, schedules, workspaces,
-                      prompt templates, and settings from this Settings page.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row md:shrink-0">
-                    <Button
-                      variant="outline"
-                      onClick={() => openBundleModal('export')}
-                      className="justify-start"
-                    >
-                      <Download className="w-4 h-4" />
-                      Export AI Runner
-                    </Button>
-                    <Button onClick={() => openBundleModal('import')} className="justify-start">
-                      <Upload className="w-4 h-4" />
-                      Import AI Runner
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-border/60">
-                <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold">AutoFlow default mode</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      New AutoFlows use this mode unless changed in the builder.
-                    </p>
-                  </div>
-                  <div className="flex rounded-lg border border-border bg-background p-1">
-                    {(['sequential', 'parallel'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() =>
-                          void runExclusiveAction(`settings:autoflow-mode:${mode}`, () =>
-                            updateDefaultAutoflowMode(mode)
-                          )
-                        }
-                        disabled={
-                          isActionPending('settings:autoflow-mode:sequential') ||
-                          isActionPending('settings:autoflow-mode:parallel')
-                        }
-                        className={cn(
-                          'h-9 rounded-md px-4 text-sm font-medium transition-colors',
-                          (runnerSettings?.autoflowMode ?? 'sequential') === mode
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-                          (isActionPending('settings:autoflow-mode:sequential') ||
-                            isActionPending('settings:autoflow-mode:parallel')) &&
-                            'cursor-wait opacity-60'
-                        )}
-                      >
-                        {mode === 'sequential' ? 'Sequential' : 'Parallel'}
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="border-border/60">
-                <CardHeader className="border-b border-border/60">
-                  <CardTitle className="flex items-center gap-2 text-lg tracking-tight">
-                    <HardDrive className="h-4 w-4 text-primary" />
-                    Runtime, Storage & Retention
-                  </CardTitle>
-                  <CardDescription className="mt-1">
-                    Configure dispatch concurrency, run folders, and cleanup windows.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4 p-5">
-                  <label className="block space-y-2">
-                    <LabelWithHint
-                      label="Artifact base directory"
-                      hint="New runs create one folder under this path with logs, metadata, and exit markers."
-                    />
-                    <Input
-                      aria-label="Artifact base directory"
-                      value={storageSettingsForm.artifactBaseDir}
-                      onChange={(event) =>
-                        setStorageSettingsForm((current) => ({
-                          ...current,
-                          artifactBaseDir: event.target.value,
-                        }))
-                      }
-                      placeholder={runnerSettings?.defaultArtifactBaseDir ?? ''}
-                    />
-                  </label>
-
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <label className="block space-y-2">
-                      <LabelWithHint
-                        label="Max concurrent runs"
-                        hint="Global limit for AI Runner jobs dispatched at the same time. Blocking workspaces can still limit a workspace to one job."
-                      />
-                      <Input
-                        aria-label="Max concurrent runs"
-                        type="number"
-                        min={MIN_CONCURRENT_RUNS}
-                        max={MAX_CONCURRENT_RUNS}
-                        inputMode="numeric"
-                        value={storageSettingsForm.maxConcurrentRuns}
-                        onChange={(event) =>
-                          setStorageSettingsForm((current) => ({
-                            ...current,
-                            maxConcurrentRuns: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-
-                    <label className="block space-y-2">
-                      <LabelWithHint
-                        label="Run history retention days"
-                        hint="Permanently deletes finished run records and their associated jobs after this many days. Active runs are kept."
-                      />
-                      <Input
-                        aria-label="Run history retention days"
-                        type="number"
-                        min={MIN_RETENTION_DAYS}
-                        max={MAX_RETENTION_DAYS}
-                        inputMode="numeric"
-                        value={storageSettingsForm.historyRetentionDays}
-                        onChange={(event) =>
-                          setStorageSettingsForm((current) => ({
-                            ...current,
-                            historyRetentionDays: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-
-                    <label className="block space-y-2">
-                      <LabelWithHint
-                        label="AI Runner logs retention days"
-                        hint="Completed run output stored in Mongo older than this is replaced with a retention notice."
-                      />
-                      <Input
-                        aria-label="AI Runner logs retention days"
-                        type="number"
-                        min={MIN_RETENTION_DAYS}
-                        max={MAX_RETENTION_DAYS}
-                        inputMode="numeric"
-                        value={storageSettingsForm.mongoRetentionDays}
-                        onChange={(event) =>
-                          setStorageSettingsForm((current) => ({
-                            ...current,
-                            mongoRetentionDays: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-
-                    <label className="block space-y-2">
-                      <LabelWithHint
-                        label="Artifact retention days"
-                        hint="Completed run folders older than this are removed from the artifact directory."
-                      />
-                      <Input
-                        aria-label="Artifact retention days"
-                        type="number"
-                        min={MIN_RETENTION_DAYS}
-                        max={MAX_RETENTION_DAYS}
-                        inputMode="numeric"
-                        value={storageSettingsForm.artifactRetentionDays}
-                        onChange={(event) =>
-                          setStorageSettingsForm((current) => ({
-                            ...current,
-                            artifactRetentionDays: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs leading-5 text-muted-foreground">
-                      Reset fills the platform defaults; Save applies them.
-                    </p>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={resetStorageSettingsToDefaults}
-                        disabled={!runnerSettings || storageSettingsSaving}
-                        className="justify-start"
-                      >
-                        <RefreshCcw className="w-4 h-4" />
-                        Reset
-                      </Button>
-                      <Button
-                        type="button"
-                        onClick={() => void saveStorageSettings()}
-                        loading={storageSettingsSaving}
-                        disabled={!runnerSettings}
-                        className="justify-start"
-                      >
-                        <Save className="w-4 h-4" />
-                        Save Runtime
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div className="grid gap-5 xl:grid-cols-2">
-                <Card className="overflow-hidden border-border/60">
-                  <CardHeader className="border-b border-border/60">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <CardTitle className="text-lg tracking-tight">Workspaces</CardTitle>
-                        <CardDescription className="mt-1">
-                          Named repo folders shared by runs, schedules, and autoflows.
-                        </CardDescription>
+              {(!mobile || settingsSection === 'bundle') && (
+                <Card className="border-border/60">
+                  <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <FileJson className="w-4 h-4 text-primary" />
+                        <p className="text-sm font-semibold">Portable Configuration</p>
                       </div>
-                      <Button size="sm" onClick={() => openCreateWorkspaceModal()}>
-                        <Plus className="w-4 h-4" />
-                        Add
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    {workspaces.map((workspace) => (
-                      <div
-                        key={workspace._id}
-                        className="border-b border-border/60 px-5 py-4 last:border-b-0"
-                      >
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-sm font-semibold">{workspace.name}</h3>
-                              <Badge variant={workspace.enabled ? 'success' : 'warning'}>
-                                {workspace.enabled ? 'Enabled' : 'Disabled'}
-                              </Badge>
-                              {workspace.gitWorktreesEnabled ? (
-                                <Badge variant="success">Git Worktrees</Badge>
-                              ) : (
-                                <Badge variant={workspace.blocking ? 'warning' : 'outline'}>
-                                  {workspace.blocking ? 'Blocking' : 'Parallel allowed'}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="mt-2 break-all font-mono text-xs text-muted-foreground">
-                              {workspace.path}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => selectWorkspaceForEdit(workspace)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() =>
-                                void runExclusiveAction(`workspace:delete:${workspace._id}`, () =>
-                                  deleteWorkspace(workspace._id)
-                                )
-                              }
-                              loading={isActionPending(`workspace:delete:${workspace._id}`)}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {workspaces.length === 0 ? (
-                      <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-                        No workspaces yet. Add repo folders once and reuse them everywhere.
-                      </div>
-                    ) : null}
-                  </CardContent>
-                </Card>
-
-                <Card className="overflow-hidden border-border/60">
-                  <CardHeader className="border-b border-border/60">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <CardTitle className="text-lg tracking-tight">Prompt Templates</CardTitle>
-                        <CardDescription className="mt-1">
-                          Wrappers loaded into prompt editors with {PROMPT_TEMPLATE_PLACEHOLDER}.
-                        </CardDescription>
-                      </div>
-                      <Button size="sm" onClick={openCreatePromptTemplateModal}>
-                        <Plus className="w-4 h-4" />
-                        Add
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    {promptTemplates.map((template) => (
-                      <div
-                        key={template._id}
-                        className="border-b border-border/60 px-5 py-4 last:border-b-0"
-                      >
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-semibold">{template.name}</h3>
-                            <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
-                              {template.content}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => selectPromptTemplateForEdit(template)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() =>
-                                void runExclusiveAction(
-                                  `prompt-template:delete:${template._id}`,
-                                  () => deletePromptTemplate(template._id)
-                                )
-                              }
-                              loading={isActionPending(`prompt-template:delete:${template._id}`)}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {promptTemplates.length === 0 ? (
-                      <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-                        No templates yet. Create wrappers for checkout, PR, and cleanup flows.
-                      </div>
-                    ) : null}
-                  </CardContent>
-                </Card>
-              </div>
-
-              <Card className="overflow-hidden border-border/60">
-                <CardHeader className="border-b border-border/60">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                    <div>
-                      <CardTitle className="text-xl tracking-tight">Profile List</CardTitle>
-                      <CardDescription className="mt-2 leading-6">
-                        Compact profile rows with runtime details and schedule load in the same
-                        place.
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Badge variant="outline">{enabledProfileCount} enabled</Badge>
-                      <Badge variant="outline">{scheduledProfileCount} scheduled</Badge>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-2">
-                  {profiles.map((profile) => {
-                    const scheduleSummary = profileScheduleSummaryMap[profile._id] ?? {
-                      totalSchedules: 0,
-                      enabledSchedules: 0,
-                      workspaceCount: 0,
-                      highRiskWorkspaceCount: 0,
-                      nextLaunch: undefined,
-                    };
-                    const lockLabel = profile.locked
-                      ? profile.lockedUntil
-                        ? `Unlocks ${formatCountdown(profile.lockedUntil, liveNow)}`
-                        : 'Locked indefinitely'
-                      : null;
-
-                    return (
-                      <div
-                        key={profile._id}
-                        className="border-b border-border/60 px-5 py-4 last:border-b-0"
-                      >
-                        <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] xl:items-start">
-                          <div className="flex min-w-0 items-start gap-4">
-                            <ProfileIconPreview
-                              icon={profile.icon}
-                              name={profile.name}
-                              className="h-12 w-12"
-                            />
-                            <div className="min-w-0 space-y-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-base font-semibold tracking-tight">
-                                  {profile.name}
-                                </h3>
-                                <Badge variant={profile.enabled ? 'success' : 'warning'}>
-                                  {profile.enabled ? 'Enabled' : 'Disabled'}
-                                </Badge>
-                                {profile.locked ? (
-                                  <Badge variant="warning">
-                                    {profile.lockedUntil ? (
-                                      <Hourglass className="h-3 w-3" />
-                                    ) : (
-                                      <InfinityIcon className="h-3 w-3" />
-                                    )}
-                                    {lockLabel}
-                                  </Badge>
-                                ) : null}
-                                <Badge variant="outline">{profile.agentType}</Badge>
-                              </div>
-                              <p className="truncate text-xs text-muted-foreground">
-                                {profile.slug}
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                <Badge variant="outline">
-                                  {profile.defaultTimeout} min default
-                                </Badge>
-                                <Badge variant="outline">{profile.maxTimeout} min max</Badge>
-                                <Badge variant="outline">{profile.shell}</Badge>
-                                {profile.requiresTTY && (
-                                  <Badge variant="outline">TTY required</Badge>
-                                )}
-                                {profile.runAsUser ? (
-                                  <Badge variant="outline">runs as {profile.runAsUser}</Badge>
-                                ) : null}
-                                <Badge variant="outline">
-                                  {scheduleSummary.totalSchedules} schedule
-                                  {scheduleSummary.totalSchedules === 1 ? '' : 's'}
-                                </Badge>
-                                {scheduleSummary.enabledSchedules > 0 ? (
-                                  <Badge variant="success">
-                                    {scheduleSummary.enabledSchedules} enabled schedule
-                                    {scheduleSummary.enabledSchedules === 1 ? '' : 's'}
-                                  </Badge>
-                                ) : null}
-                                {scheduleSummary.runsPerDayLabel ? (
-                                  <Badge variant="outline">{scheduleSummary.runsPerDayLabel}</Badge>
-                                ) : null}
-                                {scheduleSummary.workspaceCount > 0 ? (
-                                  <Badge variant="outline">
-                                    {scheduleSummary.workspaceCount} workspace
-                                    {scheduleSummary.workspaceCount === 1 ? '' : 's'}
-                                  </Badge>
-                                ) : null}
-                                {scheduleSummary.highRiskWorkspaceCount > 0 ? (
-                                  <Badge variant="warning">
-                                    {scheduleSummary.highRiskWorkspaceCount} overlap risk
-                                    {scheduleSummary.highRiskWorkspaceCount === 1 ? '' : 's'}
-                                  </Badge>
-                                ) : null}
-                              </div>
-                              <p className="text-xs text-muted-foreground">
-                                {profile.locked
-                                  ? profile.lockedUntil
-                                    ? `Executions are skipping until ${formatDateTime(profile.lockedUntil)}.`
-                                    : 'Executions are skipping until this profile is unlocked.'
-                                  : scheduleSummary.nextLaunch
-                                    ? `Next scheduled launch ${formatScheduleDate(scheduleSummary.nextLaunch)}`
-                                    : scheduleSummary.totalSchedules > 0
-                                      ? 'No upcoming launch is queued for this profile right now.'
-                                      : 'No schedules are attached to this profile yet.'}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="rounded-xl border border-border/50 bg-background/70 px-3 py-3">
-                            <p className="text-xs text-muted-foreground">Invocation template</p>
-                            <pre className="mt-2 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
-                              {profile.invocationTemplate}
-                            </pre>
-                          </div>
-                          <div className="flex flex-wrap gap-2 xl:justify-end">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              aria-label={
-                                profile.locked
-                                  ? `Unlock profile ${profile.name}`
-                                  : `Lock profile ${profile.name}`
-                              }
-                              onClick={() =>
-                                profile.locked
-                                  ? void runExclusiveAction(`profile:unlock:${profile._id}`, () =>
-                                      unlockProfile(profile)
-                                    )
-                                  : openProfileLockModal(profile)
-                              }
-                              loading={isActionPending(`profile:unlock:${profile._id}`)}
-                            >
-                              {profile.locked ? (
-                                <UnlockKeyhole className="w-4 h-4" />
-                              ) : (
-                                <LockKeyhole className="w-4 h-4" />
-                              )}
-                              {profile.locked ? 'Unlock' : 'Lock'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                void runExclusiveAction(
-                                  `schedule:visualize:profile:${profile._id}`,
-                                  () => openScheduleVisualization(profile._id)
-                                )
-                              }
-                              loading={isActionPending(`schedule:visualize:profile:${profile._id}`)}
-                              disabled={scheduleSummary.totalSchedules === 0}
-                            >
-                              <Eye className="w-4 h-4" />
-                              Visualize Schedules
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                void runExclusiveAction(`profile:test:${profile._id}`, () =>
-                                  testProfile(profile._id)
-                                )
-                              }
-                              loading={isActionPending(`profile:test:${profile._id}`)}
-                            >
-                              <Play className="w-4 h-4" />
-                              Test
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => selectProfileForEdit(profile)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() =>
-                                void runExclusiveAction(`profile:delete:${profile._id}`, () =>
-                                  deleteProfile(profile._id)
-                                )
-                              }
-                              loading={isActionPending(`profile:delete:${profile._id}`)}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              Delete
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {profiles.length === 0 && (
-                    <div className="rounded-[28px] border border-dashed border-primary/25 bg-gradient-to-br from-primary/5 via-background to-warning/5 px-6 py-16 text-center">
-                      <h3 className="mt-3 text-xl font-semibold tracking-tight">
-                        No profiles configured yet
-                      </h3>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                        Open the profile studio and define your first reusable AI CLI config.
+                      <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                        Export or import AI Runner profiles, saved prompts, schedules, workspaces,
+                        prompt templates, and settings from this Settings page.
                       </p>
                     </div>
-                  )}
-                  <div className="border-t border-border/60 px-5 py-4">
-                    <Button onClick={openCreateProfileModal} className="justify-start">
-                      <Bot className="w-4 h-4" />
-                      Create Profile
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {profileLockModal && (
-                <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300"
-                    onClick={closeProfileLockModal}
-                  />
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={`Lock ${profileLockModal.profile.name}`}
-                    className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-warning/30 bg-card shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300"
-                  >
-                    <div className="border-b border-border/60 bg-warning/10 px-6 py-5">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-[11px] uppercase tracking-[0.24em] text-warning">
-                            Profile Lock
-                          </p>
-                          <h3 className="mt-2 truncate text-2xl font-semibold tracking-tight">
-                            Lock {profileLockModal.profile.name}
-                          </h3>
-                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                            New ad-hoc runs, schedules, and AutoFlow steps will be recorded as
-                            skipped while this lock is active.
-                          </p>
-                        </div>
-                        <button
-                          onClick={closeProfileLockModal}
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                          aria-label="Close profile lock"
-                        >
-                          <X className="h-5 w-5" />
-                        </button>
-                      </div>
+                    <div className="flex flex-col gap-2 sm:flex-row md:shrink-0">
+                      <Button
+                        variant="outline"
+                        onClick={() => openBundleModal('export')}
+                        className="justify-start"
+                      >
+                        <Download className="w-4 h-4" />
+                        Export AI Runner
+                      </Button>
+                      <Button onClick={() => openBundleModal('import')} className="justify-start">
+                        <Upload className="w-4 h-4" />
+                        Import AI Runner
+                      </Button>
                     </div>
-                    <div className="space-y-5 overflow-y-auto px-6 py-6">
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <Button
-                          type="button"
-                          variant={profileLockModal.mode === 'duration' ? 'default' : 'outline'}
-                          onClick={() =>
-                            setProfileLockModal((current) =>
-                              current ? { ...current, mode: 'duration' } : current
-                            )
-                          }
-                        >
-                          <Clock3 className="h-4 w-4" />
-                          For hours
-                        </Button>
-                        <Button
-                          type="button"
-                          variant={profileLockModal.mode === 'until' ? 'default' : 'outline'}
-                          onClick={() =>
-                            setProfileLockModal((current) =>
-                              current ? { ...current, mode: 'until' } : current
-                            )
-                          }
-                        >
-                          <CalendarClock className="h-4 w-4" />
-                          Until time
-                        </Button>
-                        <Button
-                          type="button"
-                          variant={profileLockModal.mode === 'forever' ? 'default' : 'outline'}
-                          onClick={() =>
-                            setProfileLockModal((current) =>
-                              current ? { ...current, mode: 'forever' } : current
-                            )
-                          }
-                        >
-                          <InfinityIcon className="h-4 w-4" />
-                          No timer
-                        </Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {(!mobile || settingsSection === 'runtime') && (
+                <>
+                  <Card className="border-border/60">
+                    <CardContent className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold">AutoFlow default mode</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          New AutoFlows use this mode unless changed in the builder.
+                        </p>
                       </div>
-                      {profileLockModal.mode === 'duration' ? (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          {PROFILE_LOCK_PRESETS.map((preset) => (
-                            <Button
-                              key={preset.hours}
-                              type="button"
-                              variant={
-                                profileLockModal.hours === preset.hours ? 'default' : 'outline'
-                              }
-                              onClick={() =>
-                                setProfileLockModal((current) =>
-                                  current
-                                    ? {
-                                        ...current,
-                                        mode: 'duration',
-                                        hours: preset.hours,
-                                        untilLocal: getLocalDateTimeInputValue(
-                                          new Date(Date.now() + preset.hours * 60 * 60 * 1000)
-                                        ),
-                                      }
-                                    : current
-                                )
-                              }
-                            >
-                              {preset.label}
-                            </Button>
-                          ))}
-                        </div>
-                      ) : null}
-                      {profileLockModal.mode === 'until' ? (
-                        <label className="block space-y-2 text-sm">
-                          <span className="font-medium">Unlock at</span>
-                          <Input
-                            type="datetime-local"
-                            value={profileLockModal.untilLocal}
-                            onChange={(event) =>
-                              setProfileLockModal((current) =>
-                                current
-                                  ? { ...current, mode: 'until', untilLocal: event.target.value }
-                                  : current
+                      <div className="flex rounded-lg border border-border bg-background p-1">
+                        {(['sequential', 'parallel'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() =>
+                              void runExclusiveAction(`settings:autoflow-mode:${mode}`, () =>
+                                updateDefaultAutoflowMode(mode)
                               )
+                            }
+                            disabled={
+                              isActionPending('settings:autoflow-mode:sequential') ||
+                              isActionPending('settings:autoflow-mode:parallel')
+                            }
+                            className={cn(
+                              'h-9 rounded-md px-4 text-sm font-medium transition-colors',
+                              (runnerSettings?.autoflowMode ?? 'sequential') === mode
+                                ? 'bg-primary text-primary-foreground'
+                                : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                              (isActionPending('settings:autoflow-mode:sequential') ||
+                                isActionPending('settings:autoflow-mode:parallel')) &&
+                                'cursor-wait opacity-60'
+                            )}
+                          >
+                            {mode === 'sequential' ? 'Sequential' : 'Parallel'}
+                          </button>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-border/60">
+                    <CardHeader className="border-b border-border/60">
+                      <CardTitle className="flex items-center gap-2 text-lg tracking-tight">
+                        <HardDrive className="h-4 w-4 text-primary" />
+                        Runtime, Storage & Retention
+                      </CardTitle>
+                      <CardDescription className="mt-1">
+                        Configure dispatch concurrency, run folders, and cleanup windows.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4 p-5">
+                      <label className="block space-y-2">
+                        <LabelWithHint
+                          label="Artifact base directory"
+                          hint="New runs create one folder under this path with logs, metadata, and exit markers."
+                        />
+                        <Input
+                          aria-label="Artifact base directory"
+                          value={storageSettingsForm.artifactBaseDir}
+                          onChange={(event) =>
+                            setStorageSettingsForm((current) => ({
+                              ...current,
+                              artifactBaseDir: event.target.value,
+                            }))
+                          }
+                          placeholder={runnerSettings?.defaultArtifactBaseDir ?? ''}
+                        />
+                      </label>
+
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <label className="block space-y-2">
+                          <LabelWithHint
+                            label="Max concurrent runs"
+                            hint="Global limit for AI Runner jobs dispatched at the same time. Blocking workspaces can still limit a workspace to one job."
+                          />
+                          <Input
+                            aria-label="Max concurrent runs"
+                            type="number"
+                            min={MIN_CONCURRENT_RUNS}
+                            max={MAX_CONCURRENT_RUNS}
+                            inputMode="numeric"
+                            value={storageSettingsForm.maxConcurrentRuns}
+                            onChange={(event) =>
+                              setStorageSettingsForm((current) => ({
+                                ...current,
+                                maxConcurrentRuns: event.target.value,
+                              }))
                             }
                           />
                         </label>
-                      ) : null}
-                      <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-4">
-                        <div className="flex items-center gap-3">
-                          {profileLockModal.mode === 'forever' ? (
-                            <InfinityIcon className="h-5 w-5 text-warning" />
-                          ) : (
-                            <Hourglass className="h-5 w-5 text-warning" />
-                          )}
-                          <div>
-                            <p className="text-sm font-medium">
-                              {profileLockModal.mode === 'forever'
-                                ? 'Locked without a timer'
-                                : `Unlocks ${formatCountdown(
-                                    getProfileLockExpiry(profileLockModal) ?? undefined,
-                                    liveNow
-                                  )}`}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              History will show skipped runs with state skipped_agent_lock.
-                            </p>
-                          </div>
+
+                        <label className="block space-y-2">
+                          <LabelWithHint
+                            label="Run history retention days"
+                            hint="Permanently deletes finished run records and their associated jobs after this many days. Active runs are kept."
+                          />
+                          <Input
+                            aria-label="Run history retention days"
+                            type="number"
+                            min={MIN_RETENTION_DAYS}
+                            max={MAX_RETENTION_DAYS}
+                            inputMode="numeric"
+                            value={storageSettingsForm.historyRetentionDays}
+                            onChange={(event) =>
+                              setStorageSettingsForm((current) => ({
+                                ...current,
+                                historyRetentionDays: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+
+                        <label className="block space-y-2">
+                          <LabelWithHint
+                            label="AI Runner logs retention days"
+                            hint="Completed run output stored in Mongo older than this is replaced with a retention notice."
+                          />
+                          <Input
+                            aria-label="AI Runner logs retention days"
+                            type="number"
+                            min={MIN_RETENTION_DAYS}
+                            max={MAX_RETENTION_DAYS}
+                            inputMode="numeric"
+                            value={storageSettingsForm.mongoRetentionDays}
+                            onChange={(event) =>
+                              setStorageSettingsForm((current) => ({
+                                ...current,
+                                mongoRetentionDays: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+
+                        <label className="block space-y-2">
+                          <LabelWithHint
+                            label="Artifact retention days"
+                            hint="Completed run folders older than this are removed from the artifact directory."
+                          />
+                          <Input
+                            aria-label="Artifact retention days"
+                            type="number"
+                            min={MIN_RETENTION_DAYS}
+                            max={MAX_RETENTION_DAYS}
+                            inputMode="numeric"
+                            value={storageSettingsForm.artifactRetentionDays}
+                            onChange={(event) =>
+                              setStorageSettingsForm((current) => ({
+                                ...current,
+                                artifactRetentionDays: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-col gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          Reset fills the platform defaults; Save applies them.
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={resetStorageSettingsToDefaults}
+                            disabled={!runnerSettings || storageSettingsSaving}
+                            className="justify-start"
+                          >
+                            <RefreshCcw className="w-4 h-4" />
+                            Reset
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() => void saveStorageSettings()}
+                            loading={storageSettingsSaving}
+                            disabled={!runnerSettings}
+                            className="justify-start"
+                          >
+                            <Save className="w-4 h-4" />
+                            Save Runtime
+                          </Button>
                         </div>
                       </div>
+                    </CardContent>
+                  </Card>
+                </>
+              )}
+              {(!mobile || settingsSection === 'workspaces' || settingsSection === 'templates') && (
+                <div className="grid gap-3 xl:grid-cols-2">
+                  {(!mobile || settingsSection === 'workspaces') && (
+                    <Card className="overflow-hidden border-border/60">
+                      <CardHeader className="border-b border-border/60">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <CardTitle className="text-lg tracking-tight">Workspaces</CardTitle>
+                            <CardDescription className="mt-1">
+                              Named repo folders shared by runs, schedules, and autoflows.
+                            </CardDescription>
+                          </div>
+                          <Button size="sm" onClick={() => openCreateWorkspaceModal()}>
+                            <Plus className="w-4 h-4" />
+                            Add
+                          </Button>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        {workspaces.map((workspace) => (
+                          <div
+                            key={workspace._id}
+                            className="border-b border-border/60 px-5 py-4 last:border-b-0"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm font-semibold">{workspace.name}</h3>
+                                  <Badge variant={workspace.enabled ? 'success' : 'warning'}>
+                                    {workspace.enabled ? 'Enabled' : 'Disabled'}
+                                  </Badge>
+                                  {workspace.gitWorktreesEnabled ? (
+                                    <Badge variant="success">Git Worktrees</Badge>
+                                  ) : (
+                                    <Badge variant={workspace.blocking ? 'warning' : 'outline'}>
+                                      {workspace.blocking ? 'Blocking' : 'Parallel allowed'}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="mt-2 break-all font-mono text-xs text-muted-foreground">
+                                  {workspace.path}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => selectWorkspaceForEdit(workspace)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() =>
+                                    void runExclusiveAction(
+                                      `workspace:delete:${workspace._id}`,
+                                      () => deleteWorkspace(workspace._id)
+                                    )
+                                  }
+                                  loading={isActionPending(`workspace:delete:${workspace._id}`)}
+                                >
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                        {workspaces.length === 0 ? (
+                          <div className="px-6 py-12 text-center text-sm text-muted-foreground">
+                            No workspaces yet. Add repo folders once and reuse them everywhere.
+                          </div>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {(!mobile || settingsSection === 'templates') && (
+                    <Card className="overflow-hidden border-border/60">
+                      <CardHeader className="border-b border-border/60">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <CardTitle className="text-lg tracking-tight">
+                              Prompt Templates
+                            </CardTitle>
+                            <CardDescription className="mt-1">
+                              Wrappers loaded into prompt editors with {PROMPT_TEMPLATE_PLACEHOLDER}
+                              .
+                            </CardDescription>
+                          </div>
+                          <Button size="sm" onClick={openCreatePromptTemplateModal}>
+                            <Plus className="w-4 h-4" />
+                            Add
+                          </Button>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        {promptTemplates.map((template) => (
+                          <div
+                            key={template._id}
+                            className="border-b border-border/60 px-5 py-4 last:border-b-0"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-semibold">{template.name}</h3>
+                                <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
+                                  {template.content}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => selectPromptTemplateForEdit(template)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() =>
+                                    void runExclusiveAction(
+                                      `prompt-template:delete:${template._id}`,
+                                      () => deletePromptTemplate(template._id)
+                                    )
+                                  }
+                                  loading={isActionPending(
+                                    `prompt-template:delete:${template._id}`
+                                  )}
+                                >
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                        {promptTemplates.length === 0 ? (
+                          <div className="px-6 py-12 text-center text-sm text-muted-foreground">
+                            No templates yet. Create wrappers for checkout, PR, and cleanup flows.
+                          </div>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+
+              {(!mobile || settingsSection === 'profiles') && (
+                <Card className="overflow-hidden border-border/60">
+                  <CardHeader className="border-b border-border/60">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                      <div>
+                        <CardTitle className="text-xl tracking-tight">Profile List</CardTitle>
+                        <CardDescription className="mt-2 leading-6">
+                          Compact profile rows with runtime details and schedule load in the same
+                          place.
+                        </CardDescription>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Badge variant="outline">{enabledProfileCount} enabled</Badge>
+                        <Badge variant="outline">{scheduledProfileCount} scheduled</Badge>
+                      </div>
                     </div>
-                    <div className="flex flex-col-reverse gap-2 border-t border-border/60 bg-background/70 px-6 py-4 sm:flex-row sm:justify-end">
+                  </CardHeader>
+                  <CardContent className="pt-2">
+                    {profiles.map((profile) => {
+                      const scheduleSummary = profileScheduleSummaryMap[profile._id] ?? {
+                        totalSchedules: 0,
+                        enabledSchedules: 0,
+                        workspaceCount: 0,
+                        highRiskWorkspaceCount: 0,
+                        nextLaunch: undefined,
+                      };
+                      const lockLabel = profile.locked
+                        ? profile.lockedUntil
+                          ? `Unlocks ${formatCountdown(profile.lockedUntil, liveNow)}`
+                          : 'Locked indefinitely'
+                        : null;
+
+                      return (
+                        <div
+                          key={profile._id}
+                          className="border-b border-border/60 px-5 py-4 last:border-b-0"
+                        >
+                          <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] xl:items-start">
+                            <div className="flex min-w-0 items-start gap-4">
+                              <ProfileIconPreview
+                                icon={profile.icon}
+                                name={profile.name}
+                                className="h-12 w-12"
+                              />
+                              <div className="min-w-0 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-base font-semibold tracking-tight wrap-anywhere">
+                                    {profile.name}
+                                  </h3>
+                                  <Badge variant={profile.enabled ? 'success' : 'warning'}>
+                                    {profile.enabled ? 'Enabled' : 'Disabled'}
+                                  </Badge>
+                                  {profile.locked ? (
+                                    <Badge variant="warning">
+                                      {profile.lockedUntil ? (
+                                        <Hourglass className="h-3 w-3" />
+                                      ) : (
+                                        <InfinityIcon className="h-3 w-3" />
+                                      )}
+                                      {lockLabel}
+                                    </Badge>
+                                  ) : null}
+                                  <Badge variant="outline">{profile.agentType}</Badge>
+                                </div>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {profile.slug}
+                                </p>
+                                <div className="hidden flex-wrap gap-2 lg:flex">
+                                  <Badge variant="outline">
+                                    {profile.defaultTimeout} min default
+                                  </Badge>
+                                  <Badge variant="outline">{profile.maxTimeout} min max</Badge>
+                                  <Badge variant="outline">{profile.shell}</Badge>
+                                  {profile.requiresTTY && (
+                                    <Badge variant="outline">TTY required</Badge>
+                                  )}
+                                  {profile.runAsUser ? (
+                                    <Badge variant="outline">runs as {profile.runAsUser}</Badge>
+                                  ) : null}
+                                  <Badge variant="outline">
+                                    {scheduleSummary.totalSchedules} schedule
+                                    {scheduleSummary.totalSchedules === 1 ? '' : 's'}
+                                  </Badge>
+                                  {scheduleSummary.enabledSchedules > 0 ? (
+                                    <Badge variant="success">
+                                      {scheduleSummary.enabledSchedules} enabled schedule
+                                      {scheduleSummary.enabledSchedules === 1 ? '' : 's'}
+                                    </Badge>
+                                  ) : null}
+                                  {scheduleSummary.runsPerDayLabel ? (
+                                    <Badge variant="outline">
+                                      {scheduleSummary.runsPerDayLabel}
+                                    </Badge>
+                                  ) : null}
+                                  {scheduleSummary.workspaceCount > 0 ? (
+                                    <Badge variant="outline">
+                                      {scheduleSummary.workspaceCount} workspace
+                                      {scheduleSummary.workspaceCount === 1 ? '' : 's'}
+                                    </Badge>
+                                  ) : null}
+                                  {scheduleSummary.highRiskWorkspaceCount > 0 ? (
+                                    <Badge variant="warning">
+                                      {scheduleSummary.highRiskWorkspaceCount} overlap risk
+                                      {scheduleSummary.highRiskWorkspaceCount === 1 ? '' : 's'}
+                                    </Badge>
+                                  ) : null}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  {profile.locked
+                                    ? profile.lockedUntil
+                                      ? `Executions are skipping until ${formatDateTime(profile.lockedUntil)}.`
+                                      : 'Executions are skipping until this profile is unlocked.'
+                                    : scheduleSummary.nextLaunch
+                                      ? `Next scheduled launch ${formatScheduleDate(scheduleSummary.nextLaunch)}`
+                                      : scheduleSummary.totalSchedules > 0
+                                        ? 'No upcoming launch is queued for this profile right now.'
+                                        : 'No schedules are attached to this profile yet.'}
+                                </p>
+                              </div>
+                            </div>
+                            <details
+                              open={!mobile || undefined}
+                              className="rounded-xl border border-border/50 bg-background/70 px-3"
+                            >
+                              <summary className="flex min-h-11 cursor-pointer items-center text-xs font-medium text-muted-foreground">
+                                Invocation template · {scheduleSummary.totalSchedules} linked
+                                schedules
+                              </summary>
+                              <pre className="mt-2 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
+                                {profile.invocationTemplate}
+                              </pre>
+                            </details>
+                            <div className="flex flex-wrap gap-1.5 [&>button]:min-h-11 lg:[&>button]:min-h-8 xl:justify-end">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                aria-label={
+                                  profile.locked
+                                    ? `Unlock profile ${profile.name}`
+                                    : `Lock profile ${profile.name}`
+                                }
+                                onClick={() =>
+                                  profile.locked
+                                    ? void runExclusiveAction(`profile:unlock:${profile._id}`, () =>
+                                        unlockProfile(profile)
+                                      )
+                                    : openProfileLockModal(profile)
+                                }
+                                loading={isActionPending(`profile:unlock:${profile._id}`)}
+                              >
+                                {profile.locked ? (
+                                  <UnlockKeyhole className="w-4 h-4" />
+                                ) : (
+                                  <LockKeyhole className="w-4 h-4" />
+                                )}
+                                {profile.locked ? 'Unlock' : 'Lock'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  void runExclusiveAction(
+                                    `schedule:visualize:profile:${profile._id}`,
+                                    () => openScheduleVisualization(profile._id)
+                                  )
+                                }
+                                loading={isActionPending(
+                                  `schedule:visualize:profile:${profile._id}`
+                                )}
+                                disabled={scheduleSummary.totalSchedules === 0}
+                              >
+                                <Eye className="w-4 h-4" />
+                                Visualize Schedules
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={(event) => {
+                                  if (mobile) event.currentTarget.focus({ preventScroll: true });
+                                  void runExclusiveAction(`profile:test:${profile._id}`, () =>
+                                    testProfile(profile._id)
+                                  );
+                                }}
+                                className="order-first lg:order-none"
+                                loading={isActionPending(`profile:test:${profile._id}`)}
+                              >
+                                <Play className="w-4 h-4" />
+                                Test
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="order-first lg:order-none"
+                                onClick={() => selectProfileForEdit(profile)}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() =>
+                                  void runExclusiveAction(`profile:delete:${profile._id}`, () =>
+                                    deleteProfile(profile._id)
+                                  )
+                                }
+                                loading={isActionPending(`profile:delete:${profile._id}`)}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                Delete
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {profiles.length === 0 && (
+                      <div className="rounded-[28px] border border-dashed border-primary/25 bg-gradient-to-br from-primary/5 via-background to-warning/5 px-6 py-16 text-center">
+                        <h3 className="mt-3 text-xl font-semibold tracking-tight">
+                          No profiles configured yet
+                        </h3>
+                        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                          Open the profile studio and define your first reusable AI CLI config.
+                        </p>
+                      </div>
+                    )}
+                    <div className="border-t border-border/60 px-5 py-4">
+                      <Button onClick={openCreateProfileModal} className="justify-start">
+                        <Bot className="w-4 h-4" />
+                        Create Profile
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {profileLockModal && (
+                <Dialog
+                  open
+                  title={`Lock ${profileLockModal.profile.name}`}
+                  onOpenChange={(open) => !open && closeProfileLockModal()}
+                  closeLabel="Close profile lock"
+                  size="md"
+                  className="p-2 lg:p-4"
+                  contentClassName="max-h-[calc(100dvh-1rem)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:min-h-11">
+                      {' '}
                       <Button variant="outline" onClick={closeProfileLockModal}>
                         Cancel
                       </Button>
@@ -4365,394 +4416,138 @@ export default function AIRunnerPage() {
                         Lock profile
                       </Button>
                     </div>
+                  }
+                >
+                  <div className="space-y-4">
+                    {' '}
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <Button
+                        type="button"
+                        variant={profileLockModal.mode === 'duration' ? 'default' : 'outline'}
+                        onClick={() =>
+                          setProfileLockModal((current) =>
+                            current ? { ...current, mode: 'duration' } : current
+                          )
+                        }
+                      >
+                        <Clock3 className="h-4 w-4" />
+                        For hours
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={profileLockModal.mode === 'until' ? 'default' : 'outline'}
+                        onClick={() =>
+                          setProfileLockModal((current) =>
+                            current ? { ...current, mode: 'until' } : current
+                          )
+                        }
+                      >
+                        <CalendarClock className="h-4 w-4" />
+                        Until time
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={profileLockModal.mode === 'forever' ? 'default' : 'outline'}
+                        onClick={() =>
+                          setProfileLockModal((current) =>
+                            current ? { ...current, mode: 'forever' } : current
+                          )
+                        }
+                      >
+                        <InfinityIcon className="h-4 w-4" />
+                        No timer
+                      </Button>
+                    </div>
+                    {profileLockModal.mode === 'duration' ? (
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {PROFILE_LOCK_PRESETS.map((preset) => (
+                          <Button
+                            key={preset.hours}
+                            type="button"
+                            variant={
+                              profileLockModal.hours === preset.hours ? 'default' : 'outline'
+                            }
+                            onClick={() =>
+                              setProfileLockModal((current) =>
+                                current
+                                  ? {
+                                      ...current,
+                                      mode: 'duration',
+                                      hours: preset.hours,
+                                      untilLocal: getLocalDateTimeInputValue(
+                                        new Date(Date.now() + preset.hours * 60 * 60 * 1000)
+                                      ),
+                                    }
+                                  : current
+                              )
+                            }
+                          >
+                            {preset.label}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {profileLockModal.mode === 'until' ? (
+                      <label className="block space-y-2 text-sm">
+                        <span className="font-medium">Unlock at</span>
+                        <Input
+                          type="datetime-local"
+                          value={profileLockModal.untilLocal}
+                          onChange={(event) =>
+                            setProfileLockModal((current) =>
+                              current
+                                ? { ...current, mode: 'until', untilLocal: event.target.value }
+                                : current
+                            )
+                          }
+                        />
+                      </label>
+                    ) : null}
+                    <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-4">
+                      <div className="flex items-center gap-3">
+                        {profileLockModal.mode === 'forever' ? (
+                          <InfinityIcon className="h-5 w-5 text-warning" />
+                        ) : (
+                          <Hourglass className="h-5 w-5 text-warning" />
+                        )}
+                        <div>
+                          <p className="text-sm font-medium">
+                            {profileLockModal.mode === 'forever'
+                              ? 'Locked without a timer'
+                              : `Unlocks ${formatCountdown(
+                                  getProfileLockExpiry(profileLockModal) ?? undefined,
+                                  liveNow
+                                )}`}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            History will show skipped runs with state skipped_agent_lock.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </Dialog>
               )}
 
               {profileModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300"
-                    onClick={closeProfileModal}
-                  />
-                  <div className="relative flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-[32px] border border-primary/20 bg-card/95 shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300">
-                    <div className="flex items-center justify-between border-b border-border/60 bg-background/80 px-6 py-5 backdrop-blur">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-[0.26em] text-primary/80">
-                          Profile Studio
-                        </p>
-                        <h3 className="mt-2 text-2xl font-semibold tracking-tight">
-                          {editingProfileId ? 'Edit agent profile' : 'Create agent profile'}
-                        </h3>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          Define a reusable AI CLI profile once, then use it across runs, prompts,
-                          and schedules.
-                        </p>
-                      </div>
-                      <button
+                <Dialog
+                  open
+                  title={editingProfileId ? 'Edit profile' : 'Create profile'}
+                  onOpenChange={(open) => !open && closeProfileModal()}
+                  closeLabel="Close profile modal"
+                  size={mobile ? 'viewport' : 'xl'}
+                  className="p-0 lg:p-4"
+                  contentClassName="max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:min-h-11">
+                      {' '}
+                      <Button
+                        variant="outline"
+                        className="hidden lg:inline-flex"
                         onClick={closeProfileModal}
-                        className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                        aria-label="Close profile modal"
                       >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <div className="overflow-y-auto px-6 py-6">
-                      <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-                        <div className="space-y-6">
-                          <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
-                            <label className="block space-y-1.5">
-                              <LabelWithHint
-                                label="Name"
-                                hint="A human-friendly label shown in dropdowns, cards, and history."
-                              />
-                              <Input
-                                value={profileForm.name}
-                                onChange={(event) => {
-                                  const nextName = event.target.value;
-                                  setProfileForm((current) => ({
-                                    ...current,
-                                    name: nextName,
-                                    slug:
-                                      editingProfileId || current.slug.trim().length > 0
-                                        ? current.slug
-                                        : slugifyValue(nextName),
-                                  }));
-                                }}
-                              />
-                            </label>
-                            <label className="block space-y-1.5">
-                              <LabelWithHint
-                                label="Slug"
-                                hint="A stable machine-friendly identifier. Keep it short, unique, and URL-safe, like codex-dangerous."
-                              />
-                              <Input
-                                value={profileForm.slug}
-                                onChange={(event) =>
-                                  setProfileForm((current) => ({
-                                    ...current,
-                                    slug: slugifyValue(event.target.value),
-                                  }))
-                                }
-                                placeholder="codex-dangerous"
-                              />
-                              <p className="text-xs text-muted-foreground">
-                                Used as the durable ID behind the scenes.
-                              </p>
-                            </label>
-                            <div className="grid gap-4 md:grid-cols-2">
-                              <label className="space-y-1.5">
-                                <LabelWithHint
-                                  label="Agent Type"
-                                  hint="The AI CLI family this profile belongs to."
-                                />
-                                <select
-                                  value={profileForm.agentType}
-                                  onChange={(event) =>
-                                    setProfileForm((current) => ({
-                                      ...current,
-                                      agentType: event.target
-                                        .value as ProfileFormState['agentType'],
-                                    }))
-                                  }
-                                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                >
-                                  {[
-                                    'codex',
-                                    'claude-code',
-                                    'opencode',
-                                    'aider',
-                                    'gemini-cli',
-                                    'custom',
-                                  ].map((type) => (
-                                    <option key={type} value={type}>
-                                      {type}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label className="block space-y-1.5">
-                                <LabelWithHint
-                                  label="Shell"
-                                  hint="The shell used to execute the invocation template, usually /bin/bash."
-                                />
-                                <Input
-                                  value={profileForm.shell}
-                                  onChange={(event) =>
-                                    setProfileForm((current) => ({
-                                      ...current,
-                                      shell: event.target.value,
-                                    }))
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <div className="grid gap-4 md:grid-cols-2">
-                              <label className="block space-y-1.5">
-                                <LabelWithHint
-                                  label="Default Timeout"
-                                  hint="How long runs should get by default before the runner stops them."
-                                />
-                                <Input
-                                  type="number"
-                                  value={profileForm.defaultTimeout}
-                                  onChange={(event) =>
-                                    setProfileForm((current) => ({
-                                      ...current,
-                                      defaultTimeout: Number(event.target.value) || 1,
-                                    }))
-                                  }
-                                />
-                              </label>
-                              <label className="block space-y-1.5">
-                                <LabelWithHint
-                                  label="Max Timeout"
-                                  hint="The hard safety cap for this profile even if a prompt asks for more."
-                                />
-                                <Input
-                                  type="number"
-                                  value={profileForm.maxTimeout}
-                                  onChange={(event) =>
-                                    setProfileForm((current) => ({
-                                      ...current,
-                                      maxTimeout: Number(event.target.value) || 1,
-                                    }))
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={profileForm.requiresTTY}
-                                onChange={(event) =>
-                                  setProfileForm((current) => ({
-                                    ...current,
-                                    requiresTTY: event.target.checked,
-                                  }))
-                                }
-                                className="mt-1"
-                              />
-                              <div className="space-y-1">
-                                <span className="font-medium text-foreground">Requires TTY</span>
-                                <p className="text-xs leading-5 text-muted-foreground">
-                                  Turn this on for CLIs that need a real terminal and fail with
-                                  &quot;stdin is not a terminal&quot;.
-                                </p>
-                              </div>
-                            </label>
-                            <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/10 p-4">
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="space-y-1">
-                                  <LabelWithHint
-                                    label="Run As User"
-                                    hint="Optionally execute this profile as a dedicated OS user. Leave blank to keep the current ServerMon process user."
-                                  />
-                                  <p className="text-xs leading-5 text-muted-foreground">
-                                    Use a low-privilege account and configure passwordless sudo on
-                                    the host. Passwords are never stored in profiles.
-                                  </p>
-                                </div>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    void runExclusiveAction(
-                                      'profile:run-as-copy',
-                                      copyRunAsSetupGuide
-                                    )
-                                  }
-                                  loading={isActionPending('profile:run-as-copy')}
-                                >
-                                  <Copy className="h-4 w-4" />
-                                  Copy setup
-                                </Button>
-                              </div>
-                              <div className="grid gap-4 md:grid-cols-2">
-                                <label className="block space-y-1.5">
-                                  <span className="text-sm font-medium text-foreground">
-                                    Target OS user
-                                  </span>
-                                  <Input
-                                    value={profileForm.runAsUser ?? ''}
-                                    onChange={(event) =>
-                                      setProfileForm((current) => ({
-                                        ...current,
-                                        runAsUser: event.target.value,
-                                      }))
-                                    }
-                                    placeholder="servermon-ai"
-                                  />
-                                </label>
-                                <label className="block space-y-1.5">
-                                  <span className="text-sm font-medium text-foreground">
-                                    Auth mode
-                                  </span>
-                                  <select
-                                    value={profileForm.runAsUserAuthMode ?? 'passwordless-sudo'}
-                                    onChange={(event) =>
-                                      setProfileForm((current) => ({
-                                        ...current,
-                                        runAsUserAuthMode: event.target
-                                          .value as ProfileFormState['runAsUserAuthMode'],
-                                      }))
-                                    }
-                                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                                  >
-                                    <option value="passwordless-sudo">
-                                      Configured on host / passwordless sudo
-                                    </option>
-                                  </select>
-                                </label>
-                              </div>
-                              <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-5 text-muted-foreground">
-                                <p>
-                                  Sudoers needs to allow the ServerMon service user to run this
-                                  profile as <span className="font-mono">{profileRunAsUser}</span>.
-                                  Include <span className="font-mono">SETENV</span> so profile
-                                  environment variables are available to the target user.
-                                </p>
-                                <pre className="mt-2 overflow-auto whitespace-pre-wrap rounded-md bg-secondary/30 p-2 font-mono text-[11px] text-foreground">
-                                  {`servermon ALL=(${profileRunAsUser}) NOPASSWD:SETENV: ${profileRunAsShell}`}
-                                </pre>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
-                            <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/15 p-4">
-                              <div className="flex items-center gap-3">
-                                <ProfileIconPreview
-                                  icon={profileForm.icon}
-                                  name={profileForm.name || 'Profile'}
-                                />
-                                <div>
-                                  <LabelWithHint
-                                    label="Icon"
-                                    hint="Pick a preset icon or upload a small square image for this profile."
-                                  />
-                                  <p className="text-xs text-muted-foreground">
-                                    Presets are quick. Upload works well for team-specific branding.
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-4 gap-2">
-                                {ICON_PRESETS.map((preset) => {
-                                  const Icon = preset.icon;
-                                  const selected = profileForm.icon === preset.key;
-                                  return (
-                                    <button
-                                      key={preset.key}
-                                      type="button"
-                                      onClick={() =>
-                                        setProfileForm((current) => ({
-                                          ...current,
-                                          icon: preset.key,
-                                        }))
-                                      }
-                                      className={cn(
-                                        'flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-xs transition-colors',
-                                        selected
-                                          ? 'border-primary bg-primary/10 text-foreground'
-                                          : 'border-border bg-background hover:bg-accent/40'
-                                      )}
-                                    >
-                                      <Icon className="h-4 w-4" />
-                                      <span>{preset.label}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                <label className="inline-flex cursor-pointer items-center">
-                                  <input
-                                    type="file"
-                                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                    className="hidden"
-                                    onChange={(event) => {
-                                      const file = event.target.files?.[0];
-                                      if (!file) return;
-                                      if (file.size > 200 * 1024) {
-                                        toast({
-                                          title: 'Image too large',
-                                          description:
-                                            'Please upload an icon under 200 KB so profile cards stay light.',
-                                          variant: 'warning',
-                                        });
-                                        return;
-                                      }
-                                      const reader = new FileReader();
-                                      reader.onload = () => {
-                                        const result =
-                                          typeof reader.result === 'string'
-                                            ? reader.result
-                                            : undefined;
-                                        if (!result) return;
-                                        setProfileForm((current) => ({
-                                          ...current,
-                                          icon: result,
-                                        }));
-                                      };
-                                      reader.readAsDataURL(file);
-                                      event.target.value = '';
-                                    }}
-                                  />
-                                  <span className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-accent/40">
-                                    Upload Icon
-                                  </span>
-                                </label>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  onClick={() =>
-                                    setProfileForm((current) => ({ ...current, icon: '' }))
-                                  }
-                                >
-                                  Clear Icon
-                                </Button>
-                              </div>
-                            </div>
-                            <label className="flex items-center gap-2 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={profileForm.enabled}
-                                onChange={(event) =>
-                                  setProfileForm((current) => ({
-                                    ...current,
-                                    enabled: event.target.checked,
-                                  }))
-                                }
-                              />
-                              Enabled
-                            </label>
-                          </div>
-                        </div>
-
-                        <div className="space-y-6">
-                          <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
-                            <label className="block space-y-1.5">
-                              <LabelWithHint
-                                label="Invocation Template"
-                                hint="The shell command template used to launch the agent. It must include $PROMPT and can include $WORKING_DIR."
-                              />
-                              <textarea
-                                value={profileForm.invocationTemplate}
-                                onChange={(event) =>
-                                  setProfileForm((current) => ({
-                                    ...current,
-                                    invocationTemplate: event.target.value,
-                                  }))
-                                }
-                                className="min-h-[420px] w-full rounded-xl border border-input bg-background px-3 py-3 text-sm font-mono outline-none focus:ring-2 focus:ring-ring/40"
-                              />
-                            </label>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col-reverse gap-3 border-t border-border/60 bg-background/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                      <Button variant="outline" onClick={closeProfileModal}>
                         Cancel
                       </Button>
                       <div className="flex flex-wrap gap-2">
@@ -4766,7 +4561,11 @@ export default function AIRunnerPage() {
                           <TerminalSquare className="w-4 h-4" />
                           Validate
                         </Button>
-                        <Button variant="outline" onClick={resetProfileForm}>
+                        <Button
+                          variant="outline"
+                          className="hidden lg:inline-flex"
+                          onClick={resetProfileForm}
+                        >
                           Reset
                         </Button>
                         <Button
@@ -4778,143 +4577,369 @@ export default function AIRunnerPage() {
                         </Button>
                       </div>
                     </div>
+                  }
+                >
+                  <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
+                    <div className="space-y-6">
+                      <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
+                        <label className="block space-y-1.5">
+                          <LabelWithHint
+                            label="Name"
+                            hint="A human-friendly label shown in dropdowns, cards, and history."
+                          />
+                          <Input
+                            value={profileForm.name}
+                            onChange={(event) => {
+                              const nextName = event.target.value;
+                              setProfileForm((current) => ({
+                                ...current,
+                                name: nextName,
+                                slug:
+                                  editingProfileId || current.slug.trim().length > 0
+                                    ? current.slug
+                                    : slugifyValue(nextName),
+                              }));
+                            }}
+                          />
+                        </label>
+                        <label className="block space-y-1.5">
+                          <LabelWithHint
+                            label="Slug"
+                            hint="A stable machine-friendly identifier. Keep it short, unique, and URL-safe, like codex-dangerous."
+                          />
+                          <Input
+                            value={profileForm.slug}
+                            onChange={(event) =>
+                              setProfileForm((current) => ({
+                                ...current,
+                                slug: slugifyValue(event.target.value),
+                              }))
+                            }
+                            placeholder="codex-dangerous"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Used as the durable ID behind the scenes.
+                          </p>
+                        </label>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <label className="space-y-1.5">
+                            <LabelWithHint
+                              label="Agent Type"
+                              hint="The AI CLI family this profile belongs to."
+                            />
+                            <select
+                              value={profileForm.agentType}
+                              onChange={(event) =>
+                                setProfileForm((current) => ({
+                                  ...current,
+                                  agentType: event.target.value as ProfileFormState['agentType'],
+                                }))
+                              }
+                              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                            >
+                              {[
+                                'codex',
+                                'claude-code',
+                                'opencode',
+                                'aider',
+                                'gemini-cli',
+                                'custom',
+                              ].map((type) => (
+                                <option key={type} value={type}>
+                                  {type}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block space-y-1.5">
+                            <LabelWithHint
+                              label="Shell"
+                              hint="The shell used to execute the invocation template, usually /bin/bash."
+                            />
+                            <Input
+                              value={profileForm.shell}
+                              onChange={(event) =>
+                                setProfileForm((current) => ({
+                                  ...current,
+                                  shell: event.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <label className="block space-y-1.5">
+                            <LabelWithHint
+                              label="Default Timeout"
+                              hint="How long runs should get by default before the runner stops them."
+                            />
+                            <Input
+                              type="number"
+                              value={profileForm.defaultTimeout}
+                              onChange={(event) =>
+                                setProfileForm((current) => ({
+                                  ...current,
+                                  defaultTimeout: Number(event.target.value) || 1,
+                                }))
+                              }
+                            />
+                          </label>
+                          <label className="block space-y-1.5">
+                            <LabelWithHint
+                              label="Max Timeout"
+                              hint="The hard safety cap for this profile even if a prompt asks for more."
+                            />
+                            <Input
+                              type="number"
+                              value={profileForm.maxTimeout}
+                              onChange={(event) =>
+                                setProfileForm((current) => ({
+                                  ...current,
+                                  maxTimeout: Number(event.target.value) || 1,
+                                }))
+                              }
+                            />
+                          </label>
+                        </div>
+                        <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={profileForm.requiresTTY}
+                            onChange={(event) =>
+                              setProfileForm((current) => ({
+                                ...current,
+                                requiresTTY: event.target.checked,
+                              }))
+                            }
+                            className="mt-1"
+                          />
+                          <div className="space-y-1">
+                            <span className="font-medium text-foreground">Requires TTY</span>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                              Turn this on for CLIs that need a real terminal and fail with
+                              &quot;stdin is not a terminal&quot;.
+                            </p>
+                          </div>
+                        </label>
+                        <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/10 p-4">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="space-y-1">
+                              <LabelWithHint
+                                label="Run As User"
+                                hint="Optionally execute this profile as a dedicated OS user. Leave blank to keep the current ServerMon process user."
+                              />
+                              <p className="text-xs leading-5 text-muted-foreground">
+                                Use a low-privilege account and configure passwordless sudo on the
+                                host. Passwords are never stored in profiles.
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void runExclusiveAction('profile:run-as-copy', copyRunAsSetupGuide)
+                              }
+                              loading={isActionPending('profile:run-as-copy')}
+                            >
+                              <Copy className="h-4 w-4" />
+                              Copy setup
+                            </Button>
+                          </div>
+                          <div className="grid gap-4 md:grid-cols-2">
+                            <label className="block space-y-1.5">
+                              <span className="text-sm font-medium text-foreground">
+                                Target OS user
+                              </span>
+                              <Input
+                                value={profileForm.runAsUser ?? ''}
+                                onChange={(event) =>
+                                  setProfileForm((current) => ({
+                                    ...current,
+                                    runAsUser: event.target.value,
+                                  }))
+                                }
+                                placeholder="servermon-ai"
+                              />
+                            </label>
+                            <label className="block space-y-1.5">
+                              <span className="text-sm font-medium text-foreground">Auth mode</span>
+                              <select
+                                value={profileForm.runAsUserAuthMode ?? 'passwordless-sudo'}
+                                onChange={(event) =>
+                                  setProfileForm((current) => ({
+                                    ...current,
+                                    runAsUserAuthMode: event.target
+                                      .value as ProfileFormState['runAsUserAuthMode'],
+                                  }))
+                                }
+                                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                              >
+                                <option value="passwordless-sudo">
+                                  Configured on host / passwordless sudo
+                                </option>
+                              </select>
+                            </label>
+                          </div>
+                          <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-5 text-muted-foreground">
+                            <p>
+                              Sudoers needs to allow the ServerMon service user to run this profile
+                              as <span className="font-mono">{profileRunAsUser}</span>. Include{' '}
+                              <span className="font-mono">SETENV</span> so profile environment
+                              variables are available to the target user.
+                            </p>
+                            <pre className="mt-2 overflow-auto whitespace-pre-wrap rounded-md bg-secondary/30 p-2 font-mono text-[11px] text-foreground">
+                              {`servermon ALL=(${profileRunAsUser}) NOPASSWD:SETENV: ${profileRunAsShell}`}
+                            </pre>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
+                        <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/15 p-4">
+                          <div className="flex items-center gap-3">
+                            <ProfileIconPreview
+                              icon={profileForm.icon}
+                              name={profileForm.name || 'Profile'}
+                            />
+                            <div>
+                              <LabelWithHint
+                                label="Icon"
+                                hint="Pick a preset icon or upload a small square image for this profile."
+                              />
+                              <p className="text-xs text-muted-foreground">
+                                Presets are quick. Upload works well for team-specific branding.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-4 gap-2">
+                            {ICON_PRESETS.map((preset) => {
+                              const Icon = preset.icon;
+                              const selected = profileForm.icon === preset.key;
+                              return (
+                                <button
+                                  key={preset.key}
+                                  type="button"
+                                  onClick={() =>
+                                    setProfileForm((current) => ({
+                                      ...current,
+                                      icon: preset.key,
+                                    }))
+                                  }
+                                  className={cn(
+                                    'flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-xs transition-colors',
+                                    selected
+                                      ? 'border-primary bg-primary/10 text-foreground'
+                                      : 'border-border bg-background hover:bg-accent/40'
+                                  )}
+                                >
+                                  <Icon className="h-4 w-4" />
+                                  <span>{preset.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <label className="inline-flex cursor-pointer items-center">
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                className="hidden"
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  if (!file) return;
+                                  if (file.size > 200 * 1024) {
+                                    toast({
+                                      title: 'Image too large',
+                                      description:
+                                        'Please upload an icon under 200 KB so profile cards stay light.',
+                                      variant: 'warning',
+                                    });
+                                    return;
+                                  }
+                                  const reader = new FileReader();
+                                  reader.onload = () => {
+                                    const result =
+                                      typeof reader.result === 'string' ? reader.result : undefined;
+                                    if (!result) return;
+                                    setProfileForm((current) => ({
+                                      ...current,
+                                      icon: result,
+                                    }));
+                                  };
+                                  reader.readAsDataURL(file);
+                                  event.target.value = '';
+                                }}
+                              />
+                              <span className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-accent/40">
+                                Upload Icon
+                              </span>
+                            </label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() =>
+                                setProfileForm((current) => ({ ...current, icon: '' }))
+                              }
+                            >
+                              Clear Icon
+                            </Button>
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={profileForm.enabled}
+                            onChange={(event) =>
+                              setProfileForm((current) => ({
+                                ...current,
+                                enabled: event.target.checked,
+                              }))
+                            }
+                          />
+                          Enabled
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="space-y-6">
+                      <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
+                        <label className="block space-y-1.5">
+                          <LabelWithHint
+                            label="Invocation Template"
+                            hint="The shell command template used to launch the agent. It must include $PROMPT and can include $WORKING_DIR."
+                          />
+                          <textarea
+                            value={profileForm.invocationTemplate}
+                            onChange={(event) =>
+                              setProfileForm((current) => ({
+                                ...current,
+                                invocationTemplate: event.target.value,
+                              }))
+                            }
+                            className="min-h-[420px] w-full rounded-xl border border-input bg-background px-3 py-3 text-sm font-mono outline-none focus:ring-2 focus:ring-ring/40"
+                          />
+                        </label>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                </Dialog>
               )}
 
               {workspaceModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-                    onClick={closeWorkspaceModal}
-                  />
-                  <div className="relative w-full max-w-2xl rounded-[28px] border border-border bg-card p-6 shadow-2xl">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="text-xl font-semibold tracking-tight">
-                          {editingWorkspaceId ? 'Edit workspace' : 'Add workspace'}
-                        </h3>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          Workspaces bind a friendly name to a folder path and define whether only
-                          one agent should run there at a time.
-                        </p>
-                      </div>
-                      <button
-                        onClick={closeWorkspaceModal}
-                        className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/50"
-                        aria-label="Close workspace modal"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <div className="mt-6 space-y-4">
-                      <Input
-                        label="Workspace Name"
-                        value={workspaceForm.name}
-                        onChange={(event) =>
-                          setWorkspaceForm((current) => ({
-                            ...current,
-                            name: event.target.value,
-                          }))
-                        }
-                        placeholder="ServerMon Repo"
-                      />
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="block text-sm font-medium">Workspace Path</span>
-                          {workspaceForm.path && (
-                            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                              <span
-                                className={cn(
-                                  'h-2 w-2 rounded-full',
-                                  workspaceForm.isGitRepo
-                                    ? 'bg-green-500'
-                                    : 'bg-zinc-300 dark:bg-zinc-700'
-                                )}
-                              />
-                              {workspaceForm.isGitRepo
-                                ? 'Git repository detected'
-                                : 'Not a git repository'}
-                            </span>
-                          )}
-                        </div>
-                        <input
-                          list="runner-directories"
-                          value={workspaceForm.path}
-                          onChange={(event) =>
-                            setWorkspaceForm((current) => ({
-                              ...current,
-                              path: event.target.value,
-                            }))
-                          }
-                          className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                          placeholder="/root/repos/ServerMon"
-                        />
-                      </div>
-
-                      {workspaceForm.isGitRepo ? (
-                        <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={workspaceForm.gitWorktreesEnabled}
-                            onChange={(event) =>
-                              setWorkspaceForm((current) => ({
-                                ...current,
-                                gitWorktreesEnabled: event.target.checked,
-                              }))
-                            }
-                            className="mt-1"
-                          />
-                          <span>
-                            <span className="block font-medium">
-                              Enable git worktrees for parallel execution
-                            </span>
-                            <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                              Each AI Runner job will create a temporary git worktree from the
-                              current commit. Worktrees are automatically removed when the job
-                              finishes.
-                            </span>
-                          </span>
-                        </label>
-                      ) : null}
-
-                      {(!workspaceForm.isGitRepo || !workspaceForm.gitWorktreesEnabled) && (
-                        <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={workspaceForm.blocking}
-                            onChange={(event) =>
-                              setWorkspaceForm((current) => ({
-                                ...current,
-                                blocking: event.target.checked,
-                              }))
-                            }
-                            className="mt-1"
-                          />
-                          <span>
-                            <span className="block font-medium">Blocking workspace</span>
-                            <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                              When enabled, only one active AI Runner job can dispatch in this
-                              workspace at a time.
-                            </span>
-                          </span>
-                        </label>
-                      )}
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={workspaceForm.enabled}
-                          onChange={(event) =>
-                            setWorkspaceForm((current) => ({
-                              ...current,
-                              enabled: event.target.checked,
-                            }))
-                          }
-                        />
-                        Enabled
-                      </label>
-                    </div>
-                    <div className="mt-6 flex justify-end gap-2">
+                <Dialog
+                  open
+                  title={editingWorkspaceId ? 'Edit workspace' : 'Add workspace'}
+                  onOpenChange={(open) => !open && closeWorkspaceModal()}
+                  closeLabel="Close workspace modal"
+                  size={mobile ? 'viewport' : 'md'}
+                  className="p-0 lg:p-4"
+                  contentClassName="max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:min-h-11">
+                      {' '}
                       <Button variant="outline" onClick={closeWorkspaceModal}>
                         Cancel
                       </Button>
@@ -4926,74 +4951,130 @@ export default function AIRunnerPage() {
                         Save Workspace
                       </Button>
                     </div>
+                  }
+                >
+                  <div className="space-y-4">
+                    {' '}
+                    <Input
+                      label="Workspace Name"
+                      value={workspaceForm.name}
+                      onChange={(event) =>
+                        setWorkspaceForm((current) => ({
+                          ...current,
+                          name: event.target.value,
+                        }))
+                      }
+                      placeholder="ServerMon Repo"
+                    />
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="block text-sm font-medium">Workspace Path</span>
+                        {workspaceForm.path && (
+                          <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                'h-2 w-2 rounded-full',
+                                workspaceForm.isGitRepo
+                                  ? 'bg-green-500'
+                                  : 'bg-zinc-300 dark:bg-zinc-700'
+                              )}
+                            />
+                            {workspaceForm.isGitRepo
+                              ? 'Git repository detected'
+                              : 'Not a git repository'}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        list="runner-directories"
+                        value={workspaceForm.path}
+                        onChange={(event) =>
+                          setWorkspaceForm((current) => ({
+                            ...current,
+                            path: event.target.value,
+                          }))
+                        }
+                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                        placeholder="/root/repos/ServerMon"
+                      />
+                    </div>
+                    {workspaceForm.isGitRepo ? (
+                      <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={workspaceForm.gitWorktreesEnabled}
+                          onChange={(event) =>
+                            setWorkspaceForm((current) => ({
+                              ...current,
+                              gitWorktreesEnabled: event.target.checked,
+                            }))
+                          }
+                          className="mt-1"
+                        />
+                        <span>
+                          <span className="block font-medium">
+                            Enable git worktrees for parallel execution
+                          </span>
+                          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                            Each AI Runner job will create a temporary git worktree from the current
+                            commit. Worktrees are automatically removed when the job finishes.
+                          </span>
+                        </span>
+                      </label>
+                    ) : null}
+                    {(!workspaceForm.isGitRepo || !workspaceForm.gitWorktreesEnabled) && (
+                      <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={workspaceForm.blocking}
+                          onChange={(event) =>
+                            setWorkspaceForm((current) => ({
+                              ...current,
+                              blocking: event.target.checked,
+                            }))
+                          }
+                          className="mt-1"
+                        />
+                        <span>
+                          <span className="block font-medium">Blocking workspace</span>
+                          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                            When enabled, only one active AI Runner job can dispatch in this
+                            workspace at a time.
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={workspaceForm.enabled}
+                        onChange={(event) =>
+                          setWorkspaceForm((current) => ({
+                            ...current,
+                            enabled: event.target.checked,
+                          }))
+                        }
+                      />
+                      Enabled
+                    </label>
                   </div>
-                </div>
+                </Dialog>
               )}
 
               {promptTemplateModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-                    onClick={closePromptTemplateModal}
-                  />
-                  <div className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-[28px] border border-border bg-card shadow-2xl">
-                    <div className="flex items-start justify-between gap-4 border-b border-border/60 px-6 py-5">
-                      <div>
-                        <h3 className="text-xl font-semibold tracking-tight">
-                          {editingPromptTemplateId ? 'Edit template' : 'Create template'}
-                        </h3>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          Use {PROMPT_TEMPLATE_PLACEHOLDER} where the current editor content should
-                          be inserted.
-                        </p>
-                      </div>
-                      <button
-                        onClick={closePromptTemplateModal}
-                        className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/50"
-                        aria-label="Close template modal"
-                      >
-                        <X className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <div className="overflow-y-auto px-6 py-5 space-y-4">
-                      <Input
-                        label="Template Name"
-                        value={promptTemplateForm.name}
-                        onChange={(event) =>
-                          setPromptTemplateForm((current) => ({
-                            ...current,
-                            name: event.target.value,
-                          }))
-                        }
-                      />
-                      <Input
-                        label="Tags (comma separated)"
-                        value={promptTemplateForm.tags.join(', ')}
-                        onChange={(event) =>
-                          setPromptTemplateForm((current) => ({
-                            ...current,
-                            tags: event.target.value
-                              .split(',')
-                              .map((item) => item.trim())
-                              .filter(Boolean),
-                          }))
-                        }
-                      />
-                      <label className="space-y-1.5">
-                        <span className="block text-sm font-medium">Template Content</span>
-                        <textarea
-                          value={promptTemplateForm.content}
-                          onChange={(event) =>
-                            setPromptTemplateForm((current) => ({
-                              ...current,
-                              content: event.target.value,
-                            }))
-                          }
-                          className="min-h-[360px] w-full rounded-xl border border-input bg-background px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                        />
-                      </label>
-                    </div>
-                    <div className="flex justify-end gap-2 border-t border-border/60 px-6 py-4">
+                <Dialog
+                  open
+                  title={editingPromptTemplateId ? 'Edit prompt template' : 'Add prompt template'}
+                  onOpenChange={(open) => !open && closePromptTemplateModal()}
+                  closeLabel="Close template modal"
+                  size={mobile ? 'viewport' : 'lg'}
+                  className="p-0 lg:p-4"
+                  contentClassName="max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 [&_button]:min-h-11">
+                      {' '}
                       <Button variant="outline" onClick={closePromptTemplateModal}>
                         Cancel
                       </Button>
@@ -5007,351 +5088,404 @@ export default function AIRunnerPage() {
                         Save Template
                       </Button>
                     </div>
+                  }
+                >
+                  <div className="space-y-3">
+                    {' '}
+                    <Input
+                      label="Template Name"
+                      value={promptTemplateForm.name}
+                      onChange={(event) =>
+                        setPromptTemplateForm((current) => ({
+                          ...current,
+                          name: event.target.value,
+                        }))
+                      }
+                    />
+                    <Input
+                      label="Tags (comma separated)"
+                      value={promptTemplateForm.tags.join(', ')}
+                      onChange={(event) =>
+                        setPromptTemplateForm((current) => ({
+                          ...current,
+                          tags: event.target.value
+                            .split(',')
+                            .map((item) => item.trim())
+                            .filter(Boolean),
+                        }))
+                      }
+                    />
+                    <label className="space-y-1.5">
+                      <span className="block text-sm font-medium">Template Content</span>
+                      <textarea
+                        value={promptTemplateForm.content}
+                        onChange={(event) =>
+                          setPromptTemplateForm((current) => ({
+                            ...current,
+                            content: event.target.value,
+                          }))
+                        }
+                        className="min-h-[360px] w-full rounded-xl border border-input bg-background px-3 py-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                      />
+                    </label>
                   </div>
-                </div>
+                </Dialog>
               )}
 
               {bundleModalOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                  <div
-                    className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-                    onClick={closeBundleModal}
-                  />
-                  <div className="relative flex max-h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-[28px] border border-border bg-card shadow-2xl">
-                    <div className="flex items-start justify-between gap-4 border-b border-border/60 px-6 py-5">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-[0.22em] text-primary/80">
-                          Portable Configuration
-                        </p>
-                        <h3 className="mt-2 text-2xl font-semibold tracking-tight">
-                          {bundleMode === 'export' ? 'Export AI Runner' : 'Import AI Runner'}
-                        </h3>
-                        <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                          Move profiles, workspaces, prompts, templates, schedules, and settings
-                          without exporting run history or AutoFlow executions.
-                        </p>
+                <Dialog
+                  open
+                  title={bundleMode === 'export' ? 'Export AI Runner' : 'Import AI Runner'}
+                  onOpenChange={(open) => !open && closeBundleModal()}
+                  closeLabel="Close import export modal"
+                  size={mobile ? 'viewport' : 'xl'}
+                  className="p-0 lg:p-4"
+                  contentClassName="max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)]"
+                  bodyClassName="min-w-0 overscroll-contain px-3 lg:px-6"
+                  headerClassName="[&_h2]:wrap-anywhere"
+                  footer={
+                    mobile && bundleMode === 'import' && importPreview ? (
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span role="status" className="text-xs text-muted-foreground">
+                          {importResult?.valid
+                            ? 'Configuration applied'
+                            : importPreview.valid
+                              ? 'Preview ready'
+                              : 'Resolve missing references'}
+                        </span>
+                        <Button
+                          className="min-h-11"
+                          disabled={!importPreview.valid || importResult?.valid}
+                          loading={bundlePending}
+                          onClick={() =>
+                            void runExclusiveAction('bundle:import-apply', applyImportBundle)
+                          }
+                        >
+                          <Upload className="size-4" aria-hidden="true" /> Apply Import
+                        </Button>
                       </div>
+                    ) : undefined
+                  }
+                >
+                  <div className="mb-5 flex rounded-lg border border-border bg-background p-1">
+                    {(['export', 'import'] as const).map((mode) => (
                       <button
-                        onClick={closeBundleModal}
-                        className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/50"
-                        aria-label="Close import export modal"
+                        key={mode}
+                        type="button"
+                        onClick={() => setBundleMode(mode)}
+                        className={cn(
+                          'h-10 flex-1 rounded-md px-4 text-sm font-medium capitalize transition-colors',
+                          bundleMode === mode
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                        )}
                       >
-                        <X className="h-5 w-5" />
+                        {mode}
                       </button>
-                    </div>
+                    ))}
+                  </div>
 
-                    <div className="overflow-y-auto px-6 py-5">
-                      <div className="mb-5 flex rounded-lg border border-border bg-background p-1">
-                        {(['export', 'import'] as const).map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => setBundleMode(mode)}
-                            className={cn(
-                              'h-10 flex-1 rounded-md px-4 text-sm font-medium capitalize transition-colors',
-                              bundleMode === mode
-                                ? 'bg-primary text-primary-foreground'
-                                : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-                            )}
-                          >
-                            {mode}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="grid gap-5 xl:grid-cols-[0.86fr_1.14fr]">
-                        <Card className="border-border/60">
-                          <CardHeader>
-                            <CardTitle className="text-sm">Bundle Contents</CardTitle>
-                            <CardDescription>
-                              Select the configuration families included in this operation.
-                            </CardDescription>
-                          </CardHeader>
-                          <CardContent className="space-y-2">
-                            {PORTABLE_RESOURCE_OPTIONS.map((resource) => {
-                              const selected =
-                                bundleMode === 'export'
-                                  ? selectedExportResources.includes(resource.id)
-                                  : selectedImportResources.includes(resource.id);
-                              return (
-                                <label
-                                  key={resource.id}
-                                  className={cn(
-                                    'flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors',
-                                    selected
-                                      ? 'border-primary/30 bg-primary/5'
-                                      : 'border-border/60 bg-background/70 hover:bg-accent/30'
-                                  )}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={selected}
-                                    onChange={() => togglePortableResource(resource.id, bundleMode)}
-                                    className="mt-1"
-                                  />
-                                  <span>
-                                    <span className="block text-sm font-semibold">
-                                      {resource.label}
-                                    </span>
-                                    <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                                      {resource.description}
-                                    </span>
+                  {mobile && (
+                    <Button
+                      aria-expanded={bundleOptionsOpen}
+                      variant="outline"
+                      className="mb-3 min-h-11 w-full justify-start"
+                      onClick={() => setBundleOptionsOpen((open) => !open)}
+                    >
+                      Included resources ·{' '}
+                      {bundleMode === 'export'
+                        ? selectedExportResources.length
+                        : selectedImportResources.length}{' '}
+                      selected
+                    </Button>
+                  )}
+                  <div className="grid gap-3 xl:grid-cols-[0.86fr_1.14fr] xl:gap-5">
+                    {(!mobile || bundleOptionsOpen) && (
+                      <Card className="border-border/60">
+                        <CardHeader>
+                          <CardTitle className="text-sm">Bundle Contents</CardTitle>
+                          <CardDescription>
+                            Select the configuration families included in this operation.
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                          {PORTABLE_RESOURCE_OPTIONS.map((resource) => {
+                            const selected =
+                              bundleMode === 'export'
+                                ? selectedExportResources.includes(resource.id)
+                                : selectedImportResources.includes(resource.id);
+                            return (
+                              <label
+                                key={resource.id}
+                                className={cn(
+                                  'flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors',
+                                  selected
+                                    ? 'border-primary/30 bg-primary/5'
+                                    : 'border-border/60 bg-background/70 hover:bg-accent/30'
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selected}
+                                  onChange={() => togglePortableResource(resource.id, bundleMode)}
+                                  className="mt-1"
+                                />
+                                <span>
+                                  <span className="block text-sm font-semibold">
+                                    {resource.label}
                                   </span>
-                                </label>
-                              );
-                            })}
-                          </CardContent>
-                        </Card>
-
-                        {bundleMode === 'export' ? (
-                          <Card className="border-border/60">
-                            <CardHeader>
-                              <CardTitle className="text-sm">Export JSON</CardTitle>
-                              <CardDescription>
-                                Generate once, then copy to clipboard or download as a JSON file.
-                              </CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                              <div className="flex flex-wrap gap-2">
-                                <Button
-                                  onClick={() =>
-                                    void runExclusiveAction('bundle:export', generateExportBundle)
-                                  }
-                                  loading={bundlePending || isActionPending('bundle:export')}
-                                >
-                                  <FileJson className="w-4 h-4" />
-                                  Generate JSON
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  disabled={!exportJson}
-                                  onClick={() =>
-                                    void runExclusiveAction('bundle:copy', copyExportJson)
-                                  }
-                                  loading={isActionPending('bundle:copy')}
-                                >
-                                  <Copy className="w-4 h-4" />
-                                  Copy JSON
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  disabled={!exportJson}
-                                  onClick={downloadExportJson}
-                                >
-                                  <Download className="w-4 h-4" />
-                                  Download
-                                </Button>
-                              </div>
-                              <textarea
-                                value={exportJson}
-                                readOnly
-                                className="min-h-[420px] w-full rounded-xl border border-input bg-background px-3 py-3 font-mono text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                                placeholder="Generated export JSON will appear here."
-                              />
-                            </CardContent>
-                          </Card>
-                        ) : (
-                          <Card className="border-border/60">
-                            <CardHeader>
-                              <CardTitle className="text-sm">Import Review</CardTitle>
-                              <CardDescription>
-                                Paste JSON or upload a bundle, preview conflicts, then choose
-                                overwrite or skip.
-                              </CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                              <div className="flex flex-wrap gap-2">
-                                <label className="inline-flex cursor-pointer items-center">
-                                  <input
-                                    type="file"
-                                    accept="application/json,.json"
-                                    className="hidden"
-                                    onChange={(event) => {
-                                      const file = event.target.files?.[0];
-                                      if (!file) return;
-                                      const reader = new FileReader();
-                                      reader.onload = () => {
-                                        const text =
-                                          typeof reader.result === 'string' ? reader.result : '';
-                                        setImportJson(text);
-                                        setImportPreview(null);
-                                        setImportResult(null);
-                                      };
-                                      reader.readAsText(file);
-                                      event.target.value = '';
-                                    }}
-                                  />
-                                  <span className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-accent/40">
-                                    <Upload className="h-4 w-4" />
-                                    Upload JSON
+                                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                                    {resource.description}
                                   </span>
-                                </label>
-                                <Button
-                                  variant="outline"
-                                  onClick={() =>
-                                    void runExclusiveAction(
-                                      'bundle:import-preview',
-                                      previewImportBundle
-                                    )
-                                  }
-                                  loading={
-                                    bundlePending || isActionPending('bundle:import-preview')
-                                  }
-                                  disabled={!importJson.trim()}
-                                >
-                                  <Eye className="w-4 h-4" />
-                                  Preview Import
-                                </Button>
-                                <Button
-                                  onClick={() =>
-                                    void runExclusiveAction(
-                                      'bundle:import-apply',
-                                      applyImportBundle
-                                    )
-                                  }
-                                  loading={bundlePending || isActionPending('bundle:import-apply')}
-                                  disabled={!importPreview || !importPreview.valid}
-                                >
-                                  <Upload className="w-4 h-4" />
-                                  Apply Import
-                                </Button>
-                              </div>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </CardContent>
+                      </Card>
+                    )}
 
-                              <textarea
-                                value={importJson}
+                    {bundleMode === 'export' ? (
+                      <Card className="border-border/60">
+                        <CardHeader>
+                          <CardTitle className="text-sm">Export JSON</CardTitle>
+                          <CardDescription>
+                            Generate once, then copy to clipboard or download as a JSON file.
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              onClick={() =>
+                                void runExclusiveAction('bundle:export', generateExportBundle)
+                              }
+                              loading={bundlePending || isActionPending('bundle:export')}
+                            >
+                              <FileJson className="w-4 h-4" />
+                              Generate JSON
+                            </Button>
+                            <Button
+                              variant="outline"
+                              disabled={!exportJson}
+                              onClick={() => void runExclusiveAction('bundle:copy', copyExportJson)}
+                              loading={isActionPending('bundle:copy')}
+                            >
+                              <Copy className="w-4 h-4" />
+                              Copy JSON
+                            </Button>
+                            <Button
+                              variant="outline"
+                              disabled={!exportJson}
+                              onClick={downloadExportJson}
+                            >
+                              <Download className="w-4 h-4" />
+                              Download
+                            </Button>
+                          </div>
+                          <textarea
+                            value={exportJson}
+                            readOnly
+                            className="min-h-[420px] w-full rounded-xl border border-input bg-background px-3 py-3 font-mono text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                            placeholder="Generated export JSON will appear here."
+                          />
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <Card className="border-border/60">
+                        <CardHeader>
+                          <CardTitle className="text-sm">Import Review</CardTitle>
+                          <CardDescription>
+                            Paste JSON or upload a bundle, preview conflicts, then choose overwrite
+                            or skip.
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex min-w-0 flex-col gap-3">
+                          <div className="flex flex-wrap gap-2">
+                            <label className="inline-flex cursor-pointer items-center">
+                              <input
+                                type="file"
+                                accept="application/json,.json"
+                                className="hidden"
                                 onChange={(event) => {
-                                  setImportJson(event.target.value);
-                                  setImportPreview(null);
-                                  setImportResult(null);
+                                  const file = event.target.files?.[0];
+                                  if (!file) return;
+                                  const reader = new FileReader();
+                                  reader.onload = () => {
+                                    const text =
+                                      typeof reader.result === 'string' ? reader.result : '';
+                                    setImportJson(text);
+                                    setImportPreview(null);
+                                    setImportResult(null);
+                                  };
+                                  reader.readAsText(file);
+                                  event.target.value = '';
                                 }}
-                                className="min-h-[220px] w-full rounded-xl border border-input bg-background px-3 py-3 font-mono text-xs outline-none focus:ring-2 focus:ring-ring/40"
-                                placeholder="Paste AI Runner export JSON here."
                               />
+                              <span className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-accent/40">
+                                <Upload className="h-4 w-4" />
+                                Upload JSON
+                              </span>
+                            </label>
+                            <Button
+                              variant="outline"
+                              onClick={() =>
+                                void runExclusiveAction(
+                                  'bundle:import-preview',
+                                  previewImportBundle
+                                )
+                              }
+                              loading={bundlePending || isActionPending('bundle:import-preview')}
+                              disabled={!importJson.trim()}
+                            >
+                              <Eye className="w-4 h-4" />
+                              Preview Import
+                            </Button>
+                            {!mobile && (
+                              <Button
+                                onClick={() =>
+                                  void runExclusiveAction('bundle:import-apply', applyImportBundle)
+                                }
+                                loading={bundlePending || isActionPending('bundle:import-apply')}
+                                disabled={!importPreview || !importPreview.valid}
+                              >
+                                <Upload className="w-4 h-4" />
+                                Apply Import
+                              </Button>
+                            )}
+                          </div>
 
-                              {importPreview ? (
-                                <div className="space-y-4">
-                                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                    {PORTABLE_RESOURCE_OPTIONS.filter((resource) =>
-                                      selectedImportResources.includes(resource.id)
-                                    ).map((resource) => {
-                                      const summary = importPreview.resources[resource.id];
-                                      return (
-                                        <div
-                                          key={resource.id}
-                                          className="rounded-xl border border-border/60 bg-background/70 px-4 py-3"
-                                        >
-                                          <p className="text-xs text-muted-foreground">
-                                            {resource.label}
-                                          </p>
-                                          <p className="mt-1 text-sm font-semibold">
-                                            {summary.incoming} incoming
-                                          </p>
+                          <textarea
+                            aria-label="Import JSON"
+                            value={importJson}
+                            onChange={(event) => {
+                              setImportJson(event.target.value);
+                              setImportPreview(null);
+                              setImportResult(null);
+                            }}
+                            className="min-h-28 w-full rounded-xl border border-input max-lg:order-first lg:min-h-[220px] bg-background px-3 py-3 font-mono text-xs outline-none focus:ring-2 focus:ring-ring/40"
+                            placeholder="Paste AI Runner export JSON here."
+                          />
+
+                          {importPreview ? (
+                            <div className="space-y-4">
+                              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                {PORTABLE_RESOURCE_OPTIONS.filter((resource) =>
+                                  selectedImportResources.includes(resource.id)
+                                ).map((resource) => {
+                                  const summary = importPreview.resources[resource.id];
+                                  return (
+                                    <div
+                                      key={resource.id}
+                                      className="rounded-xl border border-border/60 bg-background/70 px-4 py-3"
+                                    >
+                                      <p className="text-xs text-muted-foreground">
+                                        {resource.label}
+                                      </p>
+                                      <p className="mt-1 text-sm font-semibold">
+                                        {summary.incoming} incoming
+                                      </p>
+                                      <p className="mt-1 text-xs text-muted-foreground">
+                                        {summary.conflicts} conflict
+                                        {summary.conflicts === 1 ? '' : 's'}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {importPreview.missingReferences.length > 0 ? (
+                                <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+                                  <p className="text-sm font-semibold text-destructive">
+                                    Missing references
+                                  </p>
+                                  <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                                    {importPreview.missingReferences.map((message) => (
+                                      <p key={message}>{message}</p>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {importPreview.conflicts.length > 0 ? (
+                                <div className="space-y-2">
+                                  <p className="text-sm font-semibold">Conflict decisions</p>
+                                  {importPreview.conflicts.map((conflict) => {
+                                    const overwrite = shouldOverwriteImportConflict(conflict);
+                                    return (
+                                      <div
+                                        key={`${conflict.resource}-${conflict.key}`}
+                                        className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                                      >
+                                        <div>
+                                          <p className="text-sm font-medium">{conflict.label}</p>
                                           <p className="mt-1 text-xs text-muted-foreground">
-                                            {summary.conflicts} conflict
-                                            {summary.conflicts === 1 ? '' : 's'}
+                                            {getResourceLabel(conflict.resource)} ·{' '}
+                                            {conflict.incomingSummary}
                                           </p>
                                         </div>
+                                        <div className="flex rounded-lg border border-border bg-card p-1">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setImportConflictDecision(conflict, false)
+                                            }
+                                            className={cn(
+                                              'min-h-11 rounded-md px-3 text-xs font-medium lg:min-h-8',
+                                              !overwrite
+                                                ? 'bg-warning/15 text-warning'
+                                                : 'text-muted-foreground'
+                                            )}
+                                          >
+                                            Skip
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setImportConflictDecision(conflict, true)
+                                            }
+                                            className={cn(
+                                              'min-h-11 rounded-md px-3 text-xs font-medium lg:min-h-8',
+                                              overwrite
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground'
+                                            )}
+                                          >
+                                            Overwrite
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="rounded-xl border border-success/30 bg-success/5 px-4 py-3 text-sm text-muted-foreground">
+                                  No conflicts found for the selected resources.
+                                </div>
+                              )}
+
+                              {importResult ? (
+                                <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+                                  <p className="text-sm font-semibold">Import result</p>
+                                  <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
+                                    {PORTABLE_RESOURCE_OPTIONS.map((resource) => {
+                                      const result = importResult.imported[resource.id];
+                                      return (
+                                        <p key={resource.id}>
+                                          {resource.label}: {result.created} created,{' '}
+                                          {result.updated} updated, {result.skipped} skipped
+                                        </p>
                                       );
                                     })}
                                   </div>
-
-                                  {importPreview.missingReferences.length > 0 ? (
-                                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
-                                      <p className="text-sm font-semibold text-destructive">
-                                        Missing references
-                                      </p>
-                                      <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                                        {importPreview.missingReferences.map((message) => (
-                                          <p key={message}>{message}</p>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  ) : null}
-
-                                  {importPreview.conflicts.length > 0 ? (
-                                    <div className="space-y-2">
-                                      <p className="text-sm font-semibold">Conflict decisions</p>
-                                      {importPreview.conflicts.map((conflict) => {
-                                        const overwrite = shouldOverwriteImportConflict(conflict);
-                                        return (
-                                          <div
-                                            key={`${conflict.resource}-${conflict.key}`}
-                                            className="flex flex-col gap-3 rounded-xl border border-border/60 bg-background/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                                          >
-                                            <div>
-                                              <p className="text-sm font-medium">
-                                                {conflict.label}
-                                              </p>
-                                              <p className="mt-1 text-xs text-muted-foreground">
-                                                {getResourceLabel(conflict.resource)} ·{' '}
-                                                {conflict.incomingSummary}
-                                              </p>
-                                            </div>
-                                            <div className="flex rounded-lg border border-border bg-card p-1">
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setImportConflictDecision(conflict, false)
-                                                }
-                                                className={cn(
-                                                  'h-8 rounded-md px-3 text-xs font-medium',
-                                                  !overwrite
-                                                    ? 'bg-warning/15 text-warning'
-                                                    : 'text-muted-foreground'
-                                                )}
-                                              >
-                                                Skip
-                                              </button>
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setImportConflictDecision(conflict, true)
-                                                }
-                                                className={cn(
-                                                  'h-8 rounded-md px-3 text-xs font-medium',
-                                                  overwrite
-                                                    ? 'bg-primary text-primary-foreground'
-                                                    : 'text-muted-foreground'
-                                                )}
-                                              >
-                                                Overwrite
-                                              </button>
-                                            </div>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                  ) : (
-                                    <div className="rounded-xl border border-success/30 bg-success/5 px-4 py-3 text-sm text-muted-foreground">
-                                      No conflicts found for the selected resources.
-                                    </div>
-                                  )}
-
-                                  {importResult ? (
-                                    <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
-                                      <p className="text-sm font-semibold">Import result</p>
-                                      <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
-                                        {PORTABLE_RESOURCE_OPTIONS.map((resource) => {
-                                          const result = importResult.imported[resource.id];
-                                          return (
-                                            <p key={resource.id}>
-                                              {resource.label}: {result.created} created,{' '}
-                                              {result.updated} updated, {result.skipped} skipped
-                                            </p>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
-                                  ) : null}
                                 </div>
                               ) : null}
-                            </CardContent>
-                          </Card>
-                        )}
-                      </div>
-                    </div>
+                            </div>
+                          ) : null}
+                        </CardContent>
+                      </Card>
+                    )}
                   </div>
-                </div>
+                </Dialog>
               )}
             </div>
           )}
@@ -5359,6 +5493,7 @@ export default function AIRunnerPage() {
           {activeTab === 'logs' && (
             <div id="runner-tab-logs" role="tabpanel" aria-labelledby="tab-logs">
               <LogStreamView
+                key={logSessionId}
                 logEntries={logEntries}
                 logStreamConnected={logStreamConnected}
                 logSessionId={logSessionId}
@@ -5368,7 +5503,7 @@ export default function AIRunnerPage() {
                 onRefreshTail={() => runExclusiveAction('logs:refresh', loadLogs)}
                 isRefreshing={isActionPending('logs:refresh')}
                 logsError={logsError}
-                logViewportRef={logViewportRef}
+                sessionRestarted={logSessionRestarted}
               />
             </div>
           )}
@@ -5413,12 +5548,32 @@ export default function AIRunnerPage() {
         isLoading={linkedDeletePending}
       />
 
-      {historyDetailOpen && selectedRun && (
+      {detailRunId && !selectedRun && (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && closeRun()}
+          title={detailError ? 'Run unavailable' : 'Opening run'}
+          footer={
+            detailError ? (
+              <Button onClick={() => setRunReadAttempt((attempt) => attempt + 1)}>Try again</Button>
+            ) : undefined
+          }
+        >
+          <p role="status" className="text-sm text-muted-foreground">
+            {detailError ?? 'Loading run details and captured output…'}
+          </p>
+        </Dialog>
+      )}
+      {selectedRun && (
         <RunDetailDrawer
+          key={selectedRun._id}
           run={selectedRun}
+          outputLoading={loadedRunId !== detailRunId && !detailError}
+          outputError={detailError}
+          onRetryOutput={() => setRunReadAttempt((attempt) => attempt + 1)}
           historyDetailSection={historyDetailSection}
-          onSectionChange={setHistoryDetailSection}
-          onClose={() => setHistoryDetailOpen(false)}
+          onSectionChange={changeSection}
+          onClose={closeRun}
           onRerun={() =>
             void runExclusiveAction(`run:rerun:${selectedRun._id}`, () =>
               rerunHistoryItem(selectedRun)

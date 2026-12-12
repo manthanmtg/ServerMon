@@ -14,12 +14,14 @@ export interface DialogProps {
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'fullscreen';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'fullscreen' | 'viewport';
   dismissible?: boolean;
   closeLabel?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
   contentClassName?: string;
+  bodyClassName?: string;
+  headerClassName?: string;
   role?: 'dialog' | 'alertdialog';
 }
 
@@ -29,6 +31,7 @@ const sizeClasses = {
   lg: 'max-w-4xl',
   xl: 'max-w-6xl',
   fullscreen: 'h-[min(94dvh,64rem)] max-w-[min(96vw,96rem)]',
+  viewport: 'h-dvh',
 };
 
 const subscribeToClient = () => () => undefined;
@@ -50,6 +53,8 @@ export function Dialog({
   initialFocusRef,
   className,
   contentClassName,
+  bodyClassName,
+  headerClassName,
   role = 'dialog',
 }: DialogProps) {
   const mounted = useSyncExternalStore(
@@ -79,7 +84,9 @@ export function Dialog({
     <div
       data-overlay-root
       className={cn(
-        'fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 [padding-top:max(0.5rem,env(safe-area-inset-top))] [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))]',
+        'fixed inset-0 z-[100] flex items-center justify-center',
+        size !== 'viewport' &&
+          'p-2 sm:p-4 [padding-top:max(0.5rem,env(safe-area-inset-top))] [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))]',
         className
       )}
     >
@@ -96,7 +103,8 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl',
+          'relative flex w-full flex-col overflow-hidden bg-card',
+          size !== 'viewport' && 'max-h-[92dvh] rounded-2xl border border-border shadow-2xl',
           sizeClasses[size],
           contentClassName
         )}
@@ -104,7 +112,8 @@ export function Dialog({
         <header
           className={cn(
             'flex shrink-0 items-start justify-between gap-4 px-4 py-4 sm:px-5',
-            hasBody && 'border-b border-border'
+            hasBody && 'border-b border-border',
+            headerClassName
           )}
         >
           <div className="min-w-0">
@@ -131,7 +140,11 @@ export function Dialog({
             </Button>
           )}
         </header>
-        {hasBody && <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5">{children}</div>}
+        {hasBody && (
+          <div className={cn('min-h-0 flex-1 overflow-auto p-4 sm:p-5', bodyClassName)}>
+            {children}
+          </div>
+        )}
         {footer && (
           <footer
             className={cn(

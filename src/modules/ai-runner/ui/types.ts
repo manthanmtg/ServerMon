@@ -31,6 +31,8 @@ export type ViewTab =
 
 export type HistoryDetailSection = 'summary' | 'output' | 'command' | 'metadata' | 'resources';
 
+export type RunnerSettingsSection = 'profiles' | 'workspaces' | 'templates' | 'runtime' | 'bundle';
+
 export type ProfileFormState = Omit<
   AIRunnerProfileDTO,
   '_id' | 'createdAt' | 'updatedAt' | 'locked' | 'lockedAt' | 'lockedUntil'

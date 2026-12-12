@@ -1,11 +1,14 @@
 'use client';
 
-import React from 'react';
-import { Play, Save, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronRight, MoreHorizontal, Play, Save, Search, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { Dialog } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/input';
+import { useRunnerMobile } from '../useRunnerMobile';
 import type { AIRunnerPromptDTO } from '../../types';
 
 interface PromptLibraryProps {
@@ -29,6 +32,179 @@ export const PromptLibrary = React.memo(function PromptLibrary({
   onDelete,
   isActionPending,
 }: PromptLibraryProps) {
+  const mobile = useRunnerMobile();
+  const [search, setSearch] = useState('');
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const preview = prompts.find((prompt) => prompt._id === previewId);
+  const term = search.trim().toLocaleLowerCase();
+  const matches = prompts.filter(
+    (prompt) =>
+      !term ||
+      [prompt.name, ...prompt.tags].some((value) => value.toLocaleLowerCase().includes(term))
+  );
+
+  function showPreview(id: string) {
+    setSelectedPromptId(id);
+    setPreviewId(id);
+  }
+
+  const previewDialog = (
+    <Dialog
+      open={Boolean(preview)}
+      onOpenChange={(open) => {
+        if (!open) setPreviewId(null);
+      }}
+      title={preview?.name ?? 'Prompt preview'}
+      headerClassName="[&_h2]:wrap-anywhere"
+      footer={
+        preview && (
+          <>
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => {
+                setPreviewId(null);
+                onSelectForEdit(preview);
+              }}
+            >
+              Edit prompt
+            </Button>
+            <Button
+              className="min-h-11"
+              onClick={() => {
+                setPreviewId(null);
+                onOpenInAutoflow(preview._id);
+              }}
+            >
+              <Play aria-hidden="true" className="size-4" /> Use in AutoFlow
+            </Button>
+          </>
+        )
+      }
+    >
+      {preview && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="secondary">
+              {preview.type === 'inline' ? 'Inline prompt' : 'File reference'}
+            </Badge>
+            {preview.tags.map((tag) => (
+              <Badge key={tag} variant="outline">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+          <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+            {preview.content}
+          </p>
+          {preview.attachments.length > 0 && (
+            <ul aria-label="Attachments" className="space-y-1 text-sm text-muted-foreground">
+              {preview.attachments.map((file, index) => (
+                <li key={index} className="wrap-anywhere">
+                  {file.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+
+  if (mobile) {
+    return (
+      <section aria-label="Prompt library" className="min-w-0 space-y-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 pb-1">
+          <Input
+            aria-label="Search saved prompts"
+            placeholder="Name or tag"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            icon={<Search aria-hidden="true" className="size-4" />}
+          />
+          <Button className="min-h-11" onClick={onOpenCreateModal}>
+            New prompt
+          </Button>
+        </div>
+        {matches.map((prompt) => (
+          <article
+            key={prompt._id}
+            className="min-w-0 rounded-2xl border border-border/70 bg-card shadow-sm"
+          >
+            <button
+              type="button"
+              onClick={() => showPreview(prompt._id)}
+              className="flex min-h-20 w-full items-start gap-2 rounded-t-2xl px-3.5 py-3 text-left hover:bg-muted/25 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="min-w-0 flex-1 space-y-1.5">
+                <span className="block text-sm font-semibold wrap-anywhere">{prompt.name}</span>
+                <span className="line-clamp-2 block text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+                  {prompt.content}
+                </span>
+                {(prompt.tags.length > 0 || prompt.attachments.length > 0) && (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {prompt.tags.slice(0, 3).map((tag) => (
+                      <Badge key={tag} className="max-w-full truncate" variant="outline">
+                        {tag}
+                      </Badge>
+                    ))}
+                    {prompt.attachments.length > 0 && (
+                      <Badge variant="secondary">{prompt.attachments.length} files</Badge>
+                    )}
+                  </span>
+                )}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="mt-1 size-4 shrink-0 text-muted-foreground"
+              />
+            </button>
+            <div className="flex items-center justify-between gap-2 border-t border-border/50 px-2 py-1">
+              <Button
+                variant="ghost"
+                className="min-h-11 text-primary"
+                onClick={() => onOpenInAutoflow(prompt._id)}
+              >
+                <Play aria-hidden="true" className="size-4" /> Use in AutoFlow
+              </Button>
+              <details className="relative">
+                <summary
+                  className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                  aria-label={`Actions for ${prompt.name}`}
+                >
+                  <MoreHorizontal aria-hidden="true" className="size-5" />
+                </summary>
+                <div className="absolute right-0 z-10 grid w-40 rounded-xl border border-border bg-popover p-1 shadow-lg">
+                  <Button
+                    variant="ghost"
+                    onClick={() => onSelectForEdit(prompt)}
+                    className="min-h-11 justify-start"
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => void onDelete(prompt._id)}
+                    loading={isActionPending(`prompt:delete:${prompt._id}`)}
+                    className="min-h-11 justify-start text-destructive"
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </details>
+            </div>
+          </article>
+        ))}
+        {!matches.length && (
+          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            {term ? 'No prompts match your search.' : 'No prompts in the library yet.'}
+          </p>
+        )}
+        {previewDialog}
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-3">
@@ -90,7 +266,7 @@ export const PromptLibrary = React.memo(function PromptLibrary({
                       variant="outline"
                       onClick={(event) => {
                         event.stopPropagation();
-                        setSelectedPromptId(prompt._id);
+                        showPreview(prompt._id);
                       }}
                     >
                       Preview
@@ -150,6 +326,7 @@ export const PromptLibrary = React.memo(function PromptLibrary({
           </CardContent>
         </Card>
       </div>
+      {previewDialog}
     </div>
   );
 });

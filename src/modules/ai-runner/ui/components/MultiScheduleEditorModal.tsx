@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import type { AIRunnerScheduleDTO } from '../../types';
 import { formatScheduleDate } from '../utils';
+import { useRunnerMobile } from '../useRunnerMobile';
 
 type EditableField = 'cronExpression' | 'timeout' | 'retries';
 
@@ -272,6 +273,26 @@ export function MultiScheduleEditorModal({
     }
   };
 
+  const mobile = useRunnerMobile();
+
+  function editableInput(
+    schedule: AIRunnerScheduleDTO,
+    row: ScheduleDraftRow,
+    field: EditableField,
+    label: string
+  ) {
+    return (
+      <Input
+        aria-label={`${schedule.name} ${label.toLowerCase()}`}
+        type={field === 'cronExpression' ? 'text' : 'number'}
+        min={field === 'timeout' ? 1 : field === 'retries' ? 0 : undefined}
+        max={field === 'timeout' ? 24 * 60 : field === 'retries' ? 9 : undefined}
+        value={row[field]}
+        onChange={(event) => updateDraft(schedule._id, field, event.target.value)}
+      />
+    );
+  }
+
   return (
     <Dialog
       open
@@ -280,12 +301,18 @@ export function MultiScheduleEditorModal({
       }}
       title="Multi Schedule Editor"
       description="Edit cron cadence, timeout, and retries across existing schedules."
-      size="xl"
+      size={mobile ? 'viewport' : 'xl'}
       closeLabel="Close multi schedule editor"
-      contentClassName="max-h-[90vh] rounded-[24px]"
+      className="p-0 lg:p-4"
+      contentClassName={
+        mobile
+          ? 'h-dvh max-h-dvh max-w-none rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+          : 'max-h-[90vh] rounded-[24px]'
+      }
+      bodyClassName="min-w-0 overscroll-contain px-3 lg:px-5"
       footer={
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
+          <p className="hidden text-sm text-muted-foreground lg:block">
             Save validates every changed row before applying updates.
           </p>
           <div className="flex gap-2">
@@ -355,100 +382,143 @@ export function MultiScheduleEditorModal({
           </div>
         ) : null}
 
-        <div className="overflow-x-auto rounded-[16px] border border-border/70">
-          <table className="min-w-full divide-y divide-border/70 text-sm">
-            <thead className="bg-muted/30 text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Schedule</th>
-                <th className="px-4 py-3 font-medium">Prompt</th>
-                <th className="px-4 py-3 font-medium">Profile</th>
-                <th className="px-4 py-3 font-medium">Workspace</th>
-                <th className="px-4 py-3 font-medium">Next launch</th>
-                <th className="px-4 py-3 font-medium">Cron</th>
-                <th className="px-4 py-3 font-medium">Timeout</th>
-                <th className="px-4 py-3 font-medium">Retries</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/70">
-              {schedules.map((schedule) => {
-                const row = draftMap[schedule._id];
-                if (!row) return null;
-                const rowDirty = dirtyRowIds.has(schedule._id);
-                const rowError = localErrors[schedule._id] ?? serverErrorMap[schedule._id];
-                return (
-                  <tr key={schedule._id} className={cn(rowDirty && 'bg-warning/5')}>
-                    <td className="min-w-48 px-4 py-3 align-top">
-                      <p className="font-medium">{schedule.name}</p>
-                      <p className="mt-1 font-mono text-xs text-muted-foreground">{schedule._id}</p>
-                    </td>
-                    <td className="min-w-40 px-4 py-3 align-top">
-                      {promptNames[schedule.promptId] ?? 'Unknown prompt'}
-                    </td>
-                    <td className="min-w-40 px-4 py-3 align-top">
-                      {profileNames[schedule.agentProfileId] ?? 'Unknown profile'}
-                    </td>
-                    <td className="min-w-56 px-4 py-3 align-top">
-                      <p className="font-medium">
-                        {schedule.workspaceId
-                          ? (workspaceNames[schedule.workspaceId] ?? 'Unknown workspace')
-                          : 'Custom path'}
+        {mobile ? (
+          <div className="min-w-0 space-y-2">
+            {schedules.map((schedule) => {
+              const row = draftMap[schedule._id];
+              if (!row) return null;
+              const error = localErrors[schedule._id] ?? serverErrorMap[schedule._id];
+              return (
+                <details key={schedule._id} className="rounded-xl border border-border bg-card">
+                  <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm font-medium">
+                    <span className="min-w-0 wrap-anywhere">{schedule.name}</span>
+                    {error ? (
+                      <Badge variant="destructive">Check values</Badge>
+                    ) : (
+                      dirtyRowIds.has(schedule._id) && <Badge variant="warning">Changed</Badge>
+                    )}
+                  </summary>
+                  <div className="space-y-2 border-t border-border/50 p-3">
+                    <label className="block space-y-1 text-sm">
+                      Cron expression
+                      {editableInput(schedule, row, 'cronExpression', 'Cron expression')}
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block space-y-1 text-sm">
+                        Timeout (min){editableInput(schedule, row, 'timeout', 'Timeout')}
+                      </label>
+                      <label className="block space-y-1 text-sm">
+                        Retries{editableInput(schedule, row, 'retries', 'Retries')}
+                      </label>
+                    </div>
+                    {error && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {error}
                       </p>
-                      <p className="mt-1 font-mono text-xs leading-5 text-muted-foreground break-all">
-                        {schedule.workingDirectory || 'No directory'}
-                      </p>
-                    </td>
-                    <td className="min-w-40 px-4 py-3 align-top">
-                      {formatScheduleDate(schedule.nextRunTime)}
-                    </td>
-                    <td className="min-w-56 px-4 py-3 align-top">
-                      <Input
-                        aria-label={`${schedule.name} cron expression`}
-                        value={row.cronExpression}
-                        onChange={(event) =>
-                          updateDraft(schedule._id, 'cronExpression', event.target.value)
-                        }
-                      />
-                    </td>
-                    <td className="min-w-28 px-4 py-3 align-top">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={24 * 60}
-                        aria-label={`${schedule.name} timeout`}
-                        value={row.timeout}
-                        onChange={(event) =>
-                          updateDraft(schedule._id, 'timeout', event.target.value)
-                        }
-                      />
-                    </td>
-                    <td className="min-w-28 px-4 py-3 align-top">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={9}
-                        aria-label={`${schedule.name} retries`}
-                        value={row.retries}
-                        onChange={(event) =>
-                          updateDraft(schedule._id, 'retries', event.target.value)
-                        }
-                      />
-                    </td>
-                    <td className="min-w-40 px-4 py-3 align-top">
-                      {rowError ? (
-                        <span className="text-xs font-medium text-destructive">{rowError}</span>
-                      ) : rowDirty ? (
-                        <Badge variant="warning">Changed</Badge>
-                      ) : (
-                        <Badge variant="outline">Current</Badge>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-[16px] border border-border/70">
+            <table className="min-w-full divide-y divide-border/70 text-sm">
+              <thead className="bg-muted/30 text-left text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Schedule</th>
+                  <th className="px-4 py-3 font-medium">Prompt</th>
+                  <th className="px-4 py-3 font-medium">Profile</th>
+                  <th className="px-4 py-3 font-medium">Workspace</th>
+                  <th className="px-4 py-3 font-medium">Next launch</th>
+                  <th className="px-4 py-3 font-medium">Cron</th>
+                  <th className="px-4 py-3 font-medium">Timeout</th>
+                  <th className="px-4 py-3 font-medium">Retries</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {schedules.map((schedule) => {
+                  const row = draftMap[schedule._id];
+                  if (!row) return null;
+                  const rowDirty = dirtyRowIds.has(schedule._id);
+                  const rowError = localErrors[schedule._id] ?? serverErrorMap[schedule._id];
+                  return (
+                    <tr key={schedule._id} className={cn(rowDirty && 'bg-warning/5')}>
+                      <td className="min-w-48 px-4 py-3 align-top">
+                        <p className="font-medium">{schedule.name}</p>
+                        <p className="mt-1 font-mono text-xs text-muted-foreground">
+                          {schedule._id}
+                        </p>
+                      </td>
+                      <td className="min-w-40 px-4 py-3 align-top">
+                        {promptNames[schedule.promptId] ?? 'Unknown prompt'}
+                      </td>
+                      <td className="min-w-40 px-4 py-3 align-top">
+                        {profileNames[schedule.agentProfileId] ?? 'Unknown profile'}
+                      </td>
+                      <td className="min-w-56 px-4 py-3 align-top">
+                        <p className="font-medium">
+                          {schedule.workspaceId
+                            ? (workspaceNames[schedule.workspaceId] ?? 'Unknown workspace')
+                            : 'Custom path'}
+                        </p>
+                        <p className="mt-1 font-mono text-xs leading-5 text-muted-foreground break-all">
+                          {schedule.workingDirectory || 'No directory'}
+                        </p>
+                      </td>
+                      <td className="min-w-40 px-4 py-3 align-top">
+                        {formatScheduleDate(schedule.nextRunTime)}
+                      </td>
+                      <td className="min-w-56 px-4 py-3 align-top">
+                        <Input
+                          aria-label={`${schedule.name} cron expression`}
+                          value={row.cronExpression}
+                          onChange={(event) =>
+                            updateDraft(schedule._id, 'cronExpression', event.target.value)
+                          }
+                        />
+                      </td>
+                      <td className="min-w-28 px-4 py-3 align-top">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={24 * 60}
+                          aria-label={`${schedule.name} timeout`}
+                          value={row.timeout}
+                          onChange={(event) =>
+                            updateDraft(schedule._id, 'timeout', event.target.value)
+                          }
+                        />
+                      </td>
+                      <td className="min-w-28 px-4 py-3 align-top">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={9}
+                          aria-label={`${schedule.name} retries`}
+                          value={row.retries}
+                          onChange={(event) =>
+                            updateDraft(schedule._id, 'retries', event.target.value)
+                          }
+                        />
+                      </td>
+                      <td className="min-w-40 px-4 py-3 align-top">
+                        {rowError ? (
+                          <span className="text-xs font-medium text-destructive">{rowError}</span>
+                        ) : rowDirty ? (
+                          <Badge variant="warning">Changed</Badge>
+                        ) : (
+                          <Badge variant="outline">Current</Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Dialog>
   );

@@ -93,6 +93,7 @@ describe('OperationLogViewer', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Copy logs' }));
+    expect(await screen.findByText('Copied')).toBeVisible();
     expect(writeText).toHaveBeenCalledWith('first line\nsecond line');
   });
 

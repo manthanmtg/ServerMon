@@ -66,7 +66,7 @@ export function PromptModal({
   return createPortal(
     <div
       data-overlay-root
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-6"
     >
       <div
         className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300"
@@ -79,15 +79,20 @@ export function PromptModal({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
-        className="relative flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[32px] border border-primary/20 bg-card/95 shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300"
+        className="relative flex h-dvh max-h-dvh w-full max-w-5xl flex-col overflow-hidden bg-card lg:h-auto lg:max-h-[92dvh] lg:rounded-[32px] lg:border lg:border-primary/20 shadow-2xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300"
       >
-        <div className="flex items-center justify-between border-b border-border/60 bg-background/80 px-6 py-5 backdrop-blur">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 bg-background px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 lg:px-6 lg:py-5">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.26em] text-primary/80">Prompt Studio</p>
+            <p className="hidden text-[11px] uppercase tracking-[0.26em] text-primary/80 lg:block">
+              Prompt Studio
+            </p>
             <h3 id={titleId} className="mt-2 text-2xl font-semibold tracking-tight">
               {editingPromptId ? 'Edit prompt' : 'Create prompt'}
             </h3>
-            <p id={descriptionId} className="mt-2 text-sm text-muted-foreground">
+            <p
+              id={descriptionId}
+              className="sr-only lg:not-sr-only lg:mt-2 lg:text-sm lg:text-muted-foreground"
+            >
               Write the prompt once, tag it clearly, and keep it portable across runs and schedules.
             </p>
           </div>
@@ -100,7 +105,7 @@ export function PromptModal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 lg:px-6 lg:py-6">
           <div className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
             <div className="space-y-6">
               <div className="rounded-[24px] border border-border/60 bg-background/80 p-5 space-y-4">
@@ -283,15 +288,15 @@ export function PromptModal({
             </div>
           </div>
         </div>
-        <div className="flex flex-col-reverse gap-3 border-t border-border/60 bg-background/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-background px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:px-6 lg:py-4">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={onReset}>
+            <Button variant="outline" className="hidden lg:inline-flex" onClick={onReset}>
               Reset
             </Button>
-            <Button onClick={onSave} loading={isSaving}>
+            <Button className="min-h-11" onClick={onSave} loading={isSaving}>
               <Save className="w-4 h-4" />
               {editingPromptId ? 'Update prompt' : 'Create prompt'}
             </Button>

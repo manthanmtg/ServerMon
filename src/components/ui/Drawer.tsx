@@ -14,6 +14,9 @@ interface DrawerProps {
   side?: 'left' | 'right';
   dismissible?: boolean;
   className?: string;
+  bodyClassName?: string;
+  headerClassName?: string;
+  fillViewport?: boolean;
 }
 
 export function Drawer({
@@ -26,6 +29,9 @@ export function Drawer({
   side = 'right',
   dismissible = true,
   className,
+  bodyClassName,
+  headerClassName,
+  fillViewport = false,
 }: DrawerProps) {
   return (
     <Dialog
@@ -35,11 +41,14 @@ export function Drawer({
       description={description}
       footer={footer}
       dismissible={dismissible}
-      size="fullscreen"
+      size={fillViewport ? 'viewport' : 'fullscreen'}
+      bodyClassName={bodyClassName}
+      headerClassName={headerClassName}
       className="justify-start p-0"
       contentClassName={cn(
-        'absolute inset-y-0 h-dvh max-h-dvh w-[min(92vw,42rem)] max-w-none rounded-none p-0',
-        side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+        !fillViewport &&
+          'absolute inset-y-0 h-dvh max-h-dvh w-[min(92vw,42rem)] max-w-none rounded-none p-0',
+        !fillViewport && (side === 'left' ? 'left-0 border-r' : 'right-0 border-l'),
         className
       )}
     >

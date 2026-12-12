@@ -1,11 +1,14 @@
 'use client';
 
-import { memo, type MutableRefObject } from 'react';
-import { ListFilter, RefreshCcw, Search } from 'lucide-react';
+import { memo, useState, type MutableRefObject } from 'react';
+import { ChevronRight, ListFilter, RefreshCcw, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Dialog } from '@/components/ui/Dialog';
+import { useRunnerMobile } from '../useRunnerMobile';
+import type { HistoryDetailSection } from '../types';
 import { cn } from '@/lib/utils';
 import type { AIRunnerProfileDTO, AIRunnerRunDTO, AIRunnerScheduleDTO } from '../types';
 import {
@@ -32,7 +35,7 @@ interface HistoryViewProps {
   schedules: AIRunnerScheduleDTO[];
   filteredHistoryRuns: AIRunnerRunDTO[];
   historyRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>>;
-  openRunDetail: (run: AIRunnerRunDTO) => void;
+  openRunDetail: (run: AIRunnerRunDTO, section?: HistoryDetailSection) => void;
   selectedRun: AIRunnerRunDTO | null;
   focusedHistoryRunId: string | null;
   loadAll: (search?: string) => Promise<void>;
@@ -162,6 +165,183 @@ export function HistoryView({
   getRunContextLabel,
   promptMap,
 }: HistoryViewProps) {
+  const mobile = useRunnerMobile();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [
+    historyStatusFilter,
+    historyTriggerFilter,
+    historyProfileFilter,
+    historyScheduleFilter,
+  ].filter((value) => value !== 'all').length;
+  const searchControl = (
+    <label className="space-y-1">
+      <span className="sr-only lg:not-sr-only lg:text-xs lg:font-medium lg:text-muted-foreground">
+        Search
+      </span>
+      <Input
+        value={runSearch}
+        onChange={(event) => setRunSearch(event.target.value)}
+        placeholder={mobile ? 'Search runs' : 'Prompt, command, profile, workspace'}
+        icon={<Search className="w-4 h-4" />}
+      />
+    </label>
+  );
+  const filters = (
+    <>
+      <label className="space-y-1">
+        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+          <ListFilter className="w-3.5 h-3.5" />
+          Status
+        </span>
+        <select
+          value={historyStatusFilter}
+          onChange={(event) =>
+            setHistoryStatusFilter(event.target.value as typeof historyStatusFilter)
+          }
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+        >
+          <option value="all">All statuses</option>
+          <option value="queued">Queued</option>
+          <option value="running">Running</option>
+          <option value="retrying">Retrying</option>
+          <option value="skipped">Skipped</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+          <option value="timeout">Timed out</option>
+          <option value="killed">Killed</option>
+        </select>
+      </label>
+
+      <label className="space-y-1">
+        <span className="text-xs font-medium text-muted-foreground">Trigger</span>
+        <select
+          value={historyTriggerFilter}
+          onChange={(event) =>
+            setHistoryTriggerFilter(event.target.value as typeof historyTriggerFilter)
+          }
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+        >
+          <option value="all">All triggers</option>
+          <option value="manual">Manual</option>
+          <option value="schedule">Schedule</option>
+          <option value="autoflow">AutoFlow</option>
+        </select>
+      </label>
+
+      <label className="space-y-1">
+        <span className="text-xs font-medium text-muted-foreground">Profile</span>
+        <select
+          value={historyProfileFilter}
+          onChange={(event) => setHistoryProfileFilter(event.target.value)}
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+        >
+          <option value="all">All profiles</option>
+          {profiles.map((profile) => (
+            <option key={profile._id} value={profile._id}>
+              {profile.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="space-y-1">
+        <span className="text-xs font-medium text-muted-foreground">Schedule</span>
+        <select
+          value={historyScheduleFilter}
+          onChange={(event) => setHistoryScheduleFilter(event.target.value)}
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+        >
+          <option value="all">All schedules</option>
+          <option value="none">No schedule</option>
+          {schedules.map((schedule) => (
+            <option key={schedule._id} value={schedule._id}>
+              {schedule.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+
+  if (mobile) {
+    return (
+      <section id="runner-tab-history" aria-label="History" className="space-y-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 pb-1">
+          {searchControl}
+          <Button
+            variant="outline"
+            className="min-h-11 rounded-xl"
+            onClick={() => setFiltersOpen(true)}
+          >
+            <ListFilter aria-hidden="true" className="size-4" />
+            Filters{filterCount ? ` (${filterCount})` : ''}
+          </Button>
+        </div>
+        <Dialog
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          title="Filter runs"
+          className="items-end p-0"
+          contentClassName="w-full max-w-none rounded-b-none pb-[env(safe-area-inset-bottom)]"
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setHistoryStatusFilter('all');
+                  setHistoryTriggerFilter('all');
+                  setHistoryProfileFilter('all');
+                  setHistoryScheduleFilter('all');
+                }}
+              >
+                Clear filters
+              </Button>
+              <Button onClick={() => setFiltersOpen(false)}>Show runs</Button>
+            </>
+          }
+        >
+          <div className="grid gap-3">{filters}</div>
+        </Dialog>
+        {filteredHistoryRuns.map((run) => (
+          <button
+            key={run._id}
+            type="button"
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              openRunDetail(run, 'output');
+            }}
+            className="grid min-h-20 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border/70 bg-card px-3.5 py-3 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="min-w-0 space-y-1.5">
+              <span className="block text-sm leading-snug font-semibold wrap-anywhere">
+                {getRunDisplayName(run)}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {getRunContextLabel(run)} · {formatRelative(run.startedAt ?? run.queuedAt)}
+              </span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="flex flex-col items-end gap-1.5">
+                <Badge variant={getRunStatusVariant(run.status)}>{run.status}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {run.status === 'failed' && run.exitCode !== undefined
+                    ? `Exit ${run.exitCode}`
+                    : formatDuration(run.durationSeconds)}
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+            </span>
+          </button>
+        ))}
+        {!filteredHistoryRuns.length && (
+          <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            No runs match the current history filters.
+          </p>
+        )}
+      </section>
+    );
+  }
+
   return (
     <div
       id="runner-tab-history"
@@ -174,88 +354,8 @@ export function HistoryView({
           <div className="border-b border-border/60 px-5 py-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="grid flex-1 gap-3 xl:grid-cols-[minmax(260px,1.4fr)_repeat(4,minmax(0,1fr))]">
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">Search</span>
-                  <Input
-                    value={runSearch}
-                    onChange={(event) => setRunSearch(event.target.value)}
-                    placeholder="Prompt, command, profile, workspace"
-                    icon={<Search className="w-4 h-4" />}
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                    <ListFilter className="w-3.5 h-3.5" />
-                    Status
-                  </span>
-                  <select
-                    value={historyStatusFilter}
-                    onChange={(event) =>
-                      setHistoryStatusFilter(event.target.value as typeof historyStatusFilter)
-                    }
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                  >
-                    <option value="all">All statuses</option>
-                    <option value="queued">Queued</option>
-                    <option value="running">Running</option>
-                    <option value="retrying">Retrying</option>
-                    <option value="skipped">Skipped</option>
-                    <option value="completed">Completed</option>
-                    <option value="failed">Failed</option>
-                    <option value="timeout">Timed out</option>
-                    <option value="killed">Killed</option>
-                  </select>
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">Trigger</span>
-                  <select
-                    value={historyTriggerFilter}
-                    onChange={(event) =>
-                      setHistoryTriggerFilter(event.target.value as typeof historyTriggerFilter)
-                    }
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                  >
-                    <option value="all">All triggers</option>
-                    <option value="manual">Manual</option>
-                    <option value="schedule">Schedule</option>
-                    <option value="autoflow">AutoFlow</option>
-                  </select>
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">Profile</span>
-                  <select
-                    value={historyProfileFilter}
-                    onChange={(event) => setHistoryProfileFilter(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                  >
-                    <option value="all">All profiles</option>
-                    {profiles.map((profile) => (
-                      <option key={profile._id} value={profile._id}>
-                        {profile.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-xs font-medium text-muted-foreground">Schedule</span>
-                  <select
-                    value={historyScheduleFilter}
-                    onChange={(event) => setHistoryScheduleFilter(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                  >
-                    <option value="all">All schedules</option>
-                    <option value="none">No schedule</option>
-                    {schedules.map((schedule) => (
-                      <option key={schedule._id} value={schedule._id}>
-                        {schedule.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {searchControl}
+                {filters}
               </div>
 
               <Button

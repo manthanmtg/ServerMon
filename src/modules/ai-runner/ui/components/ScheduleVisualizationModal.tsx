@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bot, LayoutGrid, Rows3, Search, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { AIRunnerProfileDTO, AIRunnerPromptDTO, AIRunnerScheduleDTO } from '../../types';
@@ -16,6 +17,7 @@ import type {
   WorkspaceVisualization,
 } from '../scheduleVisualization';
 import { buildScheduleVisualizationModel } from '../scheduleVisualization';
+import { useRunnerMobile } from '../useRunnerMobile';
 import { formatCountdown, formatScheduleDate, humanizeCron } from '../utils';
 
 interface ScheduleVisualizationModalProps {
@@ -40,6 +42,7 @@ export function ScheduleVisualizationModal({
   const [mode, setMode] = useState<VisualizationMode>('workspace');
   const [query, setQuery] = useState('');
   const [showPaused, setShowPaused] = useState(true);
+  const mobile = useRunnerMobile();
 
   const filteredSchedules = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -85,7 +88,7 @@ export function ScheduleVisualizationModal({
         : [];
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || mobile) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -95,10 +98,94 @@ export function ScheduleVisualizationModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, mobile, onClose]);
 
   if (!isOpen) {
     return null;
+  }
+
+  if (mobile) {
+    const upcoming = [...visualization.visualizedSchedules].sort(
+      (a, b) => (a.occurrences[0]?.startMs ?? Infinity) - (b.occurrences[0]?.startMs ?? Infinity)
+    );
+    const overlapSchedules = new Set(
+      visualization.workspaces.flatMap(({ conflicts }) =>
+        conflicts.flatMap(({ scheduleIds }) => scheduleIds)
+      )
+    );
+    return (
+      <Dialog
+        open
+        title={scopeLabel ? `Upcoming for ${scopeLabel}` : 'Upcoming schedules'}
+        description="Next 24 hours"
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        className="p-0"
+        size="viewport"
+        contentClassName="pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="space-y-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <Input
+              aria-label="Search schedules"
+              placeholder="Find a schedule"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              icon={<Search aria-hidden="true" className="size-4" />}
+            />
+            <Button
+              variant="outline"
+              className="min-h-11 px-2"
+              onClick={() => setShowPaused((value) => !value)}
+            >
+              {showPaused ? 'Hide paused' : 'Show paused'}
+            </Button>
+          </div>
+          {upcoming.map(
+            ({ schedule, occurrences, workspaceLabel, profileLabel, previewLimited }) => (
+              <article
+                key={schedule._id}
+                className="rounded-xl border border-border bg-background px-3 py-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-sm font-semibold wrap-anywhere">{schedule.name}</h3>
+                  {!schedule.enabled && <Badge variant="secondary">Paused</Badge>}
+                  {overlapSchedules.has(schedule._id) && <Badge variant="warning">Overlap</Badge>}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">
+                  {profileLabel} · {workspaceLabel}
+                </p>
+                {occurrences.length ? (
+                  <details className="mt-1">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm">
+                      Next {formatScheduleDate(new Date(occurrences[0].startMs).toISOString())} ·{' '}
+                      {occurrences.length}
+                      {previewLimited ? '+' : ''} launches
+                    </summary>
+                    <ul className="max-h-60 space-y-1 overflow-y-auto pb-2 text-xs text-muted-foreground">
+                      {occurrences.slice(0, 24).map(({ startMs }) => (
+                        <li key={startMs}>{formatScheduleDate(new Date(startMs).toISOString())}</li>
+                      ))}
+                      {occurrences.length > 24 && <li>Showing the first 24 launches.</li>}
+                    </ul>
+                  </details>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    No launch in the next 24 hours.
+                  </p>
+                )}
+              </article>
+            )
+          )}
+          {!upcoming.length && (
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              No schedules match the current filter.
+            </p>
+          )}
+        </div>
+      </Dialog>
+    );
   }
 
   return (
