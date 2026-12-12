@@ -264,59 +264,64 @@ export function AutoFlowView({
   );
   const prompt = (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+      <div className="flex flex-col gap-2 text-sm font-medium lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <span>Prompt</span>
-        <div className="flex flex-wrap justify-end gap-2">
-          {prompts.length > 0 ? (
-            <select
-              aria-label="Load saved prompt into AutoFlow step"
-              onChange={(event) => {
-                const prompt = prompts.find((item) => item._id === event.target.value);
-                if (!prompt) return;
-                setAutoflowDraft((current) => ({
-                  ...current,
-                  name: current.name.trim() ? current.name : prompt.name,
-                  promptId: prompt._id,
-                  promptContent: prompt.content,
-                  promptType: prompt.type,
-                  attachments: [],
-                }));
-                event.target.value = '';
-              }}
-              className="min-h-11 max-w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-            >
-              <option value="">Load saved prompt...</option>
-              {prompts.map((prompt) => (
-                <option key={prompt._id} value={prompt._id}>
-                  {prompt.name}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          {promptTemplates.length > 0 ? (
-            <select
-              aria-label="Load prompt template into AutoFlow step"
-              onChange={(event) => {
-                const template = promptTemplates.find((item) => item._id === event.target.value);
-                if (!template) return;
-                setAutoflowDraft((current) => ({
-                  ...current,
-                  promptId: undefined,
-                  promptContent: applyPromptTemplate(template.content, current.promptContent ?? ''),
-                }));
-                event.target.value = '';
-              }}
-              className="min-h-11 max-w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring/40"
-            >
-              <option value="">Load template...</option>
-              {promptTemplates.map((template) => (
-                <option key={template._id} value={template._id}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
+        {prompts.length > 0 || promptTemplates.length > 0 ? (
+          <div className="flex gap-2 lg:flex-wrap lg:justify-end">
+            {prompts.length > 0 ? (
+              <select
+                aria-label="Load saved prompt into AutoFlow step"
+                onChange={(event) => {
+                  const prompt = prompts.find((item) => item._id === event.target.value);
+                  if (!prompt) return;
+                  setAutoflowDraft((current) => ({
+                    ...current,
+                    name: current.name.trim() ? current.name : prompt.name,
+                    promptId: prompt._id,
+                    promptContent: prompt.content,
+                    promptType: prompt.type,
+                    attachments: [],
+                  }));
+                  event.target.value = '';
+                }}
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring/40 lg:flex-none lg:max-w-full"
+              >
+                <option value="">Load saved prompt...</option>
+                {prompts.map((prompt) => (
+                  <option key={prompt._id} value={prompt._id}>
+                    {prompt.name}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {promptTemplates.length > 0 ? (
+              <select
+                aria-label="Load prompt template into AutoFlow step"
+                onChange={(event) => {
+                  const template = promptTemplates.find((item) => item._id === event.target.value);
+                  if (!template) return;
+                  setAutoflowDraft((current) => ({
+                    ...current,
+                    promptId: undefined,
+                    promptContent: applyPromptTemplate(
+                      template.content,
+                      current.promptContent ?? ''
+                    ),
+                  }));
+                  event.target.value = '';
+                }}
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-xs outline-none focus:ring-2 focus:ring-ring/40 lg:flex-none lg:max-w-full"
+              >
+                <option value="">Load template...</option>
+                {promptTemplates.map((template) => (
+                  <option key={template._id} value={template._id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <textarea
         aria-label="Prompt"
@@ -671,27 +676,24 @@ export function AutoFlowView({
                 />
                 Continue after a failed step
               </label>
-              <div className="fixed inset-x-0 bottom-[calc(3.5rem+max(0.25rem,env(safe-area-inset-bottom)))] z-40 border-t border-border/70 bg-background/95 px-3 py-2 backdrop-blur-xl">
-                <div className="mx-auto grid max-w-xl grid-cols-[auto_minmax(0,1fr)] gap-2">
-                  <Button
-                    variant="outline"
-                    className="min-h-11"
-                    disabled={submitDisabled || pending}
-                    onClick={() => runFlow(false)}
-                  >
-                    Save draft
-                  </Button>
-                  <Button
-                    className={cn('min-h-11', submitDisabled && 'opacity-65')}
-                    disabled={submitDisabled || pending}
-                    loading={pending}
-                    onClick={() => runFlow(true)}
-                  >
-                    <Play aria-hidden="true" className="size-4" /> Start AutoFlow
-                  </Button>
-                </div>
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 pt-1">
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={submitDisabled || pending}
+                  onClick={() => runFlow(false)}
+                >
+                  Save draft
+                </Button>
+                <Button
+                  className={cn('min-h-11', submitDisabled && 'opacity-65')}
+                  disabled={submitDisabled || pending}
+                  loading={pending}
+                  onClick={() => runFlow(true)}
+                >
+                  <Play aria-hidden="true" className="size-4" /> Start AutoFlow
+                </Button>
               </div>
-              <div aria-hidden="true" className="h-13" />
             </>
           ) : (
             <div className="flex flex-col gap-4 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
