@@ -17,7 +17,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.8';
+export const CLI_CLIENT_VERSION = '0.1.9';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -940,10 +940,25 @@ export function getCliActionSuggestions(action: string, resourceName?: string) {
   }).map((match) => match.item);
 }
 
-function resourceUsageForCommand(entry: (typeof resources)[number], command?: string) {
+function resourceUsageForCommand(
+  entry: (typeof resources)[number],
+  command?: string,
+  extraTokens: string[] = []
+) {
   if (command === 'describe') return 'servermon describe ' + entry.name;
   if (command && ['list', 'get', 'create', 'update'].includes(command)) {
     const matched = entry.actions.find((action) => action.name === command);
+    if (matched) return actionUsage(entry, matched);
+  }
+  if (command === 'run' && extraTokens.length > 0) {
+    const targetAction = extraTokens[0].toLowerCase();
+    const matched =
+      entry.actions.find((action) => action.name === targetAction) ??
+      rankFuzzyMatches(
+        targetAction,
+        entry.actions.map((action) => ({ item: action, terms: [action.name] })),
+        { limit: 1, minScore: 0.55 }
+      )[0]?.item;
     if (matched) return actionUsage(entry, matched);
   }
   const preferred = entry.actions.find((action) => action.name === 'list') ?? entry.actions[0];
@@ -976,7 +991,7 @@ export function getCliResourceSuggestions(
   for (const entry of resources) {
     const score = fuzzyScore(resource, entry.name);
     if (score >= 0.48) {
-      scored.push({ usage: resourceUsageForCommand(entry, command), score });
+      scored.push({ usage: resourceUsageForCommand(entry, command, extraTokens), score });
     }
   }
 

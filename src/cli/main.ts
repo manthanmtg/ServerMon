@@ -33,7 +33,12 @@ import { runDeviceLogin } from './device-login';
 import { resolveLoginServer } from './login-helpers';
 import { escapeText, renderResult } from './terminal';
 import { runUpdateSelf } from './update';
-import { describeRunnerResources, followAiRunnerOutput, invokeAiRunner } from './ai-runner';
+import {
+  describeRunnerResources,
+  followAiRunnerOutput,
+  invokeAiRunner,
+  renderAiRunnerHuman,
+} from './ai-runner';
 import { invokeServermonUpdates, renderUpdatesHuman } from './servermon-updates';
 
 function localMeta(requestId: string = randomUUID()) {
@@ -339,6 +344,18 @@ async function main(argv: string[]) {
           : null;
       process.stdout.write(
         renderUpdatesHuman(args, result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (
+      ['run', 'list', 'get', 'create', 'update'].includes(args.positionals[0]) &&
+      (args.positionals[1] === 'ai-runner' || args.positionals[1]?.startsWith('ai-runner.'))
+    ) {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderAiRunnerHuman(args, result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
     } else {

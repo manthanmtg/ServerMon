@@ -330,6 +330,14 @@ Use `--stream combined|stdout|stderr` to select run output and `--cursor` to res
 
 Use `-y` for launches, profile tests, deletes, and bundle import. Start a saved AutoFlow with `run ai-runner.autoflows start ID -y`. Use `--input FILE` or `--input -` for configuration changes, and use the attachment references returned by upload in task and AutoFlow inputs. Keep bundle exports private because profile environment values are included.
 
+To preview bundle conflicts before importing, wrap the exported bundle with `selectedResources`:
+
+```sh
+servermon --context prod run ai-runner.bundle export --format json |
+  jq '{bundle: .data, selectedResources: ["profiles", "prompts"]}' |
+  servermon --context prod run ai-runner.bundle preview --input -
+```
+
 ## Permission contract (RWX)
 
 Every CLI action declares exactly one of three global permissions, and the same rulebook applies to every resource — no module has special grants:

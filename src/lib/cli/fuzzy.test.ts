@@ -1,5 +1,10 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
+import {
+  getCliActionSuggestions,
+  getCliCommandSuggestions,
+  getCliResourceSuggestions,
+} from './contract';
 import { damerauDistance, fuzzyScore, rankFuzzyMatches } from './fuzzy';
 
 describe('CLI fuzzy matching', () => {
@@ -27,5 +32,17 @@ describe('CLI fuzzy matching', () => {
     expect(matches[0]?.item).toBe('servermon updates start');
     expect(matches.length).toBeLessThanOrEqual(3);
     expect(matches.some((m) => m.item === 'servermon modules')).toBe(false);
+  });
+
+  it('suggests ai-runner.bundle preview across bare commands, resource typos, and action typos', () => {
+    expect(getCliCommandSuggestions(['preview'])).toContain(
+      'servermon run ai-runner.bundle preview --input FILE'
+    );
+    expect(getCliResourceSuggestions('bundle', 'run', ['preview'])).toContain(
+      'servermon run ai-runner.bundle preview --input FILE'
+    );
+    expect(getCliActionSuggestions('prev', 'ai-runner.bundle')).toContain(
+      'servermon run ai-runner.bundle preview --input FILE'
+    );
   });
 });
