@@ -201,8 +201,11 @@ export function OperationLogViewer({
       )}
 
       <div
+        role="region"
+        aria-label={`${label} scroll area`}
+        tabIndex={0}
         className={cn(
-          'overflow-auto rounded-xl border border-border bg-muted/25',
+          'overflow-auto rounded-xl border border-border bg-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
           maxHeightClassName
         )}
       >
