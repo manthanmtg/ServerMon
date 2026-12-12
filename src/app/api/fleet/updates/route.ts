@@ -6,6 +6,7 @@ import AgentUpdateJob, { AgentUpdateJobZodSchema } from '@/models/AgentUpdateJob
 import FleetLogEvent from '@/models/FleetLogEvent';
 import { recordAudit } from '@/lib/fleet/audit';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,8 @@ interface SessionUser {
 export async function GET(req: NextRequest) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_view_fleet');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -42,6 +45,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_mutate_node_config');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Node from '@/models/Node';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 import { deriveNodeStatus } from '@/lib/fleet/status';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ interface SessionUser {
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_view_fleet');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

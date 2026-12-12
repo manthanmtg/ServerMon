@@ -6,6 +6,7 @@ import NginxState from '@/models/NginxState';
 import { runPreflight, type PreflightEnv } from '@/lib/fleet/preflight';
 import { createDefaultExecutors } from '@/lib/fleet/preflightExecutors';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,8 @@ interface FrpOrchestratorStateReader {
 export async function POST() {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_toggle_server');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

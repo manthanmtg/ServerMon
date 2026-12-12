@@ -70,8 +70,9 @@ describe('resolveVersion', () => {
       '0.61.2'
     );
     expect(warnSpy).toHaveBeenCalledWith(
-      'Failed to fetch latest FRP version, falling back to 0.61.2',
-      expect.objectContaining({ message: 'Invalid GitHub latest release payload' })
+      expect.stringContaining(
+        '[fleet:binary] Failed to fetch latest FRP version, falling back to 0.61.2 Invalid GitHub latest release payload'
+      )
     );
 
     warnSpy.mockRestore();
@@ -111,10 +112,7 @@ describe('resolveVersion', () => {
       '0.61.2'
     );
     expect(warnSpy).toHaveBeenCalledWith(
-      'Failed to fetch latest FRP version, falling back to 0.61.2',
-      expect.objectContaining({
-        message: expect.stringContaining('GitHub latest release lookup timed out'),
-      })
+      expect.stringContaining('GitHub latest release lookup timed out')
     );
   });
 
@@ -126,8 +124,9 @@ describe('resolveVersion', () => {
       '0.61.2'
     );
     expect(warnSpy).toHaveBeenCalledWith(
-      'Failed to fetch latest FRP version, falling back to 0.61.2',
-      expect.objectContaining({ message: 'Network error' })
+      expect.stringContaining(
+        '[fleet:binary] Failed to fetch latest FRP version, falling back to 0.61.2 Network error'
+      )
     );
   });
 
@@ -139,8 +138,9 @@ describe('resolveVersion', () => {
       '0.61.2'
     );
     expect(warnSpy).toHaveBeenCalledWith(
-      'Failed to fetch latest FRP version, falling back to 0.61.2',
-      expect.objectContaining({ message: 'GitHub API error: 500' })
+      expect.stringContaining(
+        '[fleet:binary] Failed to fetch latest FRP version, falling back to 0.61.2 GitHub API error: 500'
+      )
     );
   });
 

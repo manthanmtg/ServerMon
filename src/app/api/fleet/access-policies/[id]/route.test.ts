@@ -87,6 +87,16 @@ describe('access-policies [id]', () => {
     expect(json.policy.name).toBe('x');
   });
 
+  it('PATCH and DELETE return 403 for non-admin roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const patchRes = await PATCH(makeReq('PATCH', { name: 'y' }), ctx('p1'));
+      expect(patchRes.status).toBe(403);
+      const delRes = await DELETE(makeReq('DELETE'), ctx('p1'));
+      expect(delRes.status).toBe(403);
+    }
+  });
+
   it('PATCH returns 404 when missing', async () => {
     mockFindById.mockResolvedValue(null);
     const res = await PATCH(makeReq('PATCH', { name: 'y' }), ctx('p1'));

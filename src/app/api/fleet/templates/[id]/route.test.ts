@@ -102,6 +102,12 @@ describe('PATCH /api/fleet/templates/[id]', () => {
     mockFleetLogCreate.mockResolvedValue({});
   });
 
+  it('returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await PATCH(makeReq('PATCH', { name: 'X' }), ctx('t1'));
+    expect(res.status).toBe(403);
+  });
+
   it('returns 404 when missing', async () => {
     mockFindById.mockResolvedValue(null);
     const res = await PATCH(makeReq('PATCH', { name: 'X' }), ctx('t1'));
@@ -146,6 +152,12 @@ describe('DELETE /api/fleet/templates/[id]', () => {
       user: { username: 'admin', role: 'admin' },
     });
     mockFleetLogCreate.mockResolvedValue({});
+  });
+
+  it('returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await DELETE(makeReq('DELETE'), ctx('t1'));
+    expect(res.status).toBe(403);
   });
 
   it('returns 404 when missing', async () => {

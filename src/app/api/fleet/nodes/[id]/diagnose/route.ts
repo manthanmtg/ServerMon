@@ -5,6 +5,7 @@ import Node from '@/models/Node';
 import DiagnosticRun from '@/models/DiagnosticRun';
 import { runChain, CLIENT_DIAG_CHAIN, type ClientDiagCtx } from '@/lib/fleet/diagnostics';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +44,8 @@ function buildPhase1ClientDiagCtx(): ClientDiagCtx {
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_mutate_node_config');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

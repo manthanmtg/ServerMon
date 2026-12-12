@@ -85,6 +85,14 @@ describe('POST /api/fleet/access-policies', () => {
     }));
   });
 
+  it('returns 403 for viewer and operator roles on POST', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makePost({ name: 'prod', mode: 'servermon_auth' }));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects invalid body with 400', async () => {
     const res = await POST(makePost({ name: '' }));
     expect(res.status).toBe(400);

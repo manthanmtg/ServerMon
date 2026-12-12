@@ -88,7 +88,7 @@ describe('fleet orchestrators', () => {
       );
     });
 
-    it('should return a no-op orchestrator if construction fails', async () => {
+    it('should return an error-throwing orchestrator if construction fails', async () => {
       vi.mocked(FrpOrchestrator).mockImplementationOnce(function () {
         throw new Error('Construction failed');
       });
@@ -98,9 +98,10 @@ describe('fleet orchestrators', () => {
       expect(orch.applyRevision).toBeDefined();
       expect(orch.reconcileOnce).toBeDefined();
 
-      // Verify it doesn't throw when called
-      await expect(orch.applyRevision('rendered', 'hash')).resolves.toBeUndefined();
-      await expect(orch.reconcileOnce()).resolves.toEqual({ action: 'none' });
+      await expect(orch.applyRevision('rendered', 'hash')).rejects.toThrow(
+        'frp orchestrator unavailable'
+      );
+      await expect(orch.reconcileOnce()).rejects.toThrow('frp orchestrator unavailable');
     });
   });
 

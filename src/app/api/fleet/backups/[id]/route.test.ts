@@ -60,6 +60,14 @@ describe('backups [id]', () => {
     expect(res.status).toBe(200);
   });
 
+  it('DELETE returns 403 for viewer and operator roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await DELETE(new NextRequest('http://localhost'), ctx('b1'));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('DELETE removes and audits', async () => {
     mockFindById.mockResolvedValue({ _id: 'b1' });
     mockFindByIdAndDelete.mockResolvedValue({ _id: 'b1' });

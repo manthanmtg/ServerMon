@@ -5,6 +5,7 @@ import PublicRoute from '@/models/PublicRoute';
 import DiagnosticRun from '@/models/DiagnosticRun';
 import { runChain, ROUTE_DIAG_CHAIN, type RouteDiagCtx } from '@/lib/fleet/diagnostics';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,8 @@ function buildPhase1RouteDiagCtx(): RouteDiagCtx {
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_mutate_routes');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

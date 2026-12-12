@@ -46,6 +46,12 @@ describe('POST /api/fleet/routes/[id]/diagnose', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await POST(makeReq(), makeContext('route-1'));
+    expect(res.status).toBe(403);
+  });
+
   it('returns 404 when route is missing', async () => {
     mockGetSession.mockResolvedValue({ user: { username: 'admin', role: 'admin' } });
     mockRouteFindById.mockResolvedValue(null);

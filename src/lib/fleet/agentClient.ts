@@ -554,12 +554,12 @@ export class AgentClient {
         }
       } else {
         this.status_.lastError = `heartbeat-failed: ${res.status}`;
-        console.error(`[ERROR] [heartbeat] Heartbeat failed with status ${res.status}`);
+        this.log('error', 'agent.heartbeat.failed', `Heartbeat failed with status ${res.status}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.status_.lastError = `heartbeat-error: ${message}`;
-      console.error(`[ERROR] [heartbeat] Heartbeat error: ${message}`);
+      this.log('error', 'agent.heartbeat.error', `Heartbeat error: ${message}`);
     }
   }
 
@@ -910,7 +910,6 @@ export class AgentClient {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.log('error', 'agent.sync.failed', `Configuration sync failed: ${message}`);
-      console.error(`[ERROR] [sync] Configuration sync failed: ${message}`);
     }
   }
 

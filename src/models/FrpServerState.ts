@@ -10,6 +10,8 @@ export const FrpServerStateZodSchema = z.object({
   vhostHttpPort: z.number().int().min(1).max(65535).default(8080),
   vhostHttpsPort: z.number().int().min(1).max(65535).optional(),
   subdomainHost: z.string().max(253).optional(),
+  // Legacy field name retained for backwards compatibility; stores the shared
+  // plaintext hub tunnel auth secret shipped to frps/frpc and pairing responses.
   authTokenHash: z.string().optional(),
   authTokenPrefix: z.string().optional(),
   generatedConfigHash: z.string().optional(),
@@ -41,6 +43,7 @@ const FrpServerStateSchema = new Schema(
     vhostHttpPort: { type: Number, default: 8080 },
     vhostHttpsPort: { type: Number },
     subdomainHost: { type: String },
+    // Legacy field name retained for backwards compatibility; stores shared hub secret.
     authTokenHash: { type: String },
     authTokenPrefix: { type: String },
     generatedConfigHash: { type: String },

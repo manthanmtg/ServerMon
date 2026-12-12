@@ -86,9 +86,16 @@ describe('getOrCreateHubAuthToken', () => {
     expect(mockSave).toHaveBeenCalledTimes(1);
   });
 
-  it('returns "pending" if the DB throws (test/legacy fallback)', async () => {
+  it('returns "pending" if the DB throws in test environment', async () => {
     mockFindOne.mockRejectedValue(new Error('no db'));
     const token = await getOrCreateHubAuthToken();
     expect(token).toBe('pending');
+  });
+
+  it('rethrows DB errors outside test environments instead of returning "pending"', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    mockFindOne.mockRejectedValue(new Error('no db'));
+    await expect(getOrCreateHubAuthToken()).rejects.toThrow('no db');
+    vi.unstubAllEnvs();
   });
 });

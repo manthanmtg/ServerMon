@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn as realSpawn } from 'node:child_process';
+import { createLogger } from '@/lib/logger';
+
+const log = createLogger('fleet:binary');
 
 export type PlatformTriple =
   | 'linux_amd64'
@@ -113,7 +116,7 @@ export async function resolveVersion(version: string, fetchImpl = fetch): Promis
     cachedLatestVersion = { version: latest, expiresAt: now + CACHE_TTL_MS };
     return latest;
   } catch (err) {
-    console.warn('Failed to fetch latest FRP version, falling back to 0.61.2', err);
+    log.warn('Failed to fetch latest FRP version, falling back to 0.61.2', err);
     return '0.61.2'; // Fallback
   }
 }

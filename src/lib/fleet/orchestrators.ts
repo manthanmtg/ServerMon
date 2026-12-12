@@ -2,9 +2,9 @@
  * Lazy singleton accessors for FrpOrchestrator and NginxOrchestrator.
  *
  * At runtime these are constructed from environment variables on first use.
- * If the required environment is not present (e.g. `FLEET_BINARY_CACHE_DIR`),
- * a no-op orchestrator is returned that only logs a warning. Tests may
- * override the instances via `__setOrchestrators__`.
+ * If construction fails, a failing fallback orchestrator is returned so
+ * revision/reconcile calls surface errors explicitly instead of silently
+ * succeeding as a no-op. Tests may override the instances via `__setOrchestrators__`.
  */
 import { createLogger } from '@/lib/logger';
 import FrpServerState from '@/models/FrpServerState';
@@ -49,14 +49,13 @@ function buildNginx(): NginxOrchestrator {
   return new NginxOrchestrator(deps);
 }
 
-function makeNoopFrp(): FrpPublicInterface {
+function makeUnavailableFrp(): FrpPublicInterface {
   return {
     applyRevision: async () => {
-      log.warn('FRP orchestrator not configured; applyRevision is a no-op');
+      throw new Error('frp orchestrator unavailable');
     },
     reconcileOnce: async () => {
-      log.warn('FRP orchestrator not configured; reconcileOnce is a no-op');
-      return { action: 'none' as const };
+      throw new Error('frp orchestrator unavailable');
     },
   };
 }
@@ -67,7 +66,7 @@ export function getFrpOrchestrator(): FrpPublicInterface {
       frpOrch = buildFrp();
     } catch (err) {
       log.error('Failed to build FRP orchestrator', err);
-      frpOrch = makeNoopFrp();
+      frpOrch = makeUnavailableFrp();
     }
   }
   return frpOrch;

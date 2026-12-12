@@ -59,6 +59,14 @@ describe('POST /api/fleet/nginx/import', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer and operator roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makeReq({ raw: 'server { server_name a.example; }' }));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects empty raw with 400', async () => {
     const res = await POST(makeReq({ raw: '' }));
     expect(res.status).toBe(400);

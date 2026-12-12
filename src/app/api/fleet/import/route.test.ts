@@ -68,6 +68,14 @@ describe('POST /api/fleet/import', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer and operator roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makeReq({ kind: 'nginx', raw: 'server { server_name a.example; }' }));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects invalid kind with 400', async () => {
     const res = await POST(makeReq({ kind: 'apache', raw: 'x' }));
     expect(res.status).toBe(400);

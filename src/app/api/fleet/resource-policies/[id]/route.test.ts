@@ -83,6 +83,16 @@ describe('resource-policies [id]', () => {
     expect(res.status).toBe(200);
   });
 
+  it('PATCH and DELETE return 403 for non-admin roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const patchRes = await PATCH(makeReq('PATCH', { limits: { maxAgents: 5 } }), ctx('rp1'));
+      expect(patchRes.status).toBe(403);
+      const delRes = await DELETE(makeReq('DELETE'), ctx('rp1'));
+      expect(delRes.status).toBe(403);
+    }
+  });
+
   it('PATCH updates', async () => {
     mockFindById.mockResolvedValue({ _id: 'rp1' });
     mockFindByIdAndUpdate.mockResolvedValue({

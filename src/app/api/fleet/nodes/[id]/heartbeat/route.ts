@@ -112,7 +112,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Proxy rules need special handling because they are an array of subdocs
     if (hb.proxies.length > 0) {
-      console.error(`[HEARTBEAT_PROXIES] Node ${id} reported: ${JSON.stringify(hb.proxies)}`);
+      log.debug(`Node ${id} reported proxies`, { proxies: hb.proxies });
     }
     if (Array.isArray(node.proxyRules) && hb.proxies.length > 0) {
       const updatedRules = [...node.proxyRules];
