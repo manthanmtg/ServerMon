@@ -17,6 +17,12 @@
   color: var(--foreground);
 }
 
+@media (width < 64rem) {
+  .script-runner {
+    padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 .sr-hero {
   position: relative;
   isolation: isolate;

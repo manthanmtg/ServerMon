@@ -741,7 +741,7 @@ export default function ScriptRunnerPage() {
         : 'Worker offline';
 
   return (
-    <div className="script-runner max-lg:pb-24">
+    <div className="script-runner">
       {mobile ? (
         <ScriptMobileNavigation
           activeView={view}
