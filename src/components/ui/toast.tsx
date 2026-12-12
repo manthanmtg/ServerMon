@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { X, CheckCircle, AlertTriangle, Info, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -39,13 +47,26 @@ let toastCounter = 0;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const dismissTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(
+    () => () => {
+      for (const timer of dismissTimers.current.values()) clearTimeout(timer);
+      dismissTimers.current.clear();
+    },
+    []
+  );
 
   const addToast = useCallback((opts: Omit<Toast, 'id'>) => {
     const id = `toast-${++toastCounter}`;
     setToasts((prev) => [...prev, { ...opts, id }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    dismissTimers.current.set(
+      id,
+      setTimeout(() => {
+        dismissTimers.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4000)
+    );
   }, []);
 
   const removeToast = useCallback((id: string) => {

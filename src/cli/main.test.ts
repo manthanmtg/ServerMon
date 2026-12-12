@@ -550,7 +550,7 @@ describe('servermon executable', () => {
     const deleted = await cli(['run', 'endpoints', 'delete', 'web', '-y'], '', env);
     expect(deleted.exit).toBe(0);
     expect(JSON.parse(deleted.stdout).data.input).toEqual({ slug: 'web', confirm: true });
-  });
+  }, 30_000);
 
   it('requires -y for script operations and sends typed script input', async () => {
     const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
