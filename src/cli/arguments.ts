@@ -178,7 +178,7 @@ function missingArgumentMessage(args: string[]) {
     list: 'servermon list RESOURCE',
     get: 'servermon get RESOURCE [ID]',
     create: 'servermon create RESOURCE --input FILE',
-    update: 'servermon update RESOURCE [ID] --input FILE',
+    update: 'servermon update RESOURCE [ID] [OPTIONS] (see servermon update --help)',
     run: 'servermon run RESOURCE ACTION [ID]',
     describe: 'servermon describe RESOURCE [ACTION]',
   };

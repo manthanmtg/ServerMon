@@ -248,6 +248,12 @@ describe('servermon executable', () => {
     expect(list.exit).toBe(2);
     expect(list.stderr).toContain('Usage: servermon list RESOURCE');
 
+    const update = await cli(['update', '--format=table']);
+    expect(update.exit).toBe(2);
+    expect(update.stderr).toContain(
+      'Usage: servermon update RESOURCE [ID] [OPTIONS] (see servermon update --help)'
+    );
+
     const run = await cli(['run', 'system', '--format=json']);
     expect(run.exit).toBe(2);
     expect(JSON.parse(run.stderr).error.message).toContain(
