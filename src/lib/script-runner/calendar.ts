@@ -44,9 +44,8 @@ export function nextCalendarRun(schedule: CalendarSchedule, after: Date): Date {
     // Test the offsets on either side of a possible clock change.
     const target = day + (hour * 60 + minute) * 60_000;
     const guesses = [target - DAY_MS, target, target + DAY_MS];
-    const matches = guesses
-      .map((guess) => target - (localTimestamp(guess) - guess))
-      .filter((actual) => localTimestamp(actual) === target);
+    const candidates = new Set(guesses.map((guess) => target - (localTimestamp(guess) - guess)));
+    const matches = [...candidates].filter((actual) => localTimestamp(actual) === target);
     // A skipped wall time has no match. A repeated wall time uses its first occurrence.
     const first = Math.min(...matches);
     if (Number.isFinite(first) && first > after.getTime()) return new Date(first);
