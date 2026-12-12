@@ -30,17 +30,13 @@ export const TUNNEL_STATUSES = [
 ] as const;
 export type TunnelStatus = (typeof TUNNEL_STATUSES)[number];
 
-const TUNNEL_STATUS_SET: ReadonlySet<string> = new Set<string>(TUNNEL_STATUSES);
-
 /**
  * Runtime-safe coercion of an untrusted tunnel status (e.g. API payloads) to
  * `TunnelStatus`. Returns `undefined` for unknown or non-string values so
  * callers can fall back instead of casting.
  */
 export function asTunnelStatus(value: unknown): TunnelStatus | undefined {
-  return typeof value === 'string' && TUNNEL_STATUS_SET.has(value)
-    ? (value as TunnelStatus)
-    : undefined;
+  return TUNNEL_STATUSES.find((status) => status === value);
 }
 
 export const PROXY_STATUSES = [
