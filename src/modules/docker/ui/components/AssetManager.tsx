@@ -29,9 +29,10 @@ function DatasetTabs({
         <button
           key={tab}
           type="button"
+          aria-pressed={activeTab === tab}
           onClick={() => onChange(tab)}
           className={cn(
-            'min-h-[44px] rounded-lg px-2 text-[10px] font-bold uppercase tracking-widest transition-all sm:min-h-[36px] sm:px-4',
+            'min-h-[44px] rounded-lg px-2 text-[10px] font-bold uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-[36px] sm:px-4',
             activeTab === tab
               ? 'bg-card text-foreground shadow-sm ring-1 ring-border/20'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/30'
@@ -75,12 +76,24 @@ export const AssetManager = memo(function AssetManager({
           <table className="min-w-full text-sm" data-testid="docker-images-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>
-                <th className="py-3 px-4">Repository</th>
-                <th className="py-3 px-4">Tag</th>
-                <th className="py-3 px-4">Size</th>
-                <th className="py-3 px-4">Created</th>
-                <th className="py-3 px-4">Using</th>
-                <th className="py-3 px-4 text-center">Actions</th>
+                <th scope="col" className="py-3 px-4">
+                  Repository
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Tag
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Size
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Created
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Using
+                </th>
+                <th scope="col" className="py-3 px-4 text-center">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/20">
@@ -105,7 +118,7 @@ export const AssetManager = memo(function AssetManager({
                       onClick={() => onDelete(image.id, 'images')}
                       aria-label={`Delete image ${image.repository}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </td>
                 </tr>
@@ -117,11 +130,21 @@ export const AssetManager = memo(function AssetManager({
           <table className="min-w-full text-sm" data-testid="docker-volumes-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>
-                <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Driver</th>
-                <th className="py-3 px-4">Scope</th>
-                <th className="py-3 px-4">Mountpoint</th>
-                <th className="py-3 px-4 text-center">Actions</th>
+                <th scope="col" className="py-3 px-4">
+                  Name
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Driver
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Scope
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Mountpoint
+                </th>
+                <th scope="col" className="py-3 px-4 text-center">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/20">
@@ -141,8 +164,9 @@ export const AssetManager = memo(function AssetManager({
                       variant="ghost"
                       className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10"
                       onClick={() => onDelete(volume.name, 'volumes')}
+                      aria-label={`Delete volume ${volume.name}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </td>
                 </tr>
@@ -154,11 +178,21 @@ export const AssetManager = memo(function AssetManager({
           <table className="min-w-full text-sm" data-testid="docker-networks-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>
-                <th className="py-3 px-4">Name</th>
-                <th className="py-3 px-4">Driver</th>
-                <th className="py-3 px-4">Scope</th>
-                <th className="py-3 px-4">ID</th>
-                <th className="py-3 px-4 text-center">Actions</th>
+                <th scope="col" className="py-3 px-4">
+                  Name
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Driver
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Scope
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  ID
+                </th>
+                <th scope="col" className="py-3 px-4 text-center">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/20">
@@ -178,7 +212,7 @@ export const AssetManager = memo(function AssetManager({
                       onClick={() => onDelete(network.id, 'networks')}
                       aria-label={`Delete network ${network.name}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </td>
                 </tr>

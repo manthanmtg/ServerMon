@@ -274,23 +274,33 @@ describe('DockerPage', () => {
 
     // Default is images
     expect(screen.getByTestId('docker-images-table')).toBeDefined();
-    expect(within(assets).getByRole('button', { name: /^images$/i }).className).toContain(
-      'min-h-[44px]'
-    );
+    const imagesTab = within(assets).getByRole('button', { name: /^images$/i });
+    const volumesTab = within(assets).getByRole('button', { name: /volumes/i });
+    const networksTab = within(assets).getByRole('button', { name: /networks/i });
+    expect(imagesTab.className).toContain('min-h-[44px]');
+    expect(imagesTab).toHaveAttribute('aria-pressed', 'true');
+    expect(volumesTab).toHaveAttribute('aria-pressed', 'false');
 
     // Switch to volumes
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /volumes/i }));
+      fireEvent.click(volumesTab);
     });
-    expect(screen.getByTestId('docker-volumes-table')).toBeDefined();
+    const volumesTable = screen.getByTestId('docker-volumes-table');
+    expect(volumesTable).toBeDefined();
+    expect(volumesTab).toHaveAttribute('aria-pressed', 'true');
+    expect(imagesTab).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('db-data')).toBeDefined();
+    expect(
+      within(volumesTable).getByRole('button', { name: 'Delete volume db-data' })
+    ).toBeInTheDocument();
 
     // Switch to networks
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /networks/i }));
+      fireEvent.click(networksTab);
     });
     await waitFor(() => screen.getByTestId('docker-networks-table'));
     const networksTable = screen.getByTestId('docker-networks-table');
+    expect(networksTab).toHaveAttribute('aria-pressed', 'true');
     expect(within(networksTable).getAllByText('bridge').length).toBeGreaterThan(0);
   });
 
