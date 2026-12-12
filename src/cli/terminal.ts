@@ -10,10 +10,10 @@ export function escapeText(text: string) {
   }).join('');
 }
 
-export function escapeMultilineText(text: string) {
+export function escapeMultilineText(text: string, { preserveTabs = false } = {}) {
   const normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', ' ');
   return Array.from(normalized, (char) => {
-    if (char === '\n') return '\n';
+    if (char === '\n' || (preserveTabs && char === '\t')) return char;
     const code = char.charCodeAt(0);
     return code < 32 || (code >= 127 && code <= 159) ? ' ' : char;
   }).join('');

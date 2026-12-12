@@ -30,7 +30,10 @@ import {
 import { getCliNode, listCliNodes, readCliHealth } from '@/lib/cli/readers';
 import { requestSystemReboot } from '@/lib/system-reboot';
 import {
+  createCliScript,
+  editCliScript,
   getCliScript,
+  getCliScriptSource,
   getCliScriptRun,
   getCliScriptSchedule,
   getRunOutputPage,
@@ -187,6 +190,18 @@ export function POST(
         return { data: await readCliProcessSummary() };
       case 'scripts.list':
         return listCliScripts(parseCliInput(descriptor.schema, body));
+      case 'scripts.create':
+        return { data: await createCliScript(parseCliInput(descriptor.schema, body)), status: 201 };
+      case 'scripts.source':
+        return recordResult(
+          await getCliScriptSource(parseCliInput(descriptor.schema, body).id),
+          'Saved script'
+        );
+      case 'scripts.edit':
+        return recordResult(
+          await editCliScript(parseCliInput(descriptor.schema, body)),
+          'Saved script'
+        );
       case 'runs.list':
         return listCliScriptRuns(parseCliInput(descriptor.schema, body));
       case 'scripts.status':

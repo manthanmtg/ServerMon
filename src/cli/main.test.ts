@@ -626,6 +626,54 @@ describe('servermon executable', () => {
     expect(JSON.parse(get.stdout).data.input).toEqual({ id });
   });
 
+  it('creates, reads, and patches saved script definitions through the CLI', async () => {
+    const resource = 'script-runner.scripts';
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const source = 'if True:\n\tprint(1)\n';
+    const origin = await instance('script-definitions', token, (url, input) =>
+      url?.endsWith('/source') ? { id, source } : { url, input }
+    );
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const draft = { title: 'Report', language: 'python', cwd: '/tmp', source };
+    const create = await cli(['create', resource, '--input', '-'], JSON.stringify(draft), env);
+    expect(create.exit).toBe(0);
+    expect(JSON.parse(create.stdout).data).toMatchObject({
+      url: `/api/cli/v1/resources/${resource}/create`,
+      input: draft,
+    });
+
+    const view = await cli(['get', resource, id, '--source', '--format', 'table'], '', env);
+    expect(view.exit).toBe(0);
+    expect(view.stdout).toBe(source);
+    const json = await cli(['get', resource, id, '--source', '--format', 'json'], '', env);
+    expect(JSON.parse(json.stdout).data).toEqual({ id, source });
+
+    const patch = { source: 'print(2)' };
+    const edit = await cli(['update', resource, id, '--input', '-'], JSON.stringify(patch), env);
+    expect(edit.exit).toBe(0);
+    expect(JSON.parse(edit.stdout).data).toEqual({
+      url: `/api/cli/v1/resources/${resource}/edit`,
+      input: { id, ...patch },
+    });
+    const rename = await cli(
+      ['update', resource, id, '--input', '-'],
+      '{"title":"New title"}',
+      env
+    );
+    expect(rename.exit).toBe(0);
+    expect(JSON.parse(rename.stdout).data.url).toBe(`/api/cli/v1/resources/${resource}/update`);
+    const duplicated = await cli(
+      ['update', resource, id, '--input', '-'],
+      JSON.stringify({ id, ...patch })
+    );
+    expect(duplicated.exit).toBe(2);
+    expect(JSON.parse(duplicated.stderr).error.message).toMatch(/identifier only once/i);
+
+    const typo = await cli(['get', resource, id, '--sorce']);
+    expect(typo.exit).toBe(2);
+    expect(JSON.parse(typo.stderr).error.fields).toContain('--source');
+  });
+
   it('sends typed process IDs and supports endpoint filters through the CLI', async () => {
     const origin = await instance('inventory-test', token);
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };

@@ -8,6 +8,8 @@ import {
   getCliCommandSuggestions,
   hasCliResource,
   parseCliInput,
+  scriptDefinitionInputLimit,
+  scriptUpdateInput,
 } from '../lib/cli/contract';
 import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 
@@ -19,6 +21,7 @@ interface CliOptions {
   browser?: boolean;
   device?: boolean;
   input?: string;
+  source?: boolean;
   filter?: string[];
   limit?: string;
   cursor?: string;
@@ -70,6 +73,7 @@ const knownCliOptions = [
   '--browser',
   '--device',
   '--input',
+  '--source',
   '--filter',
   '--limit',
   '--cursor',
@@ -422,7 +426,9 @@ Examples:
   add(create, inputOption());
   add(list, inputOption());
   addListOptions(list);
-  add(action(program, 'get <resource> [id]', 'Read a single resource record.'), inputOption());
+  const get = action(program, 'get <resource> [id]', 'Read a single resource record.');
+  add(get, inputOption());
+  add(get, new Option('--source', 'Show a saved script’s source. Requires Execute permission.'));
   const update = action(program, 'update <resource> [id]', 'Update an existing resource record.');
   add(update, inputOption());
   addMetadataOptions(update);
@@ -547,11 +553,15 @@ export async function buildCliInput(
   identifier?: string
 ) {
   const descriptor = findCliAction(resource, action);
-  const { schema } = descriptor;
+  const scriptUpdate = descriptor.key === 'scripts.update' && args.positionals[0] === 'update';
+  const schema = scriptUpdate ? scriptUpdateInput : descriptor.schema;
   const options = args.values;
   if (options.input !== undefined) {
+    const aiRunner = resource.startsWith('ai-runner.');
     const mergeIdentifier =
-      resource.startsWith('ai-runner.') && identifier !== undefined && 'idField' in descriptor;
+      (aiRunner || scriptUpdate || descriptor.key === 'scripts.edit') &&
+      identifier !== undefined &&
+      'idField' in descriptor;
     if (
       (identifier !== undefined && !mergeIdentifier) ||
       options.filter ||
@@ -568,22 +578,23 @@ export async function buildCliInput(
     }
     try {
       const stream = options.input === '-' ? process.stdin : createReadStream(options.input);
-      const limit = 'inputLimit' in descriptor ? descriptor.inputLimit : CLI_INPUT_LIMIT;
+      const limit = scriptUpdate
+        ? scriptDefinitionInputLimit
+        : 'inputLimit' in descriptor
+          ? descriptor.inputLimit
+          : CLI_INPUT_LIMIT;
       const raw: unknown = JSON.parse(await readCliText(stream, limit));
       if (
-        resource.startsWith('ai-runner.') &&
+        (aiRunner || mergeIdentifier) &&
         typeof raw === 'object' &&
         raw !== null &&
         !Array.isArray(raw)
       ) {
-        if (
-          (mergeIdentifier && Object.hasOwn(raw, descriptor.idField)) ||
-          (options.idempotencyKey !== undefined && Object.hasOwn(raw, 'idempotencyKey'))
-        ) {
-          throw new CliError(
-            'INVALID_INPUT',
-            'Supply the identifier and idempotency key only once.'
-          );
+        if (mergeIdentifier && Object.hasOwn(raw, descriptor.idField)) {
+          throw new CliError('INVALID_INPUT', 'Supply the identifier only once.');
+        }
+        if (options.idempotencyKey !== undefined && Object.hasOwn(raw, 'idempotencyKey')) {
+          throw new CliError('INVALID_INPUT', 'Supply the idempotency key only once.');
         }
         const input = {
           ...raw,
@@ -591,8 +602,8 @@ export async function buildCliInput(
           ...(options.yes && { confirm: true }),
           ...(options.idempotencyKey !== undefined && { idempotencyKey: options.idempotencyKey }),
         };
-        parseCliInput(schema, input);
-        return input;
+        const parsed = parseCliInput(schema, input);
+        return aiRunner ? input : parsed;
       }
       return parseCliInput(schema, raw);
     } catch (error) {

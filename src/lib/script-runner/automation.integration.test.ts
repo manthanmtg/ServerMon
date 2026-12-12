@@ -16,6 +16,13 @@ import { POST as createScript } from '@/app/api/modules/script-runner/scripts/ro
 import { PUT as putSchedule } from '@/app/api/modules/script-runner/schedules/[id]/route';
 import { GET as readStorage } from '@/app/api/modules/script-runner/storage/route';
 import { PUT as putRetention } from '@/app/api/modules/script-runner/storage/[id]/route';
+import { scriptCreateInput, scriptEditInput } from '@/lib/cli/contract';
+import {
+  createCliScript,
+  deleteCliScript,
+  editCliScript,
+  getCliScriptSource,
+} from '@/lib/cli/script-runner';
 import User from '@/models/User';
 import {
   ScriptRunnerRun,
@@ -73,6 +80,51 @@ vi.mock('./systemd', async (original) => ({
   }),
   forgetUnit: async () => undefined,
 }));
+
+it.skipIf(!fixture.uri)('preserves saved script settings and secrets across CLI CRUD', async () => {
+  fixture.dbName = `script_runner_test_${randomUUID()}`;
+  vi.stubEnv('JWT_SECRET', 'script-runner-cli-fixture');
+  try {
+    await mongoose.connect(fixture.uri!, { dbName: fixture.dbName });
+    const draft = {
+      title: 'Daily report',
+      cwd: '/tmp',
+      language: 'python',
+      source: 'print(1)\n',
+      env: [{ key: 'REPORT_TOKEN', value: 'fixture-secret' }],
+      args: ['daily'],
+      attachments: [{ name: 'input.txt', content: 'YXR0YWNoZWQK' }],
+      timeoutSeconds: 90,
+    };
+    const { id } = await createCliScript(scriptCreateInput.parse(draft));
+    const original = await getCliScriptSource(id);
+    expect(original).toMatchObject({ id, title: draft.title, source: draft.source });
+    expect(original).not.toHaveProperty('env');
+    expect(original).not.toHaveProperty('environmentSeal');
+    const source = 'print(2)\n';
+    expect(await editCliScript(scriptEditInput.parse({ id, source }))).toEqual({
+      id,
+      updated: true,
+    });
+    expect(await getCliScriptSource(id)).toMatchObject({
+      source,
+      language: 'python',
+      args: draft.args,
+      cwd: draft.cwd,
+      timeoutSeconds: draft.timeoutSeconds,
+      attachments: draft.attachments,
+    });
+    const saved = await ScriptRunnerScript.findById(id).select('+environmentSeal').lean();
+    expect(openEnvironment(saved?.environmentSeal)).toEqual(draft.env);
+    expect(await ScriptRunnerRun.countDocuments({ scriptId: id })).toBe(0);
+    expect(await deleteCliScript(id)).toEqual({ id, deleted: true });
+    expect(await getCliScriptSource(id)).toBeNull();
+  } finally {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+    vi.unstubAllEnvs();
+  }
+});
 
 it.skipIf(!fixture.uri)(
   'queues an overdue script once, executes it, and prunes completed history and files',

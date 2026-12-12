@@ -37,7 +37,7 @@ and actions run only when you enter a suggested command. JSON errors expose sugg
 
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
-**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Running or rerunning scripts, deleting a saved script, stopping a script run, reading run output, rebooting the host, and app deploy, rollback, and delete operations require Execute.
+**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Managing script definitions, viewing script source or run output, running or stopping scripts, rebooting the host, and deploying, rolling back, or deleting apps require Execute.
 
 Use the same panel to check expiry and permissions, rotate a token, revoke access, or remove an expired or revoked entry. Rotating issues a replacement with the same lifetime and permissions. Rotation and revocation invalidate the previous credential on its next request. Tokens issued before permission selection retain their read access.
 
@@ -213,6 +213,26 @@ servermon --context prod update script-runner.scripts "$script_id" --title "Nigh
 servermon --context prod run script-runner.runs stop "$run_id"
 ```
 
+### Manage saved scripts
+
+Use a token with **Execute** to create scripts, read their source, change their execution settings, or delete them. The source command displays the code in the terminal. With `--format json`, it also returns settings such as the working directory, arguments, attachments, and linked variable IDs. Inline environment values stay private.
+
+```sh
+servermon --context prod create script-runner.scripts --input - <<'JSON'
+{"title":"Health check","language":"python","cwd":"/tmp","source":"print('ok')\n"}
+JSON
+
+servermon --context prod get script-runner.scripts "$script_id" --source
+
+servermon --context prod update script-runner.scripts "$script_id" --input - <<'JSON'
+{"source":"print('healthy')\n"}
+JSON
+
+servermon --context prod run script-runner.scripts delete "$script_id" -y
+```
+
+Use the ID returned by `create` or shown in the inventory. Create requires `title`, `source`, and an absolute server-side `cwd`. Updates apply only the fields you supply. For the full JSON schemas, run `servermon describe script-runner.scripts create --format json` or `servermon describe script-runner.scripts edit --format json`.
+
 ### Run output
 
 Reading captured run output requires a token with **Execute** — output is where scripts print secrets, tokens, and internal details. The command returns one page of timestamped entries with `status`, and `meta.nextCursor` to continue while more pages exist.
@@ -222,16 +242,15 @@ servermon --context prod run script-runner.runs output "$run_id" --format json
 servermon --context prod run script-runner.runs output "$run_id" --cursor 4096
 ```
 
-Expired logs report that they have been removed. Nothing here includes script source; view or edit scripts in the web UI.
+Expired logs report that they have been removed.
 
 ## Run scripts from the CLI
 
-Starting, rerunning, and deleting saved scripts queue work on the script worker exactly like the buttons in the web UI. They require a token with **Execute** and explicit confirmation with `-y` or `--yes`, including in automation. The command returns the queued run with its id, status, and launch details.
+Starting and rerunning saved scripts queue work on the script worker. These commands require a token with **Execute** and explicit confirmation with `-y` or `--yes`, including in automation. They return the queued run with its ID, status, and launch details.
 
 ```sh
 servermon --context prod run script-runner.scripts start "$script_id" -y
 servermon --context prod run script-runner.runs rerun "$run_id" -y
-servermon --context prod run script-runner.scripts delete "$script_id" -y
 ```
 
 Poll the run with Read access using `get script-runner.runs "$run_id" --format json` until `status` leaves the queued or running states. When the script worker is offline, the command exits with code 9 and nothing is queued. When the run id is already in use, the command exits with code 6.

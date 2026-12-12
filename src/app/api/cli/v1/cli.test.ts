@@ -10,6 +10,9 @@ const readers = vi.hoisted(() => ({ health: vi.fn(), list: vi.fn(), get: vi.fn()
 const scripts = vi.hoisted(() => ({
   list: vi.fn(),
   get: vi.fn(),
+  source: vi.fn(),
+  create: vi.fn(),
+  edit: vi.fn(),
   runs: vi.fn(),
   run: vi.fn(),
   status: vi.fn(),
@@ -103,6 +106,9 @@ vi.mock('@/lib/cli/host-inventory', () => ({
 vi.mock('@/lib/cli/script-runner', () => ({
   listCliScripts: scripts.list,
   getCliScript: scripts.get,
+  getCliScriptSource: scripts.source,
+  createCliScript: scripts.create,
+  editCliScript: scripts.edit,
   listCliScriptRuns: scripts.runs,
   getCliScriptRun: scripts.run,
   readCliRunnerStatus: scripts.status,
@@ -542,6 +548,57 @@ describe('CLI v1 API', () => {
     expect((await action('script-runner.scripts', 'run', '{}')).status).toBe(404);
     expect((await action('script-runner.runs', 'output', `{"id":"${id}"}`)).status).toBe(403);
     expect(scripts.start).not.toHaveBeenCalled();
+  });
+
+  it('gates script definitions behind Execute and validates create and partial edit inputs', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    const resource = 'script-runner.scripts';
+    const id = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const draft = { title: 'Health check', language: 'python', cwd: '/tmp', source: 'print(1)' };
+    const patch = { id, source: 'print(2)' };
+    const row = { name: 'Operator', expiresAt: new Date('2099-01-01') };
+    for (const permissions of [['read'], ['write']]) {
+      managedToken.mockReturnValue({ ...row, permissions });
+      expect((await action(resource, 'source', JSON.stringify({ id }))).status).toBe(403);
+      expect((await action(resource, 'create', JSON.stringify(draft))).status).toBe(403);
+      expect((await action(resource, 'edit', JSON.stringify(patch))).status).toBe(403);
+    }
+    expect(scripts.source).not.toHaveBeenCalled();
+    expect(scripts.create).not.toHaveBeenCalled();
+    expect(scripts.edit).not.toHaveBeenCalled();
+
+    managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    const catalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      catalog.data.resources.find(({ name }: { name: string }) => name === resource)
+    ).toMatchObject({
+      actions: expect.arrayContaining(
+        ['source', 'create', 'edit', 'delete'].map((name) =>
+          expect.objectContaining({ name, scope: 'execute' })
+        )
+      ),
+    });
+    expect(
+      (await action(resource, 'edit', JSON.stringify({ id, title: 'Metadata only' }))).status
+    ).toBe(400);
+    expect((await action(resource, 'edit', JSON.stringify({ id, source: '' }))).status).toBe(400);
+    expect(
+      (await action(resource, 'create', JSON.stringify({ ...draft, unexpected: true }))).status
+    ).toBe(400);
+    scripts.create.mockResolvedValue({ id, title: draft.title });
+    const created = await action(resource, 'create', JSON.stringify(draft));
+    expect(created.status).toBe(201);
+    expect((await created.json()).data).toEqual({ id, title: draft.title });
+    expect(scripts.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(draft));
+
+    scripts.edit.mockResolvedValue({ id, updated: true });
+    expect((await action(resource, 'edit', JSON.stringify(patch))).status).toBe(200);
+    expect(scripts.edit).toHaveBeenCalledExactlyOnceWith(patch);
+    scripts.source.mockResolvedValueOnce({ id, source: patch.source }).mockResolvedValueOnce(null);
+    const read = await action(resource, 'source', JSON.stringify({ id }));
+    expect(read.headers.get('cache-control')).toBe('private, no-store');
+    expect((await read.json()).data).toEqual(patch);
+    expect((await action(resource, 'source', JSON.stringify({ id }))).status).toBe(404);
   });
 
   it('organizes endpoint mutations and history under the RWX contract', async () => {

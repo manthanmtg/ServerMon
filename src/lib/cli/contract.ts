@@ -10,6 +10,7 @@ import {
   SCRIPT_LANGUAGES,
 } from '../../modules/script-runner/types';
 import { calendarTimePattern, isNamedTimeZone } from '../script-runner/calendar';
+import { scriptInput } from '../script-runner/schemas';
 import { aiRunnerResources } from './ai-runner-contract';
 import { fuzzyScore, rankFuzzyMatches } from './fuzzy';
 import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
@@ -17,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.10';
+export const CLI_CLIENT_VERSION = '0.1.11';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -190,6 +191,25 @@ export const scriptMetadataUpdateInput = z
     ({ title, folder }) => title !== undefined || folder !== undefined,
     'Provide a title or folder.'
   );
+export const scriptCreateInput = scriptInput.strict();
+export function hasScriptEditFields(input: object) {
+  return Object.keys(input).some((key) => !['id', 'title', 'folder'].includes(key));
+}
+
+export const scriptEditInput = scriptInput
+  .partial()
+  .extend({
+    id: uuid,
+    language: scriptInput.shape.language.removeDefault().optional(),
+    args: scriptInput.shape.args.removeDefault().optional(),
+    env: scriptInput.shape.env.removeDefault().optional(),
+    timeoutSeconds: scriptInput.shape.timeoutSeconds.removeDefault().optional(),
+  })
+  .strict()
+  .refine(hasScriptEditFields, 'Provide a script definition field to change.');
+export const scriptUpdateInput = z.union([scriptMetadataUpdateInput, scriptEditInput]);
+// Allow source, base64 attachments, and JSON escaping for a full script definition.
+export const scriptDefinitionInputLimit = 4 * 1024 * 1024;
 const scriptStartInput = z.strictObject({
   scriptId: uuid,
   confirm: z.literal(true).describe('Explicit confirmation to run this script'),
@@ -254,7 +274,7 @@ export const cliPermissionContract = {
     read: 'Observe host and service state. Never changes anything.',
     write: 'Modify stored records such as runner configuration and schedules.',
     execute:
-      'Queue, trigger, or stop host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, and reading captured run output or protected AI Runner details.',
+      'Queue, trigger, or stop host work, manage runnable script definitions, and read protected code, captured output, or AI Runner details.',
   },
   confirmation:
     'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, script-runner.scripts start/delete, script-runner.runs rerun, schedule removal, and AI Runner actions marked as requiring confirmation in discovery.',
@@ -678,7 +698,7 @@ const resources = [
   },
   {
     name: 'script-runner.scripts',
-    description: 'Saved Script Runner metadata',
+    description: 'Saved Script Runner records',
     actions: [
       {
         name: 'list',
@@ -697,6 +717,23 @@ const resources = [
         idField: 'id',
       },
       {
+        name: 'source',
+        key: 'scripts.source',
+        scope: 'execute',
+        description: 'Read the saved script source and execution settings',
+        schema: scriptItemInput,
+        idField: 'id',
+        usage: 'servermon get script-runner.scripts ID --source',
+      },
+      {
+        name: 'create',
+        key: 'scripts.create',
+        scope: 'execute',
+        description: 'Create a saved script from a JSON definition',
+        schema: scriptCreateInput,
+        inputLimit: scriptDefinitionInputLimit,
+      },
+      {
         name: 'schedule',
         key: 'scripts.schedule',
         scope: 'read',
@@ -711,6 +748,16 @@ const resources = [
         description: 'Update the title or folder of a saved script',
         schema: scriptMetadataUpdateInput,
         idField: 'id',
+      },
+      {
+        name: 'edit',
+        key: 'scripts.edit',
+        scope: 'execute',
+        description: 'Patch the source or execution settings of a saved script',
+        schema: scriptEditInput,
+        idField: 'id',
+        inputLimit: scriptDefinitionInputLimit,
+        usage: 'servermon update script-runner.scripts ID --input FILE',
       },
       {
         name: 'start',
@@ -863,6 +910,18 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   { usage: 'servermon modules', terms: ['modules', 'resources'] },
   { usage: 'servermon tui', terms: ['tui', 'dashboard'] },
   { usage: 'servermon describe RESOURCE [ACTION]', terms: ['describe'] },
+  {
+    usage: 'servermon get script-runner.scripts ID --source',
+    terms: ['script source', 'show script', 'view script', 'get scripts source'],
+  },
+  {
+    usage: 'servermon create script-runner.scripts --input FILE',
+    terms: ['create script', 'add script', 'new script'],
+  },
+  {
+    usage: 'servermon update script-runner.scripts ID --input FILE',
+    terms: ['edit script', 'update script source', 'replace script'],
+  },
   { usage: 'servermon update-self [--check]', terms: ['update-self', 'self-update', 'upgrade'] },
   {
     usage: 'servermon updates status [TARGET]',

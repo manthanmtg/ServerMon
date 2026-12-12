@@ -10,6 +10,10 @@ import { RUN_STATUSES, SCRIPT_LANGUAGES } from '@/modules/script-runner/types';
 import { enqueueRun, RunQueueError } from '@/lib/script-runner/queue';
 import { applyScriptSchedule } from '@/lib/script-runner/schedules';
 import { readOutput } from '@/lib/script-runner/output';
+import { createSavedScript, patchSavedScript } from '@/lib/script-runner/scripts';
+import { EnvironmentKeyError } from '@/lib/script-runner/environment';
+import { LinkedVariableError } from '@/lib/script-runner/variables';
+import { PythonEnvironmentError } from '@/lib/python-environments/requirements';
 import {
   findRun,
   findScript,
@@ -27,6 +31,8 @@ import {
 import type { ScheduleTiming } from '@/modules/script-runner/types';
 import type {
   savedScriptListInput,
+  scriptCreateInput,
+  scriptEditInput,
   scriptMetadataUpdateInput,
   scriptRunListInput,
 } from './contract';
@@ -123,6 +129,59 @@ export async function getCliScript(id: string) {
   await connectDB();
   const row = await findScript(id).select(scriptFields).maxTimeMS(5000).lean();
   return row ? scriptMetadata(row) : null;
+}
+
+export async function getCliScriptSource(id: string) {
+  await connectDB();
+  const row = await findScript(id)
+    .select(`${scriptFields} cwd args timeoutSeconds envVarIds envGroupIds pythonEnvironmentId`)
+    .select('+source +attachments')
+    .maxTimeMS(5000)
+    .lean();
+  if (!row) return null;
+  return {
+    ...scriptMetadata(row),
+    source: row.source,
+    cwd: row.cwd,
+    args: row.args,
+    timeoutSeconds: row.timeoutSeconds,
+    attachments: row.attachments ?? [],
+    envVarIds: row.envVarIds ?? [],
+    envGroupIds: row.envGroupIds ?? [],
+    pythonEnvironmentId: row.pythonEnvironmentId ?? null,
+  };
+}
+
+function scriptMutationFailure(error: unknown): never {
+  if (error instanceof EnvironmentKeyError) throw new CliError('TRANSPORT_ERROR', error.message);
+  if (error instanceof LinkedVariableError || error instanceof PythonEnvironmentError) {
+    const code = error.status === 409 ? 'CONFLICT' : 'INVALID_INPUT';
+    throw new CliError(code, error.message);
+  }
+  if (error instanceof z.ZodError) {
+    throw new CliError('INVALID_INPUT', 'The combined script environment is invalid.');
+  }
+  throw error;
+}
+
+export async function createCliScript(draft: z.output<typeof scriptCreateInput>) {
+  await connectDB();
+  try {
+    const { id, title, folder, language, updatedAt } = await createSavedScript(draft);
+    return { id, title, folder: folder ?? null, language, updatedAt };
+  } catch (error) {
+    scriptMutationFailure(error);
+  }
+}
+
+export async function editCliScript({ id, ...draft }: z.output<typeof scriptEditInput>) {
+  await connectDB();
+  try {
+    const script = await patchSavedScript(id, draft);
+    return script ? { id, updated: true } : null;
+  } catch (error) {
+    scriptMutationFailure(error);
+  }
 }
 
 export async function readCliRunnerStatus() {

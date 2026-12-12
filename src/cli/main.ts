@@ -9,6 +9,7 @@ import {
   assertCliResource,
   findCliAction,
   getCliResourceSuggestions,
+  hasScriptEditFields,
 } from '../lib/cli/contract';
 import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 import {
@@ -31,7 +32,7 @@ import {
 import { runBrowserLogin } from './browser-login';
 import { runDeviceLogin } from './device-login';
 import { resolveLoginServer } from './login-helpers';
-import { escapeText, renderResult } from './terminal';
+import { escapeMultilineText, escapeText, renderResult } from './terminal';
 import { runUpdateSelf } from './update';
 import {
   describeRunnerResources,
@@ -47,6 +48,14 @@ function localMeta(requestId: string = randomUUID()) {
 
 function localResult(data: unknown) {
   return { success: true as const, data, meta: localMeta() };
+}
+
+function isScriptSourceRequest(args: CliArgs) {
+  const [command, resource, action] = args.positionals;
+  return (
+    resource === 'script-runner.scripts' &&
+    ((command === 'get' && args.values.source) || (command === 'run' && action === 'source'))
+  );
 }
 
 const record = z.record(z.string(), z.unknown());
@@ -231,7 +240,7 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'get':
     case 'update':
     case 'run': {
-      const action = command === 'run' ? third : command;
+      const action = command === 'run' ? third : isScriptSourceRequest(args) ? 'source' : command;
       const identifier = command === 'get' || command === 'update' ? third : fourth;
       const extraTokens = [third, fourth].filter((value): value is string => Boolean(value));
       assertCliResource(resource, command, extraTokens);
@@ -246,6 +255,13 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'script-runner.scripts' && action === 'update') {
         checkOptions(args, ['input', 'title', 'folder']);
+      } else if (resource === 'script-runner.scripts' && action === 'edit') {
+        checkOptions(args, ['input']);
+        if (args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide changes as --input FILE or --input -.');
+        }
+      } else if (isScriptSourceRequest(args)) {
+        checkOptions(args, ['input', 'source']);
       } else if (resource === 'script-runner.runs' && action === 'output') {
         checkOptions(args, ['cursor']);
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
@@ -277,8 +293,16 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, action === 'list' ? ['input', 'filter', 'limit', 'cursor'] : ['input']);
       }
       const input = await buildCliInput(args, resource, action, identifier);
+      const endpointAction =
+        command === 'update' &&
+        resource === 'script-runner.scripts' &&
+        typeof input === 'object' &&
+        input !== null &&
+        hasScriptEditFields(input)
+          ? 'edit'
+          : action;
       const credentials = await resolveCredentials(args.values.context);
-      return cliRequest(credentials, '/resources/' + resource + '/' + action, input);
+      return cliRequest(credentials, '/resources/' + resource + '/' + endpointAction, input);
     }
     default:
       return invalidCommand();
@@ -337,6 +361,10 @@ async function main(argv: string[]) {
     const result = await execute(args, machine);
     if (machine) {
       process.stdout.write(JSON.stringify(result) + '\n');
+    } else if (isScriptSourceRequest(args)) {
+      const { source } = z.object({ source: z.string() }).parse(result.data);
+      const output = escapeMultilineText(source, { preserveTabs: true });
+      process.stdout.write(output.endsWith('\n') ? output : output + '\n');
     } else if (args.positionals[0] === 'updates') {
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'

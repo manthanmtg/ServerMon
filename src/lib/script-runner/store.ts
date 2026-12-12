@@ -249,10 +249,7 @@ export function findScript(id: string) {
   return ScriptRunnerScript.findOne({ _id: id, host: runnerHost });
 }
 
-export function storedDraft({
-  env,
-  ...draft
-}: Omit<ScriptDraft, 'language' | 'env'> & Partial<Pick<ScriptDraft, 'language' | 'env'>>) {
+export function storedDraft({ env, ...draft }: Partial<ScriptDraft>) {
   return env === undefined ? draft : { ...draft, environmentSeal: sealEnvironment(env) };
 }
 
