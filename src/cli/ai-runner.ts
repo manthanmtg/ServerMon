@@ -11,11 +11,50 @@ import { CliError, findCliAction, parseCliInput } from '../lib/cli/contract';
 import { buildCliInput, checkOptions, readCliBytes, type CliArgs } from './arguments';
 import { cliRequest, type CliCatalog } from './client';
 import { resolveCredentials } from './contexts';
-import { escapeText } from './terminal';
+import { escapeText, renderResult } from './terminal';
 
 const runResource = 'ai-runner.runs';
 const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
+const bundleResource = 'ai-runner.bundle';
+const inputRequiredActions = new Set([
+  'create',
+  'update',
+  'validate',
+  'detect-git',
+  'bulk-update',
+  'launch',
+  'preview',
+  'import',
+]);
+const bundleResourceLabels: Record<string, string> = {
+  settings: 'Settings',
+  profiles: 'Profiles',
+  workspaces: 'Workspaces',
+  prompts: 'Prompts',
+  promptTemplates: 'Prompt Templates',
+  schedules: 'Schedules',
+};
+const bundlePreviewSchema = z.object({
+  valid: z.boolean(),
+  resources: z.record(
+    z.string(),
+    z.object({
+      incoming: z.number(),
+      conflicts: z.number(),
+    })
+  ),
+  conflicts: z.array(
+    z.object({
+      resource: z.string(),
+      key: z.string(),
+      label: z.string(),
+      existingId: z.string().optional(),
+      incomingSummary: z.string(),
+    })
+  ),
+  missingReferences: z.array(z.string()),
+});
 const pollInterval = 1000;
 const runInProgress = ['queued', 'running', 'retrying'];
 const statusSchema = z.object({ status: z.string() }).loose();
@@ -65,7 +104,17 @@ export function describeRunnerResources(resources: CliCatalog['resources']) {
               workspaceId: 'WORKSPACE_ID',
               content: 'Summarize the test results.',
             }
-          : undefined;
+          : name === bundleResource && action.name === 'preview'
+            ? {
+                bundle: {
+                  kind: 'servermon.ai-runner.bundle',
+                  version: 1,
+                  exportedAt: '2026-01-01T00:00:00.000Z',
+                  resources: { profiles: [] },
+                },
+                selectedResources: ['profiles'],
+              }
+            : undefined;
       return {
         ...action,
         usage: 'servermon ' + command + id + flags,
@@ -182,10 +231,84 @@ export async function invokeAiRunner(
     }
     input = parseCliInput(descriptor.schema, { files: await readUploads(args.values.file) });
   } else {
+    if (
+      args.values.input === undefined &&
+      (inputRequiredActions.has(action) || descriptor.key === 'ai.runs.start')
+    ) {
+      const direct = ['list', 'get', 'create', 'update'].includes(action);
+      const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
+      const id = 'idField' in descriptor ? ' ID' : '';
+      const confirm = 'confirmation' in descriptor ? ' -y' : '';
+      throw new CliError('INVALID_INPUT', 'Provide the JSON input as --input FILE or --input -.', [
+        'servermon ' + command + id + ' --input FILE' + confirm,
+      ]);
+    }
     input = await buildCliInput(args, resource, action, identifier);
   }
   const credentials = await resolveCredentials(args.values.context);
   return cliRequest(credentials, '/resources/' + resource + '/' + action, input);
+}
+
+export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: number): string {
+  const [command, resource, third] = args.positionals;
+  const action = command === 'run' ? third : command;
+  if (resource === bundleResource && action === 'preview') {
+    const parsed = bundlePreviewSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const preview = parsed.data;
+    const totalIncoming = Object.values(preview.resources).reduce(
+      (sum, counts) => sum + counts.incoming,
+      0
+    );
+    const resourceRows = Object.entries(preview.resources)
+      .filter(([, counts]) => counts.incoming > 0 || counts.conflicts > 0)
+      .map(([key, counts]) => ({
+        resource: bundleResourceLabels[key] ?? key,
+        incoming: counts.incoming,
+        new: Math.max(0, counts.incoming - counts.conflicts),
+        conflicts: counts.conflicts,
+      }));
+    const sections: string[] = [
+      renderResult(
+        {
+          status: preview.valid ? 'Ready to import' : 'Missing references',
+          incoming: totalIncoming,
+          conflicts: preview.conflicts.length,
+          missingReferences: preview.missingReferences.length,
+        },
+        columns
+      ).trimEnd(),
+      resourceRows.length > 0
+        ? 'Resources:\n' + renderResult(resourceRows, columns).trimEnd()
+        : 'Resources: None selected',
+      preview.conflicts.length > 0
+        ? 'Conflicts:\n' +
+          renderResult(
+            preview.conflicts.map((conflict) => ({
+              resource: bundleResourceLabels[conflict.resource] ?? conflict.resource,
+              target:
+                conflict.label === conflict.key
+                  ? conflict.label
+                  : `${conflict.label} (${conflict.key})`,
+              existing: conflict.existingId ?? '—',
+              summary: conflict.incomingSummary,
+            })),
+            columns
+          ).trimEnd()
+        : 'Conflicts: None',
+    ];
+    if (preview.missingReferences.length > 0) {
+      sections.push(
+        'Missing references:\n' +
+          renderResult(
+            preview.missingReferences.map((issue) => ({ issue })),
+            columns
+          ).trimEnd()
+      );
+    }
+    return sections.join('\n\n') + '\n';
+  }
+  return renderResult(data, columns);
 }
 
 export async function followAiRunnerOutput(args: CliArgs, machine: boolean) {

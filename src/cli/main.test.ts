@@ -302,6 +302,57 @@ describe('servermon executable', () => {
     );
     expect(output.exit, output.stderr).toBe(0);
     expect(JSON.parse(output.stdout).data.input).toEqual({ id, stream: 'stderr', cursor: 'abc' });
+
+    const missingPreviewInput = await cli(['run', 'ai-runner.bundle', 'preview'], '', env);
+    expect(missingPreviewInput.exit).toBe(2);
+    expect(JSON.parse(missingPreviewInput.stderr).error.fields).toContain(
+      'servermon run ai-runner.bundle preview --input FILE'
+    );
+  });
+
+  it('renders ai-runner.bundle preview cleanly in table mode while keeping json intact', async () => {
+    const payload = {
+      valid: true,
+      resources: {
+        settings: { incoming: 0, conflicts: 0 },
+        profiles: { incoming: 1, conflicts: 0 },
+        workspaces: { incoming: 0, conflicts: 0 },
+        prompts: { incoming: 0, conflicts: 0 },
+        promptTemplates: { incoming: 0, conflicts: 0 },
+        schedules: { incoming: 0, conflicts: 0 },
+      },
+      conflicts: [],
+      missingReferences: [],
+    };
+    const origin = await instance('ai-runner-preview', token, () => payload);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+    const input = JSON.stringify({
+      bundle: {
+        kind: 'servermon.ai-runner.bundle',
+        version: 1,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        resources: { profiles: [] },
+      },
+      selectedResources: ['profiles'],
+    });
+
+    const table = await cli(
+      ['run', 'ai-runner.bundle', 'preview', '--input', '-', '--format=table'],
+      input,
+      env
+    );
+    expect(table.exit, table.stderr).toBe(0);
+    expect(table.stdout).toContain('Ready to import');
+    expect(table.stdout).toContain('Profiles');
+    expect(table.stdout).toContain('Conflicts: None');
+
+    const json = await cli(
+      ['run', 'ai-runner.bundle', 'preview', '--input', '-', '--format=json'],
+      input,
+      env
+    );
+    expect(json.exit, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).data).toEqual(payload);
   });
 
   it('waits for AI Runner completion and follows output through its resume cursor', async () => {
