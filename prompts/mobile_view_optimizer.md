@@ -30,6 +30,7 @@ Encourage the mobile layout and interaction patterns established by the AI Runne
 ### 1. Navigation & URL State
 
 - Below the desktop sidebar breakpoint (`lg`), avoid wide horizontal multi-tab rails that push tabs offscreen. Prefer a compact bottom navigation bar (up to 4 primary destinations, with a **More** sheet for secondary sections) plus bottom clearance and `env(safe-area-inset-bottom)` padding.
+- Verify that fixed bottom bars never cover bottom-most buttons, pagination, or form actions: ensure the page/scroll container reserves enough bottom clearance (`calc(5.5rem + env(safe-area-inset-bottom))`), and watch out for unlayered module CSS (`padding`, `padding-bottom`, `padding-block-end`) overriding Tailwind utility classes like `pb-24`.
 - Keep a single active content panel and one instance of data hooks; preserve the existing desktop navigation.
 - Use URL query parameters (e.g., `?tab=`, `?run=`, `?section=`) as the source of truth for active sections and detail views so browser Back/Forward works and unrelated query params are preserved.
 - Programmatically indicate the current destination and label sheets/menus with the shared dialog primitives.
