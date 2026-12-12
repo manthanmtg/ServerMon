@@ -9,6 +9,7 @@ import { deriveNodeStatus, deriveNodeTransition, lastSeenLabel } from '@/lib/fle
 import { cn } from '@/lib/utils';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { useToast } from '@/components/ui/toast';
+import { asTunnelStatus } from '@/lib/fleet/enums';
 
 export interface NodeCardData {
   _id: string;
@@ -55,7 +56,7 @@ export const NodeCard = memo(function NodeCard({
 
   const status = deriveNodeStatus({
     lastSeen: node.lastSeen ? new Date(node.lastSeen) : undefined,
-    tunnelStatus: node.tunnelStatus as never,
+    tunnelStatus: asTunnelStatus(node.tunnelStatus),
     maintenanceEnabled: node.maintenance?.enabled,
     unpaired: !node.pairingVerifiedAt,
     now,
@@ -63,7 +64,7 @@ export const NodeCard = memo(function NodeCard({
   const transition = deriveNodeTransition({
     lastBootAt: node.lastBootAt ? new Date(node.lastBootAt) : undefined,
     lastSeen: node.lastSeen ? new Date(node.lastSeen) : undefined,
-    tunnelStatus: node.tunnelStatus as never,
+    tunnelStatus: asTunnelStatus(node.tunnelStatus),
     proxyRules: node.proxyRules,
     now,
   });

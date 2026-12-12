@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, memo } from 'react';
 import { deriveNodeStatus } from '@/lib/fleet/status';
 import { useFleetStream } from '../lib/useFleetStream';
-import { type ServiceState } from '@/lib/fleet/enums';
+import { type ServiceState, asTunnelStatus } from '@/lib/fleet/enums';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 
 interface RawNode {
@@ -63,7 +63,7 @@ export const FleetStatsBanner = memo(function FleetStatsBanner({
 
             const s = deriveNodeStatus({
               lastSeen: lastSeen ? new Date(lastSeen) : undefined,
-              tunnelStatus: tunnelStatus as never,
+              tunnelStatus: asTunnelStatus(tunnelStatus),
               maintenanceEnabled,
               unpaired: !pairingVerifiedAt,
               now,
