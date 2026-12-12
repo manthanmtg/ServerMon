@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ServerCog } from 'lucide-react';
 import { deriveNodeStatus } from '@/lib/fleet/status';
-import type { NodeStatus } from '@/lib/fleet/enums';
+import { asTunnelStatus, type NodeStatus } from '@/lib/fleet/enums';
 
 interface NodeSummary {
   _id: string;
@@ -52,7 +52,7 @@ export default function FleetWidget() {
           n.computedStatus ??
           deriveNodeStatus({
             lastSeen: n.lastSeen ? new Date(n.lastSeen) : undefined,
-            tunnelStatus: n.tunnelStatus as never,
+            tunnelStatus: asTunnelStatus(n.tunnelStatus),
             maintenanceEnabled: n.maintenance?.enabled,
             unpaired: !n.pairingVerifiedAt,
             now,

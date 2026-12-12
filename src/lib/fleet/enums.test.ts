@@ -6,6 +6,7 @@ import {
   PROXY_STATUSES,
   PUBLIC_ROUTE_STATUSES,
   SERVICE_STATES,
+  asTunnelStatus,
 } from './enums';
 
 describe('fleet enums', () => {
@@ -65,5 +66,15 @@ describe('fleet enums', () => {
       'reconnecting_tunnel',
       'restoring_proxies',
     ]);
+  });
+  it('coerces known tunnel statuses and rejects unknown values', () => {
+    expect(asTunnelStatus('connected')).toBe('connected');
+    expect(asTunnelStatus('auth_failed')).toBe('auth_failed');
+    expect(asTunnelStatus('unsupported_config')).toBe('unsupported_config');
+    expect(TUNNEL_STATUSES.every((status) => asTunnelStatus(status) === status)).toBe(true);
+    expect(asTunnelStatus('definitely-not-a-status')).toBeUndefined();
+    expect(asTunnelStatus(undefined)).toBeUndefined();
+    expect(asTunnelStatus(null)).toBeUndefined();
+    expect(asTunnelStatus(42)).toBeUndefined();
   });
 });
