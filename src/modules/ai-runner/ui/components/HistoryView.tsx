@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useState, type MutableRefObject } from 'react';
 import { ChevronRight, ListFilter, RefreshCcw, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,8 +46,30 @@ interface HistoryViewProps {
   promptMap: Record<string, { name: string }>;
 }
 
+function isLiveRunStatus(status: AIRunnerRunDTO['status']): boolean {
+  return status === 'running' || status === 'queued' || status === 'retrying';
+}
+
+function formatRunDuration(run: AIRunnerRunDTO, now: number): string {
+  if (run.durationSeconds !== undefined && run.durationSeconds > 0) {
+    return formatDuration(run.durationSeconds);
+  }
+  if (isLiveRunStatus(run.status)) {
+    const startIso = run.startedAt ?? run.queuedAt;
+    if (startIso) {
+      const startMs = new Date(startIso).getTime();
+      if (Number.isFinite(startMs)) {
+        const seconds = Math.max(0, Math.floor((now - startMs) / 1000));
+        return seconds === 0 ? '0s' : formatDuration(seconds);
+      }
+    }
+  }
+  return formatDuration(run.durationSeconds);
+}
+
 interface HistoryRunRowProps {
   run: AIRunnerRunDTO;
+  now: number;
   isSelected: boolean;
   isFocused: boolean;
   profileMap: Record<string, AIRunnerProfileDTO>;
@@ -63,6 +85,7 @@ interface HistoryRunRowProps {
 
 const HistoryRunRow = memo(function HistoryRunRow({
   run,
+  now,
   isSelected,
   isFocused,
   profileMap,
@@ -127,7 +150,7 @@ const HistoryRunRow = memo(function HistoryRunRow({
           </p>
         </div>
       </td>
-      <td className="px-4 py-3 align-top">{formatDuration(run.durationSeconds)}</td>
+      <td className="px-4 py-3 align-top tabular-nums">{formatRunDuration(run, now)}</td>
       <td className="px-4 py-3 align-top">{run.exitCode === undefined ? '—' : run.exitCode}</td>
       <td className="px-4 py-3 align-top">
         <div className="text-xs text-muted-foreground">
@@ -167,6 +190,14 @@ export function HistoryView({
 }: HistoryViewProps) {
   const mobile = useRunnerMobile();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const hasActiveRun = filteredHistoryRuns.some((run) => isLiveRunStatus(run.status));
+
+  useEffect(() => {
+    if (!hasActiveRun) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [hasActiveRun]);
   const filterCount = [
     historyStatusFilter,
     historyTriggerFilter,
@@ -323,10 +354,10 @@ export function HistoryView({
             <span className="flex items-center gap-1.5">
               <span className="flex flex-col items-end gap-1.5">
                 <Badge variant={getRunStatusVariant(run.status)}>{run.status}</Badge>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {run.status === 'failed' && run.exitCode !== undefined
                     ? `Exit ${run.exitCode}`
-                    : formatDuration(run.durationSeconds)}
+                    : formatRunDuration(run, now)}
                 </span>
               </span>
               <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -391,6 +422,7 @@ export function HistoryView({
                   <HistoryRunRow
                     key={run._id}
                     run={run}
+                    now={now}
                     isSelected={selectedRun?._id === run._id}
                     isFocused={focusedHistoryRunId === run._id}
                     profileMap={profileMap}

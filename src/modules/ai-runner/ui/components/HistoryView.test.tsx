@@ -1,5 +1,5 @@
 import type { MutableRefObject } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryView } from './HistoryView';
 import type { AIRunnerProfileDTO, AIRunnerRunDTO } from '../../types';
@@ -94,5 +94,59 @@ describe('HistoryView', () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(openRunDetail).toHaveBeenCalledWith(run);
+  });
+
+  it('ticks running duration every second for active runs', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-26T10:00:05Z'));
+
+    const activeRun: AIRunnerRunDTO = {
+      ...run,
+      _id: 'run-live',
+      promptContent: 'Running deployment',
+      status: 'running',
+      exitCode: undefined,
+      durationSeconds: undefined,
+      queuedAt: '2026-04-26T10:00:00Z',
+      startedAt: '2026-04-26T10:00:00Z',
+    };
+
+    render(
+      <HistoryView
+        runSearch=""
+        setRunSearch={vi.fn()}
+        historyStatusFilter="all"
+        setHistoryStatusFilter={vi.fn()}
+        historyTriggerFilter="all"
+        setHistoryTriggerFilter={vi.fn()}
+        historyProfileFilter="all"
+        setHistoryProfileFilter={vi.fn()}
+        historyScheduleFilter="all"
+        setHistoryScheduleFilter={vi.fn()}
+        profiles={[]}
+        profileMap={{}}
+        schedules={[]}
+        filteredHistoryRuns={[activeRun]}
+        historyRowRefs={{ current: {} }}
+        openRunDetail={vi.fn()}
+        selectedRun={null}
+        focusedHistoryRunId={null}
+        loadAll={vi.fn(async () => {})}
+        isActionPending={() => false}
+        runExclusiveAction={vi.fn(async () => {})}
+        getRunDisplayName={() => 'Live run'}
+        getRunContextLabel={() => 'Manual'}
+        promptMap={{}}
+      />
+    );
+
+    expect(screen.getByText('5s')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(screen.getByText('7s')).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });
