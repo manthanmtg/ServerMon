@@ -154,6 +154,8 @@ Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 | `AI_RUNNER_MAX_WORKERS`               | No       | Max concurrent AI Runner workers                                                   |
 | `SERVERMON_INSTALL_MODE`              | No       | `hub` or `agent` installation mode                                                 |
 | `SERVERMON_BRANDING_MOCK`             | No       | Set to `1` to return default branding without MongoDB                              |
+| `SERVERMON_CHROMIUM_PATH`             | No       | Path to Chromium or Chrome executable for the Browser module                       |
+| `SERVERMON_BROWSER_USER`              | No       | Unprivileged Linux user for Browser module sessions when root (default: `nobody`)  |
 
 ---
 
@@ -175,10 +177,12 @@ Concise map of major directories, commands, and key files. Update this section w
 - `pnpm build` — Next.js production build (`NODE_OPTIONS` enabled)
 - `pnpm start` — run production server
 - `pnpm apps:worker` — run the separately supervised Apps deployment worker
+- `pnpm scripts:worker` — run the separately supervised Script Runner and Python Environments worker
 - `pnpm lint` — ESLint over `src/`
 - `pnpm lint:fix` — ESLint fix over `src/`
 - `pnpm typecheck` — `tsc --noEmit` (`NODE_OPTIONS` enabled)
 - `pnpm clean` — Remove `.next` and `tsconfig.tsbuildinfo`
+- `pnpm cli:build` — build the shipped CLI bundle and checksum under `public/cli/`
 - `pnpm check:release-contract` — validate required release artifact contracts
 - `pnpm release` — create and tag a new SemVer release (patch, minor, major)
 - `pnpm test` — Vitest unit/integration
@@ -229,8 +233,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ## `src/` Layout
 
-- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, self-service, services, terminal, updates, users, waha, security/system health, etc.)
-- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, security, self-service, services, updates, users, waha)
+- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
+- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)
 - `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
@@ -260,7 +264,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/endpoints/` — executors for custom API logic (scripts, webhooks, logic handlers)
 - `src/lib/certificates/`, `src/lib/ports/`, `src/lib/memory/`, `src/lib/security/` — service-layer logic for certificates, ports, memory monitoring, and security management
 - `src/models/` — Mongoose schemas
-- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, certificates, crons, disk, firewall, health, nginx, network, hardware, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
+- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, nginx, network, hardware, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
 - `src/modules/apps/ui/components/AppsOperationLogsDialog.tsx` — expanded live and historical Apps operation log viewer
 - `src/models/NetworkSpeedtestResult.ts`, `src/models/NetworkSpeedtestSettings.ts`, `src/models/NetworkAlert.ts`, `src/models/NetworkStatAggregate.ts` — persisted Network module data
 - `src/models/CustomEndpoint.ts`, `src/models/EndpointExecutionLog.ts` — persisted endpoint configuration and execution history
@@ -273,6 +277,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/proxy.ts`, `src/proxy.test.ts` — reverse proxy helper + tests
 - `src/test/` — shared test setup
 - `src/types/` — ambient TypeScript types
+- `src/workers/` — standalone background worker entrypoints (`apps-worker.ts`, `script-runner-worker.ts`)
 
 ### Fleet Management
 
@@ -369,13 +374,14 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/ai-agents/` — AI Agent session monitoring, kill signals, and tool execution history
 - `src/app/api/modules/ai-runner/` — AI Runner routes for prompts, prompt templates, prompt attachments, profiles (including validation, lock, and test actions), workspaces, schedules (including bulk update), AutoFlows (including start/cancel actions), runs, logs/stream, settings, bundle import/export, directories, and direct run dispatch
 - `src/modules/env-vars/` — EnvVars module definition and UI for managing host-level environment variables (stateless, bypassing MongoDB)
+- `src/cli/ai-runner.ts`, `src/lib/cli/ai-runner.ts`, `src/lib/cli/ai-runner-contract.ts`, `src/lib/cli/ai-runner-output.ts` — AI Runner CLI subcommands, action schemas, and output formatters
 - `docs/ai-runner-module.md` — technical architecture for automation runner
 
 ### Script Runner
 
 - `src/lib/script-runner/` — shared run queue, Linux worker, interval and calendar scheduling, storage accounting, and log and history pruning
 - `src/models/ScriptRunner.ts` — saved scripts with schedule state, run snapshots, variables, variable groups, and worker settings
-- `src/app/api/modules/script-runner/` and `src/modules/script-runner/` — administrator-only script, schedule, run, variable, variable group, and settings endpoints and views
+- `src/app/scripts/`, `src/app/api/modules/script-runner/`, `src/modules/script-runner/`, and `src/workers/script-runner-worker.ts` — administrator-only script, schedule, run, variable, variable group, and settings endpoints, views, and worker entrypoint
 - `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, saved-script start/delete, rerun, run output, metadata and schedule updates, and stop requests
 - `src/lib/cli/apps.ts` — CLI app operations: deploy, rollback, and delete queuing with CLI audit identity, plus operation status reads
 - `src/lib/cli/module-inventory.ts`, `src/lib/cli/host-inventory.ts` — scoped CLI reads for apps (with release history), endpoints, Python environments, disk, and processes
@@ -417,4 +423,3 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/users/`, `src/app/api/modules/updates/`, `src/app/api/settings/` — API routes for users, system updates, and global settings (branding, quick-access)
 - `src/lib/passkey-utils.ts`, `src/lib/auth-utils.ts` — Utility functions for WebAuthn passkey registration/authentication and general JWT/session auth logic
 - `src/lib/analytics.ts` — Internal analytics event tracking and persistence logic
-  — Internal analytics event tracking and persistence logic
