@@ -31,19 +31,48 @@ You are an autonomous improvement agent for the ServerMon project. Your job is t
 
 ### 1. Select a Prompt
 
-- Identify and pick one **at random** from prompts that are safe for autonomous execution. `prompts_optimizer.md` should run rarely, about 1 in 25 runs, because it maintains the prompt suite itself:
+- Pick one eligible prompt using **weighted, anti-starvation selection** with a short recency cooldown:
+  - `prompts_optimizer.md` still runs rarely (~1 in 25 runs) via the maintenance branch.
+  - Eligible prompts use `weight` from `prompts/prompts_metadata.json` (default `1.0`; lower-frequency maintenance/high-no-op prompts use lower weights such as `0.4`–`0.6`).
+  - Exclude the 3 most recently selected prompts (`lastSelectedAt` descending) when more than 3 candidates exist so no prompt runs back-to-back.
+  - Weight each remaining candidate by `weight / (totalSelected / weight + 10)` so under-run prompts catch up smoothly without starving or spamming any single prompt:
 
 ```bash
+pick_prompt() {
+  node -e '
+    const fs = require("fs");
+    const metadata = JSON.parse(fs.readFileSync("prompts/prompts_metadata.json", "utf8"));
+    const all = Object.values(metadata.prompts)
+      .filter((p) => p.enabled && p.autonomousSafe && p.file !== "prompts_optimizer.md" && p.file !== "module_generator_prompt.md" && p.category !== "selector" && fs.existsSync(`prompts/${p.file}`));
+    if (all.length === 0) { console.error("No eligible prompts found in prompts/prompts_metadata.json."); process.exit(1); }
+    const byRecent = [...all].sort((a, b) => String(b.lastSelectedAt || "").localeCompare(String(a.lastSelectedAt || "")));
+    const cooldown = all.length > 3 ? new Set(byRecent.slice(0, 3).map((p) => p.file)) : new Set();
+    const pool = all.filter((p) => !cooldown.has(p.file));
+    const scored = pool.map((p) => {
+      const w = typeof p.weight === "number" && p.weight > 0 ? p.weight : 1;
+      const score = w / ((p.totalSelected || 0) / w + 10);
+      return { file: `prompts/${p.file}`, score };
+    });
+    const total = scored.reduce((sum, item) => sum + item.score, 0);
+    let r = Math.random() * total;
+    for (const item of scored) {
+      r -= item.score;
+      if (r <= 0) { console.log(item.file); process.exit(0); }
+    }
+    console.log(scored[scored.length - 1].file);
+  '
+}
+
 if [ "$((RANDOM % 25))" -eq 0 ]; then
   node -e 'const fs=require("fs"); const metadata=JSON.parse(fs.readFileSync("prompts/prompts_metadata.json","utf8")); const optimizer=Object.values(metadata.prompts).find((prompt)=>prompt.file==="prompts_optimizer.md"); process.exit(!(optimizer&&optimizer.enabled&&optimizer.autonomousSafe));'
   optimizer_exit_code=$?
   if [ $optimizer_exit_code -eq 0 ]; then
     printf '%s\n' prompts/prompts_optimizer.md
   else
-    node -e 'const fs=require("fs"); const metadata=JSON.parse(fs.readFileSync("prompts/prompts_metadata.json","utf8")); const candidates=Object.values(metadata.prompts).filter((prompt)=>prompt.enabled&&prompt.autonomousSafe&&prompt.file!=="prompts_optimizer.md"&&prompt.file!=="module_generator_prompt.md"&&prompt.category!=="selector").map((prompt)=>`prompts/${prompt.file}`).filter((p)=>fs.existsSync(p)).sort(); if(candidates.length===0){console.error("No eligible prompts found in prompts/prompts_metadata.json."); process.exit(1);} console.log(candidates[Math.floor(Math.random()*candidates.length)]);'
+    pick_prompt
   fi
 else
-  node -e 'const fs=require("fs"); const metadata=JSON.parse(fs.readFileSync("prompts/prompts_metadata.json","utf8")); const candidates=Object.values(metadata.prompts).filter((prompt)=>prompt.enabled&&prompt.autonomousSafe&&prompt.file!=="prompts_optimizer.md"&&prompt.file!=="module_generator_prompt.md"&&prompt.category!=="selector").map((prompt)=>`prompts/${prompt.file}`).filter((p)=>fs.existsSync(p)).sort(); if(candidates.length===0){console.error("No eligible prompts found in prompts/prompts_metadata.json."); process.exit(1);} console.log(candidates[Math.floor(Math.random()*candidates.length)]);'
+  pick_prompt
 fi
 ```
 
@@ -91,14 +120,14 @@ If the answer to **any** of these is "no", **do NOT make the change.** Instead:
 - Commit the change after verification passes.
 - Do not push directly to `main`. Push a feature branch and open a PR unless a human has explicitly authorized direct `main` updates.
 
-## Prompt Selection Weights (Optional Guidance)
+## Prompt Selection Weights
 
-Safe autonomous prompts have equal probability by default, but if the agent wants to be smart about it:
+Selection is driven by `weight` in `prompts/prompts_metadata.json` (defaults to `1.0` when omitted) combined with `totalSelected` and a 3-run `lastSelectedAt` cooldown:
 
-- **Prefer** prompts that target areas with known issues (check `issues_to_look/` for hints).
-- **Exclude** `module_generator_prompt.md` — creating new modules is a drastic change and should only happen when the user explicitly asks.
-- **Run** `prompts_optimizer.md` only through the rare selection branch, not the normal prompt pool.
-- **Favor** small-scope prompts (`test_corrector`, `build_verifier`) when in doubt.
+- **Standard prompts (`1.0`)**: Equal target frequency; under-selected prompts get a smooth boost so new or stale prompts catch up without running back-to-back.
+- **Lower-frequency prompts (`0.4`–`0.6`)**: High-no-op or maintenance-heavy prompts (`build_verifier.md`, `test_corrector.md`, `documentation_ghostwriter_prompt.md`) run proportionally less often.
+- **Excluded**: `module_generator_prompt.md` (only when explicitly requested by the user) and `random_selector.md`.
+- **Rare maintenance branch**: `prompts_optimizer.md` runs ~1 in 25 runs.
 
 ## What Success Looks Like
 
