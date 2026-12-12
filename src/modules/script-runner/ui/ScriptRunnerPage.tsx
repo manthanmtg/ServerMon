@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowDown,
+  ArrowLeft,
   ArrowUpRight,
   Bookmark,
   Braces,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
+import { useIsMobile } from '@/lib/useIsMobile';
 import {
   DEFAULT_CWD,
   DEFAULT_TIMEOUT_SECONDS,
@@ -55,6 +57,7 @@ import type { PythonEnvironmentSelection } from '@/modules/python-environments/t
 import RunConfiguration, { validConfiguration } from './RunConfiguration';
 import RunConsole, { elapsed, RunBadge } from './RunConsole';
 import RunnerDialog from './RunnerDialog';
+import { ScriptMobileNavigation } from './ScriptMobileNavigation';
 import './script-runner.css';
 
 const ScriptEditor = dynamic(() => import('./ScriptEditor'), {
@@ -122,6 +125,10 @@ const views = [
   { id: 'settings', label: 'Settings', icon: Settings2 },
 ] as const;
 type View = (typeof views)[number]['id'];
+
+function isScriptRunnerView(value: string | null): value is View {
+  return value !== null && views.some(({ id }) => id === value);
+}
 type Launch = {
   draft: ScriptDraft;
   fromLibrary?: boolean;
@@ -286,6 +293,7 @@ function RunList({
 
 export default function ScriptRunnerPage() {
   const { toast } = useToast();
+  const mobile = useIsMobile();
   const [overview, setOverview] = useState<RunnerOverview | null>(null);
   const [overviewError, setOverviewError] = useState('');
   const [draft, setDraft] = useState<ScriptDraft>(starter);
@@ -295,9 +303,14 @@ export default function ScriptRunnerPage() {
   const [baseline, setBaseline] = useState(starter);
   const [saved, setSaved] = useState<ScriptDraft | null>(null);
   const [tab, setTab] = useState<Tab>('active');
-  const [view, setView] = useState<View>('overview');
+  const [view, setView] = useState<View>(() => {
+    if (typeof window === 'undefined') return 'overview';
+    const param = new URLSearchParams(window.location.search).get('view');
+    return isScriptRunnerView(param) ? param : 'overview';
+  });
   const [editorView, setEditorView] = useState<'source' | 'defaults'>('source');
   const [selection, setSelection] = useState<ScriptRun | null>(null);
+  const [mobileConsoleOpen, setMobileConsoleOpen] = useState(false);
   const [launch, setLaunch] = useState<Launch | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [openingScript, setOpeningScript] = useState(false);
@@ -444,10 +457,38 @@ export default function ScriptRunnerPage() {
     setOpeningScript(false);
   }
 
+  function syncViewUrl(next: View) {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('view');
+    if (next === 'overview') {
+      if (!current) return;
+      url.searchParams.delete('view');
+    } else {
+      if (current === next) return;
+      url.searchParams.set('view', next);
+    }
+    window.history.pushState(null, '', url.toString());
+  }
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const param = new URLSearchParams(window.location.search).get('view');
+      const next = isScriptRunnerView(param) ? param : 'overview';
+      inspectedRunId.current = next === 'runs' ? selection?.id : undefined;
+      setView(next);
+      setMobileConsoleOpen(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [selection?.id]);
+
   function showView(next: View, runId = selection?.id) {
     cancelScriptLoad();
     inspectedRunId.current = next === 'runs' ? runId : undefined;
     setView(next);
+    if (next !== 'runs') setMobileConsoleOpen(false);
+    syncViewUrl(next);
   }
 
   function replaceEditor() {
@@ -491,6 +532,7 @@ export default function ScriptRunnerPage() {
         return;
       }
       setView('workspace');
+      syncViewUrl('workspace');
       setEditorView('source');
       setScriptId(response.id);
       setDraft(loaded);
@@ -633,6 +675,7 @@ export default function ScriptRunnerPage() {
 
   function showLaunchedRun(run: ScriptRun) {
     selectRun(run);
+    if (mobile) setMobileConsoleOpen(true);
     setOverview((current) =>
       current && isActiveRun(run.status)
         ? {
@@ -689,31 +732,43 @@ export default function ScriptRunnerPage() {
     }
   }
 
+  const workerLabel = !overview
+    ? 'Checking worker'
+    : !overview.supported
+      ? 'Linux worker required'
+      : hasOnlineWorker
+        ? 'Worker online'
+        : 'Worker offline';
+
   return (
-    <div className="script-runner">
-      <header className="sr-hero">
-        <div className="sr-hero-main">
-          <div className="sr-hero-icon">
-            <SquareTerminal size={28} strokeWidth={1.65} />
+    <div className="script-runner max-lg:pb-24">
+      {mobile ? (
+        <ScriptMobileNavigation
+          activeView={view}
+          onNavigate={(next) => showView(next)}
+          activeRunsCount={active.length}
+          workerLabel={workerLabel}
+          workerOnline={hasOnlineWorker}
+        />
+      ) : (
+        <header className="sr-hero">
+          <div className="sr-hero-main">
+            <div className="sr-hero-icon">
+              <SquareTerminal size={28} strokeWidth={1.65} />
+            </div>
+            <div>
+              <h1>Script Runner</h1>
+              <p>Write scripts, set launch defaults, and follow background runs.</p>
+            </div>
           </div>
-          <div>
-            <h1>Script Runner</h1>
-            <p>Write scripts, set launch defaults, and follow background runs.</p>
+          <div className="sr-hero-actions">
+            <span className={`sr-worker ${hasOnlineWorker ? 'sr-worker-online' : ''}`}>
+              <Circle size={8} fill="currentColor" />
+              {workerLabel}
+            </span>
           </div>
-        </div>
-        <div className="sr-hero-actions">
-          <span className={`sr-worker ${hasOnlineWorker ? 'sr-worker-online' : ''}`}>
-            <Circle size={8} fill="currentColor" />
-            {!overview
-              ? 'Checking worker'
-              : !overview.supported
-                ? 'Linux worker required'
-                : hasOnlineWorker
-                  ? 'Worker online'
-                  : 'Worker offline'}
-          </span>
-        </div>
-      </header>
+        </header>
+      )}
       {overviewError && (
         <p className="sr-notice" role="status">
           {overviewError}
@@ -725,14 +780,16 @@ export default function ScriptRunnerPage() {
         </p>
       )}
 
-      <nav className="sr-view-bar" aria-label="Script Runner views">
-        {views.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => showView(id)}>
-            <Icon size={17} /> {label}
-            {id === 'runs' && active.length > 0 && <span>{active.length} active</span>}
-          </button>
-        ))}
-      </nav>
+      {!mobile && (
+        <nav className="sr-view-bar" aria-label="Script Runner views">
+          {views.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => showView(id)}>
+              <Icon size={17} /> {label}
+              {id === 'runs' && active.length > 0 && <span>{active.length} active</span>}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {view === 'overview' && (
         <ScriptRunnerOverviewPanel
@@ -953,18 +1010,51 @@ export default function ScriptRunnerPage() {
             historyCursor={cachedHistory ? cachedHistory.next : overview?.nextHistoryCursor}
             historyBusy={historyBusy}
             selectedId={selected?.id}
-            onSelect={selectRun}
+            onSelect={(run) => {
+              selectRun(run);
+              if (mobile) setMobileConsoleOpen(true);
+            }}
             onMore={(cursor) => void loadEarlier(cursor)}
             onRerun={(run) => void rerun(run)}
             tab={visibleTab}
             onTab={selectTab}
             loading={!overview}
           />
-          <RunConsole
-            run={selected}
-            onRerun={(run) => void rerun(run)}
-            onFinished={handleRunFinished}
-          />
+          {!mobile ? (
+            <RunConsole
+              run={selected}
+              onRerun={(run) => void rerun(run)}
+              onFinished={handleRunFinished}
+            />
+          ) : selected && mobileConsoleOpen ? (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Run output for ${selected.title}`}
+              className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="flex min-h-13 shrink-0 items-center gap-2 border-b border-border px-2">
+                <Button
+                  variant="ghost"
+                  className="min-h-11 px-2"
+                  onClick={() => setMobileConsoleOpen(false)}
+                >
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  Back to runs
+                </Button>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                  {selected.title}
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <RunConsole
+                  run={selected}
+                  onRerun={(run) => void rerun(run)}
+                  onFinished={handleRunFinished}
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 

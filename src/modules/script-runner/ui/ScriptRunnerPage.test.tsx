@@ -23,6 +23,11 @@ vi.mock('@/lib/ThemeContext', () => ({
   useTheme: () => ({ theme: { type: 'light' }, setTheme: vi.fn() }),
 }));
 
+const mockUseIsMobile = vi.fn(() => false);
+vi.mock('@/lib/useIsMobile', () => ({
+  useIsMobile: () => mockUseIsMobile(),
+}));
+
 const { MockEditorView, mockEditorStateCreate } = vi.hoisted(() => {
   const MockEditorView = vi.fn(function (
     this: unknown,
@@ -135,6 +140,8 @@ const completed: ScriptRun = {
 let overview: RunnerOverview;
 
 beforeEach(() => {
+  mockUseIsMobile.mockReturnValue(false);
+  window.history.replaceState(null, '', '/scripts');
   overview = {
     ...SCRIPT_RUNNER_DEFAULTS,
     variables: [],
@@ -161,6 +168,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  mockUseIsMobile.mockReturnValue(false);
+  window.history.replaceState(null, '', '/scripts');
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -785,4 +794,34 @@ it('offers managed environments as soon as Python is selected and carries the ch
     language: 'python',
     pythonEnvironmentId: environmentId,
   });
+});
+
+it('uses mobile bottom navigation, URL view sync, and a full-height run console reader on mobile', async () => {
+  mockUseIsMobile.mockReturnValue(true);
+  window.history.replaceState(null, '', '/scripts');
+
+  render(<ScriptRunnerPage />);
+  await screen.findByText('Worker online');
+
+  const mobileNav = screen.getByRole('navigation', { name: 'Script Runner mobile' });
+  expect(within(mobileNav).getByRole('button', { name: 'Workspace' })).toBeInTheDocument();
+  expect(within(mobileNav).getByRole('button', { name: /Runs/ })).toBeInTheDocument();
+  expect(within(mobileNav).getByRole('button', { name: 'Saved' })).toBeInTheDocument();
+  expect(within(mobileNav).getByRole('button', { name: 'More' })).toBeInTheDocument();
+
+  fireEvent.click(within(mobileNav).getByRole('button', { name: /Runs/ }));
+  expect(window.location.search).toContain('view=runs');
+  expect(screen.queryByRole('dialog', { name: /Run output for/ })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Restore data/i }));
+  const reader = screen.getByRole('dialog', { name: /Run output for Restore data/i });
+  expect(reader).toBeInTheDocument();
+
+  fireEvent.click(within(reader).getByRole('button', { name: 'Back to runs' }));
+  expect(screen.queryByRole('dialog', { name: /Run output for/ })).not.toBeInTheDocument();
+
+  fireEvent.click(within(mobileNav).getByRole('button', { name: 'More' }));
+  const moreSheet = screen.getByRole('dialog', { name: 'More in Script Runner' });
+  fireEvent.click(within(moreSheet).getByRole('button', { name: 'Settings' }));
+  expect(window.location.search).toContain('view=settings');
 });
