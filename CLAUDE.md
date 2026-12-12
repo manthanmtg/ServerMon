@@ -151,7 +151,7 @@ Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 | `FLEET_HUB_PUBLIC_URL`                | No       | Public URL for the Fleet Hub                                                       |
 | `FLEET_LOG_RETENTION_DAYS`            | No       | Retention (days) for fleet log events (default: 30)                                |
 | `FLEET_METRICS_SAMPLE_RETENTION_DAYS` | No       | Retention (days) for heartbeat metrics samples (default: 14)                       |
-| `AI_RUNNER_MAX_WORKERS`               | No       | Max concurrent AI Runner workers                                                   |
+| `AI_RUNNER_MAX_CONCURRENT_RUNS`       | No       | Max concurrent AI Runner runs (default: 3, max: 8)                                 |
 | `SERVERMON_INSTALL_MODE`              | No       | `hub` or `agent` installation mode                                                 |
 | `SERVERMON_BRANDING_MOCK`             | No       | Set to `1` to return default branding without MongoDB                              |
 | `SERVERMON_CHROMIUM_PATH`             | No       | Path to Chromium or Chrome executable for the Browser module                       |
@@ -225,7 +225,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 4. Add regression tests in `src/cli/main.test.ts` (and `src/lib/cli/fuzzy.test.ts` if scoring changes), and follow the **CLI release rule** above.
 
 - `docs/` — plans and reference docs (`docs/FUTURE_PLANS.md` is the prioritized
-  improvement roadmap; superpowers plans/specs live under `docs/superpowers/`)
+  improvement roadmap; `docs/cli.md` covers CLI usage and setup; `docs/browser-module.md` covers Browser module host requirements; superpowers plans/specs live under `docs/superpowers/`)
 - `module_ideas/` — product specs per module (e.g. `fleet_management.md`)
 - `prompts/`, `manual_prompts/`, `issues_to_look/` — autonomous run prompts, prompt observability metadata (`prompts/prompts_metadata.json`), manual prompts, and investigation notes
 - `CLAUDE.md`, `README.md`, `PRD.md`, `DEPLOY.md`, `AGENTS.md`, `GO_LIVE.md` — project docs
@@ -246,7 +246,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/health/` — core health and lightweight ping endpoints
 - `src/app/api/metrics/` — real-time system metrics SSE streams
 - `src/app/api/terminal/` — host terminal session and command management
-- `src/components/` — shared UI (including `layout/`, `ui/`, `modules/`)
+- `src/components/` — shared UI (including `auth/`, `layout/`, `modules/`, `operations/`, `providers/`, `settings/`, `ui/`)
 - `src/lib/` — utilities, domain logic, fleet libraries, AI orchestration, and core context providers (`ThemeContext.tsx`, `BrandContext.tsx`, `MetricsContext.tsx`)
 - `src/lib/db.ts` — MongoDB connection management and lifecycle hooks
 - `src/lib/logger.ts` — structured logging utility with environment-aware levels
@@ -332,7 +332,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### Self-Service & Custom Endpoints
 
 - `src/modules/self-service/`, `src/app/api/modules/self-service/` — Browse and install services/tools with fully managed provisioning (Nginx, SSL, systemd); logic in `engine/`, definitions in `templates/`
-- `src/modules/endpoints/`, `src/app/api/modules/endpoints/` — Define and manage custom API endpoints with script handlers and webhook proxying
+- `src/modules/endpoints/`, `src/app/api/modules/endpoints/`, `src/app/api/endpoints/[slug]/` — Define, manage, and execute custom API endpoints with script handlers and webhook proxying
 - `src/lib/endpoints/` — Logic executors (script, logic, webhook) and token service for custom endpoints
 
 ### Apps
@@ -370,7 +370,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/modules/ai-agents/` — AI agent monitoring; `ui/AIAgentsPage.tsx` displays active sessions, tool catalog, and conversation history across multiple adapters (Claude Code, Codex, Gemini CLI, etc.)
 - `src/modules/ai-runner/` — automated task orchestration; `ui/AIRunnerPage.tsx` and `ui/components/` (`AutoFlowView`, `HistoryView`, etc.) manage prompts, profiles (with run-as user support), workspaces, schedules, AutoFlows, logs, prompt templates, worker concurrency, import/export, and schedule visualization; uses supervisor/worker pattern for background execution
-- AI Runner mobile navigation and deep links live in `src/modules/ai-runner/ui/useRunnerNavigation.ts` and `ui/components/RunnerMobileNavigation.tsx`. Browser coverage lives in `e2e/ai-runner.spec.ts`.
+- AI Runner mobile navigation, deep links, schedules, and settings views live in `src/modules/ai-runner/ui/useRunnerNavigation.ts`, `useRunnerMobile.ts`, `ui/components/RunnerMobileNavigation.tsx`, `RunnerMobileSchedules.tsx`, and `RunnerSettingsIndex.tsx`. Browser coverage lives in `e2e/ai-runner.spec.ts`.
 - `src/models/AIRunnerPrompt.ts`, `src/models/AIRunnerPromptTemplate.ts`, `src/models/AIRunnerProfile.ts`, `src/models/AIRunnerWorkspace.ts`, `src/models/AIRunnerSchedule.ts`, `src/models/AIRunnerAutoflow.ts`, `src/models/AIRunnerJob.ts`, `src/models/AIRunnerRun.ts`, `src/models/AIRunnerSupervisorLease.ts`, `src/models/AIRunnerSettings.ts` — persisted AI Runner prompt library, templates, profiles (including `runAsUser` and `runAsUserAuthMode`), reusable workspaces, schedules, AutoFlows, durable job queue, run history, supervisor lease, and global settings
 - `src/app/api/modules/ai-agents/` — AI Agent session monitoring, kill signals, and tool execution history
 - `src/app/api/modules/ai-runner/` — AI Runner routes for prompts, prompt templates, prompt attachments, profiles (including validation, lock, and test actions), workspaces, schedules (including bulk update), AutoFlows (including start/cancel actions), runs, logs/stream, settings, bundle import/export, directories, and direct run dispatch
@@ -393,6 +393,12 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/python-environments/` and `src/models/PythonEnvironment.ts` — host-scoped build state, interpreter discovery, revision promotion, rollback, and retention
 - `src/app/api/modules/python-environments/` — authenticated environment operations under the Script Runner administrator guard
 - `scripts/servermon-python-env-control.sh` and `scripts/servermon-python-env-build.py` — isolated Linux dependency builds and revision publication under the Script Runner worker
+
+### Browser Module
+
+- `src/modules/browser/` and `src/app/browser/` — temporary administrator-only host Chromium session UI and module registration
+- `src/lib/browser/` — Chromium executable discovery (`runtime.ts`), unprivileged user launch via `runuser` (`root-launch.ts`), and session lifecycle management (`session-manager.ts`)
+- `src/app/api/modules/browser/` and `docs/browser-module.md` — Browser session API routes and host Chromium/sandbox requirements
 
 ### Crons Module
 
