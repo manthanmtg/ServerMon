@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { resilientFetch } from '@/lib/fetch-utils';
 import { OperationLogDialog } from '@/components/operations/OperationLogDialog';
+import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { OperationStatus } from '@/components/operations/operation-status';
+import {
+  getOperationStatusPresentation,
+  type OperationStatus,
+} from '@/components/operations/operation-status';
 import type { AppOperation, AppOperationType } from '../../types';
 
 const operationTitles: Record<AppOperationType, string> = {
@@ -53,7 +58,11 @@ export interface AppsOperationLogsDialogProps {
   onClose: () => void;
 }
 
-export function AppsOperationLogsDialog({
+export function AppsOperationLogsDialog(props: AppsOperationLogsDialogProps) {
+  return <AppsOperationLogs {...props} />;
+}
+
+export function AppsOperationLogs({
   appName,
   operationType,
   operation,
@@ -66,7 +75,8 @@ export function AppsOperationLogsDialog({
   onWrapChange,
   onLockReleased,
   onClose,
-}: AppsOperationLogsDialogProps) {
+  inline = false,
+}: AppsOperationLogsDialogProps & { inline?: boolean }) {
   const title = operationTitles[operationType];
   const status = operationStatus(operation, pendingState);
   const emptyLogsMessage = !operation
@@ -79,7 +89,12 @@ export function AppsOperationLogsDialog({
 
   const [lockState, setLockState] = useState<LockReleaseState>('idle');
   const [lockError, setLockError] = useState<string | null>(null);
+  const inlineHeading = useRef<HTMLHeadingElement>(null);
   const lockBlocked = operation?.errorCode === 'RECOVERY_REQUIRED' && lockState !== 'released';
+
+  useEffect(() => {
+    inlineHeading.current?.focus();
+  }, []);
 
   const releaseLock = async () => {
     if (!operation?.id) return;
@@ -158,6 +173,48 @@ export function AppsOperationLogsDialog({
       </div>
     ) : undefined;
 
+  const viewerProps = {
+    status,
+    output: operation?.logs ?? [],
+    follow,
+    onFollowChange,
+    autoscroll,
+    onAutoscrollChange,
+    wrap,
+    onWrapChange,
+    error: operation?.error,
+    emptyMessage: emptyLogsMessage,
+    downloadableFilename: `${appName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${operationType}.log`,
+  };
+
+  if (inline) {
+    const presentation = getOperationStatusPresentation(status);
+    return (
+      <section aria-label={title} className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 ref={inlineHeading} tabIndex={-1} className="text-sm font-semibold">
+              {title}
+            </h3>
+            <Badge variant={presentation.variant}>{presentation.label}</Badge>
+          </div>
+          <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={onClose}>
+            Hide {title.toLowerCase()}
+          </Button>
+        </div>
+        {operation?.step && (
+          <p className="wrap-anywhere text-xs text-muted-foreground">{operation.step}</p>
+        )}
+        {lockNotice}
+        <OperationLogViewer
+          {...viewerProps}
+          label={`${title} output`}
+          maxHeightClassName="max-h-80 overscroll-contain"
+        />
+      </section>
+    );
+  }
+
   return (
     <OperationLogDialog
       open
@@ -166,17 +223,7 @@ export function AppsOperationLogsDialog({
       target={appName}
       operationId={operation?.id}
       startedAt={operation?.startedAt}
-      status={status}
-      output={operation?.logs ?? []}
-      follow={follow}
-      onFollowChange={onFollowChange}
-      autoscroll={autoscroll}
-      onAutoscrollChange={onAutoscrollChange}
-      wrap={wrap}
-      onWrapChange={onWrapChange}
-      error={operation?.error}
-      emptyMessage={emptyLogsMessage}
-      downloadableFilename={`${appName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${operationType}.log`}
+      {...viewerProps}
       details={lockNotice}
     />
   );

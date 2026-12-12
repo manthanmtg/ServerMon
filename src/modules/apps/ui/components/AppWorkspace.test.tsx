@@ -33,7 +33,7 @@ describe('AppWorkspace', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onOpenRuntimeLogs={vi.fn()}
-        onOpenHistory={vi.fn()}
+        onRollback={vi.fn()}
       />
     );
     expect(screen.getByRole('dialog', { name: 'SolarStats' })).toBeTruthy();
@@ -41,6 +41,7 @@ describe('AppWorkspace', () => {
     expect(screen.getByText('••••••••••••')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Deployments' }));
     expect(screen.getByText('No deployment history yet.')).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Deployments' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tabpanel')).toHaveAttribute(
       'id',

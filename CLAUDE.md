@@ -338,6 +338,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### Apps
 
 - `src/modules/apps/` — Linux-first managed app deployment module with Apps UI/widget registration and compatibility views over durable queued operations
+- `src/modules/apps/ui/components/AppsDeploymentHistory.tsx` — release history and inline deployment output in the app workspace
 - `src/lib/apps/` — Apps deployment helpers for release paths, env masking, systemd/Nginx rendering, operation enqueue/readiness, lease fencing, expired-operation recovery, and the worker runner
 - `src/lib/apps/worker/`, `src/workers/apps-worker.ts` — separately supervised Apps host-mutation consumer; renews fenced operation leases, drains on shutdown, and must be healthy before new mutations are accepted
 - `src/lib/apps/auto-update.ts`, `src/lib/apps/auto-update-scheduler.ts` — Git-based auto-update logic and background polling scheduler for managed apps

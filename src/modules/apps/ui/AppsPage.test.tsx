@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import AppsPage, {
   countLogicalActiveOperations,
@@ -95,6 +95,71 @@ describe('AppsPage', () => {
     expect(screen.getByText('Operation queued')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Deploying…' }) as HTMLButtonElement).disabled).toBe(
       true
+    );
+  });
+
+  it('queues a rollback and updates the current release inside the same workspace', async () => {
+    const previousRelease = {
+      id: 'release-old',
+      status: 'superseded',
+      createdAt: '2026-05-06T00:00:00Z',
+      logs: ['Earlier deployment succeeded'],
+    };
+    const currentRelease = { ...previousRelease, id: 'release-new', status: 'active' };
+    const app = {
+      ...localApp,
+      currentReleaseId: currentRelease.id,
+      releases: [previousRelease, currentRelease],
+    };
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ apps: [app] }))
+      .mockResolvedValueOnce(Response.json({ rollback: { operationId: 'op_rollback' } }))
+      .mockResolvedValueOnce(
+        Response.json({
+          apps: [
+            {
+              ...app,
+              currentReleaseId: previousRelease.id,
+              releases: [
+                { ...previousRelease, status: 'active' },
+                { ...currentRelease, status: 'superseded' },
+              ],
+              operations: [
+                {
+                  id: 'rollback-1',
+                  queueOperationId: 'op_rollback',
+                  type: 'rollback',
+                  status: 'succeeded',
+                  title: 'Rollback',
+                  step: 'Rollback completed',
+                  startedAt: '2026-05-07T00:00:00Z',
+                  logs: ['Previous release restored'],
+                },
+              ],
+            },
+          ],
+        })
+      );
+
+    render(<AppsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Inventory Portal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deployment history' }));
+    const drawer = screen.getByRole('dialog', { name: 'Inventory Portal' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Rollback to release-old' }));
+
+    expect(await within(drawer).findByText('Previous release restored')).toBeVisible();
+    const current = within(drawer)
+      .getAllByRole('listitem')
+      .find((item) => within(item).queryByText('Current', { exact: true }));
+    expect(current).toHaveTextContent('release-old');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/modules/apps/app-1/rollback',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ releaseId: 'release-old' }),
+      })
     );
   });
 });

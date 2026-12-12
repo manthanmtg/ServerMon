@@ -1,12 +1,13 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { ExternalLink, Eye, EyeOff, FileText, History, Pencil, Trash2 } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { ExternalLink, Eye, EyeOff, FileText, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/Drawer';
-import type { AppsAutomationHealth, ManagedAppDTO } from '../../types';
-import { formatAppBytes, getAppPublicUrl } from '../appPresentation';
+import type { AppOperation, AppsAutomationHealth, ManagedAppDTO } from '../../types';
+import { formatAppBytes, getAppPublicUrl, isWorkerQueueOperation } from '../appPresentation';
+import { AppsDeploymentHistory } from './AppsDeploymentHistory';
 import { AutoUpdateStatus } from './AutoUpdateStatus';
 
 export type AppWorkspaceTab = 'overview' | 'deployments' | 'logs' | 'settings';
@@ -20,7 +21,12 @@ interface AppWorkspaceProps {
   onEdit: () => void;
   onDelete: () => void;
   onOpenRuntimeLogs: () => void;
-  onOpenHistory: () => void;
+  rollbackReleaseId?: string;
+  rollbackDisabled?: boolean;
+  rollbackError?: string;
+  onRollback: (releaseId: string) => void;
+  deploymentLogs?: ReactNode;
+  onOpenDeploymentLogs?: (operation: AppOperation) => void;
   onOpenOperationLogs?: (operationId: string) => void;
 }
 
@@ -58,15 +64,23 @@ export function AppWorkspace({
   onEdit,
   onDelete,
   onOpenRuntimeLogs,
-  onOpenHistory,
+  rollbackReleaseId,
+  rollbackDisabled = false,
+  rollbackError,
+  onRollback,
+  deploymentLogs,
+  onOpenDeploymentLogs,
   onOpenOperationLogs,
 }: AppWorkspaceProps) {
   const [tab, setTab] = useState<AppWorkspaceTab>(initialTab);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const tabsId = useId();
-  const activeOperation = [...app.operations]
-    .reverse()
-    .find((operation) => operation.status === 'running');
+  const runningOperations = app.operations
+    .filter((operation) => operation.status === 'running')
+    .reverse();
+  const activeOperation =
+    runningOperations.find((operation) => !isWorkerQueueOperation(operation)) ??
+    runningOperations[0];
 
   return (
     <Drawer
@@ -211,43 +225,45 @@ export function AppWorkspace({
             aria-labelledby={`${tabsId}-deployments-tab`}
             className="space-y-4"
           >
-            <Section title="Deployments">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-muted-foreground">
-                  Review releases, rollbacks, and deployment output.
-                </p>
-                <Button type="button" size="sm" variant="outline" onClick={onOpenHistory}>
-                  <History className="h-3.5 w-3.5" />
-                  Open deployment history
-                </Button>
-              </div>
-              {activeOperation && (
-                <div className="mt-4 rounded-lg border border-warning/30 bg-warning/5 p-3">
-                  <div className="text-sm font-medium">{activeOperation.title}</div>
-                  <p className="mt-1 text-xs text-muted-foreground">
+            {rollbackError && (
+              <p
+                role="alert"
+                className="wrap-anywhere rounded-xl border border-destructive/25 bg-destructive/10 p-4 text-sm text-destructive"
+              >
+                {rollbackError}
+              </p>
+            )}
+            {activeOperation && !deploymentLogs && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 sm:px-5">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold">{activeOperation.title}</h3>
+                  <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
                     {snapshotUnavailable
                       ? `Last observed: ${activeOperation.step}`
                       : activeOperation.step}
                   </p>
-                  {onOpenOperationLogs && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="mt-2"
-                      onClick={() => onOpenOperationLogs(activeOperation.id)}
-                    >
-                      Open live logs
-                    </Button>
-                  )}
                 </div>
-              )}
-              {app.releases.length === 0 && (
-                <p className="mt-4 rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                  No deployment history yet.
-                </p>
-              )}
-            </Section>
+                {onOpenDeploymentLogs && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => onOpenDeploymentLogs(activeOperation)}
+                  >
+                    <FileText aria-hidden="true" className="size-4" />
+                    View live logs
+                  </Button>
+                )}
+              </div>
+            )}
+            {deploymentLogs}
+            <AppsDeploymentHistory
+              app={app}
+              rollbackReleaseId={rollbackReleaseId}
+              rollbackDisabled={snapshotUnavailable || rollbackDisabled || Boolean(activeOperation)}
+              onRollback={onRollback}
+            />
           </div>
         )}
 

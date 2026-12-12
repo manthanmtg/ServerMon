@@ -27,6 +27,13 @@ const appFixture = {
   currentReleaseId: 'release-ok',
   releases: [
     {
+      id: 'release-old',
+      status: 'superseded',
+      createdAt: '2026-05-06T20:00:00.000Z',
+      activatedAt: '2026-05-06T20:01:00.000Z',
+      logs: ['Earlier deployment succeeded'],
+    },
+    {
       id: 'release-ok',
       status: 'active',
       createdAt: '2026-05-07T00:00:00.000Z',
@@ -110,16 +117,34 @@ test('renders the Apps module and opens deployment history', async ({ page }) =>
   await appDialog.getByRole('button', { name: 'Close app form' }).click();
   await expect(appDialog).toBeHidden();
 
-  await page.getByRole('button', { name: 'Deployment history for Inventory Portal' }).click();
+  await page.getByRole('button', { name: 'Actions for Inventory Portal' }).click();
+  await page.getByRole('button', { name: 'Deployment history', exact: true }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Deployment history' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('release-ok')).toBeVisible();
-  await expect(dialog.getByText('Passed', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('release-failed')).toBeVisible();
-  await expect(dialog.getByText('Failed', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Command failed: pnpm build')).toBeVisible();
-  await expect(dialog.getByText('build failed', { exact: true })).toBeVisible();
+  const drawer = page.getByRole('dialog', { name: 'Inventory Portal' });
+  await expect(drawer.getByRole('tab', { name: 'Deployments' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  const history = drawer.getByRole('region', { name: 'Deployment history' });
+  const releases = history.getByRole('listitem');
+  await expect(releases.nth(0)).toContainText('release-failed');
+  await expect(releases.nth(1)).toContainText('release-ok');
+  await expect(releases.nth(1).getByText('Current', { exact: true })).toBeVisible();
+  await expect(history.getByText('Command failed: pnpm build')).toBeVisible();
+  await expect(history.getByRole('button', { name: 'Rollback to release-ok' })).toHaveCount(0);
+  await expect(history.getByRole('button', { name: 'Rollback to release-old' })).toBeEnabled();
+  await expect(history.getByRole('log')).toHaveCount(0);
+
+  await history.getByRole('button', { name: 'View logs for release-failed' }).click();
+  await expect(history.getByRole('log')).toHaveText('build failed');
+  expect(await history.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await history.getByRole('button', { name: 'View logs for release-ok' }).click();
+  await expect(history.getByRole('log')).toHaveText('Health check passed');
+  await history.getByRole('button', { name: 'Hide logs for release-ok' }).click();
+  await expect(history.getByRole('log')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
 });
 
 test('explains overdue automatic checks and opens linked logs on a narrow screen', async ({

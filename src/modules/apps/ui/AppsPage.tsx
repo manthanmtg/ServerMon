@@ -31,7 +31,6 @@ import type {
   AppLogEntry,
   AppOperation,
   AppOperationType,
-  AppRelease,
   AppSourceType,
   AppTemplateId,
   ManagedAppDTO,
@@ -41,14 +40,17 @@ import { readManagedAppsList } from './appPayload';
 import { readAutomationHealth } from './automationHealth';
 import { AppsRuntimeLogsDialog } from './AppsRuntimeLogsDialog';
 import AppsSettingsModal from './AppsSettingsModal';
-import { AppsDeploymentHistoryDialog } from './components/AppsDeploymentHistoryDialog';
-import { AppsOperationLogsDialog } from './components/AppsOperationLogsDialog';
+import {
+  AppsOperationLogs,
+  AppsOperationLogsDialog,
+  type AppsOperationLogsDialogProps,
+} from './components/AppsOperationLogsDialog';
 import { AppsSummaryCards } from './AppsSummaryCards';
 import { AutomationHealthNotice } from './components/AutoUpdateStatus';
 import { AppsCollectionToolbar, type AppsCollectionView } from './components/AppsCollectionToolbar';
 import { AppCard } from './components/AppCard';
 import { AppWorkspace, type AppWorkspaceTab } from './components/AppWorkspace';
-import { filterApps, type AppsCollectionFilter } from './appPresentation';
+import { filterApps, isWorkerQueueOperation, type AppsCollectionFilter } from './appPresentation';
 
 interface FormState {
   templateId: AppTemplateId;
@@ -118,6 +120,7 @@ interface ActionNotice {
 
 interface OperationLogsTarget {
   appId: string;
+  inline?: boolean;
   operationId?: string;
   operationType: AppOperationType;
   existingOperationIds?: string[];
@@ -420,12 +423,6 @@ function getLatestUpdateOperation(
     .find((operation) => operation.type === 'update' && !isWorkerQueueOperation(operation));
 }
 
-function isWorkerQueueOperation(operation: Pick<AppOperation, 'id'>): boolean {
-  // V2 queue rows describe worker coordination. The legacy operation created by
-  // the executor has the deploy/update logs users actually need to follow.
-  return operation.id.startsWith('op_');
-}
-
 function findOperationForLogs(
   app: Pick<ManagedAppDTO, 'operations'> | undefined,
   target: OperationLogsTarget | null
@@ -451,31 +448,6 @@ function findOperationForLogs(
         !isWorkerQueueOperation(operation) &&
         !existingOperationIds.has(operation.id)
     );
-}
-
-function releaseToLogOperation(release: AppRelease): AppOperation {
-  return {
-    id: `release-${release.id}`,
-    type: 'deploy',
-    status:
-      release.status === 'building'
-        ? 'running'
-        : release.status === 'failed'
-          ? 'failed'
-          : 'succeeded',
-    title: 'Deployment release',
-    step:
-      release.status === 'building'
-        ? 'Building release'
-        : release.status === 'failed'
-          ? 'Deployment failed'
-          : 'Deployment completed',
-    startedAt: release.createdAt,
-    completedAt: release.status === 'building' ? undefined : release.activatedAt,
-    releaseId: release.id,
-    error: release.error,
-    logs: release.logs,
-  };
 }
 
 function appHasRunningUpdateOperation(app: Pick<ManagedAppDTO, 'operations'>): boolean {
@@ -585,9 +557,13 @@ export default function AppsPage() {
   const [deployingId, setDeployingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [rollbackTarget, setRollbackTarget] = useState<string | null>(null);
+  const [rollbackTarget, setRollbackTarget] = useState<{ appId: string; releaseId: string } | null>(
+    null
+  );
+  const [rollbackError, setRollbackError] = useState<{ appId: string; message: string } | null>(
+    null
+  );
   const [deleteCandidate, setDeleteCandidate] = useState<ManagedAppDTO | null>(null);
-  const [historyApp, setHistoryApp] = useState<ManagedAppDTO | null>(null);
   const [operationLogsTarget, setOperationLogsTarget] = useState<OperationLogsTarget | null>(null);
   const [acceptedOperationLocks, setAcceptedOperationLocks] = useState<
     Record<string, AcceptedOperationLock>
@@ -1094,9 +1070,17 @@ export default function AppsPage() {
 
   const rollbackApp = async (appId: string, releaseId: string) => {
     const app = apps.find((item) => item.id === appId);
-    if (!app || acceptedOperationLocks[appId] || appHasRunningOperation(app)) return;
-    const token = `${appId}:${releaseId}`;
-    setRollbackTarget(token);
+    if (
+      !app ||
+      rollbackTarget ||
+      snapshotUnavailable ||
+      busyAppIds.has(appId) ||
+      appHasRunningOperation(app) ||
+      app.status === 'deploying'
+    )
+      return;
+    setRollbackTarget({ appId, releaseId });
+    setRollbackError(null);
     setError(null);
     setNotice(null);
     try {
@@ -1116,11 +1100,18 @@ export default function AppsPage() {
           ...current,
           [appId]: { appId, operationId, operationType: 'rollback' },
         }));
+        setOperationLogsTarget((current) =>
+          current && (!current.inline || current.appId !== appId)
+            ? current
+            : { appId, operationType: 'rollback', queueOperationId: operationId, inline: true }
+        );
         setNotice(queuedOperationNotice(app.name, 'rollback'));
       }
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Rollback failed');
+      const message = err instanceof Error ? err.message : 'Rollback failed';
+      setError(message);
+      setRollbackError({ appId, message });
       await load();
     } finally {
       setRollbackTarget(null);
@@ -1179,6 +1170,44 @@ export default function AppsPage() {
       setDeletingId(null);
     }
   };
+
+  const operationLogsProps: AppsOperationLogsDialogProps | undefined =
+    operationLogsTarget && operationLogsApp
+      ? {
+          appName: operationLogsApp.name,
+          operationType: operationLogsTarget.operationType,
+          operation: selectedOperationForDialog,
+          pendingState: operationLogsTarget.queueOperationId ? 'starting' : 'queueing',
+          follow: selectedOperationFollow,
+          onFollowChange: (shouldFollow) => {
+            if (selectedOperation) updateOperationFollow(selectedOperation, shouldFollow);
+          },
+          autoscroll: selectedOperation
+            ? (operationLogAutoscroll[selectedOperation.id] ?? !operationLogsTarget.inline)
+            : !operationLogsTarget.inline,
+          onAutoscrollChange: (shouldAutoscroll) => {
+            if (!selectedOperation) return;
+            setOperationLogAutoscroll((current) => ({
+              ...current,
+              [selectedOperation.id]: shouldAutoscroll,
+            }));
+          },
+          wrap: selectedOperation ? operationLogWrap[selectedOperation.id] !== false : true,
+          onWrapChange: (shouldWrap) => {
+            if (!selectedOperation) return;
+            setOperationLogWrap((current) => ({
+              ...current,
+              [selectedOperation.id]: shouldWrap,
+            }));
+          },
+          onLockReleased: () => {
+            void load();
+          },
+          onClose: () => setOperationLogsTarget(null),
+        }
+      : undefined;
+  const showWorkspaceLogs =
+    operationLogsTarget?.inline && operationLogsTarget.appId === workspaceAppId;
 
   if (loading) {
     return (
@@ -1689,11 +1718,42 @@ export default function AppsPage() {
           initialTab={workspaceTab}
           snapshotUnavailable={snapshotUnavailable}
           automationHealth={automationHealth}
-          onClose={() => setWorkspaceAppId(null)}
+          onClose={() => {
+            setWorkspaceAppId(null);
+            setRollbackError(null);
+            if (showWorkspaceLogs) setOperationLogsTarget(null);
+          }}
           onEdit={() => startEditing(workspaceApp)}
           onDelete={() => setDeleteCandidate(workspaceApp)}
           onOpenRuntimeLogs={() => void openRuntimeLogs(workspaceApp)}
-          onOpenHistory={() => setHistoryApp(workspaceApp)}
+          rollbackReleaseId={
+            rollbackTarget?.appId === workspaceApp.id ? rollbackTarget.releaseId : undefined
+          }
+          rollbackDisabled={
+            Boolean(rollbackTarget) ||
+            busyAppIds.has(workspaceApp.id) ||
+            workspaceApp.status === 'deploying'
+          }
+          rollbackError={
+            rollbackError?.appId === workspaceApp.id ? rollbackError.message : undefined
+          }
+          onRollback={(releaseId) => void rollbackApp(workspaceApp.id, releaseId)}
+          deploymentLogs={
+            showWorkspaceLogs && operationLogsProps ? (
+              <AppsOperationLogs inline {...operationLogsProps} />
+            ) : undefined
+          }
+          onOpenDeploymentLogs={(operation) =>
+            setOperationLogsTarget({
+              appId: workspaceApp.id,
+              inline: true,
+              operationId: operation.id,
+              operationType: operation.type,
+              queueOperationId:
+                operation.queueOperationId ??
+                (isWorkerQueueOperation(operation) ? operation.id : undefined),
+            })
+          }
           onOpenOperationLogs={(operationId) =>
             setOperationLogsTarget({
               appId: workspaceApp.id,
@@ -1722,31 +1782,6 @@ export default function AppsPage() {
         onCancel={() => setDeleteCandidate(null)}
       />
 
-      {historyApp && (
-        <AppsDeploymentHistoryDialog
-          historyApp={historyApp}
-          rollbackTarget={rollbackTarget}
-          onClose={() => setHistoryApp(null)}
-          onOpenLogs={(release) => {
-            const matchingOperation = [...historyApp.operations]
-              .reverse()
-              .find(
-                (operation) =>
-                  operation.releaseId === release.id && !isWorkerQueueOperation(operation)
-              );
-            setOperationLogsTarget({
-              appId: historyApp.id,
-              operationId: matchingOperation?.id,
-              operationType: 'deploy',
-              operationSnapshot: matchingOperation ? undefined : releaseToLogOperation(release),
-            });
-          }}
-          onRollback={async (appId, releaseId) => {
-            await rollbackApp(appId, releaseId);
-          }}
-        />
-      )}
-
       {runtimeLogsApp && (
         <AppsRuntimeLogsDialog
           app={runtimeLogsApp}
@@ -1772,39 +1807,8 @@ export default function AppsPage() {
         />
       )}
 
-      {operationLogsTarget && operationLogsApp && (
-        <AppsOperationLogsDialog
-          appName={operationLogsApp.name}
-          operationType={operationLogsTarget.operationType}
-          operation={selectedOperationForDialog}
-          pendingState={operationLogsTarget.queueOperationId ? 'starting' : 'queueing'}
-          follow={selectedOperationFollow}
-          onFollowChange={(shouldFollow) => {
-            if (selectedOperation) updateOperationFollow(selectedOperation, shouldFollow);
-          }}
-          autoscroll={
-            selectedOperation ? operationLogAutoscroll[selectedOperation.id] !== false : true
-          }
-          onAutoscrollChange={(shouldAutoscroll) => {
-            if (!selectedOperation) return;
-            setOperationLogAutoscroll((current) => ({
-              ...current,
-              [selectedOperation.id]: shouldAutoscroll,
-            }));
-          }}
-          wrap={selectedOperation ? operationLogWrap[selectedOperation.id] !== false : true}
-          onWrapChange={(shouldWrap) => {
-            if (!selectedOperation) return;
-            setOperationLogWrap((current) => ({
-              ...current,
-              [selectedOperation.id]: shouldWrap,
-            }));
-          }}
-          onLockReleased={() => {
-            void load();
-          }}
-          onClose={() => setOperationLogsTarget(null)}
-        />
+      {operationLogsProps && !operationLogsTarget?.inline && (
+        <AppsOperationLogsDialog {...operationLogsProps} />
       )}
     </div>
   );

@@ -1,4 +1,9 @@
-import type { ManagedAppDTO } from '../types';
+import type { AppOperation, ManagedAppDTO } from '../types';
+
+export function isWorkerQueueOperation(operation: Pick<AppOperation, 'id'>): boolean {
+  // Queue projections describe worker coordination. The execution contains the build output.
+  return operation.id.startsWith('op_');
+}
 
 export type AppsCollectionFilter = 'all' | 'running' | 'attention' | 'busy';
 
