@@ -10,7 +10,26 @@ import {
 } from '../types';
 import ScriptRunnerPage from './ScriptRunnerPage';
 
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('next/dynamic', async () => {
+  const { lazy, Suspense } = await import('react');
+  return {
+    default: (
+      loader: () => Promise<{ default: (props: Record<string, unknown>) => ReactNode }>,
+      options?: { loading?: () => ReactNode }
+    ) => {
+      const Component = lazy(loader);
+      const Loading = options?.loading;
+      return function DynamicMock(props: Record<string, unknown>) {
+        return (
+          <Suspense fallback={Loading ? <Loading /> : null}>
+            <Component {...props} />
+          </Suspense>
+        );
+      };
+    },
+  };
+});
+vi.mock('./ScriptEditor', () => ({ default: () => null }));
 vi.mock('./RunnerDialog', () => ({
   default: ({ title, children }: { title: string; children: ReactNode }) => (
     <section role="dialog" aria-label={title}>
@@ -279,7 +298,9 @@ it('runs a saved script with a temporary attachment from its configuration dialo
   const viewImage = dialog.getByRole('button', { name: `View ${photo.name}` });
   fireEvent.click(viewImage);
   expect(viewImage).toHaveAttribute('aria-expanded', 'true');
-  const imagePreview = within(dialog.getByRole('region', { name: `Preview of ${photo.name}` }));
+  const imagePreview = within(
+    await dialog.findByRole('region', { name: `Preview of ${photo.name}` })
+  );
   const image = imagePreview.getByRole('img', { name: photo.name });
   expect(image).toHaveAttribute('src', `data:image/jpeg;base64,${photo.content}`);
   fireEvent.error(image);
