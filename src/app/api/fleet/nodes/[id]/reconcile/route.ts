@@ -5,6 +5,7 @@ import Node from '@/models/Node';
 import DiagnosticRun from '@/models/DiagnosticRun';
 import { runPostRebootReconcile, type ReconcileGap } from '@/lib/fleet/reconcile';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 import type { DiagnosticStepResult, StepStatus } from '@/lib/fleet/diagnostics';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,8 @@ function gapToStep(gap: ReconcileGap): DiagnosticStepResult {
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_mutate_node_config');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

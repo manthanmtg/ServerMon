@@ -99,6 +99,14 @@ describe('POST /api/fleet/nginx', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer and operator roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makeRequest('POST', { managed: true }));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects invalid body with 400', async () => {
     const res = await POST(makeRequest('POST', { managed: 'not-bool' }));
     expect(res.status).toBe(400);

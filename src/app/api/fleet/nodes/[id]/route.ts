@@ -64,8 +64,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Node not found' }, { status: 404 });
     }
 
-    // Authenticate: Either browser session OR Bearer token from agent
-    if (!session) {
+    // Authenticate: Either browser session (with can_view_fleet) OR Bearer token from agent
+    if (session) {
+      const rbacResp = enforceRbac(session.user, 'can_view_fleet');
+      if (rbacResp) return rbacResp;
+    } else {
       const token = extractBearer(req);
       if (!token || !node.pairingTokenHash) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

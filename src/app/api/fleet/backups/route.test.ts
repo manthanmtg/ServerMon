@@ -110,6 +110,14 @@ describe('POST /api/fleet/backups', () => {
     destination: { kind: 'local' as const, path: './.fleet-backups' },
   };
 
+  it('returns 403 for viewer and operator roles on POST', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makePost(validBody));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects invalid body', async () => {
     const res = await POST(makePost({}));
     expect(res.status).toBe(400);

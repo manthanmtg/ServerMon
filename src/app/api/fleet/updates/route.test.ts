@@ -87,6 +87,12 @@ describe('POST /api/fleet/updates', () => {
     }));
   });
 
+  it('returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await POST(makePost({ targets: { mode: 'fleet' }, versionTarget: 'v1.2.3' }));
+    expect(res.status).toBe(403);
+  });
+
   it('rejects invalid body', async () => {
     const res = await POST(makePost({}));
     expect(res.status).toBe(400);

@@ -9,6 +9,7 @@ import FleetLogEvent from '@/models/FleetLogEvent';
 import { parseFrpConfig, parseNginxConfig, detectConflicts } from '@/lib/fleet/import';
 import { recordAudit } from '@/lib/fleet/audit';
 import { getSession } from '@/lib/session';
+import { enforceRbac } from '@/lib/fleet/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,8 @@ interface NodeLike {
 export async function POST(req: NextRequest) {
   try {
     const session = (await getSession()) as SessionUser | null;
+    const rbacResp = enforceRbac(session?.user, 'can_toggle_server');
+    if (rbacResp) return rbacResp;
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

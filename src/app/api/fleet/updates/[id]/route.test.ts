@@ -67,6 +67,12 @@ describe('updates [id]', () => {
     expect(json.job.status).toBe('running');
   });
 
+  it('PATCH returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await PATCH(makeReq('PATCH', { action: 'cancel' }), ctx('j1'));
+    expect(res.status).toBe(403);
+  });
+
   it('PATCH cancel sets status=cancelled', async () => {
     const saveFn = vi.fn().mockResolvedValue(undefined);
     const jobDoc = {

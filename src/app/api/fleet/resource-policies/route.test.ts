@@ -85,6 +85,14 @@ describe('POST /api/fleet/resource-policies', () => {
     }));
   });
 
+  it('returns 403 for viewer and operator roles on POST', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST(makePost({ scope: 'global', limits: { maxAgents: 10 } }));
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('rejects invalid body with 400', async () => {
     const res = await POST(makePost({ scope: 'not-a-scope' }));
     expect(res.status).toBe(400);

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getSession } from '@/lib/session';
+import { enforceRbac, type FleetSessionUser } from '@/lib/fleet/rbac';
 import { fleetEventBus, type FleetEvent, type FleetEventKind } from '@/lib/fleet/eventBus';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,9 @@ function parseKind(raw: string | null): FleetEventKind | undefined {
 }
 
 export async function GET(req: NextRequest) {
-  const session = await getSession();
+  const session = (await getSession()) as { user?: FleetSessionUser } | null;
+  const rbacResp = enforceRbac(session?.user, 'can_view_fleet');
+  if (rbacResp) return rbacResp;
   if (!session) {
     return new Response('Unauthorized', { status: 401 });
   }

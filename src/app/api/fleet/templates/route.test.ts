@@ -148,6 +148,12 @@ describe('POST /api/fleet/templates', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer role', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'v', role: 'viewer' } });
+    const res = await POST(makePost(validBody));
+    expect(res.status).toBe(403);
+  });
+
   it('rejects invalid body with 400', async () => {
     const res = await POST(makePost({ slug: 'x' }));
     expect(res.status).toBe(400);

@@ -54,6 +54,14 @@ describe('POST /api/fleet/server/preflight', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 403 for viewer and operator roles', async () => {
+    for (const role of ['viewer', 'operator']) {
+      mockGetSession.mockResolvedValue({ user: { username: role, role } });
+      const res = await POST();
+      expect(res.status).toBe(403);
+    }
+  });
+
   it('runs preflight with empty executors; all results are skip', async () => {
     const res = await POST();
     expect(res.status).toBe(200);
