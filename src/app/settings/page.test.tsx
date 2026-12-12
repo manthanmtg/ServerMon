@@ -13,6 +13,11 @@ vi.mock('@/components/layout/ProShell', () => ({
   ),
 }));
 
+const mockUseIsMobile = vi.fn(() => false);
+vi.mock('@/lib/useIsMobile', () => ({
+  useIsMobile: () => mockUseIsMobile(),
+}));
+
 const mockSetTheme = vi.fn();
 vi.mock('@/lib/ThemeContext', () => ({
   useTheme: () => ({
@@ -634,5 +639,31 @@ describe('SettingsPage', () => {
     });
 
     expect(screen.getByTestId('update-history-modal')).toBeDefined();
+  });
+
+  it('shows a compact settings index on mobile and navigates into sections with URL sync', async () => {
+    mockUseIsMobile.mockReturnValue(true);
+    window.history.replaceState(null, '', '/settings');
+
+    await act(async () => render(<SettingsPage />));
+
+    expect(screen.getByRole('button', { name: /Appearance/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Updates & Services/i })).toBeDefined();
+    expect(screen.queryByLabelText('Select Dark theme')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Appearance/i }));
+    });
+
+    expect(window.location.search).toContain('section=appearance');
+    expect(screen.getByLabelText('Select Dark theme')).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /All settings/i }));
+    });
+
+    expect(window.location.search).toBe('');
+    expect(screen.getByRole('button', { name: /Branding/i })).toBeDefined();
+    mockUseIsMobile.mockReturnValue(false);
   });
 });
