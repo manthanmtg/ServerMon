@@ -208,6 +208,50 @@ describe('EndpointsPage', () => {
     });
   });
 
+  it('applies and clears mobile filters without clearing search', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search endpoints' }), {
+      target: { value: 'webhook' },
+    });
+    const trigger = screen.getByRole('button', { name: 'Filters' });
+    fireEvent.click(trigger);
+
+    const sheet = within(screen.getByRole('dialog', { name: 'Filter endpoints' }));
+    fireEvent.change(sheet.getByRole('combobox', { name: 'HTTP method' }), {
+      target: { value: 'POST' },
+    });
+    fireEvent.change(sheet.getByRole('combobox', { name: 'Endpoint type' }), {
+      target: { value: 'webhook' },
+    });
+    fireEvent.change(sheet.getByRole('combobox', { name: 'Status' }), {
+      target: { value: 'false' },
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenLastCalledWith(
+        '/api/modules/endpoints?search=webhook&method=POST&type=webhook&enabled=false',
+        expect.any(Object)
+      );
+    });
+    fireEvent.click(sheet.getByRole('button', { name: 'Show endpoints' }));
+    expect(screen.getByRole('button', { name: 'Filters (3)' })).toHaveFocus();
+
+    fireEvent.click(trigger);
+    const reopenedSheet = within(screen.getByRole('dialog', { name: 'Filter endpoints' }));
+    expect(reopenedSheet.getByRole('combobox', { name: 'HTTP method' })).toHaveValue('POST');
+    fireEvent.click(reopenedSheet.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenLastCalledWith(
+        '/api/modules/endpoints?search=webhook',
+        expect.any(Object)
+      );
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Filter endpoints' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAccessibleName('Filters');
+  });
+
   it('opens create new endpoint form', async () => {
     await renderPage();
     const newBtn = await waitFor(() => screen.getByTestId('new-endpoint-button'));

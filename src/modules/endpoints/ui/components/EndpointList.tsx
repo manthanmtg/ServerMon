@@ -10,9 +10,12 @@ import {
   Globe,
   Lock,
   LockOpen,
+  ListFilter,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/Dialog';
 import { cn, relativeTime } from '@/lib/utils';
 import { MethodBadge } from './common/MethodBadge';
 import { EmptyState } from './common/EmptyState';
@@ -24,6 +27,9 @@ const ENDPOINT_ROW_VARIANTS = {
   show: { opacity: 1, y: 0, scale: 1 },
   exit: { opacity: 0, y: -4, scale: 0.995 },
 };
+
+const FILTER_SELECT_CLASS =
+  'h-11 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring';
 
 interface EndpointListProps {
   endpoints: CustomEndpointDTO[];
@@ -70,6 +76,9 @@ export function EndpointList({
   onToggle,
   isResizing,
 }: EndpointListProps) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [filterMethod, filterType, filterEnabled].filter(Boolean).length;
+
   return (
     <div
       className={cn(
@@ -79,18 +88,33 @@ export function EndpointList({
       )}
     >
       {/* Toolbar */}
-      <div className="flex items-center gap-3 mb-6 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/60" />
+      <div className="mb-3 flex flex-wrap items-center gap-2 lg:mb-6 lg:gap-3">
+        <div className="relative min-w-0 flex-1 lg:min-w-[200px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60 lg:left-3.5" />
           <input
             type="search"
             aria-label="Search endpoints"
             value={search}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search endpoints..."
-            className="w-full h-11 pl-10 pr-4 rounded-2xl border border-border/40 bg-background/50 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-muted-foreground/40 shadow-sm"
+            className="h-11 w-full rounded-2xl border border-border/40 bg-background/50 pr-2 pl-9 text-base shadow-sm outline-none transition-all placeholder:text-muted-foreground/40 focus:ring-2 focus:ring-primary/20 lg:pr-4 lg:pl-10 lg:text-sm"
           />
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-haspopup="dialog"
+          aria-expanded={filtersOpen}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            setFiltersOpen(true);
+          }}
+          className="h-11 shrink-0 rounded-2xl border-border/40 lg:hidden"
+        >
+          <ListFilter aria-hidden="true" className="size-4" />
+          Filters{filterCount > 0 && ` (${filterCount})`}
+        </Button>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <Button
             variant="outline"
@@ -125,8 +149,81 @@ export function EndpointList({
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex items-center gap-2 mb-6 flex-wrap overflow-x-auto pb-1 scrollbar-none">
+      <Dialog
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        title="Filter endpoints"
+        className="items-end p-0!"
+        contentClassName="max-w-none rounded-b-none pb-[env(safe-area-inset-bottom)]"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={filterCount === 0}
+              onClick={() => {
+                onFilterMethod('');
+                onFilterType('');
+                onFilterEnabled('');
+              }}
+            >
+              Clear filters
+            </Button>
+            <Button type="button" size="lg" onClick={() => setFiltersOpen(false)}>
+              Show endpoints
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-3">
+          <label className="grid gap-1 text-sm font-medium">
+            HTTP method
+            <select
+              value={filterMethod}
+              onChange={(event) => onFilterMethod(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="">All methods</option>
+              {METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {method}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium">
+            Endpoint type
+            <select
+              value={filterType}
+              onChange={(event) => onFilterType(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="">All types</option>
+              {TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type[0].toUpperCase() + type.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium">
+            Status
+            <select
+              value={filterEnabled}
+              onChange={(event) => onFilterEnabled(event.target.value)}
+              className={FILTER_SELECT_CLASS}
+            >
+              <option value="">All statuses</option>
+              <option value="true">Active</option>
+              <option value="false">Disabled</option>
+            </select>
+          </label>
+        </div>
+      </Dialog>
+
+      {/* Desktop filters */}
+      <div className="mb-6 hidden flex-wrap items-center gap-2 overflow-x-auto pb-1 scrollbar-none lg:flex">
         <div className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40">
           <button
             onClick={() => onFilterMethod('')}
