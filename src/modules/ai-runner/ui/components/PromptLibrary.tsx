@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronRight, MoreHorizontal, Play, Save, Search, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,10 +37,14 @@ export const PromptLibrary = React.memo(function PromptLibrary({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const preview = prompts.find((prompt) => prompt._id === previewId);
   const term = search.trim().toLocaleLowerCase();
-  const matches = prompts.filter(
-    (prompt) =>
-      !term ||
-      [prompt.name, ...prompt.tags].some((value) => value.toLocaleLowerCase().includes(term))
+  const matches = useMemo(
+    () =>
+      !mobile || !term
+        ? prompts
+        : prompts.filter((prompt) =>
+            [prompt.name, ...prompt.tags].some((value) => value.toLocaleLowerCase().includes(term))
+          ),
+    [mobile, prompts, term]
   );
 
   function showPreview(id: string) {
