@@ -93,7 +93,7 @@ export function AppWorkspace({
         <div
           role="tablist"
           aria-label={`${app.name} workspace`}
-          className="flex overflow-x-auto rounded-xl border border-border bg-muted/20 p-1"
+          className="flex rounded-xl border border-border bg-muted/20 p-1 sm:overflow-x-auto"
           onKeyDown={(event) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
@@ -119,7 +119,7 @@ export function AppWorkspace({
               type="button"
               aria-selected={tab === entry.id}
               aria-controls={`${tabsId}-${entry.id}-panel`}
-              className={`min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium transition-colors ${tab === entry.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`min-h-11 min-w-11 flex-auto wrap-anywhere rounded-lg px-1.5 text-xs font-medium transition-colors sm:flex-none sm:px-3 sm:text-sm ${tab === entry.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               onClick={() => {
                 setTab(entry.id);
                 if (entry.id !== 'settings') setRevealed(new Set());
