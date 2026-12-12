@@ -191,6 +191,8 @@ The selected ServerMon host reboots. The command reports `requested` when the re
 
 ## Script Runner
 
+On Linux, scripts run as the unprivileged `servermon-script` account. They can use Unix sockets, including the system bus, subject to socket permissions and service policies. Access to the Docker socket is not granted automatically; granting it gives scripts effectively root-level control of the host. Configure script environment variables in Script Runner, since it does not inherit the invoking user's environment.
+
 These commands require a token with **Read**, like the other monitoring resources.
 
 ```sh
