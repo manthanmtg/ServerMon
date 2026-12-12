@@ -1,11 +1,10 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { execFile } from 'node:child_process';
 
 // ── Mocks — must be declared before the module is imported ───────────────────
 
-vi.mock('node:child_process', () => ({
-  execFile: vi.fn((cmd: unknown, _args: unknown, _opts: unknown, callback: unknown) => {
+const { mockExecFile } = vi.hoisted(() => {
+  const execFileDefault = (cmd: unknown, _args: unknown, _opts: unknown, callback: unknown) => {
     const cb = (typeof _opts === 'function' ? _opts : callback) as (
       err: Error | null,
       result: { stdout: string; stderr: string }
@@ -16,7 +15,12 @@ vi.mock('node:child_process', () => ({
       stderr: `${String(cmd)}: command not found`,
     });
     cb(err, { stdout: '', stderr: `${String(cmd)}: command not found` });
-  }),
+  };
+  return { mockExecFile: vi.fn(execFileDefault) };
+});
+
+vi.mock('node:child_process', () => ({
+  execFile: mockExecFile,
   spawn: vi.fn(() => ({
     pid: 1234,
     unref: vi.fn(),
@@ -57,7 +61,7 @@ describe('CronsService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Restore default: crontab not available
-    (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, _args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
@@ -316,10 +320,8 @@ describe('CronsService — crontab parsing (real mode)', () => {
   });
 
   it('parses crontab lines into structured jobs', async () => {
-    const { execFile: ef } = await import('node:child_process');
-
     // Make crontab -l succeed and return crontab content
-    (ef as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
@@ -379,9 +381,7 @@ describe('CronsService — crontab parsing (real mode)', () => {
   });
 
   it('parses @reboot jobs as enabled with empty nextRuns', async () => {
-    const { execFile: ef } = await import('node:child_process');
-
-    (ef as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
@@ -420,9 +420,7 @@ describe('CronsService — crontab parsing (real mode)', () => {
   });
 
   it('parses commented-out cron lines as disabled jobs', async () => {
-    const { execFile: ef } = await import('node:child_process');
-
-    (ef as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
@@ -462,9 +460,7 @@ describe('CronsService — crontab parsing (real mode)', () => {
   });
 
   it('generates a correct human-readable description for well-known schedules', async () => {
-    const { execFile: ef } = await import('node:child_process');
-
-    (ef as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
@@ -513,9 +509,7 @@ describe('CronsService — crontab parsing (real mode)', () => {
   });
 
   it('expression field matches minute/hour/dom/month/dow components', async () => {
-    const { execFile: ef } = await import('node:child_process');
-
-    (ef as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+    mockExecFile.mockImplementation(
       (cmd: unknown, args: unknown, _opts: unknown, callback: unknown) => {
         const cb = (typeof _opts === 'function' ? _opts : callback) as (
           err: Error | null,
