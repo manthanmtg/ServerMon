@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useMetrics } from '@/lib/MetricsContext';
 import { HardDrive, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { motion } from 'framer-motion';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+import { createLogger } from '@/lib/logger';
 import DiskSettingsModal, { DiskSettings } from './DiskSettingsModal';
 import { DiskHardwareHealth } from './DiskHardwareHealth';
 import { DiskSummaryCards } from './components/DiskSummaryCards';
@@ -12,51 +14,125 @@ import { IoThroughputChart } from './components/IoThroughputChart';
 import { FilesystemsTable } from './components/FilesystemsTable';
 import { CapacityAnalysis } from './components/CapacityAnalysis';
 
+const logger = createLogger('disk:page');
+
+interface DiskHealthDrive {
+  name?: string;
+  model?: string;
+  interface?: string;
+  type?: string;
+  serialNum?: string;
+  size: number;
+}
+
+interface DiskHealthData {
+  layout: DiskHealthDrive[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isDiskSettings(value: unknown): value is DiskSettings {
+  return isRecord(value) && (value.unitSystem === 'binary' || value.unitSystem === 'decimal');
+}
+
+function isDiskHealthDrive(value: unknown): value is DiskHealthDrive {
+  return isRecord(value) && typeof value.size === 'number' && Number.isFinite(value.size);
+}
+
+function isDiskHealthData(value: unknown): value is DiskHealthData {
+  return isRecord(value) && Array.isArray(value.layout) && value.layout.every(isDiskHealthDrive);
+}
+
 export default function DiskPage() {
   const { latest, history } = useMetrics();
-  const [healthData, setHealthData] = useState<{
-    layout: {
-      name?: string;
-      model?: string;
-      interface?: string;
-      type?: string;
-      serialNum?: string;
-      size: number;
-    }[];
-  } | null>(null);
+  const [healthData, setHealthData] = useState<DiskHealthData | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(true);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [settings, setSettings] = useState<DiskSettings>({ unitSystem: 'binary' });
   const [showSettings, setShowSettings] = useState(false);
+  const healthAbortRef = useRef<AbortController | null>(null);
 
   // Fetch settings
   useEffect(() => {
+    const controller = new AbortController();
     const loadSettings = async () => {
       try {
-        const res = await fetch('/api/modules/disk/settings');
-        const data = await res.json();
-        if (data.settings) setSettings(data.settings);
+        const res = await resilientFetch('/api/modules/disk/settings', {
+          timeout: 5000,
+          retries: 1,
+          retryDelay: 250,
+          retryOnStatuses: [500, 502, 503, 504],
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          logger.warn(`Failed to load disk settings: HTTP ${res.status}`);
+          return;
+        }
+        const data = await safeJson<unknown>(res);
+        const nextSettings = isRecord(data) ? data.settings : undefined;
+        if (isDiskSettings(nextSettings)) {
+          setSettings(nextSettings);
+        }
       } catch (err) {
-        console.error('Failed to load disk settings:', err);
+        if (!isAbortError(err)) {
+          logger.error('Failed to load disk settings', err);
+        }
       }
     };
-    loadSettings();
+    void loadSettings();
+    return () => controller.abort();
   }, []);
 
   const fetchHealth = useCallback(async () => {
+    healthAbortRef.current?.abort();
+    const controller = new AbortController();
+    healthAbortRef.current = controller;
+
     setLoadingHealth(true);
+    setHealthError(null);
     try {
-      const res = await fetch('/api/modules/disk/health');
-      const data = await res.json();
-      setHealthData(data);
-    } catch (e) {
-      console.error('Failed to fetch health data', e);
+      const res = await resilientFetch('/api/modules/disk/health', {
+        timeout: 8000,
+        retries: 1,
+        retryDelay: 250,
+        retryOnStatuses: [500, 502, 503, 504],
+        signal: controller.signal,
+      });
+      const data = await safeJson<unknown>(res);
+      if (!res.ok) {
+        const apiError =
+          isRecord(data) && typeof data.error === 'string'
+            ? data.error
+            : `Failed to fetch disk health (${res.status})`;
+        throw new Error(apiError);
+      }
+      if (!isDiskHealthData(data)) {
+        throw new Error('Unexpected disk health response format');
+      }
+      if (healthAbortRef.current === controller) {
+        setHealthData(data);
+      }
+    } catch (err) {
+      if (isAbortError(err) || healthAbortRef.current !== controller) {
+        return;
+      }
+      const message = err instanceof Error ? err.message : 'Failed to fetch disk health';
+      logger.error('Failed to fetch health data', err);
+      setHealthError(message);
     } finally {
-      setLoadingHealth(false);
+      if (healthAbortRef.current === controller) {
+        setLoadingHealth(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchHealth();
+    void fetchHealth();
+    return () => {
+      healthAbortRef.current?.abort();
+    };
   }, [fetchHealth]);
 
   const ioData = useMemo(
@@ -161,6 +237,8 @@ export default function DiskPage() {
           <DiskHardwareHealth
             loadingHealth={loadingHealth}
             healthData={healthData}
+            healthError={healthError}
+            onRetry={fetchHealth}
             settings={settings}
           />
         </motion.div>

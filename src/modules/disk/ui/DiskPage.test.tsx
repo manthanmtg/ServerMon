@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import DiskPage from './DiskPage';
 import { ToastProvider } from '@/components/ui/toast';
 
@@ -94,5 +94,95 @@ describe('DiskPage', () => {
 
     expect(settingsButton.className).toContain('min-h-[44px]');
     expect(settingsButton.className).toContain('min-w-[44px]');
+  });
+
+  it('shows an error state with retry when disk health fails and recovers on retry', async () => {
+    let healthAttempts = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('health')) {
+        healthAttempts += 1;
+        if (healthAttempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            json: async () => ({ error: 'SMART daemon unavailable' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ layout: [{ name: 'NVMe0', size: 1000000000 }] }),
+        });
+      }
+      if (url.includes('settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ settings: { unitSystem: 'si' } }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <DiskPage />
+        </ToastProvider>
+      );
+    });
+
+    await waitFor(() => expect(screen.getByText('Unable to load hardware info')).toBeDefined());
+    expect(screen.getByText('SMART daemon unavailable')).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    });
+
+    await waitFor(() => expect(screen.getByText('NVMe0')).toBeDefined());
+  });
+
+  it('retries transient 503 errors on disk health and handles invalid payloads safely', async () => {
+    let healthAttempts = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('health')) {
+        healthAttempts += 1;
+        if (healthAttempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 503,
+            json: async () => ({ error: 'Temporary overload' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ unexpected: true }),
+        });
+      }
+      if (url.includes('settings')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ settings: { unitSystem: 'invalid-unit' } }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <DiskPage />
+        </ToastProvider>
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText('Unexpected disk health response format')).toBeDefined()
+    );
+    expect(healthAttempts).toBe(2);
+    // Keeps default binary unit system when settings payload is invalid
+    expect(screen.getAllByText(/GiB|MiB/i).length).toBeGreaterThan(0);
   });
 });
