@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import type * as Pty from 'node-pty';
 import type { IncomingMessage } from 'node:http';
-import { parseTtyMessage, TTY_MSG } from './tty-bridge';
+import { parseTtyMessage, parseTtyWireFrame, TTY_MSG } from './tty-bridge';
 
 export interface AgentPtyBridgeLogEntry {
   level: string;
@@ -142,7 +142,7 @@ export class AgentPtyBridge {
     this.log('info', 'agent.tty.connected', 'agent tty socket connected');
 
     socket.on('message', (raw: unknown) => {
-      const frame = parseFrame(raw);
+      const frame = parseTtyWireFrame(raw);
       if (!frame) return;
       try {
         this.dispatch(socket, sessions, frame);
@@ -291,28 +291,6 @@ export class AgentPtyBridge {
     } catch {
       // swallow
     }
-  }
-}
-
-function parseFrame(raw: unknown): { type: string; payload: unknown } | null {
-  let text: string;
-  if (typeof raw === 'string') {
-    text = raw;
-  } else if (raw instanceof Buffer) {
-    text = raw.toString('utf8');
-  } else if (raw && typeof raw === 'object' && 'toString' in (raw as object)) {
-    text = String(raw);
-  } else {
-    return null;
-  }
-  try {
-    const obj = JSON.parse(text) as unknown;
-    if (!obj || typeof obj !== 'object') return null;
-    const t = (obj as { type?: unknown }).type;
-    if (typeof t !== 'string') return null;
-    return { type: t, payload: (obj as { payload?: unknown }).payload };
-  } catch {
-    return null;
   }
 }
 
