@@ -409,6 +409,15 @@ describe('SettingsPage', () => {
           json: async () => ({
             settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
             schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+            readiness: {
+              target: 'servermon',
+              ready: true,
+              installed: true,
+              state: 'ready',
+              installMode: 'release',
+              versionTarget: 'latest',
+              managedAvailable: true,
+            },
           }),
         });
       }
@@ -418,6 +427,14 @@ describe('SettingsPage', () => {
           json: async () => ({
             settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
             schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+            readiness: {
+              target: 'agent',
+              ready: true,
+              installed: true,
+              state: 'ready',
+              installMode: 'source',
+              managedAvailable: true,
+            },
           }),
         });
       }
@@ -430,6 +447,7 @@ describe('SettingsPage', () => {
               installed: true,
               active: true,
               enabled: true,
+              installMode: 'source',
               repoDir: '/opt/servermon-agent/source',
               updateSupported: true,
             },
@@ -453,6 +471,9 @@ describe('SettingsPage', () => {
     expect(screen.getByText('App History')).toBeDefined();
     expect(screen.getByText('Agent History')).toBeDefined();
     await waitFor(() => expect(screen.getByText('Agent Installed')).toBeDefined());
+    expect(screen.getByText('Release Mode')).toBeDefined();
+    expect(screen.getByText('latest')).toBeDefined();
+    expect(screen.getByText('Source Mode')).toBeDefined();
     expect(screen.getByText('/opt/servermon-agent/source')).toBeDefined();
   });
 
@@ -464,6 +485,15 @@ describe('SettingsPage', () => {
           json: async () => ({
             settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
             schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+            readiness: {
+              target: 'servermon',
+              ready: true,
+              installed: true,
+              state: 'ready',
+              installMode: 'release',
+              versionTarget: 'latest',
+              managedAvailable: true,
+            },
           }),
         });
       }

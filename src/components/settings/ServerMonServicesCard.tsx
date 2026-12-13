@@ -21,6 +21,7 @@ import type {
   LocalAutoUpdateScheduleState,
   LocalAutoUpdateSettings,
   LocalAutoUpdateTarget,
+  LocalUpdateReadiness,
   ServermonAgentStatus,
 } from '@/types/updates';
 import { AutoUpdateScheduleModal } from './AutoUpdateScheduleModal';
@@ -55,6 +56,7 @@ interface ServerMonServicesCardProps {
 interface AutoUpdateState {
   settings: LocalAutoUpdateSettings | null;
   schedule: LocalAutoUpdateScheduleState | null;
+  readiness: LocalUpdateReadiness | null;
   loading: boolean;
 }
 
@@ -62,8 +64,8 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
   const { toast } = useToast();
   const [agentStatus, setAgentStatus] = useState<ServermonAgentStatus | null>(null);
   const [autoUpdates, setAutoUpdates] = useState<Record<LocalAutoUpdateTarget, AutoUpdateState>>({
-    servermon: { settings: null, schedule: null, loading: true },
-    agent: { settings: null, schedule: null, loading: true },
+    servermon: { settings: null, schedule: null, readiness: null, loading: true },
+    agent: { settings: null, schedule: null, readiness: null, loading: true },
   });
   const [agentLoading, setAgentLoading] = useState(true);
   const [isHubConfigured, setIsHubConfigured] = useState(false);
@@ -102,19 +104,21 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
       const data = (await res.json()) as {
         settings?: LocalAutoUpdateSettings;
         schedule?: LocalAutoUpdateScheduleState;
+        readiness?: LocalUpdateReadiness | null;
       };
       setAutoUpdates((state) => ({
         ...state,
         [target]: {
           settings: data.settings ?? null,
           schedule: data.schedule ?? null,
+          readiness: data.readiness ?? null,
           loading: false,
         },
       }));
     } catch {
       setAutoUpdates((state) => ({
         ...state,
-        [target]: { settings: null, schedule: null, loading: false },
+        [target]: { settings: null, schedule: null, readiness: null, loading: false },
       }));
     } finally {
       setAutoUpdates((state) => ({
@@ -228,6 +232,7 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
       setAutoUpdates((state) => ({
         ...state,
         [scheduleTarget]: {
+          ...state[scheduleTarget],
           settings: data.settings ?? null,
           schedule: data.schedule ?? null,
           loading: false,
@@ -257,6 +262,14 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
   const copy = confirmType ? UPDATE_COPY[confirmType] : UPDATE_COPY.servermon;
   const isUpdating = updating !== null;
   const isAgentInstalled = agentStatus?.installed === true;
+  const servermonMode = autoUpdates.servermon.readiness?.installMode;
+  const servermonVersionTarget =
+    servermonMode === 'release' ? autoUpdates.servermon.readiness?.versionTarget : undefined;
+  const agentMode = agentStatus?.installMode ?? autoUpdates.agent.readiness?.installMode;
+  const rawAgentVersionTarget = agentStatus?.installMode
+    ? agentStatus.versionTarget
+    : autoUpdates.agent.readiness?.versionTarget;
+  const agentVersionTarget = agentMode === 'release' ? rawAgentVersionTarget : undefined;
 
   return (
     <>
@@ -274,6 +287,11 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
                 </CardDescription>
               </div>
             </div>
+            {servermonMode && (
+              <div className="flex flex-wrap items-center gap-2">
+                <InstallModeBadges mode={servermonMode} versionTarget={servermonVersionTarget} />
+              </div>
+            )}
             <UpdateSchedulePanel
               title="ServerMon App"
               target="servermon"
@@ -369,6 +387,7 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
                 >
                   {agentStatus.enabled ? 'Auto-start On' : 'Auto-start Off'}
                 </Badge>
+                <InstallModeBadges mode={agentMode} versionTarget={agentVersionTarget} />
               </>
             )}
           </div>
@@ -460,6 +479,33 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
           onSave={saveSchedule}
           isSaving={scheduleSaving}
         />
+      )}
+    </>
+  );
+}
+
+function InstallModeBadges({
+  mode,
+  versionTarget,
+}: {
+  mode?: LocalUpdateReadiness['installMode'];
+  versionTarget?: string;
+}) {
+  if (!mode) return null;
+
+  const label =
+    mode === 'release' ? 'Release Mode' : mode === 'source' ? 'Source Mode' : 'Mode Unknown';
+  const variant = mode === 'release' ? 'secondary' : 'outline';
+
+  return (
+    <>
+      <Badge variant={variant} className="text-[10px] uppercase font-bold tracking-wider">
+        {label}
+      </Badge>
+      {versionTarget && (
+        <Badge variant="outline" className="text-[10px] font-mono tracking-tight">
+          {versionTarget}
+        </Badge>
       )}
     </>
   );

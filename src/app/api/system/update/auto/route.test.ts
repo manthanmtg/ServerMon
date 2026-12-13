@@ -6,11 +6,13 @@ const {
   mockLoadAutoUpdateSettings,
   mockSaveAutoUpdateSettings,
   mockGetAutoUpdateScheduleState,
+  mockGetLocalUpdateReadiness,
 } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockLoadAutoUpdateSettings: vi.fn(),
   mockSaveAutoUpdateSettings: vi.fn(),
   mockGetAutoUpdateScheduleState: vi.fn(),
+  mockGetLocalUpdateReadiness: vi.fn(),
 }));
 
 vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
@@ -27,6 +29,11 @@ vi.mock('@/lib/updates/auto-update', async () => {
 });
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}));
+vi.mock('@/lib/updates/system-service', () => ({
+  systemUpdateService: {
+    getLocalUpdateReadiness: mockGetLocalUpdateReadiness,
+  },
 }));
 
 import { GET, PATCH } from './route';
@@ -65,6 +72,15 @@ describe('/api/system/update/auto', () => {
       localTime: '03:00',
       timezone: 'Asia/Kolkata',
     });
+    mockGetLocalUpdateReadiness.mockResolvedValue({
+      target: 'servermon',
+      ready: true,
+      installed: true,
+      state: 'ready',
+      installMode: 'release',
+      versionTarget: 'latest',
+      managedAvailable: true,
+    });
   });
 
   it('rejects unauthenticated GET requests', async () => {
@@ -86,6 +102,11 @@ describe('/api/system/update/auto', () => {
       timezone: 'Asia/Kolkata',
     });
     expect(json.schedule.nextRunAt).toBe('2026-04-26T21:30:00.000Z');
+    expect(json.readiness).toMatchObject({
+      target: 'servermon',
+      installMode: 'release',
+      versionTarget: 'latest',
+    });
   });
 
   it('rejects invalid PATCH payloads', async () => {

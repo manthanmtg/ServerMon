@@ -8,6 +8,7 @@ import {
   loadAutoUpdateSettings,
   saveAutoUpdateSettings,
 } from '@/lib/updates/auto-update';
+import { systemUpdateService } from '@/lib/updates/system-service';
 import type { LocalAutoUpdateTarget } from '@/types/updates';
 
 export const dynamic = 'force-dynamic';
@@ -22,9 +23,12 @@ export async function GET(request?: Request) {
     }
 
     const target = getAutoUpdateTarget(request);
-    const settings = await loadAutoUpdateSettings(target);
+    const [settings, readiness] = await Promise.all([
+      loadAutoUpdateSettings(target),
+      systemUpdateService.getLocalUpdateReadiness(target).catch(() => null),
+    ]);
     const schedule = getAutoUpdateScheduleState(settings);
-    return NextResponse.json({ settings, schedule, type: target });
+    return NextResponse.json({ settings, schedule, readiness, type: target });
   } catch (error) {
     log.error('Failed to fetch local auto-update settings', error);
     return NextResponse.json(
