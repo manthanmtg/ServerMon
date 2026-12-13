@@ -70,9 +70,9 @@ export default function InstanceTable({
   }
   if (instances.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-8 text-center">
+      <div className="rounded-lg border border-dashed border-border p-6 text-center sm:p-8">
         <p className="text-sm text-muted-foreground">No WAHA instances yet.</p>
-        <div className="mt-4 flex justify-center gap-2">
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button size="sm" onClick={onCreate}>
             Connect existing
           </Button>
@@ -84,9 +84,9 @@ export default function InstanceTable({
     );
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+    <div className="rounded-lg border border-border lg:overflow-x-auto">
+      <table aria-label="WAHA instances" className="w-full text-sm max-lg:block">
+        <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground max-lg:sr-only">
           <tr>
             <th scope="col" className="px-4 py-3">
               Instance
@@ -105,7 +105,7 @@ export default function InstanceTable({
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-lg:block max-lg:divide-y max-lg:divide-border">
           {instances.map((row) => {
             const health = healthBadge(row);
             const deployBadge = deployStatusBadge(row.deployment?.status);
@@ -117,10 +117,13 @@ export default function InstanceTable({
               Boolean(row.deployment?.managed) &&
               (row.deployment?.status === 'pending' || row.deployment?.status === 'failed');
             return (
-              <tr key={row.id} className="border-t border-border">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{row.name}</span>
+              <tr
+                key={row.id}
+                className="border-t border-border max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-start max-lg:gap-x-3 max-lg:gap-y-2 max-lg:border-t-0 max-lg:p-4 max-lg:[&>td]:p-0"
+              >
+                <td className="px-4 py-3 max-lg:col-start-1 max-lg:row-start-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium break-words">{row.name}</span>
                     {row.deployment?.managed ? (
                       <Badge variant="default">Managed</Badge>
                     ) : (
@@ -134,13 +137,29 @@ export default function InstanceTable({
                     )}
                   </div>
                 </td>
-                <td className="px-4 py-3 font-mono text-xs">{row.baseUrl}</td>
-                <td className="px-4 py-3 font-mono text-xs">{row.apiKeyMasked}</td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 font-mono text-xs max-lg:col-span-full max-lg:row-start-2 max-lg:text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="mr-2 font-sans text-[11px] font-medium uppercase tracking-wide text-muted-foreground lg:hidden"
+                  >
+                    URL
+                  </span>
+                  <span className="break-all">{row.baseUrl}</span>
+                </td>
+                <td className="px-4 py-3 font-mono text-xs max-lg:col-span-full max-lg:row-start-3 max-lg:text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="mr-2 font-sans text-[11px] font-medium uppercase tracking-wide text-muted-foreground lg:hidden"
+                  >
+                    Key
+                  </span>
+                  <span className="break-all">{row.apiKeyMasked}</span>
+                </td>
+                <td className="px-4 py-3 max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end">
                   <Badge variant={health.variant}>{health.label}</Badge>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
+                <td className="px-4 py-3 max-lg:col-span-full max-lg:row-start-4">
+                  <div className="flex flex-wrap justify-start gap-2 max-lg:border-t max-lg:border-border/60 max-lg:pt-2 lg:justify-end">
                     {canRetryDeploy && onDeploy && (
                       <Button size="sm" variant="outline" onClick={() => onDeploy(row)}>
                         Deploy

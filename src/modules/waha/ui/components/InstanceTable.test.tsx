@@ -112,3 +112,13 @@ it('hides the Deploy action for non-retryable rows', () => {
   expect(screen.queryByRole('button', { name: /^deploy$/i })).not.toBeInTheDocument();
   expect(screen.queryByText('Deploy failed')).toBeInTheDocument();
 });
+
+it('uses responsive mobile card layout and wrapping action containers', () => {
+  render(<InstanceTable instances={[instance]} loading={false} {...handlers} />);
+  const table = screen.getByRole('table', { name: /waha instances/i });
+  expect(table).toHaveClass('max-lg:block');
+  const row = table.querySelector('tbody tr');
+  expect(row).toHaveClass('max-lg:grid');
+  const actions = screen.getByRole('button', { name: /sessions/i }).parentElement;
+  expect(actions).toHaveClass('flex-wrap');
+});
