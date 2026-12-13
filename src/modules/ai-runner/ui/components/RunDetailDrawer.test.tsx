@@ -220,4 +220,80 @@ describe('RunDetailDrawer', () => {
       screen.getByText('Late dispatch usually means ServerMon was unavailable')
     ).toBeInTheDocument();
   });
+
+  it('switches between combined fallback, stdout, and stderr output streams', () => {
+    const { rerender } = render(
+      <RunDetailDrawer
+        run={{
+          ...baseRun,
+          status: 'completed',
+          rawOutput: '',
+          stdout: 'line from stdout',
+          stderr: 'line from stderr',
+        }}
+        historyDetailSection="output"
+        onSectionChange={vi.fn()}
+        onClose={vi.fn()}
+        onRerun={vi.fn()}
+        onKill={vi.fn()}
+        onOpenPrompt={vi.fn()}
+        onOpenSchedule={vi.fn()}
+        getRunDisplayName={() => 'Test run'}
+        profileName="Codex"
+        promptSourceName="Inline prompt"
+        scheduleName="Not scheduled"
+      />
+    );
+
+    const log = screen.getByRole('log', { name: 'AI run output' });
+    expect(log).toHaveTextContent('line from stdout');
+    expect(log).toHaveTextContent('line from stderr');
+    expect(screen.getByText('stdout then stderr')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap output' }));
+    expect(log).toHaveTextContent('line from stdout');
+    expect(log).toHaveTextContent('line from stderr');
+
+    const streamSelect = screen.getByLabelText('Output stream');
+    fireEvent.change(streamSelect, { target: { value: 'stdout' } });
+    expect(screen.getByRole('log', { name: 'AI run output' })).toHaveTextContent(
+      'line from stdout'
+    );
+    expect(screen.getByRole('log', { name: 'AI run output' })).not.toHaveTextContent(
+      'line from stderr'
+    );
+    expect(screen.getByText('Captured output tail')).toBeInTheDocument();
+
+    fireEvent.change(streamSelect, { target: { value: 'stderr' } });
+    expect(screen.getByRole('log', { name: 'AI run output' })).toHaveTextContent(
+      'line from stderr'
+    );
+    expect(screen.getByRole('log', { name: 'AI run output' })).not.toHaveTextContent(
+      'line from stdout'
+    );
+
+    rerender(
+      <RunDetailDrawer
+        run={{
+          ...baseRun,
+          status: 'completed',
+          rawOutput: '',
+          stdout: 'line from stdout',
+          stderr: '',
+        }}
+        historyDetailSection="output"
+        onSectionChange={vi.fn()}
+        onClose={vi.fn()}
+        onRerun={vi.fn()}
+        onKill={vi.fn()}
+        onOpenPrompt={vi.fn()}
+        onOpenSchedule={vi.fn()}
+        getRunDisplayName={() => 'Test run'}
+        profileName="Codex"
+        promptSourceName="Inline prompt"
+        scheduleName="Not scheduled"
+      />
+    );
+    expect(screen.getByText('No output was captured for this stream.')).toBeInTheDocument();
+  });
 });

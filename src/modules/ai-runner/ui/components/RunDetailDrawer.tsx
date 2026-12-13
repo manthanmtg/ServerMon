@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Cpu,
@@ -179,10 +179,16 @@ export function RunDetailDrawer({
     },
   ];
 
-  const outputText =
-    stream === 'combined'
-      ? run.rawOutput || [run.stdout, run.stderr].filter(Boolean).join('\n')
-      : (run[stream] ?? '');
+  const { rawOutput, stdout, stderr } = run;
+  const outputText = useMemo(() => {
+    if (stream === 'combined') {
+      return rawOutput || [stdout, stderr].filter(Boolean).join('\n');
+    }
+    if (stream === 'stdout') {
+      return stdout ?? '';
+    }
+    return stderr ?? '';
+  }, [rawOutput, stderr, stdout, stream]);
   const outputStatus = runOperationStatus(run.status);
   const displayedOutput =
     !mobile && outputStatus === 'running' && !outputControls.follow ? frozenOutput : outputText;
