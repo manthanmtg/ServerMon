@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { buildInstallServerMonCommand, redactServerMonInstallText } from './servermonAgentCommands';
+import {
+  buildInstallServerMonCommand,
+  buildUpdateServerMonCommand,
+  redactServerMonInstallText,
+} from './servermonAgentCommands';
 
 describe('servermonAgentCommands', () => {
   it('checks the installed native terminal module before switching releases', () => {
@@ -86,5 +90,26 @@ describe('servermonAgentCommands', () => {
         'mongodb://user:pass@db/servermon'
       )
     ).toBe('MongoDB: [redacted-mongodb-uri]\nDone');
+  });
+
+  it('warns when a release install returns HTTP 401 on /api/health/ping', () => {
+    const command = buildInstallServerMonCommand({
+      mongoUri: 'mongodb://db/servermon',
+      port: 8912,
+      skipMongo: true,
+      allowRoot: true,
+    });
+    expect(command[1][1]).toContain('warn_if_health_ping_unauthorized');
+    expect(command[1][1]).toContain('/api/health/ping');
+    expect(command[1][1]).toContain('returned HTTP 401');
+  });
+
+  it('builds update command using existing values in source mode by default', () => {
+    const command = buildUpdateServerMonCommand();
+    expect(command[0]).toBe('bash');
+    expect(command[1][0]).toBe('-lc');
+    expect(command[1][1]).toContain('INSTALL_MODE="source"');
+    expect(command[1][1]).toContain('SOURCE_REF="main"');
+    expect(command[1][1]).toContain('./scripts/install.sh "$@" --unattended --use-existing-values');
   });
 });

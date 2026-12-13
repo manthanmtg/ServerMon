@@ -633,11 +633,25 @@ if [ "$PREBUILT" = "true" ]; then
     log "Prebuilt application detected; skipping pnpm install and build"
 else
     log_info "Installing dependencies..."
-    # Pre-approve native builds for pnpm v10+ to avoid interactive prompts
+    # Pre-approve native builds for pnpm v10+ without failing on pnpm v12+
     log_info "Configuring pre-approved built dependencies (node-pty, argon2)..."
-    pnpm config set only-built-dependencies --json '["node-pty", "argon2"]' > /dev/null 2>&1
-
-    pnpm install --frozen-lockfile 2>&1 | tail -5 || pnpm install 2>&1 | tail -5
+    if pnpm install --help 2>/dev/null | grep -q -- '--allow-build'; then
+        pnpm install --frozen-lockfile \
+            --allow-build=node-pty \
+            --allow-build=argon2 \
+            --allow-build=esbuild \
+            --allow-build=sharp \
+            --allow-build=unrs-resolver 2>&1 | tail -5 ||
+            pnpm install \
+                --allow-build=node-pty \
+                --allow-build=argon2 \
+                --allow-build=esbuild \
+                --allow-build=sharp \
+                --allow-build=unrs-resolver 2>&1 | tail -5
+    else
+        pnpm config set only-built-dependencies --json '["node-pty", "argon2"]' > /dev/null 2>&1 || true
+        pnpm install --frozen-lockfile 2>&1 | tail -5 || pnpm install 2>&1 | tail -5
+    fi
 
     # Calculate optimal Node memory based on available system RAM
     TOTAL_RAM_MB=$(free -m 2>/dev/null | awk '/^Mem:/{print $2}' || echo "4096")
@@ -845,13 +859,20 @@ mv -fT "$SCRIPT_HELPERS_DIR/servermon-script-control" /usr/local/libexec/serverm
 mv -fT "$SCRIPT_HELPERS_DIR/servermon-script-execute" /usr/local/libexec/servermon-script-execute
 
 SCRIPT_SUDOERS_TMP=$(mktemp /etc/sudoers.d/.servermon-script-runner.XXXXXX)
-cat > "$SCRIPT_SUDOERS_TMP" <<SCRIPTEOF
-Defaults!/usr/local/libexec/servermon-script-control !use_pty, !log_input, !log_output
+write_script_sudoers() {
+    local defaults_flags="$1"
+    cat > "$SCRIPT_SUDOERS_TMP" <<SCRIPTEOF
+Defaults!/usr/local/libexec/servermon-script-control ${defaults_flags}
 ${SERVICE_USER} ALL=(root) NOPASSWD: /usr/local/libexec/servermon-script-control
-Defaults!/usr/local/libexec/servermon-python-env-control !use_pty, !log_input, !log_output
+Defaults!/usr/local/libexec/servermon-python-env-control ${defaults_flags}
 ${SERVICE_USER} ALL=(root) NOPASSWD: /usr/local/libexec/servermon-python-env-control
 SCRIPTEOF
-chmod 0440 "$SCRIPT_SUDOERS_TMP"
+    chmod 0440 "$SCRIPT_SUDOERS_TMP"
+}
+write_script_sudoers "!use_pty, !log_input, !log_output"
+if ! visudo -cf "$SCRIPT_SUDOERS_TMP" >/dev/null 2>&1; then
+    write_script_sudoers "!use_pty"
+fi
 if ! visudo -cf "$SCRIPT_SUDOERS_TMP"; then
     rm -f "$SCRIPT_SUDOERS_TMP"
     log_err "Invalid Script Runner sudoers configuration."

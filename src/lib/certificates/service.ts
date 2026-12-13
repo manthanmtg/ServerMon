@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { buildCertbotSystemPythonEnv, isCertbotPythonConflict } from '@/lib/certbot-env';
 import { createLogger } from '@/lib/logger';
 import type {
   CertbotCertificate,
@@ -19,7 +20,25 @@ async function execCmd(cmd: string, args: string[], timeoutMs = 15000): Promise<
     });
     return stdout;
   } catch (err: unknown) {
-    const error = err as { stdout?: string };
+    const error = err as { stdout?: string; stderr?: string; message?: string };
+    const combinedOutput = `${error.stderr ?? ''}\n${error.stdout ?? ''}\n${error.message ?? ''}`;
+    if (isCertbotPythonConflict(combinedOutput)) {
+      const fallbackEnv = buildCertbotSystemPythonEnv();
+      if (fallbackEnv) {
+        try {
+          const { stdout } = await execFileAsync(cmd, args, {
+            timeout: timeoutMs,
+            maxBuffer: 5 * 1024 * 1024,
+            env: fallbackEnv,
+          });
+          return stdout;
+        } catch (retryErr: unknown) {
+          const retryError = retryErr as { stdout?: string };
+          if (retryError.stdout) return retryError.stdout;
+          throw retryErr;
+        }
+      }
+    }
     if (error.stdout) return error.stdout;
     throw err;
   }

@@ -24,6 +24,7 @@ import {
 import { getAppRoot, getReleaseRoot } from './paths';
 import { readProcessStartTime } from './process-evidence';
 import { wrapCommandRunnerWithProcessTracking } from './process-tracking';
+import { buildCertbotShellPrefix, isCertbotPythonConflict } from '@/lib/certbot-env';
 
 export interface CommandSpawnInfo {
   pid: number;
@@ -304,14 +305,31 @@ async function runCertbotOrThrow({
   signal?: AbortSignal;
 }): Promise<void> {
   const attempts = Math.max(1, retryAttempts);
+  let activeCommand = command;
+  let pythonFallbackTried = false;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     throwIfAborted(signal);
-    await pushLog(logs, `$ ${command}`, onProgress);
-    const result = await commandRunner({ command, signal });
+    await pushLog(logs, `$ ${activeCommand}`, onProgress);
+    const result = await commandRunner({ command: activeCommand, signal });
     throwIfAborted(signal);
     if (result.output.trim()) await pushLog(logs, result.output.trim(), onProgress);
     if (result.code === 0) return;
+
+    if (!pythonFallbackTried && isCertbotPythonConflict(result.output)) {
+      const prefix = buildCertbotShellPrefix();
+      if (prefix) {
+        pythonFallbackTried = true;
+        activeCommand = `${prefix} ${command}`;
+        await pushLog(
+          logs,
+          'Certbot hit a system Python OpenSSL/cryptography conflict; retrying with system dist-packages PYTHONPATH',
+          onProgress
+        );
+        attempt -= 1;
+        continue;
+      }
+    }
 
     if (attempt < attempts && certbotIsAlreadyRunning(result.output)) {
       await pushLog(

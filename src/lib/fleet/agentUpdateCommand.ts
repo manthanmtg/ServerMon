@@ -186,16 +186,44 @@ install_from_release() {
   write_install_metadata "release"
 }
 
-install_from_source() {
-  if [ ! -d "$APP_DIR/.git" ]; then
-    log_err "Source update requested, but $APP_DIR is not a git checkout. Reinstall with --build-from-source or switch to release mode."
+install_pnpm_deps() {
+  if pnpm install --help 2>/dev/null | grep -q -- '--allow-build'; then
+    pnpm install --frozen-lockfile \\
+      --allow-build=node-pty \\
+      --allow-build=argon2 \\
+      --allow-build=esbuild \\
+      --allow-build=sharp \\
+      --allow-build=unrs-resolver
+  else
+    pnpm install --frozen-lockfile
   fi
-  cd "$APP_DIR"
-  git fetch origin
-  git checkout "$SOURCE_REF"
-  git pull --rebase origin "$SOURCE_REF" || git pull --rebase
-  pnpm install --frozen-lockfile
-  pnpm build
+}
+
+install_from_source() {
+  if [ -d "$APP_DIR/.git" ]; then
+    cd "$APP_DIR"
+    git reset --hard
+    git fetch origin
+    git checkout "$SOURCE_REF"
+    git pull --rebase origin "$SOURCE_REF" || git pull --rebase
+    install_pnpm_deps
+    pnpm build
+  else
+    rm -rf "$APP_DIR.next"
+    mkdir -p "$INSTALL_DIR"
+    git clone "https://github.com/manthanmtg/ServerMon.git" "$APP_DIR.next"
+    cd "$APP_DIR.next"
+    git fetch origin
+    git checkout "$SOURCE_REF"
+    install_pnpm_deps
+    pnpm build
+    (cd "$APP_DIR.next" && node --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))") || log_err "Agent runtime check failed. Keeping the current installation."
+    rm -rf "$APP_DIR.previous"
+    if [ -e "$APP_DIR" ]; then
+      mv "$APP_DIR" "$APP_DIR.previous"
+    fi
+    mv "$APP_DIR.next" "$APP_DIR"
+  fi
   write_install_metadata "source"
 }
 

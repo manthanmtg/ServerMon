@@ -1,5 +1,6 @@
 import { spawn as realSpawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
+import { buildCertbotSystemPythonEnv, isCertbotPythonConflict } from '@/lib/certbot-env';
 
 export interface CertificateInfo {
   certPath: string;
@@ -26,6 +27,7 @@ export interface CertbotProviderOpts {
   installer?: 'standalone' | 'webroot' | 'nginx';
   webrootPath?: string;
   staging?: boolean;
+  existsImpl?: (path: string) => boolean;
 }
 
 interface SpawnResult {
@@ -38,12 +40,13 @@ interface SpawnResult {
 function runSpawn(
   spawnImpl: typeof realSpawn,
   binary: string,
-  args: string[]
+  args: string[],
+  env?: NodeJS.ProcessEnv
 ): Promise<SpawnResult> {
   return new Promise<SpawnResult>((resolve, reject) => {
     let stdout = '';
     let stderr = '';
-    const proc = spawnImpl(binary, args) as ChildProcess;
+    const proc = (env ? spawnImpl(binary, args, { env }) : spawnImpl(binary, args)) as ChildProcess;
     proc.stdout?.on('data', (chunk: Buffer | string) => {
       stdout += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
     });
@@ -88,6 +91,7 @@ export class CertbotProvider implements AcmeProvider {
   private installer: 'standalone' | 'webroot' | 'nginx';
   private webrootPath?: string;
   private staging: boolean;
+  private existsImpl?: (path: string) => boolean;
 
   constructor(opts: CertbotProviderOpts = {}) {
     this.spawnImpl = opts.spawnImpl ?? realSpawn;
@@ -99,6 +103,20 @@ export class CertbotProvider implements AcmeProvider {
     this.installer = opts.installer ?? (opts.webrootPath ? 'webroot' : 'standalone');
     this.webrootPath = opts.webrootPath;
     this.staging = opts.staging ?? false;
+    this.existsImpl = opts.existsImpl;
+  }
+
+  private async runCertbot(args: string[]): Promise<SpawnResult> {
+    const result = await runSpawn(this.spawnImpl, this.certbotBinary, args);
+    if (result.code !== 0 && isCertbotPythonConflict(`${result.stderr}\n${result.stdout}`)) {
+      const fallbackEnv = buildCertbotSystemPythonEnv(process.env, {
+        existsImpl: this.existsImpl,
+      });
+      if (fallbackEnv) {
+        return runSpawn(this.spawnImpl, this.certbotBinary, args, fallbackEnv);
+      }
+    }
+    return result;
   }
 
   private pathsFor(domain: string): {
@@ -130,7 +148,7 @@ export class CertbotProvider implements AcmeProvider {
   }
 
   private async readExpiry(domain: string): Promise<Date> {
-    const r = await runSpawn(this.spawnImpl, this.certbotBinary, ['certificates', '-d', domain]);
+    const r = await this.runCertbot(['certificates', '-d', domain]);
     if (r.code !== 0) {
       throw new Error(`certbot certificates failed (code ${r.code}): ${r.stderr || r.stdout}`);
     }
@@ -143,7 +161,7 @@ export class CertbotProvider implements AcmeProvider {
 
   async ensureCertificate(domain: string): Promise<CertificateInfo> {
     const args = this.buildCertonlyArgs(domain);
-    const r = await runSpawn(this.spawnImpl, this.certbotBinary, args);
+    const r = await this.runCertbot(args);
     if (r.code !== 0) {
       throw new Error(`certbot certonly failed (code ${r.code}): ${r.stderr || r.stdout}`);
     }
@@ -162,12 +180,7 @@ export class CertbotProvider implements AcmeProvider {
     if (daysUntilExpiry > thresholdDays) {
       return { renewed: false, expiresAt: current };
     }
-    const r = await runSpawn(this.spawnImpl, this.certbotBinary, [
-      'renew',
-      '--cert-name',
-      domain,
-      '--non-interactive',
-    ]);
+    const r = await this.runCertbot(['renew', '--cert-name', domain, '--non-interactive']);
     if (r.code !== 0) {
       throw new Error(`certbot renew failed (code ${r.code}): ${r.stderr || r.stdout}`);
     }
@@ -177,12 +190,7 @@ export class CertbotProvider implements AcmeProvider {
   }
 
   async revoke(domain: string): Promise<void> {
-    const r = await runSpawn(this.spawnImpl, this.certbotBinary, [
-      'revoke',
-      '--cert-name',
-      domain,
-      '--non-interactive',
-    ]);
+    const r = await this.runCertbot(['revoke', '--cert-name', domain, '--non-interactive']);
     if (r.code !== 0) {
       throw new Error(`certbot revoke failed (code ${r.code}): ${r.stderr || r.stdout}`);
     }

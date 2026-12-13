@@ -437,4 +437,90 @@ describe('NodeServerMonPanel', () => {
     expect(String(logCall?.[0])).toContain('since=');
     expect(String(logCall?.[0])).toContain('limit=100');
   });
+
+  it('shows route lastError, retry route button, and Update from source action when unhealthy', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/fleet/nodes/node-1/servermon/update' && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          json: async () => ({ ok: true, queued: true, commandId: 'upd-1' }),
+        };
+      }
+      if (url === '/api/fleet/routes/route-1' && init?.method === 'PATCH') {
+        return {
+          ok: true,
+          json: async () => ({
+            route: {
+              ...installedResponse.route,
+              status: 'active',
+              healthStatus: 'healthy',
+            },
+          }),
+        };
+      }
+      if (String(url).startsWith('/api/fleet/logs?')) {
+        return {
+          ok: true,
+          json: async () => ({
+            events: [
+              {
+                _id: 'upd-log-1',
+                createdAt: '2026-12-13T08:40:00.000Z',
+                service: 'agent',
+                level: 'info',
+                eventType: 'servermon.update.succeeded',
+                message: 'ServerMon update completed',
+                metadata: { commandId: 'upd-1' },
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          ...installedResponse,
+          servermon: {
+            ...installedResponse.servermon,
+            healthStatus: 'unhealthy',
+            lastError: 'health probe returned HTTP 401',
+          },
+          route: {
+            ...installedResponse.route,
+            status: 'cert_failed',
+            healthStatus: 'down',
+            lastError: 'certbot failed: AttributeError',
+          },
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<NodeServerMonPanel nodeId="node-1" />);
+
+    expect(await screen.findByText(/Health check: health probe returned HTTP 401/)).toBeDefined();
+    expect(screen.getByText(/certbot failed: AttributeError/)).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry route' }));
+    });
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => url === '/api/fleet/routes/route-1' && init?.method === 'PATCH'
+      )
+    ).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Update from source' }));
+    });
+    const updateCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === '/api/fleet/nodes/node-1/servermon/update' && init?.method === 'POST'
+    );
+    expect(JSON.parse(String(updateCall?.[1]?.body))).toEqual({
+      installMode: 'source',
+      sourceRef: 'main',
+    });
+    expect(await screen.findByText(/ServerMon update completed/)).toBeDefined();
+  });
 });

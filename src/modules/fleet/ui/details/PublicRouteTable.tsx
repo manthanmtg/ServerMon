@@ -32,6 +32,7 @@ interface PublicRouteRow {
   templateId?: string;
   healthStatus?: string;
   dnsStatus?: string;
+  lastError?: string;
 }
 
 interface RouteSuggestion {
@@ -86,6 +87,7 @@ export function PublicRouteTable({ nodeId }: { nodeId: string }) {
   const [editingRoute, setEditingRoute] = useState<PublicRouteRow | null>(null);
   const [suggestedForm, setSuggestedForm] = useState<ExposeForm | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +141,37 @@ export function PublicRouteTable({ nodeId }: { nodeId: string }) {
       setRoutes((prev) => prev?.filter((r) => r._id !== id) ?? null);
     } catch (e) {
       setError((e as Error).message);
+    }
+  };
+
+  const retryRoute = async (id: string) => {
+    setError(null);
+    setRetryingId(id);
+    try {
+      const res = await fetch(`/api/fleet/routes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        route?: Partial<PublicRouteRow>;
+      };
+      if (!res.ok) {
+        throw new Error(body.error ?? `HTTP ${res.status}`);
+      }
+      if (body.route) {
+        setRoutes(
+          (prev) =>
+            prev?.map((route) => (route._id === id ? { ...route, ...body.route } : route)) ?? null
+        );
+      } else {
+        setRefreshKey((k) => k + 1);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRetryingId(null);
     }
   };
 
@@ -300,6 +333,11 @@ export function PublicRouteTable({ nodeId }: { nodeId: string }) {
                             <div>DNS: {r.dnsStatus ?? 'unknown'}</div>
                             <div>Health: {r.healthStatus ?? 'unknown'}</div>
                           </div>
+                          {r.status !== 'active' && r.lastError && (
+                            <div className="max-w-xs break-words text-xs text-destructive">
+                              {r.lastError}
+                            </div>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 pr-2 align-top text-xs">
@@ -317,6 +355,18 @@ export function PublicRouteTable({ nodeId }: { nodeId: string }) {
                       </td>
                       <td className="py-2 pr-2">
                         <div className="flex justify-end gap-2">
+                          {r.status !== 'active' && r.status !== 'disabled' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              type="button"
+                              disabled={retryingId === r._id}
+                              onClick={() => retryRoute(r._id)}
+                              aria-label={`Retry route ${r.name}`}
+                            >
+                              {retryingId === r._id ? 'Retrying...' : 'Retry'}
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
                             size="sm"

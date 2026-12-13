@@ -43,6 +43,9 @@ describe('buildAgentUpdateShell', () => {
     expect(script).toContain('UPDATE_MODE="source"');
     expect(script).toContain('SOURCE_REF="main"');
     expect(script).toContain('git pull --rebase');
+    expect(script).toContain(
+      'git clone "https://github.com/manthanmtg/ServerMon.git" "$APP_DIR.next"'
+    );
     expect(script).toContain('pnpm build');
   });
 

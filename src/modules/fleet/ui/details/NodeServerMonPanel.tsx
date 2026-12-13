@@ -47,6 +47,7 @@ interface ServerMonRoute {
   status: string;
   healthStatus?: string;
   tlsEnabled?: boolean;
+  lastError?: string;
 }
 
 interface ServerMonResponse {
@@ -82,14 +83,18 @@ function statusVariant(status: string): 'default' | 'outline' | 'secondary' | 'd
 function isInstallEvent(event: InstallLogEvent): boolean {
   return (
     event.eventType === 'servermon.install_queued' ||
-    event.eventType.startsWith('servermon.install.')
+    event.eventType.startsWith('servermon.install.') ||
+    event.eventType === 'servermon.update_queued' ||
+    event.eventType.startsWith('servermon.update.')
   );
 }
 
 function isTerminalInstallEvent(event: InstallLogEvent): boolean {
   return (
     event.eventType === 'servermon.install.succeeded' ||
-    event.eventType === 'servermon.install.failed'
+    event.eventType === 'servermon.install.failed' ||
+    event.eventType === 'servermon.update.succeeded' ||
+    event.eventType === 'servermon.update.failed'
   );
 }
 
@@ -245,6 +250,70 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
     }
   };
 
+  const queueUpdate = async () => {
+    setBusy(true);
+    const startedAt = new Date().toISOString();
+    setInstallLogStartedAt(startedAt);
+    setInstallCommandId(null);
+    setInstallLogs([]);
+    setInstallLogsError(null);
+    setInstallLogPolling(true);
+    try {
+      const res = await fetch(`/api/fleet/nodes/${nodeId}/servermon/update`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ installMode: 'source', sourceRef: 'main' }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        commandId?: string;
+      };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      const commandId = typeof body.commandId === 'string' ? body.commandId : null;
+      setInstallCommandId(commandId);
+      toast({
+        title: 'Update queued',
+        description: 'The agent will update ServerMon from main on its next heartbeat.',
+        variant: 'success',
+      });
+      await loadInstallLogs(startedAt, commandId);
+    } catch (err) {
+      setInstallLogPolling(false);
+      toast({
+        title: 'Update failed',
+        description: err instanceof Error ? err.message : 'Unable to queue update',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryRoute = async (routeId: string) => {
+    setBusy(true);
+    setRouteError(null);
+    try {
+      const res = await fetch(`/api/fleet/routes/${routeId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        route?: ServerMonRoute;
+      };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      if (body.route && body.route.status !== 'active' && body.route.lastError) {
+        setRouteError(body.route.lastError);
+      }
+      await load();
+    } catch (err) {
+      setRouteError(err instanceof Error ? err.message : 'Unable to retry public route');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const startInstall = async () => {
     setMongoError(null);
     if (!mongoUri.trim()) {
@@ -361,6 +430,14 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Restart
               </Button>
+              <Button
+                variant={servermon.healthStatus === 'unhealthy' ? 'default' : 'outline'}
+                size="sm"
+                disabled={busy || offline}
+                onClick={queueUpdate}
+              >
+                Update from source
+              </Button>
             </div>
           </CardHeader>
           {offline && (
@@ -389,11 +466,26 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
             </StatusCell>
           </CardContent>
           {!offline && servermon.lastError && (
-            <div className="px-6 pb-4 text-sm text-destructive">
-              Health check: {servermon.lastError}
+            <div className="space-y-1 px-6 pb-4 text-sm text-destructive">
+              <div>Health check: {servermon.lastError}</div>
+              {servermon.lastError.includes('401') && (
+                <div className="text-xs text-muted-foreground">
+                  This node may be running an older ServerMon release where health endpoints require
+                  authentication. Click &quot;Update from source&quot; to upgrade it to{' '}
+                  <code>main</code>.
+                </div>
+              )}
             </div>
           )}
         </Card>
+
+        {installLogStartedAt && (
+          <InstallLogsPanel
+            logs={installLogs}
+            error={installLogsError}
+            polling={installLogPolling}
+          />
+        )}
 
         <Card>
           <CardHeader>
@@ -401,30 +493,50 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             {route ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="font-mono text-xs">{route.domain}</div>
-                  <div className="mt-1 flex gap-2">
-                    <Badge variant={offline ? 'outline' : statusVariant(route.status)}>
-                      {offline ? 'unknown' : route.status}
-                    </Badge>
-                    {!offline && route.healthStatus && (
-                      <Badge variant={statusVariant(route.healthStatus)}>
-                        {route.healthStatus}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-xs">{route.domain}</div>
+                    <div className="mt-1 flex gap-2">
+                      <Badge variant={offline ? 'outline' : statusVariant(route.status)}>
+                        {offline ? 'unknown' : route.status}
                       </Badge>
+                      {!offline && route.healthStatus && (
+                        <Badge variant={statusVariant(route.healthStatus)}>
+                          {route.healthStatus}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {route.status !== 'active' && route.status !== 'disabled' && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void retryRoute(route._id)}
+                      >
+                        <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Retry route
+                      </Button>
                     )}
+                    <a
+                      href={publicRouteUrl(route)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open ServerMon public route"
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm hover:bg-accent"
+                    >
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      Open ServerMon
+                    </a>
                   </div>
                 </div>
-                <a
-                  href={publicRouteUrl(route)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open ServerMon public route"
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm hover:bg-accent"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  Open ServerMon
-                </a>
+                {!offline && route.status !== 'active' && route.lastError && (
+                  <div className="rounded border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
+                    {route.lastError}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2">

@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import fs from 'node:fs';
 import { mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -328,6 +329,63 @@ describe('deployNextJsApp', () => {
       'certbot --nginx -d app.example.com --non-interactive --agree-tos --redirect --register-unsafely-without-email',
     ]);
     expect(result.logs).toContain('Certbot is already running; retrying in 1ms (attempt 2/3)');
+  });
+
+  it('retries certbot with system dist-packages PYTHONPATH on OpenSSL/cryptography conflict', async () => {
+    const existsSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+    try {
+      const sourcePath = await createSourceRepo();
+      const dirs = await createDeployDirs();
+      const letsencryptLiveDir = path.join(dirs.root, 'letsencrypt-live');
+      const commands: string[] = [];
+
+      const result = await deployNextJsApp({
+        app: {
+          name: 'LifeOS',
+          slug: 'lifeos',
+          templateId: 'nextjs',
+          sourcePath,
+          domain: 'app.example.com',
+          port: 3010,
+          commands: {
+            install: 'pnpm install',
+            build: 'pnpm build',
+            start: 'pnpm start',
+          },
+          envVars: {},
+          healthCheckPath: '/',
+          tlsEnabled: true,
+          status: 'draft',
+        },
+        appsRoot: dirs.root,
+        systemdDir: dirs.systemdDir,
+        nginxAvailableDir: dirs.nginxAvailableDir,
+        nginxEnabledDir: dirs.nginxEnabledDir,
+        letsencryptLiveDir,
+        certbotRetryIntervalMs: 1,
+        releaseId: 'tls-python-retry',
+        commandRunner: async ({ command }) => {
+          commands.push(command);
+          if (command.startsWith('certbot ')) {
+            return {
+              code: 1,
+              output: "AttributeError: module 'lib' has no attribute 'GEN_EMAIL'",
+            };
+          }
+          return { code: 0, output: `${command} ok` };
+        },
+        healthCheck: async () => ({ ok: true }),
+      });
+
+      expect(result.status).toBe('active');
+      const certbotCmds = commands.filter((cmd) => cmd.includes('certbot --nginx'));
+      expect(certbotCmds).toEqual([
+        'certbot --nginx -d app.example.com --non-interactive --agree-tos --redirect --register-unsafely-without-email',
+        'PYTHONPATH=/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH} certbot --nginx -d app.example.com --non-interactive --agree-tos --redirect --register-unsafely-without-email',
+      ]);
+    } finally {
+      existsSpy.mockRestore();
+    }
   });
 
   it('does not change current release when build fails before cutover', async () => {

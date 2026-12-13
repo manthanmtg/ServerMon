@@ -16,7 +16,11 @@ import {
   collectServerMonBridgeCapabilities,
   type ServerMonBridgeSnapshot,
 } from './servermonBridge';
-import { buildInstallServerMonCommand, redactServerMonInstallText } from './servermonAgentCommands';
+import {
+  buildInstallServerMonCommand,
+  buildUpdateServerMonCommand,
+  redactServerMonInstallText,
+} from './servermonAgentCommands';
 import { buildAgentUpdateShell, parseAgentUpdateShellOptions } from './agentUpdateCommand';
 
 export interface AgentClientLogEntry {
@@ -612,6 +616,10 @@ export class AgentClient {
       void this.handleInstallServerMon(cmd.id, cmd.args);
     }
 
+    if (cmd.command === 'update-servermon') {
+      void this.handleUpdateServerMon(cmd.id, cmd.args);
+    }
+
     if (cmd.command === 'servermon-recheck') {
       void this.sendHeartbeat();
     }
@@ -687,6 +695,73 @@ export class AgentClient {
     child.unref?.();
   }
 
+  private async runServerMonLifecycleCommand(opts: {
+    commandId: string;
+    command: string;
+    commandArgs: string[];
+    env?: NodeJS.ProcessEnv;
+    redactText?: string;
+    logPrefix: 'servermon.install' | 'servermon.update';
+    label: string;
+  }): Promise<void> {
+    const spawn = this.opts.spawnImpl ?? realSpawn;
+    const formatChunk = (chunk: Buffer): string => {
+      const raw = chunk.toString();
+      const cleaned = opts.redactText
+        ? redactServerMonInstallText(raw, opts.redactText)
+        : redactServerMonInstallText(raw);
+      return cleaned.trim();
+    };
+
+    await new Promise<void>((resolve) => {
+      let child: ReturnType<typeof realSpawn>;
+      try {
+        child = spawn(opts.command, opts.commandArgs, {
+          ...(opts.env ? { env: opts.env } : {}),
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.log('error', `${opts.logPrefix}.failed`, `${opts.label} failed: ${message}`, {
+          commandId: opts.commandId,
+          error: message,
+        });
+        resolve();
+        return;
+      }
+
+      child.stdout?.on('data', (chunk: Buffer) => {
+        const message = formatChunk(chunk);
+        if (message)
+          this.log('info', `${opts.logPrefix}.log`, message, { commandId: opts.commandId });
+      });
+      child.stderr?.on('data', (chunk: Buffer) => {
+        const message = formatChunk(chunk);
+        if (message)
+          this.log('warn', `${opts.logPrefix}.log`, message, { commandId: opts.commandId });
+      });
+      child.on('close', (code) => {
+        const ok = code === 0;
+        this.log(
+          ok ? 'info' : 'error',
+          ok ? `${opts.logPrefix}.succeeded` : `${opts.logPrefix}.failed`,
+          ok ? `${opts.label} completed` : `${opts.label} exited with code ${code}`,
+          { commandId: opts.commandId, exitCode: code }
+        );
+        void this.sendHeartbeat();
+        resolve();
+      });
+      child.on('error', (err) => {
+        this.log('error', `${opts.logPrefix}.failed`, `${opts.label} failed: ${err.message}`, {
+          commandId: opts.commandId,
+          error: err.message,
+        });
+        void this.sendHeartbeat();
+        resolve();
+      });
+    });
+  }
+
   private async handleInstallServerMon(commandId: string, args: unknown): Promise<void> {
     const installArgs = (
       args && typeof args === 'object' ? args : {}
@@ -736,55 +811,59 @@ export class AgentClient {
       sourceRef: installMode === 'source' ? sourceRef : undefined,
     });
 
-    const spawn = this.opts.spawnImpl ?? realSpawn;
-    await new Promise<void>((resolve) => {
-      let child: ReturnType<typeof realSpawn>;
-      try {
-        child = spawn(command, commandArgs, {
-          env: {
-            ...process.env,
-            SERVERMON_INSTALL_MONGO_URI: mongoUri,
-            SERVERMON_INSTALL_PORT: String(port),
-          },
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        this.log('error', 'servermon.install.failed', `ServerMon install failed: ${message}`, {
-          commandId,
-          error: message,
-        });
-        resolve();
-        return;
-      }
+    await this.runServerMonLifecycleCommand({
+      commandId,
+      command,
+      commandArgs,
+      env: {
+        ...process.env,
+        SERVERMON_INSTALL_MONGO_URI: mongoUri,
+        SERVERMON_INSTALL_PORT: String(port),
+      },
+      redactText: mongoUri,
+      logPrefix: 'servermon.install',
+      label: 'ServerMon install',
+    });
+  }
 
-      child.stdout?.on('data', (chunk: Buffer) => {
-        const message = redactServerMonInstallText(chunk.toString(), mongoUri).trim();
-        if (message) this.log('info', 'servermon.install.log', message, { commandId });
-      });
-      child.stderr?.on('data', (chunk: Buffer) => {
-        const message = redactServerMonInstallText(chunk.toString(), mongoUri).trim();
-        if (message) this.log('warn', 'servermon.install.log', message, { commandId });
-      });
-      child.on('close', (code) => {
-        const ok = code === 0;
-        this.log(
-          ok ? 'info' : 'error',
-          ok ? 'servermon.install.succeeded' : 'servermon.install.failed',
-          ok ? 'ServerMon install completed' : `ServerMon install exited with code ${code}`,
-          { commandId, exitCode: code }
-        );
-        void this.sendHeartbeat();
-        resolve();
-      });
-      child.on('error', (err) => {
-        this.log('error', 'servermon.install.failed', `ServerMon install failed: ${err.message}`, {
-          commandId,
-          error: err.message,
-        });
-        void this.sendHeartbeat();
-        resolve();
-      });
+  private async handleUpdateServerMon(commandId: string, args: unknown): Promise<void> {
+    const updateArgs = (
+      args && typeof args === 'object' ? args : {}
+    ) as InstallServerMonCommandArgs;
+    const installMode = updateArgs.installMode === 'release' ? 'release' : 'source';
+    const versionTarget =
+      typeof updateArgs.versionTarget === 'string' && updateArgs.versionTarget.trim()
+        ? updateArgs.versionTarget.trim()
+        : 'latest';
+    const releaseBaseUrl =
+      typeof updateArgs.releaseBaseUrl === 'string' && updateArgs.releaseBaseUrl.trim()
+        ? updateArgs.releaseBaseUrl.trim()
+        : undefined;
+    const sourceRef =
+      typeof updateArgs.sourceRef === 'string' && updateArgs.sourceRef.trim()
+        ? updateArgs.sourceRef.trim()
+        : 'main';
+
+    const [command, commandArgs] = buildUpdateServerMonCommand({
+      installMode,
+      versionTarget,
+      releaseBaseUrl,
+      sourceRef,
+    });
+    this.log('info', 'servermon.update.starting', 'Starting ServerMon update', {
+      commandId,
+      installMode,
+      versionTarget: installMode === 'release' ? versionTarget : undefined,
+      sourceRef: installMode === 'source' ? sourceRef : undefined,
+    });
+
+    await this.runServerMonLifecycleCommand({
+      commandId,
+      command,
+      commandArgs,
+      env: process.env,
+      logPrefix: 'servermon.update',
+      label: 'ServerMon update',
     });
   }
 

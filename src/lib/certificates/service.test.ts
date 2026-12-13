@@ -107,5 +107,59 @@ describe('certificatesService', () => {
       expect(result.success).toBe(false);
       expect(result.output).toContain('certbot path not initialized');
     });
+
+    it('retries certbot with system dist-packages PYTHONPATH on Python conflict', async () => {
+      const fs = await import('node:fs');
+      const existsSpy = vi.spyOn(fs.default, 'existsSync').mockReturnValue(true);
+
+      let certbotCall = 0;
+      const calls: Array<{ cmd: string; args: string[]; opts?: { env?: NodeJS.ProcessEnv } }> = [];
+      vi.mocked(execFile).mockImplementation(
+        // Paired explanation: using unknown[] and casting for mock implementation of child_process.execFile
+        ((...args: unknown[]) => {
+          const cmd = args[0] as string;
+          const cmdArgs = args[1] as string[];
+          const maybeOpts =
+            typeof args[2] === 'object' && args[2] !== null
+              ? (args[2] as { env?: NodeJS.ProcessEnv })
+              : undefined;
+          const cb = args[args.length - 1] as (err: Error | null, stdout: string) => void;
+          calls.push({ cmd, args: cmdArgs, opts: maybeOpts });
+
+          if (cmd === 'which') {
+            cb(null, '/usr/bin/certbot\n');
+            return;
+          }
+          if (cmd === 'systemctl') {
+            cb(null, '');
+            return;
+          }
+          certbotCall += 1;
+          if (certbotCall === 1) {
+            const err = Object.assign(new Error('Command failed'), {
+              stderr: "AttributeError: module 'lib' has no attribute 'GEN_EMAIL'",
+              stdout: '',
+            });
+            cb(err, '');
+            return;
+          }
+          cb(null, 'Certificate Name: example.com\nExpiry Date: 2027-03-01 00:00:00+00:00\n');
+        }) as never
+      );
+
+      try {
+        const { certificatesService } = await import('./service');
+        const snapshot = await certificatesService.getSnapshot();
+        expect(snapshot.source).toBe('live');
+        expect(snapshot.certificates).toHaveLength(1);
+        const certCalls = calls.filter((c) => c.cmd === '/usr/bin/certbot');
+        expect(certCalls).toHaveLength(2);
+        expect(certCalls[1].opts?.env?.PYTHONPATH?.split(':')[0]).toBe(
+          '/usr/lib/python3/dist-packages'
+        );
+      } finally {
+        existsSpy.mockRestore();
+      }
+    });
   });
 });

@@ -295,7 +295,16 @@ install_from_source() {
   fi
   $SUDO git checkout "$SOURCE_REF"
   $SUDO git pull --rebase origin "$SOURCE_REF" || $SUDO git pull --rebase
-  $SUDO pnpm install --frozen-lockfile
+  if pnpm install --help 2>/dev/null | grep -q -- '--allow-build'; then
+    $SUDO pnpm install --frozen-lockfile \\
+      --allow-build=node-pty \\
+      --allow-build=argon2 \\
+      --allow-build=esbuild \\
+      --allow-build=sharp \\
+      --allow-build=unrs-resolver
+  else
+    $SUDO pnpm install --frozen-lockfile
+  fi
   $SUDO pnpm build
   check_runtime "$APP_DIR"
   write_install_metadata "source"

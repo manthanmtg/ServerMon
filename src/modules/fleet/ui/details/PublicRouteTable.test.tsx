@@ -352,4 +352,49 @@ describe('PublicRouteTable', () => {
       expect(screen.getByText('Updated App')).toBeDefined();
     });
   });
+
+  it('displays lastError and retries a cert_failed route via PATCH', async () => {
+    const failedRoute = {
+      ...mockRoutes[0],
+      status: 'cert_failed',
+      healthStatus: 'down',
+      lastError: 'certbot failed',
+    };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/fleet/routes/r1' && init?.method === 'PATCH') {
+        return {
+          ok: true,
+          json: async () => ({
+            route: {
+              ...failedRoute,
+              status: 'active',
+              healthStatus: 'healthy',
+              lastError: undefined,
+            },
+          }),
+        };
+      }
+      if (url === '/api/fleet/nodes/n1/route-suggestions') {
+        return { ok: true, json: async () => ({ suggestions: [] }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({ routes: [failedRoute], total: 1 }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<PublicRouteTable nodeId="n1" />);
+    });
+
+    expect(await screen.findByText('certbot failed')).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Retry route My App'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('active')).toBeDefined();
+    });
+  });
 });

@@ -30,18 +30,24 @@ function makeFakeProc(): FakeProc {
  * data and emit exit on the next tick.
  */
 function makeSpawnQueue(handlers: Array<(proc: FakeProc, argv: string[]) => void>) {
-  const calls: Array<{ binary: string; args: string[] }> = [];
-  const spawnImpl = vi.fn((binary: string, args: string[]) => {
-    calls.push({ binary, args });
-    const proc = makeFakeProc();
-    const h = handlers.shift();
-    if (h) {
-      setImmediate(() => h(proc, args));
-    } else {
-      setImmediate(() => proc._exit(0, null));
+  const calls: Array<{
+    binary: string;
+    args: string[];
+    options?: { env?: NodeJS.ProcessEnv };
+  }> = [];
+  const spawnImpl = vi.fn(
+    (binary: string, args: string[], options?: { env?: NodeJS.ProcessEnv }) => {
+      calls.push({ binary, args, options });
+      const proc = makeFakeProc();
+      const h = handlers.shift();
+      if (h) {
+        setImmediate(() => h(proc, args));
+      } else {
+        setImmediate(() => proc._exit(0, null));
+      }
+      return proc as unknown as ReturnType<typeof import('node:child_process').spawn>;
     }
-    return proc as unknown as ReturnType<typeof import('node:child_process').spawn>;
-  });
+  );
   return { spawnImpl, calls };
 }
 
@@ -178,6 +184,33 @@ describe('CertbotProvider.ensureCertificate', () => {
     await expect(provider.ensureCertificate('bad.example.com')).rejects.toThrow(
       /certbot certonly failed/
     );
+  });
+
+  it('retries with system dist-packages PYTHONPATH when pyOpenSSL/cryptography conflicts', async () => {
+    const { spawnImpl, calls } = makeSpawnQueue([
+      (p) => {
+        p.stderr.push("AttributeError: module 'lib' has no attribute 'GEN_EMAIL'\n");
+        p.stderr.push(null);
+        p._exit(1, null);
+      },
+      (p) => p._exit(0, null),
+      (p) => {
+        p.stdout.push('    Expiry Date: 2026-07-15 12:34:56+00:00\n');
+        p.stdout.push(null);
+        p._exit(0, null);
+      },
+    ]);
+    const provider = new CertbotProvider({
+      spawnImpl: spawnImpl as unknown as typeof import('node:child_process').spawn,
+      email: 'ops@example.com',
+      installer: 'nginx',
+      existsImpl: (dir) => dir === '/usr/lib/python3/dist-packages',
+    });
+    const info = await provider.ensureCertificate('retry.example.com');
+    expect(info.certPath).toBe('/etc/letsencrypt/live/retry.example.com/fullchain.pem');
+    expect(calls).toHaveLength(3);
+    expect(calls[0].options).toBeUndefined();
+    expect(calls[1].options?.env?.PYTHONPATH?.split(':')[0]).toBe('/usr/lib/python3/dist-packages');
   });
 });
 

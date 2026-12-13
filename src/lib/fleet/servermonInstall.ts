@@ -36,6 +36,13 @@ export const ServerMonInstallRequestZ = z.object({
   routeDomain: z.string().min(1).max(253).optional(),
 });
 
+export const ServerMonUpdateRequestZ = z.object({
+  installMode: z.enum(['release', 'source']).default('source'),
+  versionTarget: z.string().trim().min(1).max(80).default('latest'),
+  releaseBaseUrl: z.string().trim().min(1).max(500).optional(),
+  sourceRef: z.string().trim().min(1).max(120).default('main'),
+});
+
 export function buildDefaultServerMonRouteIntent(input: {
   nodeId: string;
   nodeName: string;

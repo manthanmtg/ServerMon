@@ -10,6 +10,14 @@ export interface InstallServerMonArgs {
   sourceDir?: string;
 }
 
+export interface UpdateServerMonArgs {
+  installMode?: 'release' | 'source';
+  versionTarget?: string;
+  releaseBaseUrl?: string;
+  sourceRef?: string;
+  sourceDir?: string;
+}
+
 function shellSingleQuote(value: string): string {
   return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
@@ -18,25 +26,15 @@ function shellString(value: string): string {
   return JSON.stringify(value);
 }
 
-export function buildInstallServerMonCommand(args: InstallServerMonArgs): [string, string[]] {
-  if (!args.mongoUri.trim()) {
-    throw new Error('MongoDB URI is required');
-  }
-  const installMode = args.installMode === 'source' ? 'source' : 'release';
-  const sourceDir = args.sourceDir ?? '/opt/servermon-agent/source';
-  const versionTarget = args.versionTarget?.trim() || 'latest';
-  const releaseBaseUrl = args.releaseBaseUrl?.trim() || '';
-  const sourceRef = args.sourceRef?.trim() || 'main';
-  const flags = [
-    '--unattended',
-    '--port "$SERVERMON_INSTALL_PORT"',
-    '--mongo-uri "$SERVERMON_INSTALL_MONGO_URI"',
-  ];
-  if (args.allowRoot) flags.push('--allow-root');
-  if (args.skipMongo) flags.push('--skip-mongo');
-
-  const installFlags = flags.join(' ');
-
+function buildServerMonShellScript(opts: {
+  logPrefix: string;
+  installMode: 'release' | 'source';
+  versionTarget: string;
+  releaseBaseUrl: string;
+  sourceRef: string;
+  sourceDir: string;
+  extraInstallerFlags: string;
+}): [string, string[]] {
   return [
     'bash',
     [
@@ -44,16 +42,16 @@ export function buildInstallServerMonCommand(args: InstallServerMonArgs): [strin
       `set -euo pipefail
 export PATH="$PATH:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin"
 
-INSTALL_MODE=${shellString(installMode)}
-VERSION_TARGET=${shellString(versionTarget)}
-RELEASE_BASE_URL=${shellString(releaseBaseUrl)}
-SOURCE_REF=${shellString(sourceRef)}
-SOURCE_DIR=${shellSingleQuote(sourceDir)}
+INSTALL_MODE=${shellString(opts.installMode)}
+VERSION_TARGET=${shellString(opts.versionTarget)}
+RELEASE_BASE_URL=${shellString(opts.releaseBaseUrl)}
+SOURCE_REF=${shellString(opts.sourceRef)}
+SOURCE_DIR=${shellSingleQuote(opts.sourceDir)}
 REPO_URL="https://github.com/manthanmtg/ServerMon.git"
 RELEASE_TMP_DIR=""
 
-log_info() { echo "servermon-install: $1"; }
-log_err() { echo "servermon-install: $1" >&2; exit 1; }
+log_info() { echo "${opts.logPrefix}: $1"; }
+log_err() { echo "${opts.logPrefix}: $1" >&2; exit 1; }
 
 detect_target() {
   local os_name
@@ -101,6 +99,19 @@ verify_native_pty() {
     log_err "The release's node-pty native module failed to start. Choose a different release or build from source."
 }
 
+warn_if_health_ping_unauthorized() {
+  local port status
+  port="\${SERVERMON_INSTALL_PORT:-}"
+  if [ -z "$port" ] && [ -f /etc/servermon/env ]; then
+    port="$(grep '^PORT=' /etc/servermon/env 2>/dev/null | tail -1 | cut -d'=' -f2- | xargs 2>/dev/null || true)"
+  fi
+  port="\${port:-8912}"
+  status="$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 "http://127.0.0.1:$port/api/health/ping" || true)"
+  if [ "$status" = "401" ]; then
+    log_info "WARNING: installed release returned HTTP 401 on /api/health/ping; update from source or a newer release"
+  fi
+}
+
 run_installer() {
   local mode="$1"
   shift
@@ -108,7 +119,7 @@ run_installer() {
   SERVERMON_VERSION_TARGET="$VERSION_TARGET" \\
   SERVERMON_RELEASE_BASE_URL="$RELEASE_BASE_URL" \\
   SERVERMON_SOURCE_REF="$SOURCE_REF" \\
-  ./scripts/install.sh "$@" ${installFlags}
+  ./scripts/install.sh "$@" ${opts.extraInstallerFlags}
 }
 
 install_from_release() {
@@ -131,6 +142,7 @@ install_from_release() {
   verify_native_pty "$RELEASE_TMP_DIR/app"
   cd "$RELEASE_TMP_DIR/app"
   run_installer release --prebuilt
+  warn_if_health_ping_unauthorized
 }
 
 install_from_source() {
@@ -146,6 +158,7 @@ install_from_source() {
   fi
 
   cd "$work_dir"
+  git reset --hard
   git fetch origin
   git checkout "$SOURCE_REF"
   git pull --rebase origin "$SOURCE_REF" || git pull --rebase
@@ -159,6 +172,43 @@ case "$INSTALL_MODE" in
 esac`,
     ],
   ];
+}
+
+export function buildInstallServerMonCommand(args: InstallServerMonArgs): [string, string[]] {
+  if (!args.mongoUri.trim()) {
+    throw new Error('MongoDB URI is required');
+  }
+  const installMode = args.installMode === 'source' ? 'source' : 'release';
+  const flags = [
+    '--unattended',
+    '--port "$SERVERMON_INSTALL_PORT"',
+    '--mongo-uri "$SERVERMON_INSTALL_MONGO_URI"',
+  ];
+  if (args.allowRoot) flags.push('--allow-root');
+  if (args.skipMongo) flags.push('--skip-mongo');
+
+  return buildServerMonShellScript({
+    logPrefix: 'servermon-install',
+    installMode,
+    versionTarget: args.versionTarget?.trim() || 'latest',
+    releaseBaseUrl: args.releaseBaseUrl?.trim() || '',
+    sourceRef: args.sourceRef?.trim() || 'main',
+    sourceDir: args.sourceDir ?? '/opt/servermon-agent/source',
+    extraInstallerFlags: flags.join(' '),
+  });
+}
+
+export function buildUpdateServerMonCommand(args: UpdateServerMonArgs = {}): [string, string[]] {
+  const installMode = args.installMode === 'release' ? 'release' : 'source';
+  return buildServerMonShellScript({
+    logPrefix: 'servermon-update',
+    installMode,
+    versionTarget: args.versionTarget?.trim() || 'latest',
+    releaseBaseUrl: args.releaseBaseUrl?.trim() || '',
+    sourceRef: args.sourceRef?.trim() || 'main',
+    sourceDir: args.sourceDir ?? '/opt/servermon-agent/source',
+    extraInstallerFlags: '--unattended --use-existing-values',
+  });
 }
 
 export function redactServerMonInstallText(input: string, mongoUri?: string): string {
