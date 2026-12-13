@@ -15,11 +15,14 @@ vi.mock('node:util', async (importOriginal) => {
   return {
     ...original,
     promisify: vi.fn((_fn) => {
-      return async (...args: unknown[]) => {
+      return async (
+        file: string,
+        args: string[],
+        options: { timeout: number; maxBuffer: number; env?: NodeJS.ProcessEnv }
+      ) => {
         const { execFile } = await import('node:child_process');
         return new Promise((resolve, reject) => {
-          const typedExecFile = execFile as unknown as (...a: unknown[]) => void;
-          typedExecFile(...args, (err: Error | null, stdout: string) => {
+          execFile(file, args, options, (err, stdout) => {
             if (err) reject(err);
             else resolve({ stdout });
           });
