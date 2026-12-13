@@ -44,17 +44,21 @@ Sign in as an administrator, open **LLM** at `/llm`, and choose **Add instance**
 4. Expand **Resource policy and timeouts** and enter the values below. Leave the RAM and disk reserves in place.
 5. Choose **Register instance** or **Save changes**.
 
-| Setting           | Starting value |
-| ----------------- | -------------: |
-| Context tokens    |           4096 |
-| Max output tokens |           1024 |
-| Temperature       |            0.7 |
-| Keep alive (min)  |             15 |
-| Timeout (s)       |            300 |
-| Concurrency       |              1 |
-| Queue length      |              5 |
+| Setting            | Starting value |
+| ------------------ | -------------: |
+| Context tokens     |           4096 |
+| Max output tokens  |           1024 |
+| Temperature        |            0.7 |
+| Keep alive (min)   |             15 |
+| Timeout (s)        |            300 |
+| Concurrency        |              1 |
+| Queue length       |              5 |
+| RAM reserve (MiB)  |           4096 |
+| Disk reserve (MiB) |           4096 |
 
-These starting values allow one active request at a time. Generation may be slow because the model exceeds Legion's 4 GB of VRAM.
+The RAM and disk reserves are thresholds, not space ServerMon sets aside. If available RAM falls below 4096 MiB, ServerMon may reject new inference work. If free disk space falls below 4096 MiB, it may block downloads and other disk writes. With 16 GB of RAM, lower the RAM threshold if it prevents Qwen requests while the machine still has memory available for them.
+
+The other starting values allow one active request at a time. Generation may be slow because the model exceeds Legion's 4 GB of VRAM.
 
 ## 3. Download and test Qwen
 
