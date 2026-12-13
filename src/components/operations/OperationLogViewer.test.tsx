@@ -36,6 +36,47 @@ describe('OperationLogViewer', () => {
     expect(screen.queryByRole('button', { name: 'Autoscroll output' })).toBeNull();
   });
 
+  it('shows independent, persistent states and pauses incoming output without a controller', () => {
+    const viewer = (output: string) => (
+      <OperationLogViewer output={output} status="running" label="Run output" />
+    );
+    const { rerender } = render(viewer('first'));
+    const follow = screen.getByRole('button', { name: 'Follow live output', pressed: true });
+    const scroll = screen.getByRole('button', { name: 'Autoscroll output', pressed: true });
+    const wrap = screen.getByRole('button', { name: 'Wrap output', pressed: true });
+    expect(follow).toHaveTextContent('ON');
+    fireEvent.click(follow);
+    rerender(viewer('second'));
+    expect(follow).toHaveTextContent('OFF');
+    expect(follow).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('log')).toHaveTextContent('first');
+    expect(scroll).toHaveTextContent('ON');
+    fireEvent.click(scroll);
+    expect(scroll).toHaveTextContent('OFF');
+    expect(wrap).toHaveTextContent('ON');
+    fireEvent.click(wrap);
+    expect(wrap).toHaveTextContent('OFF');
+    expect(screen.getByRole('log')).toHaveClass('whitespace-pre');
+    fireEvent.click(follow);
+    expect(follow).toHaveTextContent('ON');
+    expect(screen.getByRole('log')).toHaveTextContent('second');
+    expect(scroll).toHaveTextContent('OFF');
+    fireEvent.click(follow);
+    rerender(<OperationLogViewer output="final" status="succeeded" label="Run output" />);
+    expect(screen.getByRole('log')).toHaveTextContent('final');
+  });
+
+  it('shows the controlled wrap state in compact mode without changing the action labels', () => {
+    const { rerender } = render(
+      <OperationLogViewer compact output="tail" status="running" label="Run output" wrap={false} />
+    );
+    const wrap = screen.getByRole('button', { name: 'Wrap output', pressed: false });
+    expect(wrap).toHaveTextContent('OFF');
+    rerender(<OperationLogViewer compact output="tail" status="running" label="Run output" wrap />);
+    expect(wrap).toHaveTextContent('ON');
+    expect(screen.getByRole('button', { name: 'Following' })).not.toHaveAttribute('aria-pressed');
+  });
+
   it('scrolls only when live autoscroll is enabled', () => {
     const scrollIntoView = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

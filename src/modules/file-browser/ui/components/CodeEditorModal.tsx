@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState, useCallback } from 'react';
 import { Save, X, Undo2, Redo2, Search, WrapText, Copy, Check, LoaderCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, ToggleButton } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
-import { cn } from '@/lib/utils';
 
 import {
   EditorView,
@@ -16,7 +15,7 @@ import {
   drawSelection,
   rectangularSelection,
 } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import {
   defaultKeymap,
   history,
@@ -201,6 +200,7 @@ export default function CodeEditorModal({
 }: CodeEditorModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const [wrapCompartment] = useState(() => new Compartment());
   const [wordWrap, setWordWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -212,11 +212,15 @@ export default function CodeEditorModal({
     onSave(viewRef.current.state.doc.toString());
   }, [onSave]);
 
-  useEffect(() => {
+  const [previousContent, setPreviousContent] = useState(content);
+  if (previousContent !== content) {
+    setPreviousContent(content);
     setDirty(false);
     setShowDiscardConfirmation(false);
     setCursorInfo({ line: 1, col: 1 });
-  }, [content]);
+  }
+
+  const saveFromShortcut = useEffectEvent(handleSave);
 
   const handleCloseRequest = () => {
     if (saving) return;
@@ -257,7 +261,7 @@ export default function CodeEditorModal({
         {
           key: 'Mod-s',
           run: () => {
-            handleSave();
+            saveFromShortcut();
             return true;
           },
         },
@@ -275,7 +279,7 @@ export default function CodeEditorModal({
     ];
 
     if (langExt) extensions.push(langExt);
-    if (wordWrap) extensions.push(EditorView.lineWrapping);
+    extensions.push(wrapCompartment.of([]));
 
     const state = EditorState.create({
       doc: content,
@@ -294,8 +298,14 @@ export default function CodeEditorModal({
       view.destroy();
       viewRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extension, wordWrap, content, loading]);
+  }, [extension, content, loading, wrapCompartment]);
+
+  // Reconfigure wrapping in place so edits, selection and undo history survive.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: wrapCompartment.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap, wrapCompartment, extension, content, loading]);
 
   const handleCopy = async () => {
     if (!viewRef.current) return;
@@ -323,7 +333,7 @@ export default function CodeEditorModal({
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-background">
       {/* Top bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-card shrink-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 border-b border-border bg-card px-2 py-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-4 sm:py-2.5 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <h2 className="text-sm font-bold text-foreground truncate max-w-[300px]" title={fileName}>
             {fileName}
@@ -340,7 +350,7 @@ export default function CodeEditorModal({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="col-span-full row-start-2 flex flex-wrap items-center justify-between sm:col-span-1 sm:row-auto sm:gap-1">
           <Button
             variant="ghost"
             size="icon"
@@ -371,15 +381,16 @@ export default function CodeEditorModal({
           >
             <Search className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            variant="ghost"
+          <ToggleButton
             size="icon"
-            className={cn('h-8 w-8', wordWrap && 'bg-primary/10 text-primary')}
+            className="h-8 w-8"
+            aria-label="Word wrap"
+            aria-pressed={wordWrap}
             onClick={() => setWordWrap(!wordWrap)}
             title="Toggle word wrap"
           >
             <WrapText className="h-3.5 w-3.5" />
-          </Button>
+          </ToggleButton>
           <Button
             variant="ghost"
             size="icon"
@@ -393,7 +404,7 @@ export default function CodeEditorModal({
               <Copy className="h-3.5 w-3.5" />
             )}
           </Button>
-          <div className="h-5 w-px bg-border mx-1" />
+          <div className="hidden sm:block h-5 w-px bg-border mx-1" />
           <Button
             size="sm"
             className="h-8 gap-1.5 shadow-sm"
@@ -403,18 +414,18 @@ export default function CodeEditorModal({
             <Save className="h-3.5 w-3.5" />
             {saving ? 'Saving...' : 'Save'}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            aria-label="Close editor"
-            title="Close editor"
-            onClick={handleCloseRequest}
-            disabled={saving}
-          >
-            <X className="h-4 w-4" />
-          </Button>
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          aria-label="Close editor"
+          title="Close editor"
+          onClick={handleCloseRequest}
+          disabled={saving}
+        >
+          <X className="h-4 w-4" />
+        </Button>
       </div>
 
       {/* Editor area */}
@@ -443,7 +454,7 @@ export default function CodeEditorModal({
           <span className="opacity-30">·</span>
           <span>UTF-8</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="hidden sm:flex items-center gap-3">
           <span className="opacity-50">Cmd+S to save</span>
           <span className="opacity-50">Cmd+F to search</span>
         </div>

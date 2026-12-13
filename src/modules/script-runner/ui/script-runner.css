@@ -607,11 +607,13 @@
 }
 
 .sr-segment button:hover,
-.sr-segment button[aria-pressed='true'],
-.sr-tools [aria-pressed='true'],
-.sr-console-footer [aria-pressed='true'] {
+.sr-segment button[aria-pressed='true'] {
   background: var(--sr-glow);
   color: var(--sr-green);
+}
+
+.sr-segment button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .sr-icon-link {
@@ -738,6 +740,10 @@
 .sr-run-row:hover,
 .sr-run-row[data-selected='true'] {
   background: var(--sr-glow);
+}
+
+.sr-run-row[data-selected='true'] {
+  box-shadow: inset 3px 0 var(--sr-green);
 }
 
 .sr-run-select {

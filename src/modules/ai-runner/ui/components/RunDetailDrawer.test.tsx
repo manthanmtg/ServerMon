@@ -26,9 +26,9 @@ const baseRun: AIRunnerRunDTO = {
 
 describe('RunDetailDrawer', () => {
   it('shows a single accessible live output pane with independent controls', () => {
-    render(
+    const drawer = (run: AIRunnerRunDTO) => (
       <RunDetailDrawer
-        run={baseRun}
+        run={run}
         historyDetailSection="output"
         onSectionChange={vi.fn()}
         onClose={vi.fn()}
@@ -43,6 +43,7 @@ describe('RunDetailDrawer', () => {
       />
     );
 
+    const { rerender } = render(drawer(baseRun));
     expect(screen.getByRole('dialog', { name: 'Test run' })).toBeVisible();
     expect(screen.getByText('raw output')).toBeInTheDocument();
     expect(screen.queryByText('Clean output')).not.toBeInTheDocument();
@@ -56,6 +57,13 @@ describe('RunDetailDrawer', () => {
       'aria-pressed',
       'true'
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Follow live output' }));
+    rerender(drawer({ ...baseRun, rawOutput: 'more output' }));
+    expect(screen.getByRole('log')).toHaveTextContent('raw output');
+    rerender(drawer({ ...baseRun, status: 'completed', rawOutput: 'final output' }));
+    expect(screen.getByRole('log')).toHaveTextContent('final output');
+    expect(screen.queryByRole('button', { name: 'Follow live output' })).toBeNull();
   });
 
   it('resets output preferences when a different run opens', () => {

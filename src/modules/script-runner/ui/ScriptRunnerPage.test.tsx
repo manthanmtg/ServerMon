@@ -629,6 +629,23 @@ it('creates a variable group in Env Vars and links it in saved script defaults',
 });
 
 describe('Script Runner console selection', () => {
+  it('keeps the icon toggles in sync with wrapping and manual scrolling', async () => {
+    render(<ScriptRunnerPage />);
+    await screen.findByText('Worker online');
+    fireEvent.click(openRuns().getByRole('button', { name: /^Restore data/ }));
+    const follow = screen.getByRole('button', { name: 'Follow output', pressed: true });
+    const wrap = screen.getByRole('button', { name: 'Wrap output', pressed: true });
+    fireEvent.click(wrap);
+    expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    const output = screen.getByRole('region', { name: 'Script output' });
+    Object.defineProperty(output, 'scrollHeight', { value: 200 });
+    fireEvent.scroll(output);
+    expect(follow).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(follow);
+    expect(follow).toHaveAttribute('aria-pressed', 'true');
+    expect(output.scrollTop).toBe(200);
+  });
+
   it.each([
     ['Active', 'Restore data'],
     ['History', 'Host snapshot'],

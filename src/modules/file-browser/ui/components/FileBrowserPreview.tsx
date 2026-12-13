@@ -152,6 +152,9 @@ export function FileBrowserPreview({
               <span className="text-xs font-mono font-medium">Log Viewer</span>
             </div>
             <button
+              type="button"
+              aria-label="Live log refresh"
+              aria-pressed={autoRefreshLogs}
               onClick={() => onToggleAutoRefreshLogs(!autoRefreshLogs)}
               className={cn(
                 'text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded transition-colors',

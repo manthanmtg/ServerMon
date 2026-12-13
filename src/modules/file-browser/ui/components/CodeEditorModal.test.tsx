@@ -57,7 +57,8 @@ vi.mock('@codemirror/view', () => ({
   rectangularSelection: vi.fn(() => []),
 }));
 
-vi.mock('@codemirror/state', () => ({
+vi.mock('@codemirror/state', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@codemirror/state')>()),
   EditorState: { create: vi.fn(() => ({})) },
 }));
 
@@ -473,9 +474,13 @@ describe('CodeEditorModal', () => {
       />
     );
     const wrapBtn = screen.getByTitle('Toggle word wrap');
-    expect(wrapBtn.className).not.toContain('bg-primary/10');
+    expect(wrapBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(wrapBtn);
-    expect(wrapBtn.className).toContain('bg-primary/10');
+    expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(wrapBtn);
+    expect(wrapBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(mockEditorViewDestroy).not.toHaveBeenCalled();
+    expect(MockEditorView).toHaveBeenCalledTimes(1);
   });
 
   // ── Status bar ────────────────────────────────────────────────────────────────

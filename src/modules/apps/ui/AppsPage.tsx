@@ -713,9 +713,10 @@ export default function AppsPage() {
   const selectedOperationForDialog = selectedOperation
     ? {
         ...selectedOperation,
-        logs: selectedOperationFollow
-          ? selectedOperation.logs
-          : (operationLogSnapshots[selectedOperation.id] ?? selectedOperation.logs),
+        logs:
+          selectedOperation.status !== 'running' || selectedOperationFollow
+            ? selectedOperation.logs
+            : (operationLogSnapshots[selectedOperation.id] ?? selectedOperation.logs),
       }
     : undefined;
 

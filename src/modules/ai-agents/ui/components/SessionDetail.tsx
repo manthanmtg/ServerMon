@@ -236,25 +236,13 @@ function SessionDetailInner({ session, onClose, onTerminate, onKill, actionLoadi
               ))}
             </div>
             {activeTab === 'conversation' && (
-              <AutoscrollButton
-                enabled={autoScrollConv}
-                onToggle={setAutoScrollConv}
-                className="h-9 px-3"
-              />
+              <AutoscrollButton enabled={autoScrollConv} onToggle={setAutoScrollConv} />
             )}
             {activeTab === 'timeline' && (
-              <AutoscrollButton
-                enabled={autoScrollTimeline}
-                onToggle={setAutoScrollTimeline}
-                className="h-9 px-3"
-              />
+              <AutoscrollButton enabled={autoScrollTimeline} onToggle={setAutoScrollTimeline} />
             )}
             {activeTab === 'logs' && (
-              <AutoscrollButton
-                enabled={autoScrollLogs}
-                onToggle={setAutoScrollLogs}
-                className="h-9 px-3"
-              />
+              <AutoscrollButton enabled={autoScrollLogs} onToggle={setAutoScrollLogs} />
             )}
           </div>
         </CardHeader>

@@ -12,7 +12,7 @@ import {
   Terminal,
   WrapText,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, ToggleButton } from '@/components/ui/button';
 import {
   SCRIPT_RUNTIMES,
   isActiveRun,
@@ -178,8 +178,7 @@ function OutputConsole({
           ))}
         </div>
         <div className="sr-tools">
-          <Button
-            variant="ghost"
+          <ToggleButton
             size="icon"
             aria-pressed={wrap}
             aria-label="Wrap output"
@@ -187,7 +186,7 @@ function OutputConsole({
             onClick={() => setWrap(!wrap)}
           >
             <WrapText size={15} />
-          </Button>
+          </ToggleButton>
           {!run.logsPurgedAt && (
             <a
               className="sr-icon-link"
@@ -259,8 +258,7 @@ function OutputConsole({
         <div>
           {active ? (
             <>
-              <Button
-                variant="ghost"
+              <ToggleButton
                 size="icon"
                 aria-label="Follow output"
                 title="Follow output"
@@ -268,7 +266,7 @@ function OutputConsole({
                 onClick={() => setFollow(!follow)}
               >
                 <Radio size={16} />
-              </Button>
+              </ToggleButton>
               <Button
                 variant="outline"
                 size="sm"

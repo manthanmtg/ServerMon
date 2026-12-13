@@ -183,7 +183,9 @@ export function RunDetailDrawer({
     stream === 'combined'
       ? run.rawOutput || [run.stdout, run.stderr].filter(Boolean).join('\n')
       : (run[stream] ?? '');
-  const displayedOutput = outputControls.follow ? outputText : frozenOutput;
+  const outputStatus = runOperationStatus(run.status);
+  const displayedOutput =
+    !mobile && outputStatus === 'running' && !outputControls.follow ? frozenOutput : outputText;
 
   const setFollow = (follow: boolean) => {
     if (!follow) setFrozenOutput(outputText);
@@ -461,7 +463,7 @@ export function RunDetailDrawer({
               <OperationLogViewer
                 key={stream}
                 output={displayedOutput}
-                status={runOperationStatus(run.status)}
+                status={outputStatus}
                 label="AI run output"
                 follow={outputControls.follow}
                 onFollowChange={setFollow}

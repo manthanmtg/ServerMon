@@ -217,13 +217,10 @@ describe('UpdateHistoryModal', () => {
     await waitFor(() => screen.getByText('System Update'));
     fireEvent.click(screen.getByText('System Update').closest('button')!);
 
-    await waitFor(() => {
-      expect(screen.getByText(/Auto-Scroll ON/i)).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByText(/Auto-Scroll ON/i));
-    await waitFor(() => {
-      expect(screen.getByText(/Auto-Scroll OFF/i)).toBeDefined();
-    });
+    const toggle = await screen.findByRole('button', { name: 'Autoscroll', pressed: true });
+    expect(toggle).toHaveTextContent('ON');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('OFF');
   });
 });

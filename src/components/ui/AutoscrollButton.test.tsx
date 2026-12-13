@@ -36,13 +36,17 @@ describe('AutoscrollButton', () => {
   it('applies enabled styles when enabled is true', () => {
     render(<AutoscrollButton enabled onToggle={vi.fn()} />);
     const btn = screen.getByRole('button');
-    expect(btn.className).toContain('bg-primary/10');
+    expect(btn).toHaveAccessibleName('Autoscroll');
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
+    expect(btn).toHaveClass('inset-ring-2');
   });
 
   it('applies disabled styles when enabled is false', () => {
     render(<AutoscrollButton enabled={false} onToggle={vi.fn()} />);
     const btn = screen.getByRole('button');
-    expect(btn.className).toContain('bg-muted/30');
+    expect(btn).toHaveAccessibleName('Autoscroll');
+    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    expect(btn).toHaveClass('bg-muted/30');
   });
 
   it('forwards extra props to the button element', () => {

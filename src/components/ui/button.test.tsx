@@ -1,12 +1,48 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { Button } from './button';
+import { Button, ToggleButton } from './button';
 import { createRef } from 'react';
 
 describe('Button component', () => {
   it('renders children correctly', () => {
     render(<Button>Click me</Button>);
     expect(screen.getByRole('button', { name: /click me/i })).toBeInTheDocument();
+  });
+
+  it('keeps pressed ghost buttons distinct from hover and ordinary actions', () => {
+    render(
+      <>
+        <Button variant="ghost" aria-pressed>
+          Selected
+        </Button>
+        <Button variant="ghost" aria-pressed={false}>
+          Available
+        </Button>
+        <Button variant="ghost">Copy</Button>
+      </>
+    );
+    expect(screen.getByRole('button', { pressed: true })).toHaveClass(
+      'inset-ring-2',
+      'bg-primary/15',
+      'hover:bg-primary/25'
+    );
+    expect(screen.getByRole('button', { pressed: false })).not.toHaveClass('inset-ring-2');
+    expect(screen.getByRole('button', { name: 'Copy' })).not.toHaveAttribute('aria-pressed');
+  });
+
+  it('adds a check to active icon toggles without changing the accessible name', () => {
+    const icon = (pressed: boolean) => (
+      <ToggleButton size="icon" aria-label="Wrap" aria-pressed={pressed}>
+        <span aria-hidden="true">W</span>
+      </ToggleButton>
+    );
+    const { rerender } = render(icon(false));
+    const toggle = screen.getByRole('button', { name: 'Wrap', pressed: false });
+    expect(toggle).toHaveAttribute('type', 'button');
+    expect(toggle.querySelector('svg')).toBeNull();
+    rerender(icon(true));
+    expect(toggle.querySelector('svg')).toBeVisible();
+    expect(toggle).toHaveAccessibleName('Wrap');
   });
 
   it('applies default variant and size styles', () => {

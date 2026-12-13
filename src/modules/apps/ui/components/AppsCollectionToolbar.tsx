@@ -60,7 +60,7 @@ export function AppsCollectionToolbar({
             <Button
               type="button"
               size="icon"
-              variant={view === 'grid' ? 'secondary' : 'ghost'}
+              variant="ghost"
               aria-label="Grid view"
               aria-pressed={view === 'grid'}
               onClick={() => onViewChange('grid')}
@@ -70,7 +70,7 @@ export function AppsCollectionToolbar({
             <Button
               type="button"
               size="icon"
-              variant={view === 'list' ? 'secondary' : 'ghost'}
+              variant="ghost"
               aria-label="List view"
               aria-pressed={view === 'list'}
               onClick={() => onViewChange('list')}
@@ -86,7 +86,7 @@ export function AppsCollectionToolbar({
             key={entry.id}
             type="button"
             size="sm"
-            variant={filter === entry.id ? 'secondary' : 'ghost'}
+            variant="ghost"
             aria-pressed={filter === entry.id}
             onClick={() => onFilterChange(entry.id)}
           >

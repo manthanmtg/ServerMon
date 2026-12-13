@@ -11,7 +11,7 @@ import {
   Radio,
   WrapText,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, ToggleButton } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTailViewport } from './useTailViewport';
 import {
@@ -57,21 +57,25 @@ export function OperationLogViewer({
   maxHeightClassName = 'max-h-[32rem]',
   compact = false,
 }: OperationLogViewerProps) {
-  const [internalFollow, setInternalFollow] = useState(true);
+  const [pausedOutput, setPausedOutput] = useState<string | null>(null);
   const [internalAutoscroll, setInternalAutoscroll] = useState(true);
   const [internalWrap, setInternalWrap] = useState(true);
   const [copied, setCopied] = useState(false);
   const scrollTargetRef = useRef<HTMLSpanElement>(null);
-  const normalizedOutput = useMemo(
+  const latestOutput = useMemo(
     () => (Array.isArray(output) ? output.join('\n') : output),
     [output]
   );
-  const resolvedFollow = follow ?? internalFollow;
+  const live = isLiveOperationStatus(status);
+  // Controlled viewers own their snapshot (or pause polling) outside this component.
+  const canPauseLocally = follow === undefined && live && !compact;
+  if (!canPauseLocally && pausedOutput !== null) setPausedOutput(null);
+  const resolvedFollow = follow ?? pausedOutput === null;
+  const displayedOutput = pausedOutput ?? latestOutput;
   const resolvedAutoscroll = autoscroll ?? internalAutoscroll;
   const resolvedWrap = wrap ?? internalWrap;
-  const live = isLiveOperationStatus(status);
   const presentation = getOperationStatusPresentation(status);
-  const tail = useTailViewport(normalizedOutput, compact, live);
+  const tail = useTailViewport(displayedOutput, compact, live);
   const [copyError, setCopyError] = useState(false);
 
   useEffect(() => {
@@ -83,11 +87,11 @@ export function OperationLogViewer({
     ) {
       scrollTargetRef.current.scrollIntoView({ block: 'end' });
     }
-  }, [compact, live, normalizedOutput, resolvedAutoscroll]);
+  }, [compact, live, displayedOutput, resolvedAutoscroll]);
 
   const updateFollow = () => {
     const next = !resolvedFollow;
-    setInternalFollow(next);
+    if (canPauseLocally) setPausedOutput(next ? null : latestOutput);
     onFollowChange?.(next);
   };
 
@@ -105,7 +109,7 @@ export function OperationLogViewer({
 
   const copyOutput = async () => {
     try {
-      await navigator.clipboard.writeText(normalizedOutput);
+      await navigator.clipboard.writeText(displayedOutput);
       setCopyError(false);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
@@ -116,7 +120,7 @@ export function OperationLogViewer({
 
   const downloadOutput = () => {
     const url = URL.createObjectURL(
-      new Blob([normalizedOutput], { type: 'text/plain;charset=utf-8' })
+      new Blob([displayedOutput], { type: 'text/plain;charset=utf-8' })
     );
     const link = document.createElement('a');
     link.href = url;
@@ -127,24 +131,25 @@ export function OperationLogViewer({
 
   return (
     <section
-      className={cn('min-w-0', compact ? 'flex min-h-0 flex-col gap-2' : 'space-y-3', className)}
+      className={cn(
+        '@container min-w-0',
+        compact ? 'flex min-h-0 flex-col gap-2' : 'space-y-3',
+        className
+      )}
     >
       <span className="sr-only" aria-live="polite">
         Status changed: {presentation.label}
       </span>
       {compact ? (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <ToggleButton
             className="min-h-11 px-2"
             aria-label="Wrap output"
             aria-pressed={resolvedWrap}
             onClick={updateWrap}
           >
-            <WrapText className="size-4" aria-hidden="true" /> Wrap
-          </Button>
+            <WrapText className="size-4 @max-xs:hidden" aria-hidden="true" /> Wrap
+          </ToggleButton>
           <Button
             type="button"
             variant="ghost"
@@ -152,10 +157,10 @@ export function OperationLogViewer({
             className="ml-auto min-h-11 px-2"
             onClick={tail.jumpToLatest}
           >
-            <ChevronsDown className="size-4" aria-hidden="true" />{' '}
+            <ChevronsDown className="size-4 @max-xs:hidden" aria-hidden="true" />{' '}
             {live && tail.following ? 'Following' : 'Jump to latest'}
           </Button>
-          {normalizedOutput && (
+          {displayedOutput && (
             <details className="relative">
               <summary
                 aria-label="Output actions"
@@ -175,48 +180,32 @@ export function OperationLogViewer({
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 @max-sm:gap-1 @max-sm:[&>button[aria-pressed]]:px-1.5">
           {live && (
             <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-11"
+              <ToggleButton
                 aria-label="Follow live output"
                 aria-pressed={resolvedFollow}
                 onClick={updateFollow}
               >
-                <Radio className="h-4 w-4" aria-hidden="true" />
+                <Radio className="size-4 @max-sm:hidden" aria-hidden="true" />
                 Follow
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-11"
+              </ToggleButton>
+              <ToggleButton
                 aria-label="Autoscroll output"
                 aria-pressed={resolvedAutoscroll}
                 onClick={updateAutoscroll}
               >
-                <ChevronsDown className="h-4 w-4" aria-hidden="true" />
+                <ChevronsDown className="size-4 @max-sm:hidden" aria-hidden="true" />
                 Autoscroll
-              </Button>
+              </ToggleButton>
             </>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-11"
-            aria-label="Wrap output"
-            aria-pressed={resolvedWrap}
-            onClick={updateWrap}
-          >
-            <WrapText className="h-4 w-4" aria-hidden="true" />
+          <ToggleButton aria-label="Wrap output" aria-pressed={resolvedWrap} onClick={updateWrap}>
+            <WrapText className="size-4 @max-sm:hidden" aria-hidden="true" />
             Wrap
-          </Button>
-          {normalizedOutput && (
+          </ToggleButton>
+          {displayedOutput && (
             <>
               <Button
                 type="button"
@@ -292,7 +281,7 @@ export function OperationLogViewer({
             resolvedWrap ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre'
           )}
         >
-          {normalizedOutput || (
+          {displayedOutput || (
             <span className="font-sans text-muted-foreground">{emptyMessage}</span>
           )}
           {!compact && live && resolvedAutoscroll && (

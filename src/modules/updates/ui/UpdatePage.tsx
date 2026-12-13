@@ -253,7 +253,10 @@ export default function UpdatePage() {
 
   const isRunning = phase === 'running';
   const currentRunCopy = RUN_COPY[runType];
-  const displayedActiveLog = logControls.follow ? (activeRun?.logContent ?? '') : frozenActiveLog;
+  const displayedActiveLog =
+    activeRun?.status === 'running' && !logControls.follow
+      ? frozenActiveLog
+      : (activeRun?.logContent ?? '');
 
   return (
     <div className="space-y-6 container mx-auto py-6 animate-in fade-in duration-500">

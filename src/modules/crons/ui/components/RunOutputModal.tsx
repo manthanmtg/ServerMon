@@ -24,8 +24,8 @@ export function RunOutputModal({ activeRun, onClose }: RunOutputModalProps) {
   const controls = useOperationLogControls(activeRun.runId);
   const [frozenOutput, setFrozenOutput] = useState('');
   const currentOutput = combinedOutput(activeRun);
-  const output = controls.follow ? currentOutput : frozenOutput;
   const isRunning = activeRun.status === 'running';
+  const output = isRunning && !controls.follow ? frozenOutput : currentOutput;
 
   const setFollow = (follow: boolean) => {
     if (!follow) setFrozenOutput(currentOutput);

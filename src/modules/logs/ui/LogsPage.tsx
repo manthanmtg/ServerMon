@@ -198,7 +198,7 @@ export default function LogsPage() {
               className={cn(
                 'px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap min-h-[44px]',
                 filter === f.value
-                  ? 'bg-background text-foreground shadow-sm'
+                  ? 'bg-background text-foreground shadow-sm inset-ring-2 inset-ring-primary/70'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >

@@ -12,10 +12,10 @@ import {
   History,
   ChevronRight,
   ArrowLeft,
-  RotateCcw,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { AutoscrollButton } from '@/components/ui/AutoscrollButton';
 import type { UpdateRunStatus, UpdateRunType } from '@/types/updates';
 import { cn, formatDuration } from '@/lib/utils';
 
@@ -199,24 +199,7 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                   </div>
                 </div>
                 <div className="flex items-center gap-4 ml-auto">
-                  <button
-                    onClick={() => setAutoScroll(!autoScroll)}
-                    aria-pressed={autoScroll}
-                    className={cn(
-                      'flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border',
-                      autoScroll
-                        ? 'bg-primary/10 text-primary border-primary/20 shadow-[0_0_15px_rgba(var(--primary),0.15)]'
-                        : 'bg-muted/50 text-muted-foreground border-white/5 hover:bg-muted'
-                    )}
-                  >
-                    <RotateCcw
-                      className={cn(
-                        'w-4 h-4 transition-transform duration-700',
-                        autoScroll && 'animate-spin-slow'
-                      )}
-                    />
-                    Auto-Scroll {autoScroll ? 'ON' : 'OFF'}
-                  </button>
+                  <AutoscrollButton enabled={autoScroll} onToggle={setAutoScroll} />
                   {selectedRun.exitCode !== null && (
                     <span className="text-[11px] font-mono font-black text-muted-foreground bg-white/5 p-1.5 px-3 rounded-xl border border-white/5 uppercase tracking-tighter">
                       Exit {selectedRun.exitCode}
