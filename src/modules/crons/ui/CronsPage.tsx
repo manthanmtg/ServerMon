@@ -29,16 +29,16 @@ import { CronJobRow } from './components/CronJobRow';
 import { SystemDirsPanel } from './components/SystemDirsPanel';
 import { SystemLogsPanel } from './components/SystemLogsPanel';
 import { RunOutputModal } from './components/RunOutputModal';
+import {
+  filterCronJobs,
+  withNextRunTimestamps,
+  type FilterSource,
+  type FilterStatus,
+  type SortField,
+  type SortDir,
+} from './jobFiltering';
 
-type FilterSource = 'all' | 'user' | 'system';
-type FilterStatus = 'all' | 'active' | 'disabled';
-type SortField = 'command' | 'expression' | 'user' | 'source' | 'nextRun';
-type SortDir = 'asc' | 'desc';
 type ViewTab = 'jobs' | 'system' | 'manual' | 'logs';
-
-type CronJobWithNextRun = CronJob & {
-  nextRunTimestamp: number;
-};
 
 const viewTabLabels: Record<ViewTab, string> = {
   jobs: 'jobs',
@@ -137,73 +137,22 @@ export default function CronsPage() {
     };
   }, [loadSnapshot, refreshMs, toast]);
 
-  const jobsWithNextRun = useMemo<CronJobWithNextRun[]>(() => {
+  const jobsWithNextRun = useMemo(() => {
     if (!snapshot) return [];
-
-    return snapshot.jobs.map((job) => {
-      const nextRunTimestamp = job.nextRuns[0]
-        ? Date.parse(job.nextRuns[0])
-        : Number.POSITIVE_INFINITY;
-
-      return {
-        ...job,
-        nextRunTimestamp: Number.isFinite(nextRunTimestamp)
-          ? nextRunTimestamp
-          : Number.POSITIVE_INFINITY,
-      };
-    });
+    return withNextRunTimestamps(snapshot.jobs);
   }, [snapshot]);
 
-  const filteredJobs = useMemo(() => {
-    let list = jobsWithNextRun;
-
-    if (filterSource !== 'all') {
-      list = list.filter((j) =>
-        filterSource === 'user' ? j.source === 'user' : j.source !== 'user'
-      );
-    }
-
-    if (filterStatus !== 'all') {
-      list = list.filter((j) => (filterStatus === 'active' ? j.enabled : !j.enabled));
-    }
-
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (j) =>
-          j.command.toLowerCase().includes(q) ||
-          j.expression.toLowerCase().includes(q) ||
-          j.user.toLowerCase().includes(q) ||
-          j.comment?.toLowerCase().includes(q) ||
-          j.description?.toLowerCase().includes(q)
-      );
-    }
-
-    const sorted = [...list].sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case 'command':
-          cmp = a.command.localeCompare(b.command);
-          break;
-        case 'expression':
-          cmp = a.expression.localeCompare(b.expression);
-          break;
-        case 'user':
-          cmp = a.user.localeCompare(b.user);
-          break;
-        case 'source':
-          cmp = a.source.localeCompare(b.source);
-          break;
-        case 'nextRun': {
-          cmp = a.nextRunTimestamp - b.nextRunTimestamp;
-          break;
-        }
-      }
-      return sortDir === 'asc' ? cmp : -cmp;
-    });
-
-    return sorted.map(({ nextRunTimestamp: _nextRunTimestamp, ...job }) => job);
-  }, [jobsWithNextRun, filterSource, filterStatus, search, sortField, sortDir]);
+  const filteredJobs = useMemo(
+    () =>
+      filterCronJobs(jobsWithNextRun, {
+        source: filterSource,
+        status: filterStatus,
+        search,
+        sortField,
+        sortDir,
+      }),
+    [jobsWithNextRun, filterSource, filterStatus, search, sortField, sortDir]
+  );
 
   const toggleSort = useCallback(
     (field: SortField) => {
