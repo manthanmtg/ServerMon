@@ -15,15 +15,15 @@ interface FilesystemsTableProps {
 
 export function FilesystemsTable({ disks, settings }: FilesystemsTableProps) {
   return (
-    <Card className="border-border/50 bg-card/50">
-      <CardHeader>
+    <Card className="max-lg:order-first min-w-0 border-border/50 bg-card/50">
+      <CardHeader className="max-lg:p-3">
         <CardTitle className="text-sm font-semibold">Filesystems</CardTitle>
         <p className="text-xs text-muted-foreground">Detailed mount point metrics</p>
       </CardHeader>
-      <CardContent className="px-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="border-b border-border/50">
+      <CardContent className="px-0!">
+        <div className="lg:overflow-x-auto">
+          <table aria-label="Filesystems" className="max-lg:block w-full text-left">
+            <thead className="max-lg:sr-only border-b border-border/50">
               <tr className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
                 <th className="px-4 py-2 font-medium">Mount</th>
                 <th className="px-4 py-2 font-medium">Type</th>
@@ -31,32 +31,36 @@ export function FilesystemsTable({ disks, settings }: FilesystemsTableProps) {
                 <th className="px-4 py-2 font-medium text-right">Free</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/30">
+            <tbody className="max-lg:block divide-y divide-border/30">
               {disks.map((disk, idx) => (
-                <tr key={idx} className="group hover:bg-muted/30 transition-colors">
+                <tr
+                  key={idx}
+                  className="group hover:bg-muted/30 transition-colors max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:gap-2 max-lg:p-3 max-lg:wrap-anywhere max-lg:[&>td]:p-0"
+                >
                   <td className="px-4 py-3">
                     <p
-                      className="text-xs font-semibold truncate max-w-[120px] md:max-w-[180px]"
+                      className="text-xs font-semibold lg:truncate lg:max-w-[180px]"
                       title={disk.mount}
                     >
                       {disk.mount}
                     </p>
                     <p
-                      className="text-[10px] text-muted-foreground truncate max-w-[120px] md:max-w-[180px]"
+                      className="text-[10px] text-muted-foreground lg:truncate lg:max-w-[180px]"
                       title={disk.fs}
                     >
                       {disk.fs}
                     </p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 max-lg:text-right max-lg:max-w-28">
                     <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-secondary text-secondary-foreground font-medium uppercase">
                       {disk.type}
                     </span>
                   </td>
-                  <td className="px-4 py-3 min-w-[100px]">
+                  <td className="px-4 py-3 lg:min-w-[100px]">
                     <div
                       className="h-1 w-full bg-secondary rounded-full overflow-hidden"
                       role="progressbar"
+                      aria-label={`${disk.mount} space used`}
                       aria-valuenow={disk.use}
                       aria-valuemin={0}
                       aria-valuemax={100}
@@ -72,7 +76,7 @@ export function FilesystemsTable({ disks, settings }: FilesystemsTableProps) {
                         style={{ width: `${disk.use}%` }}
                       />
                     </div>
-                    <p className="text-[9px] text-muted-foreground mt-1 font-medium">
+                    <p className="text-xs lg:text-[9px] text-muted-foreground mt-1 font-medium">
                       {disk.use.toFixed(1)}%
                     </p>
                   </td>

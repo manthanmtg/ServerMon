@@ -18,7 +18,7 @@ describe('DiskSummaryCards', () => {
     render(
       <DiskSummaryCards
         disks={[disk]}
-        healthDriveCount={1}
+        drives={[{ size: disk.size }]}
         primaryDisk={disk}
         settings={{ unitSystem: 'decimal' }}
         totalIORead={9_876_543_210}

@@ -16,7 +16,9 @@ import { CapacityAnalysis } from './components/CapacityAnalysis';
 
 const logger = createLogger('disk:page');
 
-interface DiskHealthDrive {
+export interface DiskHealthDrive {
+  smartStatus?: string;
+  temperature?: number | null;
   name?: string;
   model?: string;
   interface?: string;
@@ -38,7 +40,12 @@ function isDiskSettings(value: unknown): value is DiskSettings {
 }
 
 function isDiskHealthDrive(value: unknown): value is DiskHealthDrive {
-  return isRecord(value) && typeof value.size === 'number' && Number.isFinite(value.size);
+  return (
+    isRecord(value) &&
+    typeof value.size === 'number' &&
+    Number.isFinite(value.size) &&
+    (value.smartStatus === undefined || typeof value.smartStatus === 'string')
+  );
 }
 
 function isDiskHealthData(value: unknown): value is DiskHealthData {
@@ -166,7 +173,7 @@ export default function DiskPage() {
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden animate-in fade-in duration-500">
       {/* Header / Toolbar */}
-      <div className="flex items-center justify-between border-b border-border/50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-6 py-3">
+      <div className="flex items-center justify-between border-b border-border/50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-2 py-1 lg:px-6 lg:py-3">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <HardDrive className="w-5 h-5 text-primary" />
@@ -187,7 +194,7 @@ export default function DiskPage() {
               size="sm"
               aria-label="Disk settings"
               onClick={() => setShowSettings(true)}
-              className="min-h-[44px] min-w-[44px] p-0 text-muted-foreground transition-all hover:scale-105 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary sm:h-8 sm:min-h-8 sm:w-8 sm:min-w-8"
+              className="min-h-[44px] min-w-[44px] px-0! text-muted-foreground transition-all hover:scale-105 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary lg:h-8 lg:min-h-8 lg:w-8 lg:min-w-8"
             >
               <Settings2 className="h-4 w-4" />
             </Button>
@@ -195,7 +202,7 @@ export default function DiskPage() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+      <div className="flex-1 lg:overflow-y-auto py-3 space-y-3 lg:p-6 lg:space-y-6 custom-scrollbar">
         <motion.div
           initial={sectionMotionClass.initial}
           animate={sectionMotionClass.animate}
@@ -203,7 +210,9 @@ export default function DiskPage() {
         >
           <DiskSummaryCards
             disks={disks}
-            healthDriveCount={healthData?.layout?.length || 0}
+            drives={healthData?.layout ?? []}
+            loadingHealth={loadingHealth}
+            healthError={healthError}
             primaryDisk={primaryDisk}
             settings={settings}
             totalIORead={totalIORead}
@@ -212,7 +221,7 @@ export default function DiskPage() {
         </motion.div>
 
         <motion.div
-          className="grid grid-cols-1 lg:grid-cols-3 gap-6"
+          className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6"
           initial={sectionMotionClass.initial}
           animate={sectionMotionClass.animate}
           transition={{ duration: 0.32, delay: 0.05 }}

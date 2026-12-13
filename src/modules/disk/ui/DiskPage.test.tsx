@@ -70,6 +70,32 @@ describe('DiskPage', () => {
     await waitFor(() => expect(screen.getAllByText('80.0%').length).toBeGreaterThan(0));
   });
 
+  it('does not invent SMART results or temperatures for missing readings', async () => {
+    render(<DiskPage />);
+    expect(await screen.findByText('SSD')).toBeInTheDocument();
+    expect(screen.queryByText(/Optimal|Healthy|passed|32°C/i)).toBeNull();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
+  });
+
+  it('shows a reported drive failure even when another drive is healthy', async () => {
+    vi.mocked(global.fetch).mockImplementation(async (url) =>
+      Response.json(
+        String(url).includes('health')
+          ? {
+              layout: [
+                { name: 'SSD', size: 100, smartStatus: 'Ok' },
+                { name: 'HDD', size: 200, smartStatus: 'Predicted Failure', temperature: 49 },
+              ],
+            }
+          : {}
+      )
+    );
+    render(<DiskPage />);
+    expect(await screen.findByText('49°C')).toBeInTheDocument();
+    expect(screen.getByText('Predicted Failure')).toBeInTheDocument();
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
+  });
+
   it('renders filesystem table', async () => {
     await act(async () => {
       render(

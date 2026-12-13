@@ -2,23 +2,14 @@ import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { HardDrive, AlertCircle, RefreshCw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
+import type { DiskHealthDrive } from './DiskPage';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/utils';
 import { DiskSettings } from './DiskSettingsModal';
 
 interface DiskHardwareHealthProps {
   loadingHealth: boolean;
-  healthData: {
-    layout: {
-      name?: string;
-      model?: string;
-      interface?: string;
-      type?: string;
-      serialNum?: string;
-      size: number;
-    }[];
-  } | null;
+  healthData: { layout: DiskHealthDrive[] } | null;
   healthError?: string | null;
   onRetry?: () => void;
   settings: DiskSettings;
@@ -40,7 +31,7 @@ export function DiskHardwareHealth({
         </div>
         <HardDrive className="w-4 h-4 text-primary/40" />
       </CardHeader>
-      <CardContent className="p-0 max-h-[280px] overflow-y-auto custom-scrollbar">
+      <CardContent className="p-0 lg:max-h-[280px] lg:overflow-y-auto custom-scrollbar">
         {loadingHealth ? (
           <div className="divide-y divide-border/30 p-4 space-y-4">
             {[1, 2, 3].map((i) => (
@@ -72,7 +63,7 @@ export function DiskHardwareHealth({
                 variant="outline"
                 size="sm"
                 onClick={onRetry}
-                className="min-h-[44px] sm:min-h-8"
+                className="min-h-[44px] lg:min-h-8"
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
                 Retry
@@ -82,7 +73,10 @@ export function DiskHardwareHealth({
         ) : (healthData?.layout?.length ?? 0) > 0 ? (
           <div className="divide-y divide-border/30">
             {healthData?.layout?.map((disk, idx: number) => (
-              <div key={idx} className="p-4 hover:bg-secondary/5 transition-colors group">
+              <div
+                key={idx}
+                className="p-4 wrap-anywhere hover:bg-secondary/5 transition-colors group"
+              >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-secondary/50 border border-border/50 flex items-center justify-center group-hover:border-primary/30 transition-colors">
@@ -91,18 +85,12 @@ export function DiskHardwareHealth({
                     <div>
                       <p className="text-xs font-bold leading-tight">{disk.name || disk.model}</p>
                       <p className="text-[10px] text-muted-foreground uppercase mt-0.5 tracking-wider">
-                        {disk.interface} • {disk.type || 'SATA'}
+                        {[disk.interface, disk.type].filter(Boolean).join(' • ')}
                       </p>
                     </div>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className="border-emerald-500/20 bg-emerald-500/5 text-emerald-500 text-[10px] font-bold uppercase"
-                  >
-                    Healthy
-                  </Badge>
                 </div>
-                <div className="grid grid-cols-3 gap-2 mt-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4">
                   <div className="rounded-md bg-background/40 p-1.5 text-center">
                     <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
                       Total Size
@@ -115,13 +103,17 @@ export function DiskHardwareHealth({
                     <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
                       Temperature
                     </p>
-                    <p className="text-[11px] font-bold mt-0.5">32°C</p>
+                    <p className="text-[11px] font-bold mt-0.5">
+                      {Number.isFinite(disk.temperature) ? `${disk.temperature}°C` : '—'}
+                    </p>
                   </div>
-                  <div className="rounded-md bg-background/40 p-1.5 text-center">
+                  <div className="max-sm:col-span-2 rounded-md bg-background/40 p-1.5 text-center">
                     <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
                       SMART
                     </p>
-                    <p className="text-[11px] font-bold mt-0.5 text-emerald-500">PASSED</p>
+                    <p className="text-[11px] font-bold mt-0.5">
+                      {disk.smartStatus?.trim() || 'Unknown'}
+                    </p>
                   </div>
                 </div>
               </div>

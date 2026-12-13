@@ -31,7 +31,7 @@ describe('FilesystemsTable', () => {
     expect(screen.getByText('/')).toBeDefined();
     expect(screen.getByText('apfs')).toBeDefined();
     expect(screen.getByText('80.0%')).toBeDefined();
-    expect(screen.getByRole('progressbar')).toBeDefined();
+    expect(screen.getByRole('progressbar', { name: '/ space used' })).toBeDefined();
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('80');
 
     // formatBytes(200000000, 'decimal') -> "200 MB"
