@@ -37,6 +37,23 @@ const bundleResourceLabels: Record<string, string> = {
   schedules: 'Schedules',
 };
 const directoriesSchema = z.object({ directories: z.array(z.string()) });
+const workspaceItemSchema = z
+  .object({
+    _id: z.string(),
+    name: z.string(),
+    path: z.string(),
+    blocking: z.boolean(),
+    isGitRepo: z.boolean(),
+    gitWorktreesEnabled: z.boolean(),
+    gitWorktreeBaseDir: z.string().nullable().optional(),
+    enabled: z.boolean(),
+    notes: z.string().nullable().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .loose();
+const workspaceDetectGitSchema = z.object({ isGitRepo: z.boolean() }).loose();
+const workspaceDeletedSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
 const aiRunnerStatusSchema = z.object({
   maxConcurrentRuns: z.number(),
   schedulesGloballyEnabled: z.boolean(),
@@ -73,6 +90,48 @@ const outputSchema = z.object({
   status: z.string().optional(),
 });
 
+function exampleRunnerInput(
+  resourceName: string,
+  actionName: string
+): Record<string, unknown> | undefined {
+  if (resourceName === runResource && actionName === 'start') {
+    return {
+      agentProfileId: 'PROFILE_ID',
+      workspaceId: 'WORKSPACE_ID',
+      content: 'Summarize the test results.',
+    };
+  }
+  if (resourceName === workspacesResource && actionName === 'create') {
+    return {
+      name: 'App Repo',
+      path: '/srv/projects/app',
+    };
+  }
+  if (resourceName === workspacesResource && actionName === 'update') {
+    return {
+      name: 'App Repo',
+      enabled: true,
+    };
+  }
+  if (resourceName === workspacesResource && actionName === 'detect-git') {
+    return {
+      path: '/srv/projects/app',
+    };
+  }
+  if (resourceName === bundleResource && actionName === 'preview') {
+    return {
+      bundle: {
+        kind: 'servermon.ai-runner.bundle',
+        version: 1,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        resources: { profiles: [] },
+      },
+      selectedResources: ['profiles'],
+    };
+  }
+  return undefined;
+}
+
 export function describeRunnerResources(resources: CliCatalog['resources']) {
   return resources.map((resource) => {
     const { name, actions } = resource;
@@ -106,24 +165,7 @@ export function describeRunnerResources(resources: CliCatalog['resources']) {
       if (name === 'ai-runner.attachments' && action.name === 'upload') flags = ' --file PATH';
       if (action.confirmation === true) flags += ' -y';
 
-      const exampleInput =
-        name === runResource && action.name === 'start'
-          ? {
-              agentProfileId: 'PROFILE_ID',
-              workspaceId: 'WORKSPACE_ID',
-              content: 'Summarize the test results.',
-            }
-          : name === bundleResource && action.name === 'preview'
-            ? {
-                bundle: {
-                  kind: 'servermon.ai-runner.bundle',
-                  version: 1,
-                  exportedAt: '2026-01-01T00:00:00.000Z',
-                  resources: { profiles: [] },
-                },
-                selectedResources: ['profiles'],
-              }
-            : undefined;
+      const exampleInput = exampleRunnerInput(name, action.name);
       return {
         ...action,
         usage: 'servermon ' + command + id + flags,
@@ -225,11 +267,18 @@ export async function invokeAiRunner(
     allowed.push('idempotencyKey');
   }
   if (descriptor.key === 'ai.attachments.upload') allowed.push('file');
-  if ('confirmation' in descriptor) {
-    allowed.push('yes');
-    if (!args.values.yes) throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
-  }
+  if ('confirmation' in descriptor) allowed.push('yes');
   checkOptions(args, allowed);
+  if ('confirmation' in descriptor && !args.values.yes) {
+    const direct = ['list', 'get', 'create', 'update'].includes(action);
+    const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
+    const id = 'idField' in descriptor ? ' ID' : '';
+    const inputFlag =
+      inputRequiredActions.has(action) || descriptor.key === 'ai.runs.start' ? ' --input FILE' : '';
+    throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.', [
+      'servermon ' + command + id + inputFlag + ' -y',
+    ]);
+  }
   let input: unknown;
   if (descriptor.key === 'ai.attachments.upload' && args.values.file) {
     if (args.values.input || identifier) {
@@ -331,6 +380,51 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
     }
     return sections.join('\n\n') + '\n';
   }
+  if (resource === workspacesResource && action === 'list') {
+    const parsed = z.array(workspaceItemSchema).safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      parsed.data.map((workspace) => ({
+        id: workspace._id,
+        name: workspace.name,
+        path: workspace.path,
+        status: workspace.enabled ? 'Enabled' : 'Disabled',
+        git: workspace.isGitRepo
+          ? workspace.gitWorktreesEnabled
+            ? 'Worktrees'
+            : 'Repo'
+          : workspace.gitWorktreesEnabled
+            ? 'Worktrees (non-Git)'
+            : 'No',
+        blocking: workspace.blocking ? 'Yes' : 'No',
+      })),
+      columns
+    );
+  }
+  if (
+    resource === workspacesResource &&
+    (action === 'get' || action === 'create' || action === 'update')
+  ) {
+    const parsed = workspaceItemSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const workspace = parsed.data;
+    return renderResult(
+      {
+        id: workspace._id,
+        name: workspace.name,
+        path: workspace.path,
+        status: workspace.enabled ? 'Enabled' : 'Disabled',
+        blocking: workspace.blocking ? 'Yes' : 'No',
+        gitRepo: workspace.isGitRepo ? 'Yes' : 'No',
+        gitWorktrees: workspace.gitWorktreesEnabled ? 'Enabled' : 'Disabled',
+        gitWorktreeBaseDir: workspace.gitWorktreeBaseDir || '—',
+        notes: workspace.notes || '—',
+        createdAt: workspace.createdAt || '—',
+        updatedAt: workspace.updatedAt || '—',
+      },
+      columns
+    );
+  }
   if (resource === workspacesResource && action === 'directories') {
     const parsed = directoriesSchema.safeParse(data);
     if (!parsed.success) return renderResult(data, columns);
@@ -338,6 +432,27 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
     if (directories.length === 0) return 'Known directories: None\n';
     return (
       'Known directories:\n' + directories.map((directory) => '  ' + directory).join('\n') + '\n'
+    );
+  }
+  if (resource === workspacesResource && action === 'detect-git') {
+    const parsed = workspaceDetectGitSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      {
+        gitRepository: parsed.data.isGitRepo ? 'Yes' : 'No',
+      },
+      columns
+    );
+  }
+  if (resource === workspacesResource && action === 'delete') {
+    const parsed = workspaceDeletedSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      {
+        id: parsed.data.id,
+        deleted: parsed.data.deleted ? 'Yes' : 'No',
+      },
+      columns
     );
   }
   return renderResult(data, columns);

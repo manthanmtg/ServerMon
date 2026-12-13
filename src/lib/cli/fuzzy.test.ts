@@ -45,4 +45,19 @@ describe('CLI fuzzy matching', () => {
       'servermon run ai-runner.bundle preview --input FILE'
     );
   });
+
+  it('suggests ai-runner.workspaces commands across bare commands, resource typos, and action typos', () => {
+    expect(getCliCommandSuggestions(['workspaces'])).toContain(
+      'servermon list ai-runner.workspaces'
+    );
+    expect(getCliResourceSuggestions('workspace', 'list')).toContain(
+      'servermon list ai-runner.workspaces'
+    );
+    expect(getCliActionSuggestions('dir', 'ai-runner.workspaces')).toContain(
+      'servermon run ai-runner.workspaces directories'
+    );
+    expect(getCliActionSuggestions('detect', 'ai-runner.workspaces')).toContain(
+      'servermon run ai-runner.workspaces detect-git --input FILE'
+    );
+  });
 });
