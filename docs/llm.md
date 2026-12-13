@@ -2,6 +2,8 @@
 
 Use **LLM** at `/llm` to connect Ollama, run a chat locally and give each application a stable URL and a separate credential. The same module runs on a hub or on a full ServerMon installation on a Fleet node. An agent-only machine can host the model with the hub providing the UI and public API.
 
+For a complete example, follow [Host Qwen 3.5 9B on a ServerMon Fleet node](qwen-3.5-9b-setup.md) from installation through your first authenticated chat request.
+
 ![Connecting an Ollama host](images/llm/welcome.png)
 
 ## Connect a host
