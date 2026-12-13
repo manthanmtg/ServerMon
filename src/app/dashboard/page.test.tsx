@@ -111,6 +111,7 @@ describe('DashboardPage', () => {
 
     expect(screen.getByTestId('widget-CPUChartWidget')).toBeDefined();
     expect(screen.getByTestId('widget-MemoryChartWidget')).toBeDefined();
+    expect(screen.getByTestId('widget-LLMWidget')).toBeDefined();
     expect(screen.getByTestId('widget-LogsWidget')).toBeDefined();
     expect(screen.getByTestId('widget-HealthWidget')).toBeDefined();
   });

@@ -181,6 +181,8 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
       startLocalAutoUpdateScheduler();
       startNetworkSpeedtestScheduler();
       startDatabaseExplorerCleanupScheduler();
+      const { startLLM } = await import('./lib/llm/jobs');
+      startLLM();
     }
     const server = createServer((req, res) => {
       const parsedUrl = parse(req.url!, true);
@@ -508,7 +510,8 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
             await connectDB();
             return resolveAgentEndpoint(nodeId, {
               Node: {
-                findById: async (id) => NodeModel.findById(id).lean(),
+                findById: async (id) =>
+                  NodeModel.findById(id).select('+ptyBridge.authToken').lean(),
               },
             });
           },

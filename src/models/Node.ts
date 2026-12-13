@@ -225,7 +225,8 @@ const NodeSchema = new Schema(
     terminalProxy: { status: String, lastError: String, port: Number },
     ptyBridge: {
       port: { type: Number },
-      authToken: { type: String },
+      // Only the hub transport should retrieve this credential.
+      authToken: { type: String, select: false },
     },
     servermon: {
       installed: { type: Boolean },

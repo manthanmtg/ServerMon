@@ -22,7 +22,7 @@ const PUBLIC_API_ROUTES = [
   '/api/fleet/install/script',
 ] as const;
 
-const PUBLIC_API_PREFIXES = ['/api/fleet/public'] as const;
+const PUBLIC_API_PREFIXES = ['/api/fleet/public', '/api/llm/endpoints'] as const;
 
 export function isPublicRoute(pathname: string) {
   return PUBLIC_ROUTES.some((route) => pathname === route);

@@ -367,6 +367,13 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/waha/` — admin-guarded routes: instances CRUD/test/deploy, sessions +
   actions, dashboard redirect/proxy
 
+### LLM
+
+- `src/app/llm/`, `src/modules/llm/` — local model management, playground, endpoint setup, charts and dashboard/Fleet summary.
+- `src/app/api/modules/llm/`, `src/lib/llm/` — session and live role checks, Mongo collections, monitoring, jobs, Ollama provider and signed Fleet bridge.
+- `src/app/api/llm/endpoints/[slug]/[...path]/` — bearer-only gateway for explicit inference routes.
+- `docs/llm.md`, `docs/images/llm/`, `e2e/llm.spec.ts` — setup, operations, client examples and isolated browser smoke test.
+
 ### AI & Automation
 
 - `src/modules/ai-agents/` — AI agent monitoring; `ui/AIAgentsPage.tsx` displays active sessions, tool catalog, and conversation history across multiple adapters (Claude Code, Codex, Gemini CLI, etc.)

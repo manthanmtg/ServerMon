@@ -1,3 +1,4 @@
+import { llmModule } from './llm/module';
 import { browserModule } from './browser/module';
 import { pythonEnvironmentsModule } from './python-environments/module';
 import { scriptRunnerModule } from './script-runner/module';
@@ -68,5 +69,6 @@ export const coreModules: Module[] = [
   fleetModule,
   envVarsModule,
   firewallModule,
+  llmModule,
   wahaModule,
 ];

@@ -63,17 +63,31 @@ function defaultShell(override?: string): string {
   return process.env.SHELL || '/bin/sh';
 }
 
-async function defaultWsServerFactory(port: number): Promise<AgentWsServer> {
+async function defaultWsServerFactory(port: number, token: string): Promise<AgentWsServer> {
   const { WebSocketServer } = await import('ws');
-  const server = new WebSocketServer({ port, host: '127.0.0.1' });
+  const { createServer } = await import('node:http');
+  const { handleBridge } = await import('../llm/bridge');
+  const listener = createServer((req, res) => void handleBridge(req, res, token));
+  const server = new WebSocketServer({ server: listener });
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.once('listening', () => {
-      server.off('error', reject);
+    listener.once('error', reject);
+    listener.listen(port, '127.0.0.1', () => {
+      listener.off('error', reject);
       resolve();
     });
   });
-  return server;
+  const adapter: AgentWsServer = {
+    on(event, fn) {
+      server.on(event, fn);
+      return this;
+    },
+    close(cb) {
+      listener.closeAllConnections();
+      listener.close();
+      server.close(cb);
+    },
+  };
+  return adapter;
 }
 
 export class AgentPtyBridge {
@@ -89,7 +103,9 @@ export class AgentPtyBridge {
   async start(): Promise<void> {
     if (this.running) return;
     const factory = this.opts.wsServerFactory;
-    this.server = factory ? factory(this.opts.port) : await defaultWsServerFactory(this.opts.port);
+    this.server = factory
+      ? factory(this.opts.port)
+      : await defaultWsServerFactory(this.opts.port, this.opts.authToken);
     this.running = true;
     this.server.on('connection', (socket: AgentWsSocket, req?: AgentConnectionRequest) => {
       this.handleConnection(socket, req);

@@ -22,7 +22,7 @@ Real-time metrics · Web terminal · Docker management · File browser · AI age
 
 - **Multi-factor authentication** — Argon2 password hashing + TOTP (Google Authenticator compatible)
 - **Real-time dashboard** — Live CPU, memory, and network charts via Server-Sent Events
-- **31 built-in feature modules** — Terminal, processes, Docker, disk, network, firewall, file browser, services, cron jobs, environment variables, AI agents, self-service installs, and more
+- **34 built-in feature modules** — Terminal, processes, Docker, disk, network, firewall, file browser, services, cron jobs, environment variables, AI agents, self-service installs, and more
 - **6 stunning themes** — Light, Obsidian, Monokai, Solarized, Nord, and Cyberpunk
 - **One-command deployment** — Interactive installer handles Node.js, MongoDB, Nginx, and SSL
 - **Modular architecture** — Error boundaries per widget, shared UI components, and a module registry for easy extension
@@ -53,6 +53,7 @@ ServerMon ships with a rich set of modules out of the box:
 | **Databases**    | Deploy and operate Docker-based MongoDB, PostgreSQL, and MySQL databases                             |
 | **Fleet**        | Centralized management of remote nodes, public routes, and reverse proxies                           |
 | **AI Agents**    | Monitor AI coding agent sessions running on the server                                               |
+| **LLM**          | Host Ollama models, issue keys and benchmark inference. [Setup and API](docs/llm.md)                 |
 | **AI Runner**    | AI automation with profiles, prompts, workspaces, schedules, schedule visualization, and run history |
 | **Self Service** | Browse and install managed apps, CLI tools, and services                                             |
 | **Endpoints**    | Define and execute custom API endpoints, scripts, and webhook proxies                                |

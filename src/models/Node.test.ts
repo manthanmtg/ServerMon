@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { NodeZodSchema } from './Node';
+import NodeModel, { NodeZodSchema } from './Node';
 
 describe('NodeZodSchema', () => {
+  it('excludes the agent signing credential from regular fleet reads', () => {
+    expect(NodeModel.schema.path('ptyBridge.authToken').options.select).toBe(false);
+  });
   it('accepts minimal valid payload', () => {
     const parsed = NodeZodSchema.parse({ name: 'Orion', slug: 'orion' });
     expect(parsed.status).toBe('unpaired');
