@@ -48,7 +48,7 @@ function ipToLong(ip: string): number | null {
   return n >>> 0;
 }
 
-function ipMatches(clientIp: string, rule: string): boolean {
+export function ipMatches(clientIp: string, rule: string): boolean {
   const slashIdx = rule.indexOf('/');
   if (slashIdx === -1) {
     return clientIp === rule;

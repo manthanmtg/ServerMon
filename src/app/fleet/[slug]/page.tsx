@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation';
 import ProShell from '@/components/layout/ProShell';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import LLMWidget from '@/modules/llm/ui/LLMWidget';
 import { NodeStatusPanel } from '@/modules/fleet/ui/details/NodeStatusPanel';
 import { NodeServerMonPanel } from '@/modules/fleet/ui/details/NodeServerMonPanel';
 import { ProxyRuleTable } from '@/modules/fleet/ui/details/ProxyRuleTable';
@@ -123,6 +124,7 @@ export default function NodeDetailPage() {
           className={tab === 'overview' ? 'block' : 'hidden'}
         >
           <NodeStatusPanel nodeId={node._id} />
+          <LLMWidget nodeId={node._id} />
         </div>
         <div
           id={`node-tabpanel-${node._id}-servermon`}

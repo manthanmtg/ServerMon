@@ -97,8 +97,16 @@ describe('coreModules registry', () => {
     });
   });
 
-  it('includes exactly 33 modules', () => {
-    expect(coreModules).toHaveLength(33);
+  it('registers the LLM workspace and summary widget', () => {
+    expect(coreModules.find((m) => m.id === 'llm')).toMatchObject({
+      name: 'LLM',
+      routes: [{ path: '/llm' }],
+      widgets: [{ component: 'LLMWidget' }],
+    });
+  });
+
+  it('includes exactly 34 modules', () => {
+    expect(coreModules).toHaveLength(34);
   });
 
   it('every module with widgets has valid widget objects', () => {

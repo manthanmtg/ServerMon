@@ -300,10 +300,7 @@ function DashboardContent() {
             color="var(--info)"
           />
         </motion.div>
-        <motion.div
-          variants={itemVariants}
-          className={battery ? '' : 'col-span-2 lg:col-span-1'}
-        >
+        <motion.div variants={itemVariants} className={battery ? '' : 'col-span-2 lg:col-span-1'}>
           <StatCard
             label="Ping"
             value={pingLatency !== null ? `${pingLatency}ms` : '--'}
@@ -381,6 +378,8 @@ function DashboardContent() {
           </CardContent>
         </Card>
       </div>
+
+      {renderWidget('LLMWidget')}
 
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">

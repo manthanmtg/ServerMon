@@ -43,6 +43,7 @@ const AIAgentsWidget = dynamic(() => import('@/modules/ai-agents/ui/AIAgentsWidg
   loading: WidgetLoader,
 });
 
+const LLMWidget = dynamic(() => import('@/modules/llm/ui/LLMWidget'), { loading: WidgetLoader });
 const AIRunnerWidget = dynamic(() => import('@/modules/ai-runner/ui/AIRunnerWidget'), {
   loading: WidgetLoader,
 });
@@ -138,6 +139,7 @@ const widgetMap: Record<
   DiskWidget: { component: DiskWidget, name: 'Disk Usage' },
   ServicesWidget: { component: ServicesWidget, name: 'Services' },
   AIAgentsWidget: { component: AIAgentsWidget, name: 'AI Agents' },
+  LLMWidget: { component: LLMWidget, name: 'LLM' },
   AIRunnerWidget: { component: AIRunnerWidget, name: 'AI Runner' },
   ScriptRunnerWidget: { component: ScriptRunnerWidget, name: 'Script Runner' },
   PythonEnvironmentsWidget: { component: PythonEnvironmentsWidget, name: 'Python Environments' },
