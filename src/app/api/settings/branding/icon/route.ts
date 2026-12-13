@@ -7,6 +7,19 @@ const log = createLogger('api:settings:branding:icon');
 
 const DEFAULT_ICON_PATH = '/icon.png';
 
+const ALLOWED_ICON_CONTENT_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'image/svg+xml',
+]);
+
+const ICON_CSP_HEADER = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 interface BrandingIconSettings {
   logoBase64?: string | null;
 }
@@ -20,14 +33,26 @@ function decodeLogo(logoBase64: string): { body: Buffer; contentType: string } |
 
   const dataUriMatch = /^data:([^;,]+)(;base64)?,([\s\S]*)$/.exec(logo);
   if (dataUriMatch) {
-    const [, contentType, encoding, payload] = dataUriMatch;
-    if (!contentType || !payload) return null;
+    const [, rawContentType, encoding, payload] = dataUriMatch;
+    if (!rawContentType || !payload) return null;
 
-    const body =
-      encoding === ';base64'
-        ? Buffer.from(payload, 'base64')
-        : Buffer.from(decodeURIComponent(payload));
+    const normalizedType = rawContentType.trim().toLowerCase();
+    if (!ALLOWED_ICON_CONTENT_TYPES.has(normalizedType)) {
+      return null;
+    }
 
+    let body: Buffer;
+    if (encoding === ';base64') {
+      body = Buffer.from(payload, 'base64');
+    } else {
+      try {
+        body = Buffer.from(decodeURIComponent(payload));
+      } catch {
+        return null;
+      }
+    }
+
+    const contentType = normalizedType === 'image/jpg' ? 'image/jpeg' : normalizedType;
     return body.length > 0 ? { body, contentType } : null;
   }
 
@@ -61,6 +86,8 @@ export async function GET(request: Request) {
     return new NextResponse(toArrayBuffer(logo.body), {
       headers: {
         'Content-Type': logo.contentType,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': ICON_CSP_HEADER,
         'Cache-Control': 'no-store, max-age=0',
       },
     });
