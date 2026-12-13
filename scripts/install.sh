@@ -507,8 +507,6 @@ else
     log "pnpm $(pnpm -v) installed"
 fi
 
-PNPM_PATH="$(which pnpm)"
-
 # ── Step 3: MongoDB ──────────────────────────────────────
 step "3/${TOTAL_STEPS}" "Setting up MongoDB"
 
@@ -901,7 +899,7 @@ User=${SERVICE_USER}
 Group=${SERVICE_USER}
 WorkingDirectory=${INSTALL_DIR}
 EnvironmentFile=${CONFIG_DIR}/env
-ExecStart=${PNPM_PATH} start
+ExecStart=${SCRIPT_NODE_PATH} --import tsx src/server.ts
 Restart=always
 RestartSec=5
 TimeoutStopSec=15
@@ -934,7 +932,7 @@ User=${SERVICE_USER}
 Group=${SERVICE_USER}
 WorkingDirectory=${INSTALL_DIR}
 EnvironmentFile=${CONFIG_DIR}/env
-ExecStart=${PNPM_PATH} apps:worker
+ExecStart=${SCRIPT_NODE_PATH} --import tsx src/workers/apps-worker.ts
 Restart=always
 RestartSec=5
 TimeoutStopSec=45

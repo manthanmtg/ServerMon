@@ -1,4 +1,5 @@
-import { TERMINAL_BRIDGE_PROXY_NAME, terminalBridgeRemotePort } from './toml';
+import { createConnection } from 'node:net';
+import { terminalRule, terminalBridgeRemotePort } from './toml';
 
 export interface ResolveAgentEndpointDeps {
   Node: ResolveAgentEndpointNodeLookup;
@@ -42,16 +43,27 @@ export async function resolveAgentEndpoint(
   if (!node.ptyBridge?.authToken) return null;
 
   const rules = node.proxyRules ?? [];
-  const terminalBridge = rules.find(
-    (r) =>
-      (r?.name === TERMINAL_BRIDGE_PROXY_NAME || r?.name === 'terminal') &&
-      r.enabled !== false &&
-      typeof r.remotePort === 'number'
-  );
-
+  const terminalBridge = terminalRule(rules);
+  if (terminalBridge?.enabled === false || (terminalBridge && terminalBridge.type !== 'tcp'))
+    return null;
   return {
     host: '127.0.0.1',
     port: terminalBridge?.remotePort ?? terminalBridgeRemotePort(node.slug ?? nodeId),
     authToken: node.ptyBridge.authToken,
   };
+}
+
+// Verify the same loopback listener the terminal uses, without sending a
+// token or starting a shell. A successful FRP login alone doesn't test it.
+export function terminalListenerReady(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    const finish = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+    socket.setTimeout(1000, () => finish(false));
+  });
 }

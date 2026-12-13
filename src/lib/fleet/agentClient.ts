@@ -6,7 +6,8 @@ import * as si from 'systeminformation';
 import { spawn as realSpawn } from 'node:child_process';
 import { ensureBinary } from './binary';
 import { startFrpc, type FrpHandle } from './frpProcess';
-import { renderFrpcToml } from './toml';
+import { proxyConfigKey } from './proxyConfig';
+import { hashToml, renderFrpcToml } from './toml';
 import { AgentPtyBridge } from './agentPtyBridge';
 import { executeScript, type ScriptExecutionConfig } from '../endpoints/script-executor';
 import type { ExecutionInput } from '../endpoints/types';
@@ -240,9 +241,6 @@ export class AgentClient {
       spawnImpl,
     } = this.opts;
 
-    // 0. Cleanup orphaned processes
-    await this.killZombies(ptyListenPort);
-
     // 1. Pair
     const pairUrl = `${hubUrl}/api/fleet/nodes/${nodeId}/pair`;
     let pairRes: Response;
@@ -289,6 +287,7 @@ export class AgentClient {
         {
           method: 'GET',
           headers: {
+            'x-servermon-proxy-config': 'saved',
             Authorization: `Bearer ${pairingToken}`,
           },
         },
@@ -323,6 +322,7 @@ export class AgentClient {
 
     // 4. Render frpc.toml
     const rendered = renderFrpcToml({
+      ptyListenPort: this.opts.ptyListenPort,
       serverAddr: this.pairResponse.hub.serverAddr,
       serverPort: this.pairResponse.hub.serverPort,
       authToken: this.pairResponse.hub.authToken,
@@ -346,47 +346,9 @@ export class AgentClient {
         binary: binaries.frpc,
         configPath,
         spawnImpl,
-        onLog: (line) => {
-          this.log('info', 'agent.frpc.log', line);
-
-          // Strip ANSI color codes so we can read the clean text
-          const cleanLine = line.replace(/\u001b\[[0-9;]*[mGKH]/g, '').toLowerCase();
-
-          if (
-            cleanLine.includes('login to server success') ||
-            cleanLine.includes('start proxy success')
-          ) {
-            if (this.status_.tunnelStatus !== 'connected') {
-              this.status_.tunnelStatus = 'connected';
-              this.log('info', 'agent.tunnel.connected', 'FRP tunnel established');
-              void this.sendHeartbeat();
-            }
-
-            const match = cleanLine.match(/\[([^\]]+)\] start proxy success/);
-            if (match) {
-              this.activeProxies.set(match[1], { status: 'active' });
-              void this.sendHeartbeat(); // report this specific proxy immediately
-            }
-          }
-          if (
-            cleanLine.includes('work connection closed') ||
-            cleanLine.includes('login to server failed')
-          ) {
-            this.status_.tunnelStatus = 'reconnecting';
-            for (const key of this.activeProxies.keys()) {
-              this.activeProxies.set(key, { status: 'disabled' });
-            }
-          }
-          const errMatch = cleanLine.match(/\[([^\]]+)\] start proxy error: (.+)/);
-          if (errMatch) {
-            this.activeProxies.set(errMatch[1], { status: 'error', lastError: errMatch[2] });
-            void this.sendHeartbeat();
-          }
-        },
+        onLog: this.frpLogHandler(),
       });
-      if (this.frpHandle.pid) {
-        this.status_.frpcPid = this.frpHandle.pid;
-      }
+      this.watchFrp(this.frpHandle);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.status_.tunnelStatus = 'config_invalid';
@@ -418,8 +380,11 @@ export class AgentClient {
       this.heartbeatTimer = null;
     }
     if (this.frpHandle) {
+      const handle = this.frpHandle;
+      this.frpHandle = null;
+      this.frpGeneration++;
       try {
-        await this.frpHandle.kill();
+        await handle.kill();
       } catch {
         // swallow
       }
@@ -437,7 +402,67 @@ export class AgentClient {
     this.status_.tunnelStatus = 'disconnected';
   }
 
-  private async sendHeartbeat(): Promise<void> {
+  private frpGeneration = 0;
+  private frpLogHandler() {
+    const generation = ++this.frpGeneration;
+    return (line: string) => {
+      if (generation !== this.frpGeneration) return;
+      this.log('info', 'agent.frpc.log', line);
+      const clean = line.replace(/\u001b\[[0-9;]*[mGKH]/g, '');
+      const match = clean.match(
+        /\[([^\]]+)\]\s+start proxy (success|error|failed)(?:[:\s]+(.*))?/i
+      );
+      if (match) {
+        const [, name, result, reason] = match;
+        this.activeProxies.set(
+          name,
+          result.toLowerCase() === 'success'
+            ? { status: 'active' }
+            : { status: 'failed', lastError: reason || 'FRP rejected this proxy.' }
+        );
+        this.status_.tunnelStatus = 'connected';
+      } else if (/login to server success/i.test(clean)) {
+        this.status_.tunnelStatus = 'connected';
+      } else if (/login to server failed|control connection closed/i.test(clean)) {
+        this.status_.tunnelStatus = 'reconnecting';
+        this.activeProxies.clear();
+      } else return;
+      if (this.status_.bridgeRunning) void this.sendHeartbeat();
+    };
+  }
+
+  private watchFrp(handle: FrpHandle) {
+    this.status_.frpcPid = handle.pid;
+    void handle.onExit.then(({ code }) => {
+      if (this.frpHandle !== handle) return;
+      this.frpHandle = null;
+      this.status_.tunnelStatus = 'disconnected';
+      this.activeProxies.clear();
+      this.log('error', 'agent.frpc.exited', 'FRP client exited with code ' + code);
+      if (this.status_.bridgeRunning) void this.sendHeartbeat();
+    });
+  }
+
+  private heartbeatInFlight?: Promise<void>;
+  private heartbeatRequested = false;
+  private sendHeartbeat(): Promise<void> {
+    this.heartbeatRequested = true;
+    if (!this.heartbeatInFlight) this.heartbeatInFlight = this.flushHeartbeats();
+    return this.heartbeatInFlight;
+  }
+
+  private async flushHeartbeats() {
+    try {
+      while (this.heartbeatRequested) {
+        this.heartbeatRequested = false;
+        await this.postHeartbeat();
+      }
+    } finally {
+      this.heartbeatInFlight = undefined;
+    }
+  }
+
+  private async postHeartbeat(): Promise<void> {
     const {
       hubUrl,
       pairingToken,
@@ -506,6 +531,7 @@ export class AgentClient {
         status: this.status_.tunnelStatus,
         connectedSince: this.bootAt.toISOString(),
       },
+      proxyConfigHash: hashToml(proxyConfigKey(this.nodeConfig?.proxyRules ?? [])),
       proxies: (() => {
         const p = Array.from(this.activeProxies.entries()).map(([name, s]) => ({
           name,
@@ -519,7 +545,7 @@ export class AgentClient {
         );
         return p;
       })(),
-      capabilities: this.capabilities,
+      capabilities: this.nodeConfig?.capabilities ?? this.capabilities,
       // Phase 2 simplification: include pty bridge auth token so the hub
       // can dial the local bridge when a user opens a terminal session.
       ptyBridge: {
@@ -548,7 +574,12 @@ export class AgentClient {
         this.status_.lastHeartbeatAt = nowDate;
         const data = await safeJson<{ commands?: AgentCommand[] }>(res);
         if (data && Array.isArray(data.commands) && data.commands.length > 0) {
+          let syncing = false;
           for (const cmd of data.commands) {
+            if (cmd.command === 'reconcile') {
+              if (syncing) continue;
+              syncing = true;
+            }
             void this.handleCommand(cmd);
           }
         }
@@ -791,7 +822,12 @@ export class AgentClient {
   /**
    * Syncs node configuration from the hub and restarts frpc if needed.
    */
-  public async syncConfig(): Promise<void> {
+  private syncQueue = Promise.resolve();
+  public syncConfig(): Promise<void> {
+    this.syncQueue = this.syncQueue.then(() => this.applyConfig());
+    return this.syncQueue;
+  }
+  private async applyConfig(): Promise<void> {
     const {
       hubUrl,
       nodeId,
@@ -809,7 +845,6 @@ export class AgentClient {
 
     try {
       this.log('info', 'agent.sync.starting', 'Syncing node configuration...');
-      this.activeProxies.clear();
 
       // 1. Fetch node config
       const nodeUrl = `${hubUrl}/api/fleet/nodes/${nodeId}`;
@@ -819,6 +854,7 @@ export class AgentClient {
         {
           method: 'GET',
           headers: {
+            'x-servermon-proxy-config': 'saved',
             Authorization: `Bearer ${pairingToken}`,
           },
         },
@@ -831,7 +867,7 @@ export class AgentClient {
       if (!data) {
         throw new Error('node-fetch-failed: invalid-payload');
       }
-      this.nodeConfig = unwrapNodeConfig(data);
+      const nextConfig = unwrapNodeConfig(data);
 
       // 2. Render frpc.toml
       if (!this.pairResponse) {
@@ -839,14 +875,15 @@ export class AgentClient {
       }
 
       const rendered = renderFrpcToml({
+        ptyListenPort: this.opts.ptyListenPort,
         serverAddr: this.pairResponse.hub.serverAddr,
         serverPort: this.pairResponse.hub.serverPort,
         authToken: this.pairResponse.hub.authToken,
         node: {
-          slug: this.nodeConfig.slug ?? nodeId,
-          frpcConfig: this.nodeConfig.frpcConfig,
-          proxyRules: this.nodeConfig.proxyRules,
-          capabilities: this.nodeConfig.capabilities ?? this.capabilities,
+          slug: nextConfig.slug ?? nodeId,
+          frpcConfig: nextConfig.frpcConfig,
+          proxyRules: nextConfig.proxyRules,
+          capabilities: nextConfig.capabilities ?? this.capabilities,
         },
       });
 
@@ -857,10 +894,6 @@ export class AgentClient {
 
       // 4. Restart frpc
       this.log('info', 'agent.frpc.restarting', 'Restarting FRP client with new configuration...');
-      if (this.frpHandle) {
-        this.frpHandle.kill();
-      }
-
       // Re-ensure binaries (in case they were deleted or version changed)
       const binaries = await ensureBinaryImpl({
         cacheDir: this.opts.binaryCacheDir ?? DEFAULT_BINARY_CACHE_DIR,
@@ -869,44 +902,27 @@ export class AgentClient {
         spawnImpl: this.opts.spawnImpl ?? realSpawn,
       });
 
+      const previous = this.frpHandle;
+      this.frpHandle = null;
+      this.frpGeneration++;
+      this.status_.tunnelStatus = 'reconnecting';
+      this.activeProxies.clear();
+      if (previous) await previous.kill();
+      this.nodeConfig = nextConfig;
       this.frpHandle = startFrpcImpl({
         binary: binaries.frpc,
         configPath,
         spawnImpl: this.opts.spawnImpl ?? realSpawn,
-        onLog: (line) => {
-          this.log('info', 'agent.frpc.log', line);
-          const cleanLine = line.replace(/\u001b\[[0-9;]*[mGKH]/g, '').toLowerCase();
-
-          if (
-            cleanLine.includes('login to server success') ||
-            cleanLine.includes('start proxy success')
-          ) {
-            this.status_.tunnelStatus = 'connected';
-
-            const match = cleanLine.match(/\[([^\]]+)\] start proxy success/);
-            if (match) {
-              this.activeProxies.set(match[1], { status: 'active' });
-            }
-            void this.sendHeartbeat();
-          }
-          if (
-            cleanLine.includes('work connection closed') ||
-            cleanLine.includes('login to server failed')
-          ) {
-            this.status_.tunnelStatus = 'reconnecting';
-            // Mark all as disabled on global tunnel failure
-            for (const key of this.activeProxies.keys()) {
-              this.activeProxies.set(key, { status: 'disabled' });
-            }
-          }
-          const errMatch = cleanLine.match(/\[([^\]]+)\] start proxy error: (.+)/);
-          if (errMatch) {
-            this.activeProxies.set(errMatch[1], { status: 'error', lastError: errMatch[2] });
-          }
-        },
+        onLog: this.frpLogHandler(),
       });
 
-      this.log('info', 'agent.sync.finished', 'Node configuration synced successfully');
+      this.watchFrp(this.frpHandle);
+      this.log(
+        'info',
+        'agent.sync.finished',
+        'FRP client restarted. Waiting for proxy confirmation.'
+      );
+      void this.sendHeartbeat();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.log('error', 'agent.sync.failed', `Configuration sync failed: ${message}`);
@@ -993,16 +1009,6 @@ export class AgentClient {
       });
       void this.sendHeartbeat();
     }
-  }
-
-  private async killZombies(ptyPort: number): Promise<void> {
-    return new Promise((resolve) => {
-      const spawn = this.opts.spawnImpl ?? realSpawn;
-      const cmd = `pkill -9 frpc || true; fuser -k ${ptyPort}/tcp || true`;
-      const proc = spawn('bash', ['-c', cmd]);
-      proc.on('exit', () => resolve());
-      proc.on('error', () => resolve());
-    });
   }
 
   private log(

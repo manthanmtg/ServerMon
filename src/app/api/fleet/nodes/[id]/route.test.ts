@@ -75,6 +75,7 @@ vi.mock('@/lib/fleet/applyEngine', () => ({
   applyRevision: mockApplyRevision,
 }));
 
+import { hashPairingToken } from '@/lib/fleet/pairing';
 import { GET, PATCH, DELETE } from './route';
 
 function makeContext(id: string) {
@@ -116,6 +117,30 @@ describe('GET /api/fleet/nodes/[id]', () => {
     mockFindById.mockReturnValue({ lean: vi.fn().mockResolvedValue(baseNode) });
     const res = await GET(new NextRequest('http://localhost'), makeContext('node-1'));
     expect(res.status).toBe(401);
+  });
+
+  it('pins the automatic port for legacy agents without changing the saved rules', async () => {
+    const node = { ...baseNode, slug: 'legion', pairingTokenHash: await hashPairingToken('test') };
+    mockFindById.mockReturnValue({ lean: vi.fn().mockResolvedValue(node) });
+    mockGetSession.mockResolvedValue(null);
+    const res = await GET(
+      new NextRequest('http://localhost', { headers: { Authorization: 'Bearer test' } }),
+      makeContext('node-1')
+    );
+    expect((await res.json()).node.proxyRules).toMatchObject([
+      { name: 'terminal-bridge', type: 'tcp', localPort: 8918, remotePort: 22446, enabled: true },
+    ]);
+    expect(node.proxyRules).toEqual([]);
+    const modern = await GET(
+      new NextRequest('http://localhost', {
+        headers: { Authorization: 'Bearer test', 'x-servermon-proxy-config': 'saved' },
+      }),
+      makeContext('node-1')
+    );
+    expect((await modern.json()).node.proxyRules).toEqual([]);
+    mockGetSession.mockResolvedValue({ user: { role: 'admin', username: 'admin' } });
+    const browser = await GET(new NextRequest('http://localhost'), makeContext('node-1'));
+    expect((await browser.json()).node.proxyRules).toEqual([]);
   });
 
   it('returns the node with computedStatus', async () => {
@@ -202,10 +227,38 @@ describe('PATCH /api/fleet/nodes/[id]', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.node.name).toBe('Orion II');
+    const changes = mockFindByIdAndUpdate.mock.calls[0][1];
+    expect(changes).not.toHaveProperty('proxyRules');
+    expect(changes).not.toHaveProperty('frpcConfig');
+    expect(changes).not.toHaveProperty('capabilities');
+    expect(mockPublicRouteFind).not.toHaveBeenCalled();
     expect(mockConfigCreate).toHaveBeenCalled();
     expect(mockFleetLogCreate).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'node.update', audit: true })
     );
+  });
+
+  it('queues an explicit proxy apply with the save and ignores client-reported status', async () => {
+    mockFindById.mockResolvedValue(baseNode);
+    mockFindByIdAndUpdate.mockResolvedValue({
+      ...baseNode,
+      toObject: () => baseNode,
+      save: vi.fn(),
+    });
+    const res = await PATCH(
+      makeReq({
+        applyProxyRules: true,
+        proxyRules: [
+          { name: 'web', type: 'tcp', localPort: 3000, remotePort: 9001, status: 'active' },
+        ],
+      }),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(200);
+    expect(mockFindByIdAndUpdate.mock.calls[0][1]).toMatchObject({
+      proxyRules: [{ name: 'web', status: 'disabled' }],
+      $push: { pendingCommands: { command: 'reconcile' } },
+    });
   });
 
   it('rejects invalid input with 400', async () => {
@@ -255,7 +308,7 @@ describe('PATCH /api/fleet/nodes/[id]', () => {
       mockApplyRevision.mockResolvedValue({ kind: 'frpc', reloaded: false });
       const res = await PATCH(makeReq({ name: 'Orion IV' }), makeContext('node-1'));
       expect(res.status).toBe(200);
-      expect(mockApplyRevision).toHaveBeenCalledTimes(1);
+      expect(mockApplyRevision).toHaveBeenCalledWith('rev1', expect.anything(), 'sync-current');
     } finally {
       if (prev === undefined) delete process.env.FLEET_AUTO_APPLY_REVISIONS;
       else process.env.FLEET_AUTO_APPLY_REVISIONS = prev;

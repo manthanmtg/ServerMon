@@ -141,6 +141,12 @@ jobs:
           copy_paths "$AGENT_DIR" "${common_paths[@]}" "${optional_paths[@]}"
 
           for dir in "$HUB_DIR" "$AGENT_DIR"; do
+            if [[ "$TARGET" == darwin-* ]]; then
+              for helper in "$dir"/node_modules/node-pty/prebuilds/darwin-*/spawn-helper "$dir"/node_modules/node-pty/build/Release/spawn-helper; do
+                if [[ -f "$helper" ]]; then chmod 755 "$helper"; fi
+              done
+            fi
+            (cd "$dir" && node --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))")
             cat > "$dir/RELEASE_MANIFEST.txt" <<MANIFEST
           ServerMon artifact
           target=$TARGET

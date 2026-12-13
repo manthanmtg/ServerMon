@@ -384,8 +384,8 @@ function checkAppsWorkerContract(): void {
   );
   requireContains(
     install,
-    'ExecStart=${PNPM_PATH} apps:worker',
-    'generated Apps worker unit must use the resolved pnpm path'
+    'ExecStart=${SCRIPT_NODE_PATH} --import tsx src/workers/apps-worker.ts',
+    'generated Apps worker unit must start the worker directly with Node.js'
   );
   requireContains(
     install,

@@ -145,6 +145,21 @@ describe('applyRevision', () => {
     expect(rev.save).toHaveBeenCalled();
   });
 
+  it('auto-apply queues a live config fetch without replaying an earlier snapshot', async () => {
+    const revision = makeRevision({
+      kind: 'frpc',
+      targetId: 'legion',
+      structured: { proxyRules: [], frpcConfig: { protocol: 'tcp' } },
+    });
+    const { deps, nodeFindByIdAndUpdate } = makeDeps({ revision });
+    await applyRevision('rev1', deps, 'sync-current');
+    const update = nodeFindByIdAndUpdate.mock.calls[0][1];
+    expect(update.$push.pendingCommands.command).toBe('reconcile');
+    expect(update.$set?.proxyRules).toBeUndefined();
+    expect(update.$set?.frpcConfig).toBeUndefined();
+    expect(revision.save).toHaveBeenCalled();
+  });
+
   it('dispatches nginx kind: writeSnippet + applyAndReload + updates PublicRoute', async () => {
     const rev = makeRevision({
       kind: 'nginx',

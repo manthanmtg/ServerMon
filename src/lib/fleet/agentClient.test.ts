@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { HeartbeatZodSchema } from './heartbeat';
 import { AgentClient } from './agentClient';
 import type { AgentPtyBridge } from './agentPtyBridge';
 import type { FrpHandle } from './frpProcess';
@@ -150,6 +151,7 @@ describe('AgentClient', () => {
 
     const nodeCall = fetchImpl.mock.calls[1] as unknown as [string, RequestInit | undefined];
     expect(nodeCall[1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(nodeCall[1]?.headers).toMatchObject({ 'x-servermon-proxy-config': 'saved' });
 
     // ensureBinary called
     expect(ensureBinaryImpl).toHaveBeenCalled();
@@ -289,6 +291,9 @@ describe('AgentClient', () => {
       return 42 as unknown as ReturnType<typeof setInterval>;
     });
 
+    const startFrpcImpl = vi.fn((_options: import('./frpProcess').StartOpts) =>
+      makeFakeFrpHandle()
+    );
     const client = new AgentClient({
       hubUrl: 'https://hub.example.com',
       pairingToken: 'pair-token',
@@ -298,7 +303,7 @@ describe('AgentClient', () => {
         frps: '/tmp/cache/frps',
         frpc: '/tmp/cache/frpc',
       })),
-      startFrpcImpl: vi.fn(() => makeFakeFrpHandle()),
+      startFrpcImpl,
       writeFile: vi.fn(),
       mkdir: vi.fn(),
       ptyBridgeFactory: () => makeFakeBridge() as unknown as AgentPtyBridge,
@@ -322,6 +327,19 @@ describe('AgentClient', () => {
     expect(body.nodeId).toBe('node-1');
     expect(body.tunnel).toBeDefined();
     expect(body.capabilities).toBeDefined();
+    await client.syncConfig();
+    const onLog = startFrpcImpl.mock.calls[1][0].onLog!;
+    onLog('[node-1-terminal-bridge] start proxy error: port unavailable', 'stdout');
+    await intervalCb!();
+    const failure = HeartbeatZodSchema.parse(JSON.parse(String(heartbeatCalls.at(-1)?.init?.body)));
+    expect(failure.proxies).toEqual([
+      { name: 'node-1-terminal-bridge', status: 'failed', lastError: 'port unavailable' },
+    ]);
+    onLog('[node-1-terminal-bridge] start proxy success', 'stdout');
+    onLog('work connection closed', 'stdout');
+    await intervalCb!();
+    const success = HeartbeatZodSchema.parse(JSON.parse(String(heartbeatCalls.at(-1)?.init?.body)));
+    expect(success.proxies).toEqual([{ name: 'node-1-terminal-bridge', status: 'active' }]);
     await client.stop();
   });
 

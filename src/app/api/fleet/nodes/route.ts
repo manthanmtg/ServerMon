@@ -223,11 +223,15 @@ export async function POST(req: NextRequest) {
       const { getFrpOrchestrator, getNginxOrchestrator } =
         await import('@/lib/fleet/orchestrators');
       const { applyRevision } = await import('@/lib/fleet/applyEngine');
-      await applyRevision(revision.id, {
-        frp: getFrpOrchestrator(),
-        nginx: getNginxOrchestrator(),
-        ...applyRevisionModels,
-      }).catch((err) => log.warn('applyRevision failed post-create', err));
+      await applyRevision(
+        revision.id,
+        {
+          frp: getFrpOrchestrator(),
+          nginx: getNginxOrchestrator(),
+          ...applyRevisionModels,
+        },
+        'sync-current'
+      ).catch((err) => log.warn('applyRevision failed post-create', err));
     }
 
     return NextResponse.json({ node: node.toObject(), pairingToken }, { status: 201 });

@@ -40,6 +40,7 @@ interface CreatedInfo {
 interface VerificationInfo {
   status: string;
   lastSeen?: string;
+  terminalProxy?: { status?: string; lastError?: string };
   tunnelStatus?: string;
   lastError?: { code?: string; message?: string };
 }
@@ -54,29 +55,34 @@ export function OnboardingWizard({ hubUrl }: { hubUrl: string }) {
   const [created, setCreated] = useState<CreatedInfo | null>(null);
   const [verification, setVerification] = useState<VerificationInfo | null>(null);
 
+  const healthy = verification?.status === 'online' && verification.tunnelStatus === 'connected';
   useEffect(() => {
-    if (step !== 6 || !created) return;
+    if (step !== 6 || !created || completed) return;
     let cancelled = false;
     const iv = setInterval(async () => {
       try {
         const res = await fetch(`/api/fleet/nodes/${created.nodeId}`);
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
+        if (cancelled) return;
+        setErrors([]);
         setVerification({
+          terminalProxy: data.node?.terminalProxy,
           status: data.computedStatus ?? data.node?.status ?? 'waiting',
           lastSeen: data.node?.lastSeen,
           tunnelStatus: data.node?.tunnelStatus,
           lastError: data.node?.lastError,
         });
       } catch {
-        // ignore polling errors
+        if (!cancelled) setErrors(['Could not check agent status. Retrying automatically.']);
       }
     }, 3000);
     return () => {
       cancelled = true;
       clearInterval(iv);
     };
-  }, [step, created]);
+  }, [step, created, completed]);
 
   const validateAndNext = async () => {
     setErrors([]);
@@ -138,7 +144,10 @@ export function OnboardingWizard({ hubUrl }: { hubUrl: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         {completed ? (
-          <OnboardingFinish onDone={() => router.push('/fleet')} />
+          <OnboardingFinish
+            healthy={healthy}
+            onDone={() => router.push('/fleet/' + created?.slug)}
+          />
         ) : (
           <>
             {errors.length > 0 && (
@@ -161,7 +170,7 @@ export function OnboardingWizard({ hubUrl }: { hubUrl: string }) {
         )}
         {!completed && (
           <div className="flex justify-between pt-2">
-            <Button variant="outline" onClick={back} disabled={step === 1 || busy}>
+            <Button variant="outline" onClick={back} disabled={step === 1 || step === 5 || busy}>
               <ChevronLeft className="h-4 w-4" /> Back
             </Button>
             {step < 5 && (
@@ -182,8 +191,7 @@ export function OnboardingWizard({ hubUrl }: { hubUrl: string }) {
                 // diagnostics; we don't want the wizard to silently block the
                 // user when the agent is up but the tunnel handshake is racy.
                 const reachable = !!verification?.lastSeen;
-                const healthy =
-                  verification?.status === 'online' || verification?.status === 'connecting';
+
                 return (
                   <Button
                     onClick={() => setCompleted(true)}
@@ -259,12 +267,12 @@ function StepIdentity({
 function StepDns() {
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-blue-500/30 bg-blue-500/5 p-4 text-sm text-blue-400">
-        <h4 className="font-semibold mb-1">DNS Requirement</h4>
+      <div className="rounded-lg border border-border bg-muted/30 p-4 text-sm">
+        <h4 className="font-semibold mb-1">DNS for public routes (optional)</h4>
         <p>
-          Before adding this agent, ensure you have a wildcard DNS record (e.g.{' '}
-          <code>*.apps.example.com</code>) pointing to this Hub&apos;s IP address. This allows the
-          Hub to route traffic to your agent automatically.
+          For monitoring and terminal access, the agent only needs to reach the hub and its FRP
+          server. You can continue without wildcard DNS. To publish services later, point individual
+          hostnames or a wildcard such as <code>*.apps.example.com</code> to the hub.
         </p>
       </div>
     </div>
@@ -284,6 +292,10 @@ function StepFrpcConfig({
         value={form.frpcConfig}
         onChange={(v) => setForm({ ...form, frpcConfig: v })}
       />
+      <p className="text-sm text-muted-foreground">
+        Keep the transport defaults for a standard setup. Fleet creates the terminal bridge
+        automatically. You can add other services later.
+      </p>
       <ProxyRulesEditor
         value={form.proxyRules}
         onChange={(v) => setForm({ ...form, proxyRules: v })}
@@ -307,7 +319,8 @@ function StepInstall({ created, hubUrl }: { created: CreatedInfo; hubUrl: string
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        Run this on the target machine. The pairing token is shown once and cannot be recovered.
+        Run the command on the target machine as root or a user with sudo access for a system
+        install. The pairing token is shown once and cannot be recovered.
       </p>
       <InstallerSnippet token={created.pairingToken} nodeId={created.nodeId} hubUrl={hubUrl} />
     </div>
@@ -324,11 +337,17 @@ function StepVerify({
   const status = verification?.status ?? 'waiting';
   const tunnelStatus = verification?.tunnelStatus;
   const lastError = verification?.lastError;
-  const isHealthy = status === 'online' || status === 'connecting';
-  const isProblem = status === 'degraded' || status === 'error';
+  const isHealthy = status === 'online' && tunnelStatus === 'connected';
+  const isProblem = status === 'degraded' || status === 'error' || status === 'offline';
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">Waiting for the agent to connect...</p>
+      {!isHealthy && !isProblem && (
+        <p className="text-sm text-muted-foreground">
+          {verification?.lastSeen
+            ? 'Agent detected. Waiting for the tunnel to connect…'
+            : 'Waiting for the agent to connect...'}
+        </p>
+      )}
       <div className="rounded-lg border border-border bg-card/50 p-4 space-y-2">
         <div className="flex items-center gap-2">
           <Badge>{status}</Badge>
@@ -343,7 +362,13 @@ function StepVerify({
         </div>
         {isHealthy && (
           <div className="text-sm text-[color:var(--success,#16a34a)]">
-            Agent is connected — onboarding complete.
+            Agent and tunnel connected.
+            <p className="text-sm text-foreground">
+              {verification?.terminalProxy?.status === 'active'
+                ? 'Agent reports the terminal bridge is active.'
+                : verification?.terminalProxy?.lastError ||
+                  'Waiting for terminal bridge confirmation. You can check Proxies after onboarding.'}
+            </p>
           </div>
         )}
         {isProblem && (
@@ -370,19 +395,21 @@ function StepVerify({
   );
 }
 
-function OnboardingFinish({ onDone }: { onDone: () => void }) {
+function OnboardingFinish({ onDone, healthy }: { onDone: () => void; healthy: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-8 space-y-4 text-center">
       <div className="h-12 w-12 rounded-full bg-[color:var(--success,#16a34a)]/10 flex items-center justify-center">
         <Check className="h-6 w-6 text-[color:var(--success,#16a34a)]" />
       </div>
       <div>
-        <h3 className="text-lg font-semibold">Agent Onboarded!</h3>
+        <h3 className="text-lg font-semibold">{healthy ? 'Agent connected' : 'Node registered'}</h3>
         <p className="text-sm text-muted-foreground">
-          Your remote machine is now securely connected to the fleet.
+          {healthy
+            ? 'Open the node to try Terminal or use the ServerMon tab to install the full dashboard.'
+            : 'Open the node and check Logs for connection errors.'}
         </p>
       </div>
-      <Button onClick={onDone}>Go to Dashboard</Button>
+      <Button onClick={onDone}>Open node</Button>
     </div>
   );
 }

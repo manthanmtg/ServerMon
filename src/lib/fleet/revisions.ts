@@ -1,3 +1,6 @@
+import type { INodeDTO } from '@/models/Node';
+import { proxyConfig } from './proxyConfig';
+import { isDeepStrictEqual } from 'node:util';
 import { hashToml } from './toml';
 
 export interface SaveRevisionInput {
@@ -16,6 +19,7 @@ export interface SaveRevisionResult {
 }
 
 interface PreviousRevisionDoc {
+  structured?: unknown;
   _id: unknown;
   version: number;
   rendered: string;
@@ -31,6 +35,41 @@ export interface ConfigRevisionModelLike {
   create: (doc: Record<string, unknown>) => Promise<{ _id: unknown }>;
 }
 
+// Compare only the fields an FRPC apply or rollback can restore. Node saves
+// include a full document while public route saves send just the config.
+function frpcSnapshot(value: unknown) {
+  const source = (value ?? {}) as Partial<Pick<INodeDTO, 'slug' | 'frpcConfig' | 'proxyRules'>>;
+  // Materialize Mongoose subdocuments as plain values, without serializing
+  // credentials, metrics or command queues from full node documents.
+  const { slug, frpcConfig, proxyRules } = source;
+  const transport =
+    frpcConfig && (JSON.parse(JSON.stringify(frpcConfig)) as INodeDTO['frpcConfig']);
+  // Mongoose omits empty nested objects in toObject(), but not in a route's
+  // direct subdocument. Both representations mean no advanced settings.
+  if (transport) transport.advanced ??= {};
+  return {
+    slug,
+    frpcConfig: transport,
+    proxyRules: Array.isArray(proxyRules) ? Array.from(proxyRules, proxyConfig) : undefined,
+  };
+}
+
+function describeFrpcChange(
+  before: ReturnType<typeof frpcSnapshot>,
+  after: ReturnType<typeof frpcSnapshot>
+) {
+  const lines = ['Rendered FRP configuration unchanged.'];
+  if (!isDeepStrictEqual(before.proxyRules, after.proxyRules)) {
+    const describe = (rules: typeof before.proxyRules) =>
+      rules?.map((rule) => JSON.stringify(rule)).join('\n') || '(no saved rules)';
+    lines.push(diffLines(describe(before.proxyRules), describe(after.proxyRules)).trimEnd());
+  }
+  if (!isDeepStrictEqual(before.frpcConfig, after.frpcConfig))
+    lines.push('Transport settings changed.');
+  if (before.slug !== after.slug) lines.push('Node slug changed.');
+  return lines.join('\n');
+}
+
 export async function saveRevision(
   ConfigRevision: ConfigRevisionModelLike,
   input: SaveRevisionInput
@@ -42,7 +81,10 @@ export async function saveRevision(
 
   const hash = hashToml(input.rendered);
 
-  if (previous && previous.rendered === input.rendered) {
+  const snapshot = input.kind === 'frpc' ? frpcSnapshot(input.structured) : undefined;
+  const previousSnapshot = snapshot && previous ? frpcSnapshot(previous.structured) : undefined;
+  const identicalText = previous?.rendered === input.rendered;
+  if (previous && identicalText && isDeepStrictEqual(previousSnapshot, snapshot)) {
     return {
       version: previous.version,
       hash: previous.hash,
@@ -51,7 +93,11 @@ export async function saveRevision(
   }
 
   const version = previous ? previous.version + 1 : 1;
-  const diffFromPrevious = previous ? diffLines(previous.rendered, input.rendered) : undefined;
+  const diffFromPrevious = !previous
+    ? undefined
+    : identicalText && previousSnapshot && snapshot
+      ? describeFrpcChange(previousSnapshot, snapshot)
+      : diffLines(previous.rendered, input.rendered);
 
   const doc = {
     kind: input.kind,
@@ -59,7 +105,7 @@ export async function saveRevision(
     version,
     hash,
     rendered: input.rendered,
-    structured: input.structured,
+    structured: snapshot ?? input.structured,
     createdBy: input.createdBy,
     diffFromPrevious,
   };

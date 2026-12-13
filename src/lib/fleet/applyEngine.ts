@@ -64,7 +64,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 export async function applyRevision(
   revisionId: string,
-  deps: ApplyEngineDeps
+  deps: ApplyEngineDeps,
+  mode: 'restore' | 'sync-current' = 'restore'
 ): Promise<ApplyRevisionResult> {
   const now = deps.now ?? (() => new Date());
   const revision = await deps.ConfigRevision.findById(revisionId);
@@ -95,8 +96,12 @@ export async function applyRevision(
     if (!revision.targetId) throw new Error('frpc revision missing targetId');
     const structured = (isObject(revision.structured) ? revision.structured : {}) as FrpcStructured;
     const set: Record<string, unknown> = {};
-    if (structured.frpcConfig !== undefined) set.frpcConfig = structured.frpcConfig;
-    if (structured.proxyRules !== undefined) set.proxyRules = structured.proxyRules;
+    // Automatic saves already committed the node. A delayed apply must never
+    // replace newer settings (or live statuses) with a historical snapshot.
+    if (mode === 'restore') {
+      if (structured.frpcConfig !== undefined) set.frpcConfig = structured.frpcConfig;
+      if (structured.proxyRules !== undefined) set.proxyRules = structured.proxyRules;
+    }
     set['generatedToml'] = {
       hash: revision.hash,
       renderedAt: now(),

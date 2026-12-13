@@ -178,7 +178,7 @@ describe('ProxyRuleTable', () => {
     expect(screen.queryByText('Detected proxy candidates')).toBeNull();
   });
 
-  it('remove rule persists and removes from list', async () => {
+  it('stages removal until save', async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         return {
@@ -204,6 +204,10 @@ describe('ProxyRuleTable', () => {
     await act(async () => {
       fireEvent.click(screen.getByLabelText('Remove rule 1'));
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(screen.getByText('Save changes'));
+    });
 
     await waitFor(() => {
       expect(
@@ -221,12 +225,41 @@ describe('ProxyRuleTable', () => {
     });
   });
 
+  it('keeps the draft after a rejected save and a background status refresh', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ node: nodeWithRules }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'Rule rejected' }) })
+      .mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          node: {
+            ...nodeWithRules,
+            proxyRules: [{ ...nodeWithRules.proxyRules[0], status: 'failed' }],
+          },
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<ProxyRuleTable nodeId="n1" />);
+    const port = await screen.findByLabelText('Rule 1 local port');
+    fireEvent.change(port, { target: { value: '8200' } });
+    fireEvent.click(screen.getByText('Save changes'));
+    expect(await screen.findByText('Rule rejected')).toBeDefined();
+    rerender(<ProxyRuleTable nodeId="n1" active={false} />);
+    await act(async () => rerender(<ProxyRuleTable nodeId="n1" />));
+    expect(screen.getByDisplayValue('8200')).toBeDefined();
+    expect(screen.getByText('Unsaved changes')).toBeDefined();
+    fireEvent.click(screen.getByText('Discard changes'));
+    expect(screen.getByDisplayValue('8080')).toBeDefined();
+    expect(screen.getByText('failed')).toBeDefined();
+  });
+
   it('save changes PATCHes proxyRules', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'PATCH') {
         return {
           ok: true,
-          json: async () => ({ node: nodeWithRules }),
+          json: async () => ({ node: { ...nodeWithRules, ...JSON.parse(String(init.body)) } }),
         };
       }
       return {
@@ -244,9 +277,19 @@ describe('ProxyRuleTable', () => {
       expect(screen.getByText('Save changes')).toBeDefined();
     });
 
+    const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const port = screen.getByLabelText('Rule 1 local port');
+    fireEvent.change(port, { target: { value: '8888' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(port, { target: { value: '8080' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(port, { target: { value: '8888' } });
     await act(async () => {
-      fireEvent.click(screen.getByText('Save changes'));
+      fireEvent.click(save);
     });
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText(/Saved to hub/)).toBeDefined();
 
     await waitFor(() => {
       expect(

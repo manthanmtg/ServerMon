@@ -4,6 +4,14 @@ import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import Node, { type INode } from '@/models/Node';
 import FleetLogEvent from '@/models/FleetLogEvent';
+import { terminalListenerReady } from '@/lib/fleet/resolveAgentEndpoint';
+import {
+  hashToml,
+  TERMINAL_BRIDGE_PROXY_NAME,
+  terminalRule,
+  terminalBridgeRemotePort,
+} from '@/lib/fleet/toml';
+import { proxyConfigKey } from '@/lib/fleet/proxyConfig';
 import { HeartbeatZodSchema } from '@/lib/fleet/heartbeat';
 import { fleetEventBus } from '@/lib/fleet/eventBus';
 import { verifyPairingToken } from '@/lib/fleet/pairing';
@@ -56,6 +64,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const now = new Date();
+    // Persist any agent-side log entries...
+    if (Array.isArray(hb.logs) && hb.logs.length > 0) {
+      const docs = hb.logs.map((entry) => ({
+        nodeId: id,
+        service: 'agent',
+        level: entry.level || 'info',
+        eventType: entry.eventType,
+        message: entry.message,
+        metadata: entry.metadata,
+        createdAt: entry.timestamp ?? now,
+      }));
+      await FleetLogEvent.insertMany(docs, { ordered: false }).catch((err) =>
+        log.warn('Failed to insert agent logs', err)
+      );
+    }
+
+    // Older agents post individual log lines here and discard the response.
+    // Never deliver commands to these requests or erase a full snapshot.
+    if (
+      hb.logs?.length &&
+      !raw.proxies &&
+      !raw.ptyBridge &&
+      !raw.capabilities &&
+      !Object.keys(hb.metrics).length
+    ) {
+      return NextResponse.json({ ok: true, commands: [] });
+    }
     const previousBootId = node.bootId;
     const previousTunnelStatus = node.tunnelStatus;
 
@@ -110,29 +145,77 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       };
     }
 
-    // Proxy rules need special handling because they are an array of subdocs
-    if (hb.proxies.length > 0) {
-      log.debug(`Node ${id} reported proxies`, { proxies: hb.proxies });
-    }
-    if (Array.isArray(node.proxyRules) && hb.proxies.length > 0) {
-      const updatedRules = [...node.proxyRules];
-      for (const p of updatedRules) {
-        // Match by name, accounting for the node-slug- prefix used in frpc.toml
-        const prefixedName = `${node.slug}-${p.name}`;
-        const match = hb.proxies.find((x) => x.name === p.name || x.name === prefixedName);
-        if (match) {
-          p.status = match.status;
-          if (match.lastError !== undefined) p.lastError = match.lastError;
+    // Only update runtime fields. A simultaneous PATCH can add, reorder or
+    // remove rules while token verification runs, so never write the old array.
+    const arrayFilters: Record<string, unknown>[] = [];
+    const rules = node.proxyRules ?? [];
+    const current = hb.proxyConfigHash
+      ? hb.proxyConfigHash === hashToml(proxyConfigKey(rules))
+      : !node.pendingCommands?.some((cmd) => cmd.command === 'reconcile');
+    if (current) {
+      const reports = new Map(hb.proxies.map((p) => [p.name, p]));
+      const reportFor = (name: string) => reports.get(`${node.slug}-${name}`) ?? reports.get(name);
+      const bridge = terminalRule(rules);
+      const terminalName = bridge?.name ?? TERMINAL_BRIDGE_PROXY_NAME;
+      let terminal = reportFor(terminalName);
+      if (hb.ptyBridge) {
+        const port = bridge?.remotePort ?? terminalBridgeRemotePort(node.slug ?? id);
+        // Test on activation, process restart, port changes and recovery only.
+        if (
+          terminal?.status === 'active' &&
+          hb.tunnel.status === 'connected' &&
+          (node.terminalProxy?.status !== 'active' ||
+            node.terminalProxy?.port !== port ||
+            previousBootId !== hb.bootId ||
+            previousTunnelStatus !== 'connected')
+        ) {
+          if (!(await terminalListenerReady(port))) {
+            terminal = {
+              ...terminal,
+              status: 'upstream_unreachable',
+              lastError:
+                'The hub cannot reach the terminal listener on port ' +
+                port +
+                '. Retry sync and check the FRP logs.',
+            };
+          }
         }
+        updateData.$set.terminalProxy = terminal
+          ? { status: terminal.status, lastError: terminal.lastError, port }
+          : {};
       }
-      updateData.$set.proxyRules = updatedRules;
+      for (const rule of rules) {
+        if (!rule.enabled) continue;
+        const report = rule.name === terminalName ? terminal : reportFor(rule.name);
+        if (!report && !hb.proxyConfigHash) continue;
+        const status = report?.status ?? 'disabled';
+        if (rule.status === status && rule.lastError === report?.lastError) continue;
+        const key = 'rule' + arrayFilters.length;
+        arrayFilters.push({
+          [`${key}.name`]: rule.name,
+          [`${key}.enabled`]: true,
+          [`${key}.type`]: rule.type,
+          [`${key}.localIp`]: rule.localIp,
+          [`${key}.localPort`]: rule.localPort,
+          [`${key}.remotePort`]: rule.remotePort ?? null,
+          [`${key}.subdomain`]: rule.subdomain ?? null,
+          [`${key}.customDomains`]: rule.customDomains ?? [],
+        });
+        const prefix = `proxyRules.$[${key}]`;
+        updateData.$set[prefix + '.status'] = status;
+        if (report?.lastError) updateData.$set[prefix + '.lastError'] = report.lastError;
+        else updateData.$unset = { ...updateData.$unset, [prefix + '.lastError']: '' };
+      }
     }
 
-    // Execute the update and RELOAD the node to get latest pendingCommands
-    const updatedNode = await Node.findByIdAndUpdate(id, updateData, {
-      returnDocument: 'after',
+    // Claim exactly the commands returned by this atomic operation. Concurrent
+    // heartbeats cannot consume the same batch or clear commands added later.
+    updateData.$set.pendingCommands = [];
+    const claimed = await Node.findByIdAndUpdate(id, updateData, {
+      returnDocument: 'before',
+      ...(arrayFilters.length ? { arrayFilters } : {}),
     }).lean();
-    if (!updatedNode) {
+    if (!claimed) {
       return NextResponse.json({ error: 'Node lost' }, { status: 404 });
     }
 
@@ -150,22 +233,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
       retentionUntil: retentionUntilFromDays(getMetricsSampleRetentionDays(), now),
     }).catch((err) => log.warn('Failed to insert metrics sample', err));
-
-    // Persist any agent-side log entries...
-    if (Array.isArray(hb.logs) && hb.logs.length > 0) {
-      const docs = hb.logs.map((entry) => ({
-        nodeId: id,
-        service: 'agent',
-        level: entry.level || 'info',
-        eventType: entry.eventType,
-        message: entry.message,
-        metadata: entry.metadata,
-        createdAt: entry.timestamp ?? now,
-      }));
-      await FleetLogEvent.insertMany(docs, { ordered: false }).catch((err) =>
-        log.warn('Failed to insert agent logs', err)
-      );
-    }
 
     if (previousTunnelStatus === 'disconnected' && hb.tunnel.status === 'connected') {
       await FleetLogEvent.create({
@@ -216,11 +283,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     }
 
-    const commands = await hydrateCommandSecrets(id, updatedNode.pendingCommands || []);
-    if (commands.length > 0) {
-      await Node.updateOne({ _id: id }, { $set: { pendingCommands: [] } });
-    }
-
+    const commands = await hydrateCommandSecrets(id, claimed.pendingCommands || []);
     return NextResponse.json({ ok: true, commands });
   } catch (error) {
     log.error('Failed to process heartbeat', error);

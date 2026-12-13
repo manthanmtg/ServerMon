@@ -65,7 +65,15 @@ function defaultShell(override?: string): string {
 
 async function defaultWsServerFactory(port: number): Promise<AgentWsServer> {
   const { WebSocketServer } = await import('ws');
-  return new WebSocketServer({ port });
+  const server = new WebSocketServer({ port, host: '127.0.0.1' });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.once('listening', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  return server;
 }
 
 export class AgentPtyBridge {

@@ -146,7 +146,7 @@ export default function NodeDetailPage() {
           aria-labelledby={`node-tab-${node._id}-proxies`}
           hidden={tab !== 'proxies'}
         >
-          <ProxyRuleTable nodeId={node._id} />
+          <ProxyRuleTable nodeId={node._id} active={tab === 'proxies'} />
         </div>
         <div
           id={`node-tabpanel-${node._id}-routes`}

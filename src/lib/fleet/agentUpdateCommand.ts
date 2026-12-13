@@ -177,6 +177,7 @@ install_from_release() {
   rm -rf "$APP_DIR.next"
   mkdir -p "$INSTALL_DIR" "$APP_DIR.next"
   tar -xzf "$RELEASE_TMP_DIR/$asset" -C "$APP_DIR.next" --strip-components=1
+  (cd "$APP_DIR.next" && node --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))") || log_err "Agent runtime check failed. Keeping the current installation."
   rm -rf "$APP_DIR.previous"
   if [ -e "$APP_DIR" ]; then
     mv "$APP_DIR" "$APP_DIR.previous"

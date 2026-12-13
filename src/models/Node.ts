@@ -135,6 +135,7 @@ export interface INode extends Document, INodeDTO {
    * the agent for terminal sessions through the FRP TCP tunnel.
    */
   ptyBridge?: { port: number; authToken: string };
+  terminalProxy?: { status: string; lastError?: string; port?: number };
   servermon?: ServerMonStatus;
   servermonBridge?: ServerMonBridgeSnapshot;
   pendingCommands?: Array<{ id: string; command: string; args?: unknown; issuedAt?: Date }>;
@@ -221,6 +222,7 @@ const NodeSchema = new Schema(
     },
     generatedToml: { hash: String, renderedAt: Date, version: Number },
     metrics: { cpuLoad: Number, ramUsed: Number, uptime: Number, capturedAt: Date },
+    terminalProxy: { status: String, lastError: String, port: Number },
     ptyBridge: {
       port: { type: Number },
       authToken: { type: String },

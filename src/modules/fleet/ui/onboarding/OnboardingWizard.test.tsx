@@ -74,7 +74,7 @@ describe('OnboardingWizard', () => {
 
     // Step 2 (DNS step, non-blocking)
     await waitFor(() => {
-      expect(screen.getByText(/DNS Requirement/i)).toBeDefined();
+      expect(screen.getByText(/DNS for public routes \(optional\)/i)).toBeDefined();
     });
     await act(async () => {
       fireEvent.click(screen.getByText(/^\s*Next\s*$/));
@@ -107,7 +107,7 @@ describe('OnboardingWizard', () => {
 
     // Step 5: Installer snippet visible
     await waitFor(() => {
-      expect(screen.getByText(/Run this on the target machine/i)).toBeDefined();
+      expect(screen.getByText(/Run the command on the target machine/i)).toBeDefined();
     });
     expect(screen.getByText('Linux (systemd)')).toBeDefined();
   });
@@ -187,7 +187,7 @@ describe('OnboardingWizard', () => {
 
     // Step 5 installer
     await waitFor(() => {
-      expect(screen.getByText(/Run this on the target machine/i)).toBeDefined();
+      expect(screen.getByText(/Run the command on the target machine/i)).toBeDefined();
     });
 
     // Move to step 6 via the "I've run the command" button

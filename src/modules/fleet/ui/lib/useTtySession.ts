@@ -115,8 +115,12 @@ export function useTtySession(opts: UseTtySessionOpts): UseTtySessionState {
     const handleError = (payload: { sessionId: string; message: string }): void => {
       if (!payload) return;
       if (payload.sessionId && payload.sessionId !== sessionId) return;
-      setError(payload.message);
-      onErrorRef.current?.(payload.message);
+      const message = payload.message.includes('ECONNREFUSED')
+        ? 'The hub could not reach the terminal bridge. Check the bridge status in Proxies, then reconnect. ' +
+          payload.message
+        : payload.message;
+      setError(message);
+      onErrorRef.current?.(message);
     };
     const handleReady = (payload: { sessionId: string }): void => {
       if (!payload || payload.sessionId !== sessionId) return;

@@ -20,6 +20,8 @@ const {
   mockEmit: vi.fn(),
 }));
 
+const mockListener = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/fleet/resolveAgentEndpoint', () => ({ terminalListenerReady: mockListener }));
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -154,9 +156,106 @@ describe('POST /api/fleet/nodes/[id]/heartbeat', () => {
           bootId: 'boot-xyz',
         }),
       }),
-      { returnDocument: 'after' }
+      expect.objectContaining({ returnDocument: 'before' })
     );
+    const [, update, options] = mockFindByIdAndUpdate.mock.calls[0];
+    expect(update.$set).not.toHaveProperty('proxyRules');
+    expect(update.$set['proxyRules.$[rule0].status']).toBe('active');
+    expect(options.arrayFilters[0]).toMatchObject({ 'rule0.name': 'web', 'rule0.enabled': true });
     expect(saveFn).not.toHaveBeenCalled();
+  });
+
+  it('does not drain commands or overwrite state on log-only requests from older agents', async () => {
+    mockFindById.mockResolvedValue({ pairingTokenHash: 'h' });
+    mockVerifyPairingToken.mockResolvedValue(true);
+    const res = await POST(
+      makeReq(
+        {
+          nodeId: 'node-1',
+          bootId: 'boot',
+          bootAt: new Date().toISOString(),
+          agentVersion: '0',
+          hardware: {},
+          metrics: {},
+          tunnel: { status: 'connected' },
+          logs: [{ eventType: 'agent.frpc.log', message: 'ready' }],
+        },
+        { Authorization: 'Bearer tok' }
+      ),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(200);
+    expect(mockFleetLogInsertMany).toHaveBeenCalled();
+    expect(mockFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('ignores stale proxy reports while delivering the queued sync exactly once', async () => {
+    const commands = [{ id: 'sync1', command: 'reconcile' }];
+    mockFindById.mockResolvedValue({
+      pairingTokenHash: 'h',
+      slug: 'legion',
+      proxyRules: [{ name: 'web', enabled: true, localPort: 4000, status: 'disabled' }],
+    });
+    mockFindByIdAndUpdate.mockReturnValue({
+      lean: vi.fn().mockResolvedValue({ pendingCommands: commands }),
+    });
+    mockVerifyPairingToken.mockResolvedValue(true);
+    const res = await POST(
+      makeReq(
+        { ...validHeartbeat, proxyConfigHash: '0'.repeat(64) },
+        { Authorization: 'Bearer tok' }
+      ),
+      makeContext('node-1')
+    );
+    expect((await res.json()).commands).toEqual(commands);
+    const [, update, options] = mockFindByIdAndUpdate.mock.calls[0];
+    expect(update.$set.pendingCommands).toEqual([]);
+    expect(options.returnDocument).toBe('before');
+    expect(Object.keys(update.$set).some((key) => key.startsWith('proxyRules'))).toBe(false);
+    expect(mockUpdateOne).not.toHaveBeenCalled();
+  });
+
+  it('keeps automatic terminal failures visible even with no editable rules', async () => {
+    mockFindById.mockResolvedValue({ pairingTokenHash: 'h', slug: 'legion', proxyRules: [] });
+    mockVerifyPairingToken.mockResolvedValue(true);
+    const res = await POST(
+      makeReq(
+        {
+          ...validHeartbeat,
+          ptyBridge: { port: 8918, authToken: 'test' },
+          proxies: [{ name: 'legion-terminal-bridge', status: 'error', lastError: 'port in use' }],
+        },
+        { Authorization: 'Bearer tok' }
+      ),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(200);
+    expect(mockFindByIdAndUpdate.mock.calls[0][1].$set.terminalProxy).toMatchObject({
+      status: 'failed',
+      lastError: 'port in use',
+    });
+  });
+
+  it('does not report a usable automatic terminal if the hub listener refuses connections', async () => {
+    mockFindById.mockResolvedValue({ pairingTokenHash: 'h', slug: 'legion', proxyRules: [] });
+    mockVerifyPairingToken.mockResolvedValue(true);
+    mockListener.mockResolvedValue(false);
+    const res = await POST(
+      makeReq(
+        {
+          ...validHeartbeat,
+          ptyBridge: { port: 8918, authToken: 'test' },
+          proxies: [{ name: 'legion-terminal-bridge', status: 'active' }],
+        },
+        { Authorization: 'Bearer tok' }
+      ),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(200);
+    expect(mockListener).toHaveBeenCalledWith(22446);
+    expect(mockFindByIdAndUpdate.mock.calls[0][1].$set.terminalProxy.status).toBe(
+      'upstream_unreachable'
+    );
   });
 
   it('persists reported ServerMon status on heartbeat', async () => {
@@ -192,8 +291,32 @@ describe('POST /api/fleet/nodes/[id]/heartbeat', () => {
       expect.objectContaining({
         $set: expect.objectContaining({ servermon }),
       }),
-      { returnDocument: 'after' }
+      expect.objectContaining({ returnDocument: 'before' })
     );
+  });
+
+  it('does not drain commands or overwrite state on log-only requests from older agents', async () => {
+    mockFindById.mockResolvedValue({ pairingTokenHash: 'h' });
+    mockVerifyPairingToken.mockResolvedValue(true);
+    const res = await POST(
+      makeReq(
+        {
+          nodeId: 'node-1',
+          bootId: 'boot',
+          bootAt: new Date().toISOString(),
+          agentVersion: '0',
+          hardware: {},
+          metrics: {},
+          tunnel: { status: 'connected' },
+          logs: [{ eventType: 'agent.frpc.log', message: 'ready' }],
+        },
+        { Authorization: 'Bearer tok' }
+      ),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(200);
+    expect(mockFleetLogInsertMany).toHaveBeenCalled();
+    expect(mockFindByIdAndUpdate).not.toHaveBeenCalled();
   });
 
   it('persists reported ServerMon bridge capabilities on heartbeat', async () => {
@@ -246,7 +369,7 @@ describe('POST /api/fleet/nodes/[id]/heartbeat', () => {
       expect.objectContaining({
         $set: expect.objectContaining({ servermonBridge }),
       }),
-      { returnDocument: 'after' }
+      expect.objectContaining({ returnDocument: 'before' })
     );
   });
 
@@ -278,7 +401,7 @@ describe('POST /api/fleet/nodes/[id]/heartbeat', () => {
       expect.objectContaining({
         $unset: expect.objectContaining({ servermonBridge: '' }),
       }),
-      { returnDocument: 'after' }
+      expect.objectContaining({ returnDocument: 'before' })
     );
   });
 

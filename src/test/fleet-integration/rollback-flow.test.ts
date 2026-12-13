@@ -168,7 +168,18 @@ describe('rollback flow: save two revisions, rollback applies the earlier one', 
       expect.objectContaining({
         $set: expect.objectContaining({
           // The restored proxyRules should be the V1 shape (1 rule).
-          proxyRules: node.proxyRules,
+          proxyRules: [
+            {
+              name: 'web',
+              type: 'http',
+              localIp: '127.0.0.1',
+              localPort: 3000,
+              remotePort: undefined,
+              subdomain: 'apollo',
+              customDomains: [],
+              enabled: true,
+            },
+          ],
         }),
       })
     );

@@ -30,11 +30,15 @@ export const HeartbeatZodSchema = z.object({
     connectedSince: z.coerce.date().optional(),
     lastError: z.string().optional(),
   }),
+  proxyConfigHash: z.string().length(64).optional(),
   proxies: z
     .array(
       z.object({
         name: z.string(),
-        status: z.enum(PROXY_STATUSES),
+        status: z.preprocess(
+          (value) => (value === 'error' ? 'failed' : value),
+          z.enum(PROXY_STATUSES)
+        ),
         lastError: z.string().optional(),
       })
     )

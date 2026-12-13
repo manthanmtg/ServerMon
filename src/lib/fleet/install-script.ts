@@ -226,7 +226,22 @@ ensure_node_pnpm() {
     log_info "pnpm not found. Installing pnpm..."
     $SUDO npm install -g pnpm >/dev/null
   fi
-  PNPM_BIN="$(command -v pnpm)"
+  NODE_BIN="$(command -v node)"
+  "$NODE_BIN" -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)" || log_err "Install Node.js 20 or later, then retry."
+}
+
+check_runtime() {
+  log_info "Checking the agent runtime and native terminal module..."
+  if [ "$PLATFORM_NAME" = "darwin" ]; then
+    local helper
+    for helper in "$1"/node_modules/node-pty/prebuilds/darwin-*/spawn-helper "$1"/node_modules/node-pty/build/Release/spawn-helper; do
+      if [ -f "$helper" ] && [ ! -x "$helper" ]; then
+        $SUDO chmod 755 "$helper"
+      fi
+    done
+  fi
+  (cd "$1" && "$NODE_BIN" --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))") ||
+    log_err "Agent dependencies could not load. Check the Node.js version and platform, then retry with a compatible release or --build-from-source."
 }
 
 write_install_metadata() {
@@ -258,6 +273,7 @@ install_from_release() {
   $SUDO rm -rf "$APP_DIR.next"
   $SUDO mkdir -p "$INSTALL_DIR" "$APP_DIR.next"
   $SUDO tar -xzf "$RELEASE_TMP_DIR/$asset" -C "$APP_DIR.next" --strip-components=1
+  check_runtime "$APP_DIR.next"
   $SUDO rm -rf "$APP_DIR.previous"
   if [ -e "$APP_DIR" ]; then
     $SUDO mv "$APP_DIR" "$APP_DIR.previous"
@@ -281,6 +297,7 @@ install_from_source() {
   $SUDO git pull --rebase origin "$SOURCE_REF" || $SUDO git pull --rebase
   $SUDO pnpm install --frozen-lockfile
   $SUDO pnpm build
+  check_runtime "$APP_DIR"
   write_install_metadata "source"
 }
 
@@ -302,7 +319,7 @@ Environment=FLEET_AGENT_PTY_PORT=8918
 Environment=FLEET_AGENT_HUB_URL=$SVC_HUB_URL
 Environment=FLEET_AGENT_PAIRING_TOKEN=$TOKEN
 Environment=FLEET_AGENT_NODE_ID=$NODE_ID
-ExecStart=$PNPM_BIN start
+ExecStart="$NODE_BIN" --import tsx src/server.ts
 Restart=always
 RestartSec=10
 TimeoutStopSec=15
@@ -329,7 +346,7 @@ configure_launchd() {
 <dict>
   <key>Label</key><string>com.servermon.agent</string>
   <key>ProgramArguments</key>
-  <array><string>$PNPM_BIN</string><string>start</string></array>
+  <array><string>$NODE_BIN</string><string>--import</string><string>tsx</string><string>src/server.ts</string></array>
   <key>WorkingDirectory</key><string>$APP_DIR</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -371,7 +388,27 @@ else
   configure_launchd
 fi
 
-log "ServerMon Agent installed and started successfully!"
+log_info "Waiting for the local terminal bridge..."
+ready=0
+for attempt in {1..60}; do
+  if [ "$PLATFORM_NAME" = "linux" ]; then
+    $SUDO systemctl is-active --quiet servermon-agent ||
+      log_err "Agent stopped during startup. Check journalctl -u servermon-agent -n 50 --no-pager"
+  else
+    $SUDO launchctl print system/com.servermon.agent | grep 'state = running' >/dev/null ||
+      log_err "Agent stopped during startup. Check /var/log/servermon-agent.err.log"
+  fi
+  if "$NODE_BIN" -e "const s=require('node:net').connect(8918,'127.0.0.1',()=>s.end()); s.on('error',()=>process.exit(1)); s.setTimeout(1000,()=>process.exit(1))"; then
+    ready=$((ready+1))
+    if [ "$ready" -ge 2 ]; then break; fi
+  else
+    ready=0
+  fi
+  sleep 1
+done
+[ "$ready" -ge 2 ] || log_err "Agent installed but the local terminal bridge did not start. Check agent logs and hub connectivity."
+log "Agent running locally. Return to Fleet to verify the tunnel and terminal."
+
 if [ "$PLATFORM_NAME" = "linux" ]; then
   log_info "You can check logs with: journalctl -u servermon-agent -f"
 else

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, it, expect } from 'vitest';
 import { AGENT_INSTALLER_BASH, renderInstallSnippet } from './install-script';
 
@@ -115,6 +116,28 @@ describe('renderInstallSnippet', () => {
 });
 
 describe('AGENT_INSTALLER_BASH', () => {
+  it('rejects a failed service before announcing readiness', () => {
+    const script = AGENT_INSTALLER_BASH;
+    expect(spawnSync('bash', ['-n'], { input: script }).status).toBe(0);
+    const startup = script.slice(script.indexOf('log_info "Waiting for the local terminal bridge'));
+    const harness = [
+      'set -eu',
+      'PLATFORM_NAME=linux',
+      'SUDO=""',
+      'NODE_BIN=true',
+      'log_info(){ :; }',
+      'log_err(){ echo "$1"; exit 1; }',
+      'log(){ echo "$1"; }',
+      'sleep(){ :; }',
+      'systemctl(){ return 1; }',
+      startup,
+    ].join('\n');
+    const run = spawnSync('bash', [], { input: harness, encoding: 'utf8' });
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain('Agent stopped during startup');
+    expect(run.stdout).not.toContain('Agent running locally');
+  });
+
   it('installs release artifacts by default with checksum verification', () => {
     expect(AGENT_INSTALLER_BASH).toContain('INSTALL_MODE="release"');
     expect(AGENT_INSTALLER_BASH).toContain('servermon-agent-$PLATFORM_NAME-$ARCH_NAME.tar.gz');

@@ -233,7 +233,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       };
 
       if (frpcRevisionId) {
-        await applyRevision(frpcRevisionId, deps).catch((err) =>
+        await applyRevision(frpcRevisionId, deps, 'sync-current').catch((err) =>
           log.warn('frpc applyRevision failed post-save', err)
         );
       }

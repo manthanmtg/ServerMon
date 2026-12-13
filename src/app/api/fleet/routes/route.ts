@@ -286,7 +286,7 @@ export async function POST(req: NextRequest) {
       };
 
       if (frpcRevisionId) {
-        await applyRevision(frpcRevisionId, deps).catch((err) =>
+        await applyRevision(frpcRevisionId, deps, 'sync-current').catch((err) =>
           log.warn('frpc applyRevision failed post-save', err)
         );
       }

@@ -39,6 +39,7 @@ export function renderFrpsToml(i: FrpsRenderInput): string {
 }
 
 export interface FrpcRenderInput {
+  ptyListenPort?: number;
   serverAddr: string;
   serverPort: number;
   authToken: string;
@@ -52,6 +53,39 @@ export function terminalBridgeRemotePort(slug: string): number {
   return (
     TERMINAL_BRIDGE_REMOTE_PORT_BASE + (hash.readUInt32BE(0) % TERMINAL_BRIDGE_REMOTE_PORT_RANGE)
   );
+}
+
+export function terminalRule<T extends { name?: string; type?: string }>(rules: readonly T[]) {
+  return (
+    rules.find((rule) => rule.name === TERMINAL_BRIDGE_PROXY_NAME) ??
+    rules.find((rule) => rule.name === 'terminal' && rule.type === 'tcp')
+  );
+}
+
+// Older agents leave the remote port to FRP when the automatic bridge is
+// missing. Give them the hub's effective rules without persisting the bridge.
+export function effectiveProxyRules(node: FrpcRenderInput['node'], ptyListenPort?: number) {
+  const rules = [...(node.proxyRules || [])];
+  const ptyConfig = node.frpcConfig as { ptyListenPort?: number } | undefined;
+  if (node.capabilities?.terminal !== false && !terminalRule(rules)) {
+    rules.push({
+      name: TERMINAL_BRIDGE_PROXY_NAME,
+      type: 'tcp',
+      localIp: '127.0.0.1',
+      localPort: ptyListenPort || ptyConfig?.ptyListenPort || DEFAULT_PTY_LISTEN_PORT,
+      remotePort: terminalBridgeRemotePort(node.slug),
+      enabled: true,
+      status: 'disabled',
+      customDomains: [],
+    });
+  }
+
+  const bridge = terminalRule(rules);
+  return rules.map((rule) => {
+    if (rule !== bridge) return rule;
+    if (node.capabilities?.terminal === false) return { ...rule, enabled: false };
+    return rule.remotePort ? rule : { ...rule, remotePort: terminalBridgeRemotePort(node.slug) };
+  });
 }
 
 export function renderFrpcToml(i: FrpcRenderInput): string {
@@ -77,25 +111,7 @@ export function renderFrpcToml(i: FrpcRenderInput): string {
   out.push(`transport.heartbeatTimeout = ${cfg.heartbeatTimeout || 90}`);
   out.push(`transport.poolCount = ${cfg.poolCount || 1}`);
 
-  const rules = [...(i.node.proxyRules || [])];
-  const ptyConfig = cfg as typeof cfg & { ptyListenPort?: number };
-  // 1. Ensure terminal-bridge exists if enabled and not already present
-  if (
-    i.node.capabilities?.terminal !== false &&
-    !rules.some((r) => r.name === TERMINAL_BRIDGE_PROXY_NAME)
-  ) {
-    rules.push({
-      name: TERMINAL_BRIDGE_PROXY_NAME,
-      type: 'tcp',
-      localIp: '127.0.0.1',
-      localPort: ptyConfig.ptyListenPort || DEFAULT_PTY_LISTEN_PORT,
-      remotePort: terminalBridgeRemotePort(i.node.slug),
-      enabled: true,
-      status: 'disabled',
-      customDomains: [],
-    });
-  }
-
+  const rules = effectiveProxyRules(i.node, i.ptyListenPort);
   for (const p of rules) {
     if (!p.enabled) continue;
     out.push('');
@@ -104,10 +120,7 @@ export function renderFrpcToml(i: FrpcRenderInput): string {
     out.push(`type = ${escapeStr(p.type)}`);
     out.push(`localIP = ${escapeStr(p.localIp)}`);
     out.push(`localPort = ${p.localPort}`);
-    const remotePort =
-      p.remotePort ??
-      (p.name === TERMINAL_BRIDGE_PROXY_NAME ? terminalBridgeRemotePort(i.node.slug) : undefined);
-    if (remotePort) out.push(`remotePort = ${remotePort}`);
+    if (p.remotePort) out.push(`remotePort = ${p.remotePort}`);
     out.push(`transport.useEncryption = ${!!cfg.transportEncryptionEnabled}`);
     out.push(`transport.useCompression = ${!!cfg.compressionEnabled}`);
 

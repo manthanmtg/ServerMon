@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { proxyConfigKey } from '@/lib/fleet/proxyConfig';
 import { ZodError } from 'zod';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
@@ -8,7 +10,7 @@ import ConfigRevision from '@/models/ConfigRevision';
 import FrpServerState from '@/models/FrpServerState';
 import PublicRoute from '@/models/PublicRoute';
 import ResourcePolicy from '@/models/ResourcePolicy';
-import { renderFrpcToml, hashToml } from '@/lib/fleet/toml';
+import { effectiveProxyRules, renderFrpcToml, hashToml } from '@/lib/fleet/toml';
 import { saveRevision } from '@/lib/fleet/revisions';
 import { recordAudit } from '@/lib/fleet/audit';
 import { deriveNodeStatus } from '@/lib/fleet/status';
@@ -91,8 +93,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       now,
     });
 
+    // Browsers edit saved rules. New agents request the same list so their
+    // heartbeat hash excludes the synthetic bridge, and supply their own PTY port.
+    const legacyAgent = !session && req.headers.get('x-servermon-proxy-config') !== 'saved';
     return NextResponse.json({
-      node: { ...node, _id: String(node._id) },
+      node: {
+        ...node,
+        _id: String(node._id),
+        ...(legacyAgent ? { proxyRules: effectiveProxyRules(node, node.ptyBridge?.port) } : {}),
+      },
       computedStatus,
     });
   } catch (error) {
@@ -132,9 +141,48 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const body = await req.json();
+    // Zod 4 applies creation defaults even inside partial(). Omitted PATCH
+    // fields must never erase an existing rule list or reset transport settings.
     const updates = NodePatchZodSchema.parse(body);
+    for (const key of Object.keys(updates) as (keyof typeof updates)[]) {
+      if (!Object.hasOwn(body, key)) delete updates[key];
+    }
+    const applyProxies = !!session && body.applyProxyRules === true && !!updates.proxyRules;
+    const retry = !!session && body.retryProxySync === true;
+    if (applyProxies || retry) {
+      const denied = enforceRbac(session.user, 'can_apply_revision');
+      if (denied) return denied;
+    }
+
+    const command = { id: randomUUID(), command: 'reconcile', issuedAt: new Date() };
+    if (retry) {
+      const result = await Node.updateOne(
+        { _id: id, 'pendingCommands.command': { $ne: 'reconcile' } },
+        { $push: { pendingCommands: command } }
+      );
+      if (result.modifiedCount)
+        await recordAudit(FleetLogEvent, {
+          action: 'node.update',
+          actorUserId: actorUsername,
+          nodeId: id,
+          metadata: { command: 'reconcile' },
+        });
+      return NextResponse.json({ queued: true });
+    }
 
     if (Array.isArray(updates.proxyRules)) {
+      if (new Set(updates.proxyRules.map((rule) => rule.name)).size !== updates.proxyRules.length) {
+        return NextResponse.json({ error: 'Each proxy needs a unique name.' }, { status: 400 });
+      }
+      if (
+        body.previousProxyConfig !== undefined &&
+        body.previousProxyConfig !== proxyConfigKey(existing.proxyRules ?? [])
+      ) {
+        return NextResponse.json(
+          { error: 'Proxy rules changed elsewhere. Reload before saving.' },
+          { status: 409 }
+        );
+      }
       const prevLen = Array.isArray(existing.proxyRules) ? existing.proxyRules.length : 0;
       const nextLen = updates.proxyRules.length;
       if (nextLen > prevLen) {
@@ -181,7 +229,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const proxyRules = updates.proxyRules as PublicRouteProxyRule[];
       for (const route of publicRoutes) {
         if (removedProxyNames.includes(route.proxyRuleName)) continue;
-        upsertPublicRouteProxyRule(proxyRules, route, frpServer?.subdomainHost);
+        if (
+          upsertPublicRouteProxyRule(proxyRules, route, frpServer?.subdomainHost) &&
+          applyProxies &&
+          nextProxyNames.has(route.proxyRuleName)
+        ) {
+          return NextResponse.json(
+            {
+              error: `Edit ${route.proxyRuleName} under Public Routes. Its route controls this proxy.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+      for (const rule of updates.proxyRules) {
+        const previous = existing.proxyRules?.find((p) => p.name === rule.name);
+        const same = previous && proxyConfigKey([previous]) === proxyConfigKey([rule]);
+        rule.status = previous && same && rule.enabled ? previous.status : 'disabled';
+        rule.lastError = previous && same && rule.enabled ? previous.lastError : undefined;
       }
       if (removedProxyNames.length > 0) {
         await PublicRoute.updateMany(
@@ -203,7 +268,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const updated = await Node.findByIdAndUpdate(
       id,
-      { ...updates, updatedBy: actorUsername },
+      {
+        ...updates,
+        updatedBy: actorUsername,
+        ...(applyProxies
+          ? {
+              $push: {
+                pendingCommands: command,
+              },
+            }
+          : {}),
+      },
       { new: true }
     );
     if (!updated) {
@@ -255,18 +330,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       nodeId: id,
     });
 
-    if (process.env.FLEET_AUTO_APPLY_REVISIONS === 'true') {
+    if (!applyProxies && process.env.FLEET_AUTO_APPLY_REVISIONS === 'true') {
       const { getFrpOrchestrator, getNginxOrchestrator } =
         await import('@/lib/fleet/orchestrators');
       const { applyRevision } = await import('@/lib/fleet/applyEngine');
-      applyRevision(revision.id, {
-        frp: getFrpOrchestrator(),
-        nginx: getNginxOrchestrator(),
-        ConfigRevision,
-        FrpServerState,
-        PublicRoute,
-        Node,
-      }).catch((err) => log.warn('applyRevision failed post-save', err));
+      applyRevision(
+        revision.id,
+        {
+          frp: getFrpOrchestrator(),
+          nginx: getNginxOrchestrator(),
+          ConfigRevision,
+          FrpServerState,
+          PublicRoute,
+          Node,
+        },
+        'sync-current'
+      ).catch((err) => log.warn('applyRevision failed post-save', err));
     }
 
     return NextResponse.json({ node: updated.toObject() });
