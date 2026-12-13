@@ -129,4 +129,34 @@ describe('AI Runner CLI helpers', () => {
 
     expect(output).toContain('mock');
   });
+
+  it('renders known workspace directories as a scannable list', () => {
+    const output = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.workspaces', 'directories'], values: {} },
+      { directories: ['/srv/projects/demo app', '/opt/servermon/repo'] },
+      80
+    );
+
+    expect(output).toContain('Known directories:');
+    expect(output).toContain('  /srv/projects/demo app');
+    expect(output).toContain('  /opt/servermon/repo');
+    expect(output).not.toContain('[');
+    expect(output).not.toContain('","');
+  });
+
+  it('renders a clean empty state and falls back for unexpected directories payloads', () => {
+    const empty = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.workspaces', 'directories'], values: {} },
+      { directories: [] },
+      80
+    );
+    expect(empty).toBe('Known directories: None\n');
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.workspaces', 'directories'], values: {} },
+      { name: 'mock' },
+      80
+    );
+    expect(fallback).toContain('mock');
+  });
 });

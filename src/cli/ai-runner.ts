@@ -17,6 +17,7 @@ const runResource = 'ai-runner.runs';
 const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
 const bundleResource = 'ai-runner.bundle';
+const workspacesResource = 'ai-runner.workspaces';
 const inputRequiredActions = new Set([
   'create',
   'update',
@@ -35,6 +36,7 @@ const bundleResourceLabels: Record<string, string> = {
   promptTemplates: 'Prompt Templates',
   schedules: 'Schedules',
 };
+const directoriesSchema = z.object({ directories: z.array(z.string()) });
 const bundlePreviewSchema = z.object({
   valid: z.boolean(),
   resources: z.record(
@@ -307,6 +309,15 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
       );
     }
     return sections.join('\n\n') + '\n';
+  }
+  if (resource === workspacesResource && action === 'directories') {
+    const parsed = directoriesSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const directories = parsed.data.directories.map((directory) => escapeText(directory));
+    if (directories.length === 0) return 'Known directories: None\n';
+    return (
+      'Known directories:\n' + directories.map((directory) => '  ' + directory).join('\n') + '\n'
+    );
   }
   return renderResult(data, columns);
 }
