@@ -34,40 +34,44 @@ Real-time metrics · Web terminal · Docker management · File browser · AI age
 
 ServerMon ships with a rich set of modules out of the box:
 
-| Module           | Description                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| **Dashboard**    | Real-time CPU, memory, and system health widgets with live charts                                    |
-| **Terminal**     | Full interactive web terminal powered by xterm.js and node-pty                                       |
-| **Processes**    | View, search, and manage running processes                                                           |
-| **File Browser** | Navigate the filesystem, preview files, and edit with a built-in CodeMirror 6 editor (20+ languages) |
-| **Docker**       | Monitor containers, images, volumes, and networks                                                    |
-| **Disk**         | Disk usage, I/O performance, and storage health monitoring                                           |
-| **Memory**       | RAM and swap pressure analysis with top memory consumers                                             |
-| **Metrics**      | Real-time CPU and memory chart widgets backed by the shared metrics stream                           |
-| **Health**       | Core health status widgets for CPU, memory, and disk pressure                                        |
-| **Network**      | Real-time bandwidth, interface stats, and connection monitoring                                      |
-| **Services**     | Monitor and manage systemd services                                                                  |
-| **Cron Jobs**    | View and manage cron schedules and execution history                                                 |
-| **Updates**      | Track available system and package updates                                                           |
-| **Apps**         | Deploy and operate local Next.js applications from managed release copies                            |
-| **Databases**    | Deploy and operate Docker-based MongoDB, PostgreSQL, and MySQL databases                             |
-| **Fleet**        | Centralized management of remote nodes, public routes, and reverse proxies                           |
-| **AI Agents**    | Monitor AI coding agent sessions running on the server                                               |
-| **LLM**          | Host Ollama models, issue keys and benchmark inference. [Setup and API](docs/llm.md)                 |
-| **AI Runner**    | AI automation with profiles, prompts, workspaces, schedules, schedule visualization, and run history |
-| **Self Service** | Browse and install managed apps, CLI tools, and services                                             |
-| **Endpoints**    | Define and execute custom API endpoints, scripts, and webhook proxies                                |
-| **EnvVars**      | Inspect and update host-level user environment variables with OS-aware system instructions           |
-| **Certificates** | Manage SSL/TLS certificates and renewals                                                             |
-| **Ports**        | Monitor open ports and listening services                                                            |
-| **Hardware**     | Detailed hardware specifications and health info                                                     |
-| **Firewall**     | Monitor host firewall posture, default policies, rule exposure, and risks                            |
-| **Nginx**        | Discover loaded virtual hosts, create managed reverse proxies, check DNS, and test/reload config     |
-| **Security**     | Security configuration and MFA management                                                            |
-| **Settings**     | System configuration, appearance themes, branding, and module management                             |
-| **System Logs**  | Search and inspect host and application log output                                                   |
-| **Users**        | Manage user accounts, roles, and permissions                                                         |
-| **Guide**        | Built-in interactive onboarding and documentation                                                    |
+| Module                  | Description                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| **Dashboard**           | Real-time CPU, memory, and system health widgets with live charts                                       |
+| **Terminal**            | Full interactive web terminal powered by xterm.js and node-pty                                          |
+| **Processes**           | View, search, and manage running processes                                                              |
+| **File Browser**        | Navigate the filesystem, preview files, and edit with a built-in CodeMirror 6 editor (20+ languages)    |
+| **Browser**             | Browse the web from the server using a temporary Chromium session. [Host setup](docs/browser-module.md) |
+| **Docker**              | Monitor containers, images, volumes, and networks                                                       |
+| **Disk**                | Disk usage, I/O performance, and storage health monitoring                                              |
+| **Memory**              | RAM and swap pressure analysis with top memory consumers                                                |
+| **Metrics**             | Real-time CPU and memory chart widgets backed by the shared metrics stream                              |
+| **Health**              | Core health status widgets for CPU, memory, and disk pressure                                           |
+| **Network**             | Real-time bandwidth, interface stats, and connection monitoring                                         |
+| **Services**            | Monitor and manage systemd services                                                                     |
+| **Cron Jobs**           | View and manage cron schedules and execution history                                                    |
+| **Updates**             | Track available system and package updates                                                              |
+| **Apps**                | Deploy and operate local Next.js applications from managed release copies                               |
+| **Databases**           | Deploy and operate Docker-based MongoDB, PostgreSQL, and MySQL databases                                |
+| **Fleet**               | Centralized management of remote nodes, public routes, and reverse proxies                              |
+| **AI Agents**           | Monitor AI coding agent sessions running on the server                                                  |
+| **LLM**                 | Host Ollama models, issue keys and benchmark inference. [Setup and API](docs/llm.md)                    |
+| **AI Runner**           | AI automation with profiles, prompts, workspaces, schedules, schedule visualization, and run history    |
+| **Script Runner**       | Save, schedule, and run Bash, Python, and Node.js scripts in the background                             |
+| **Python Environments** | Build and manage hash-locked Python environments for saved scripts                                      |
+| **Self Service**        | Browse and install managed apps, CLI tools, and services                                                |
+| **Endpoints**           | Define and execute custom API endpoints, scripts, and webhook proxies                                   |
+| **EnvVars**             | Inspect and update host-level user environment variables with OS-aware system instructions              |
+| **Certificates**        | Manage SSL/TLS certificates and renewals                                                                |
+| **Ports**               | Monitor open ports and listening services                                                               |
+| **Hardware**            | Detailed hardware specifications and health info                                                        |
+| **Firewall**            | Monitor host firewall posture, default policies, rule exposure, and risks                               |
+| **Nginx**               | Discover loaded virtual hosts, create managed reverse proxies, check DNS, and test/reload config        |
+| **Security**            | Security configuration and MFA management                                                               |
+| **Settings**            | System configuration, appearance themes, branding, and module management                                |
+| **System Logs**         | Search and inspect host and application log output                                                      |
+| **Users**               | Manage user accounts, roles, and permissions                                                            |
+| **WAHA**                | Manage WAHA (WhatsApp HTTP API) Docker instances, sessions, and dashboards                              |
+| **Guide**               | Built-in interactive onboarding and documentation                                                       |
 
 ---
 
@@ -188,16 +192,18 @@ curl -fsSL https://servermon.example.com/cli/install.sh | sh -s -- https://serve
 Create a token in **Settings → CLI access**. Use `--context` to choose a saved
 instance and `--format json` for scripts and agents.
 
-Linux installations run two ServerMon units: `servermon` serves the UI/API, and
-`servermon-apps-worker` performs Apps deploy, update, rollback, and delete jobs.
-The installer treats both as required services.
+Linux installations run three ServerMon units: `servermon` serves the UI/API,
+`servermon-apps-worker` performs Apps deploy, update, rollback, and delete jobs,
+and `servermon-script-runner-worker` executes queued and scheduled scripts.
+The installer treats them as required services.
 
 ```bash
-sudo systemctl status servermon servermon-apps-worker         # check both services
-sudo journalctl -u servermon -f                               # UI/API logs
-sudo journalctl -u servermon-apps-worker -f                   # Apps operation logs
-sudo systemctl restart servermon servermon-apps-worker        # restart after config changes
-sudo ./scripts/install.sh --uninstall                         # remove completely
+sudo systemctl status servermon servermon-apps-worker servermon-script-runner-worker   # check all services
+sudo journalctl -u servermon -f                                                        # UI/API logs
+sudo journalctl -u servermon-apps-worker -f                                            # Apps operation logs
+sudo journalctl -u servermon-script-runner-worker -f                                   # Script Runner logs
+sudo systemctl restart servermon servermon-apps-worker servermon-script-runner-worker  # restart after config changes
+sudo ./scripts/install.sh --uninstall                                                  # remove completely
 ```
 
 If the Apps worker is not healthy, new Apps mutations fail with `503` instead
@@ -229,32 +235,36 @@ Runtime config lives in `/etc/servermon/env` (production) or `.env.local` (devel
 
 Common optional controls:
 
-| Variable                        | Description                                                         | Default                             |
-| ------------------------------- | ------------------------------------------------------------------- | ----------------------------------- |
-| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                      | `2000`                              |
-| `SERVERMON_REPO_DIR`            | Source checkout used by self-update actions                         | `/opt/servermon/repo`               |
-| `SERVERMON_INSTALL_MODE`        | Update mode for hub installs, either `source` or `release`          | `source`                            |
-| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                    | `latest`                            |
-| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL for release-mode updates              | GitHub Releases URL                 |
-| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                       | `main`                              |
-| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                     | unset                               |
-| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                | unset                               |
-| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                      | unset                               |
-| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup, schedulers) | unset                               |
-| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                  | unset                               |
-| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                      | `/var/lib/servermon/databases`      |
-| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection strings     | unset                               |
-| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections         | unset                               |
-| `SERVERMON_MONGO_EXPRESS_IMAGE` | Docker image used for MongoDB web explorers                         | `mongo-express:1.0.2-20-alpine3.19` |
-| `SERVERMON_PGWEB_IMAGE`         | Docker image used for PostgreSQL web explorers                      | `sosedoff/pgweb:0.16.2`             |
-| `SERVERMON_PHPMYADMIN_IMAGE`    | Docker image used for MySQL web explorers                           | `phpmyadmin:5.2.2-apache`           |
-| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                             | `/var/lib/servermon/apps`           |
-| `SERVERMON_UPDATES_MOCK`        | Set to `1` to use mocked system update data                         | unset                               |
-| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                             | `/etc/servermon/auto-update.json`   |
-| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                               | request host                        |
-| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                        | request origin                      |
-| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                       | `3`                                 |
-| `FLEET_HUB_PUBLIC_URL`          | Public hub URL used by fleet install scripts and pair callbacks     | unset                               |
+| Variable                        | Description                                                              | Default                             |
+| ------------------------------- | ------------------------------------------------------------------------ | ----------------------------------- |
+| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                           | `2000`                              |
+| `SERVERMON_REPO_DIR`            | Source checkout used by self-update actions                              | `/opt/servermon/repo`               |
+| `SERVERMON_INSTALL_MODE`        | Update mode for hub installs, either `source` or `release`               | `source`                            |
+| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                         | `latest`                            |
+| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL for release-mode updates                   | GitHub Releases URL                 |
+| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                            | `main`                              |
+| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                          | unset                               |
+| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                     | unset                               |
+| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                           | unset                               |
+| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup, schedulers)      | unset                               |
+| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                       | unset                               |
+| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                           | `/var/lib/servermon/databases`      |
+| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection strings          | unset                               |
+| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections              | unset                               |
+| `SERVERMON_MONGO_EXPRESS_IMAGE` | Docker image used for MongoDB web explorers                              | `mongo-express:1.0.2-20-alpine3.19` |
+| `SERVERMON_PGWEB_IMAGE`         | Docker image used for PostgreSQL web explorers                           | `sosedoff/pgweb:0.16.2`             |
+| `SERVERMON_PHPMYADMIN_IMAGE`    | Docker image used for MySQL web explorers                                | `phpmyadmin:5.2.2-apache`           |
+| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                  | `/var/lib/servermon/apps`           |
+| `SERVERMON_WAHA_ROOT`           | Host data root for WAHA instance session stores                          | `/var/lib/servermon/waha`           |
+| `SERVERMON_WAHA_MOCK`           | Set to `1` to use mocked WAHA API responses                              | unset                               |
+| `SERVERMON_CHROMIUM_PATH`       | Path to Chromium or Chrome executable for the Browser module             | unset                               |
+| `SERVERMON_BROWSER_USER`        | Unprivileged Linux user for Browser module sessions when running as root | `nobody`                            |
+| `SERVERMON_UPDATES_MOCK`        | Set to `1` to use mocked system update data                              | unset                               |
+| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                  | `/etc/servermon/auto-update.json`   |
+| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                    | request host                        |
+| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                             | request origin                      |
+| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                            | `3`                                 |
+| `FLEET_HUB_PUBLIC_URL`          | Public hub URL used by fleet install scripts and pair callbacks          | unset                               |
 
 See [DEPLOY.md](DEPLOY.md#fleet-management-deployment) for the full fleet hub and agent environment variables.
 
