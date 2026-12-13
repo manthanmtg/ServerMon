@@ -89,5 +89,4 @@ export const cliDeviceLoginMetadata = z.object({
 });
 
 export type ApproveCliDeviceInput = z.infer<typeof approveCliDeviceInput>;
-export type DenyCliDeviceInput = z.infer<typeof denyCliDeviceInput>;
 export type CliDeviceLoginMetadata = z.infer<typeof cliDeviceLoginMetadata>;
