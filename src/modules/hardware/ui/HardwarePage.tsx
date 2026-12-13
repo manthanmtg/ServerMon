@@ -2,6 +2,8 @@
 
 import { type ReactNode } from 'react';
 import {
+  Battery,
+  BatteryCharging,
   Cpu,
   HardDrive,
   LoaderCircle,
@@ -23,6 +25,14 @@ function formatUptime(seconds: number): string {
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function formatBatteryTime(minutes: number): string {
+  if (minutes <= 0) return '';
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
@@ -239,6 +249,73 @@ export default function HardwarePage() {
             />
           </div>
         </HardwareInfoCard>
+
+        {/* Battery (only shown on laptops / systems with a battery) */}
+        {snapshot.battery && (
+          <Card className="relative overflow-hidden border-border/60">
+            {snapshot.battery.isCharging && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 pointer-events-none transition-all duration-700"
+                style={{ height: `${Math.max(12, Math.min(100, snapshot.battery.percent))}%` }}
+              >
+                <div className="absolute inset-0 bg-emerald-500/[0.07]" />
+                <div className="absolute inset-0 bg-gradient-to-t from-emerald-500/[0.10] via-emerald-500/[0.04] to-transparent animate-pulse" />
+              </div>
+            )}
+            <CardHeader className="pb-2 relative z-10">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                {snapshot.battery.isCharging ? (
+                  <BatteryCharging className="w-4 h-4 text-emerald-500" />
+                ) : (
+                  <Battery className="w-4 h-4 text-primary" />
+                )}
+                Battery
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 text-xs relative z-10">
+              <div className="mb-2">
+                <div className="text-xl font-bold tracking-tight">
+                  {Math.round(snapshot.battery.percent)}%
+                </div>
+                <div
+                  className={cn(
+                    'text-[11px] font-medium',
+                    snapshot.battery.isCharging
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-muted-foreground'
+                  )}
+                >
+                  {snapshot.battery.isCharging ? 'Charging' : 'Discharging'}
+                </div>
+              </div>
+              <HardwareInfoRow
+                label="AC Power"
+                value={snapshot.battery.acConnected ? 'Connected' : 'Disconnected'}
+              />
+              {!snapshot.battery.isCharging && snapshot.battery.timeRemaining > 0 && (
+                <HardwareInfoRow
+                  label="Remaining"
+                  value={formatBatteryTime(snapshot.battery.timeRemaining)}
+                />
+              )}
+              {snapshot.battery.cycleCount > 0 && (
+                <HardwareInfoRow label="Cycle Count" value={snapshot.battery.cycleCount} />
+              )}
+              {snapshot.battery.maxCapacity > 0 && snapshot.battery.designedCapacity > 0 && (
+                <HardwareInfoRow
+                  label="Health"
+                  value={`${Math.min(
+                    100,
+                    Math.round(
+                      (snapshot.battery.maxCapacity / snapshot.battery.designedCapacity) * 100
+                    )
+                  )}%`}
+                />
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Temperature Sensors */}

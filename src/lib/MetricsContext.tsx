@@ -2,6 +2,17 @@
 
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 
+export interface BatteryMetric {
+  hasBattery: boolean;
+  percent: number;
+  isCharging: boolean;
+  acConnected: boolean;
+  timeRemaining: number;
+  cycleCount?: number;
+  maxCapacity?: number;
+  designedCapacity?: number;
+}
+
 export interface SystemMetric {
   timestamp: string;
   serverTimestamp: string;
@@ -14,6 +25,7 @@ export interface SystemMetric {
   swapTotal: number;
   swapUsed: number;
   swapFree: number;
+  battery?: BatteryMetric | null;
   disks: {
     fs: string;
     type: string;

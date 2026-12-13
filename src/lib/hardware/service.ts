@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
+import si from 'systeminformation';
 import { createLogger } from '@/lib/logger';
 import type {
+  BatteryInfo,
   CpuInfo,
   CpuTemperature,
   MemoryInfo,
@@ -427,18 +429,46 @@ function getMockData(): HardwareSnapshot {
       },
     ],
     uptime: os.uptime(),
+    battery: null,
   };
+}
+
+async function getBatteryInfo(): Promise<BatteryInfo | null> {
+  if (typeof si.battery !== 'function') return null;
+  try {
+    const b = await si.battery();
+    if (!b || !b.hasBattery) return null;
+    return {
+      hasBattery: true,
+      percent: Number.isFinite(b.percent) ? Math.max(0, Math.min(100, b.percent)) : 0,
+      isCharging: Boolean(b.isCharging),
+      acConnected: Boolean(b.acConnected),
+      timeRemaining: Number.isFinite(b.timeRemaining) ? b.timeRemaining : -1,
+      cycleCount: Number.isFinite(b.cycleCount) ? b.cycleCount : 0,
+      maxCapacity: Number.isFinite(b.maxCapacity) ? b.maxCapacity : 0,
+      designedCapacity: Number.isFinite(b.designedCapacity) ? b.designedCapacity : 0,
+      currentCapacity: Number.isFinite(b.currentCapacity) ? b.currentCapacity : 0,
+      voltage: Number.isFinite(b.voltage) ? b.voltage : 0,
+      type: b.type || '',
+      model: b.model || '',
+      manufacturer: b.manufacturer || '',
+    };
+  } catch (err) {
+    log.debug('Failed to read battery info', err);
+    return null;
+  }
 }
 
 async function getSnapshot(): Promise<HardwareSnapshot> {
   try {
-    const [cpu, cpuTemperature, memoryLayout, disks, gpus, usb] = await Promise.all([
+    const [cpu, cpuTemperature, memoryLayout, disks, gpus, usb, battery] = await Promise.all([
       getCpuInfo(),
       getCpuTemperature(),
       getMemoryLayout(),
       getDiskDevices(),
       getGpuInfo(),
       getUsbDevices(),
+      getBatteryInfo(),
     ]);
 
     const memory = getMemoryInfo();
@@ -471,6 +501,7 @@ async function getSnapshot(): Promise<HardwareSnapshot> {
       disks,
       gpus,
       usb,
+      battery,
       uptime: os.uptime(),
     };
   } catch (err) {

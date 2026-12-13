@@ -186,4 +186,29 @@ describe('DashboardPage', () => {
     await renderPage();
     await waitFor(() => expect(screen.getByText('--')).toBeDefined());
   });
+
+  it('omits battery card when no battery is present and shows it when present', async () => {
+    await renderPage();
+    await waitFor(() => expect(screen.getByText('CPU')).toBeDefined());
+    expect(screen.queryByText('Battery')).toBeNull();
+
+    currentMetrics = {
+      ...mockMetrics,
+      latest: {
+        ...mockMetrics.latest,
+        battery: {
+          hasBattery: true,
+          percent: 64,
+          isCharging: false,
+          acConnected: false,
+          timeRemaining: 135,
+        },
+      },
+    } as typeof mockMetrics;
+    await renderPage();
+    await waitFor(() => expect(screen.getByText('Battery')).toBeDefined());
+    expect(screen.getByText('64%')).toBeDefined();
+    expect(screen.getByText('Discharging')).toBeDefined();
+    expect(screen.getByText('2h 15m left')).toBeDefined();
+  });
 });

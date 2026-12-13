@@ -1,6 +1,6 @@
 'use client';
 
-import { Cpu, LoaderCircle, MemoryStick, Thermometer } from 'lucide-react';
+import { Battery, BatteryCharging, Cpu, LoaderCircle, MemoryStick, Thermometer } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatBytes } from '@/lib/utils';
@@ -78,6 +78,22 @@ export default function HardwareWidget() {
             <span className="text-muted-foreground">Disks</span>
             <span className="font-medium">{snapshot?.disks.length ?? 0}</span>
           </div>
+          {snapshot?.battery && (
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground flex items-center gap-1.5">
+                {snapshot.battery.isCharging ? (
+                  <BatteryCharging className="w-3 h-3 text-emerald-500" />
+                ) : (
+                  <Battery className="w-3 h-3" />
+                )}
+                Battery
+              </span>
+              <span className="font-medium">
+                {Math.round(snapshot.battery.percent)}% ·{' '}
+                {snapshot.battery.isCharging ? 'Charging' : 'Discharging'}
+              </span>
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

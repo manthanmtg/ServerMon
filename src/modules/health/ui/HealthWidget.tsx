@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Cpu, MemoryStick, HardDrive } from 'lucide-react';
+import { Cpu, MemoryStick, HardDrive, Battery, BatteryCharging } from 'lucide-react';
 import { useMetrics, type SystemMetric } from '@/lib/MetricsContext';
 import { motion, useReducedMotion } from 'framer-motion';
 
@@ -52,7 +52,7 @@ function toHealthData(metric?: Pick<SystemMetric, 'cpu' | 'memory' | 'disks'> | 
 }
 
 interface HealthWidgetProps {
-  metric?: Pick<SystemMetric, 'cpu' | 'memory' | 'disks'> | null;
+  metric?: Pick<SystemMetric, 'cpu' | 'memory' | 'disks' | 'battery'> | null;
 }
 
 export default function HealthWidget({ metric }: HealthWidgetProps) {
@@ -64,10 +64,29 @@ export default function HealthWidget({ metric }: HealthWidgetProps) {
 
   const labelClass = hasStreamData ? 'text-muted-foreground' : 'text-muted-foreground/70';
 
-  const items = [
+  const battery = resolvedMetric?.battery ?? null;
+
+  const items: {
+    label: string;
+    value: number;
+    icon: typeof Cpu;
+    color: string;
+    subText?: string;
+  }[] = [
     { label: 'CPU', value: health.cpu, icon: Cpu, color: 'bg-primary' },
     { label: 'Memory', value: health.memory, icon: MemoryStick, color: 'bg-warning' },
     { label: 'Disk', value: health.disk, icon: HardDrive, color: 'bg-success' },
+    ...(battery
+      ? [
+          {
+            label: 'Battery',
+            value: battery.percent,
+            icon: battery.isCharging ? BatteryCharging : Battery,
+            color: !battery.isCharging && battery.percent < 20 ? 'bg-warning' : 'bg-success',
+            subText: battery.isCharging ? 'Charging' : 'Discharging',
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -97,6 +116,9 @@ export default function HealthWidget({ metric }: HealthWidgetProps) {
             <div className="flex items-center gap-2 text-muted-foreground group-hover:text-foreground transition-colors duration-300">
               <item.icon className="w-3.5 h-3.5" />
               <span className="text-xs font-medium tracking-tight">{item.label}</span>
+              {item.subText && (
+                <span className="text-[10px] text-muted-foreground/80">· {item.subText}</span>
+              )}
             </div>
             <motion.span
               className={`text-xs font-semibold tabular-nums ${labelClass}`}

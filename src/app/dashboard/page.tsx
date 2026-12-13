@@ -1,7 +1,16 @@
 'use client';
 
 import React from 'react';
-import { Cpu, MemoryStick, Clock, Activity as ActivityIcon } from 'lucide-react';
+import {
+  Cpu,
+  MemoryStick,
+  Clock,
+  Activity as ActivityIcon,
+  BatteryCharging,
+  BatteryFull,
+  BatteryMedium,
+  BatteryLow,
+} from 'lucide-react';
 import { motion, Variants } from 'framer-motion';
 import ProShell from '@/components/layout/ProShell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -165,6 +174,14 @@ const formatUptime = (seconds: number) => {
   return `${mins}m ${Math.floor(seconds % 60)}s`;
 };
 
+const formatBatteryTime = (minutes: number) => {
+  if (minutes <= 0) return '';
+  const hrs = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60);
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  return `${mins}m`;
+};
+
 const CPU_ICON = <Cpu className="w-4 h-4" />;
 const MEMORY_ICON = <MemoryStick className="w-4 h-4" />;
 const CLOCK_ICON = <Clock className="w-4 h-4" />;
@@ -202,16 +219,33 @@ function DashboardContent() {
 
   const isInitialLoad = !latest;
 
+  const battery = latest?.battery ?? null;
   const cpuHistory = React.useMemo(() => history.map((m) => m.cpu), [history]);
   const memoryHistory = React.useMemo(() => history.map((m) => m.memory), [history]);
   const latencyHistory = React.useMemo(
     () => history.map((m) => Math.max(0, (new Date(m.timestamp).getTime() % 1000) / 10)),
     [history]
   );
+  const batteryHistory = React.useMemo(
+    () => (battery ? history.map((m) => m.battery?.percent ?? battery.percent) : []),
+    [battery, history]
+  );
 
   if (isInitialLoad) {
     return <DashboardSkeleton />;
   }
+
+  const batteryIcon = battery ? (
+    battery.isCharging ? (
+      <BatteryCharging className="w-4 h-4" />
+    ) : battery.percent >= 80 ? (
+      <BatteryFull className="w-4 h-4" />
+    ) : battery.percent >= 35 ? (
+      <BatteryMedium className="w-4 h-4" />
+    ) : (
+      <BatteryLow className="w-4 h-4" />
+    )
+  ) : null;
 
   return (
     <div className="space-y-4 sm:space-y-6 animate-fade-in">
@@ -220,7 +254,7 @@ function DashboardContent() {
         variants={containerVariants}
         initial="hidden"
         animate="show"
-        className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4"
+        className={`grid grid-cols-2 ${battery ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3 sm:gap-4`}
       >
         <motion.div variants={itemVariants}>
           <StatCard
@@ -266,7 +300,10 @@ function DashboardContent() {
             color="var(--info)"
           />
         </motion.div>
-        <motion.div variants={itemVariants} className="col-span-2 lg:col-span-1">
+        <motion.div
+          variants={itemVariants}
+          className={battery ? '' : 'col-span-2 lg:col-span-1'}
+        >
           <StatCard
             label="Ping"
             value={pingLatency !== null ? `${pingLatency}ms` : '--'}
@@ -277,6 +314,32 @@ function DashboardContent() {
             color="var(--warning)"
           />
         </motion.div>
+        {battery && batteryIcon && (
+          <motion.div variants={itemVariants}>
+            <StatCard
+              label="Battery"
+              value={`${Math.round(battery.percent)}%`}
+              chargeLabel={battery.isCharging ? 'Charging' : 'Discharging'}
+              subLabel={
+                battery.isCharging
+                  ? battery.acConnected
+                    ? 'AC Connected'
+                    : undefined
+                  : battery.timeRemaining > 0
+                    ? `${formatBatteryTime(battery.timeRemaining)} left`
+                    : undefined
+              }
+              icon={batteryIcon}
+              status={!battery.isCharging && battery.percent < 20 ? 'warning' : 'normal'}
+              historyData={batteryHistory}
+              color={
+                !battery.isCharging && battery.percent < 20 ? 'var(--warning)' : 'var(--success)'
+              }
+              charging={battery.isCharging}
+              fillPercent={battery.percent}
+            />
+          </motion.div>
+        )}
       </motion.div>
 
       {/* Charts Row */}
@@ -353,18 +416,24 @@ const StatCard = React.memo(function StatCard({
   label,
   value,
   subLabel,
+  chargeLabel,
   icon,
   status,
   historyData = [],
   color,
+  charging = false,
+  fillPercent,
 }: {
   label: string;
   value: string;
   subLabel?: string;
+  chargeLabel?: string;
   icon: React.ReactNode;
   status: 'normal' | 'warning' | 'loading';
   historyData?: number[];
   color?: string;
+  charging?: boolean;
+  fillPercent?: number;
 }) {
   return (
     <MotionCard
@@ -375,6 +444,20 @@ const StatCard = React.memo(function StatCard({
       whileTap={{ scale: 0.98 }}
       className="relative overflow-hidden group hover:border-primary/50 transition-all duration-300 shadow-sm hover:shadow-lg active:shadow-inner"
     >
+      {charging && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 pointer-events-none overflow-hidden transition-all duration-700"
+          style={{ height: `${Math.max(12, Math.min(100, fillPercent ?? 100))}%` }}
+        >
+          <div className="absolute inset-0 bg-emerald-500/[0.07]" />
+          <motion.div
+            className="absolute inset-0 bg-gradient-to-t from-emerald-500/[0.10] via-emerald-500/[0.04] to-transparent"
+            animate={{ opacity: [0.35, 0.85, 0.35] }}
+            transition={{ repeat: Infinity, duration: 2.8, ease: 'easeInOut' }}
+          />
+        </div>
+      )}
       <CardContent className="p-3 sm:p-4 relative z-10">
         <div className="flex items-center justify-between mb-1">
           <h4 className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
@@ -385,7 +468,9 @@ const StatCard = React.memo(function StatCard({
             className={
               status === 'warning'
                 ? 'text-warning'
-                : 'text-muted-foreground/60 group-hover:text-primary transition-colors'
+                : charging
+                  ? 'text-emerald-500'
+                  : 'text-muted-foreground/60 group-hover:text-primary transition-colors'
             }
           >
             {status === 'loading' ? (
@@ -413,6 +498,15 @@ const StatCard = React.memo(function StatCard({
             </span>
           )}
         </div>
+        {chargeLabel && (
+          <p
+            className={`text-[10px] sm:text-xs font-medium mt-0.5 ${
+              charging ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+            }`}
+          >
+            {chargeLabel}
+          </p>
+        )}
 
         <div className="mt-2 h-8 w-full">
           <Sparkline data={historyData} color={color} />

@@ -124,6 +124,22 @@ export interface OsInfo {
   fqdn: string;
 }
 
+export interface BatteryInfo {
+  hasBattery: boolean;
+  percent: number;
+  isCharging: boolean;
+  acConnected: boolean;
+  timeRemaining: number;
+  cycleCount: number;
+  maxCapacity: number;
+  designedCapacity: number;
+  currentCapacity: number;
+  voltage: number;
+  type: string;
+  model: string;
+  manufacturer: string;
+}
+
 export interface HardwareSnapshot {
   timestamp: string;
   source: 'live' | 'mock';
@@ -138,5 +154,6 @@ export interface HardwareSnapshot {
   disks: DiskDevice[];
   gpus: GpuInfo[];
   usb: UsbDevice[];
+  battery?: BatteryInfo | null;
   uptime: number;
 }

@@ -127,5 +127,39 @@ describe('HardwarePage', () => {
     expect(screen.getByText('BANK 0')).toBeDefined();
     expect(screen.getByText('Storage Devices')).toBeDefined();
     expect(screen.getByText('APPLE SSD')).toBeDefined();
+    expect(screen.queryByText('Battery')).toBeNull();
+  });
+
+  it('renders battery card conditionally when battery is present', async () => {
+    global.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve({
+        ok: true,
+        json: async () => ({
+          ...mockHardwareSnapshot,
+          battery: {
+            hasBattery: true,
+            percent: 82,
+            isCharging: true,
+            acConnected: true,
+            timeRemaining: -1,
+            cycleCount: 120,
+            maxCapacity: 4800,
+            designedCapacity: 5000,
+            currentCapacity: 3936,
+            voltage: 12.6,
+            type: 'Li-ion',
+            model: 'A2780',
+            manufacturer: 'Apple',
+          },
+        }),
+      })
+    );
+    await renderPage();
+    await waitFor(() => expect(screen.getByText('Battery')).toBeDefined());
+    expect(screen.getByText('82%')).toBeDefined();
+    expect(screen.getByText('Charging')).toBeDefined();
+    expect(screen.getByText('Connected')).toBeDefined();
+    expect(screen.getByText('120')).toBeDefined();
+    expect(screen.getByText('96%')).toBeDefined();
   });
 });

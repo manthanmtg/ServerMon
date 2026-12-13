@@ -4,6 +4,17 @@ import { createLogger } from './logger';
 
 const log = createLogger('metrics');
 
+export interface BatteryMetric {
+  hasBattery: boolean;
+  percent: number;
+  isCharging: boolean;
+  acConnected: boolean;
+  timeRemaining: number;
+  cycleCount?: number;
+  maxCapacity?: number;
+  designedCapacity?: number;
+}
+
 export interface SystemMetric {
   timestamp: string;
   serverTimestamp: string;
@@ -16,6 +27,7 @@ export interface SystemMetric {
   swapTotal: number;
   swapUsed: number;
   swapFree: number;
+  battery?: BatteryMetric | null;
   disks: {
     fs: string;
     type: string;
@@ -36,7 +48,30 @@ export interface SystemMetric {
 
 const MAX_HISTORY = 120;
 const POLL_INTERVAL_MS = 2000;
+const BATTERY_POLL_INTERVAL_MS = 15000;
 const MAX_SSE_CONNECTIONS = 20;
+
+function toBatteryMetric(
+  raw: Awaited<ReturnType<typeof si.battery>> | null | undefined
+): BatteryMetric | null {
+  if (!raw || !raw.hasBattery) return null;
+  return {
+    hasBattery: true,
+    percent: Number.isFinite(raw.percent) ? Math.max(0, Math.min(100, raw.percent)) : 0,
+    isCharging: Boolean(raw.isCharging),
+    acConnected: Boolean(raw.acConnected),
+    timeRemaining: Number.isFinite(raw.timeRemaining) ? raw.timeRemaining : -1,
+    ...(Number.isFinite(raw.cycleCount) && raw.cycleCount >= 0
+      ? { cycleCount: raw.cycleCount }
+      : {}),
+    ...(Number.isFinite(raw.maxCapacity) && raw.maxCapacity > 0
+      ? { maxCapacity: raw.maxCapacity }
+      : {}),
+    ...(Number.isFinite(raw.designedCapacity) && raw.designedCapacity > 0
+      ? { designedCapacity: raw.designedCapacity }
+      : {}),
+  };
+}
 
 class MetricsService extends EventEmitter {
   private static instance: MetricsService;
@@ -46,6 +81,9 @@ class MetricsService extends EventEmitter {
   private activeConnections = 0;
   private cpuCores = 0;
   private memTotal = 0;
+  private hasBattery: boolean | null = null;
+  private cachedBattery: BatteryMetric | null = null;
+  private lastBatteryPoll = 0;
 
   private initialized = false;
 
@@ -53,11 +91,30 @@ class MetricsService extends EventEmitter {
     super();
   }
 
+  private async pollBattery(): Promise<void> {
+    if (typeof si.battery !== 'function') {
+      this.hasBattery = false;
+      this.cachedBattery = null;
+      return;
+    }
+    try {
+      const raw = await si.battery();
+      const parsed = toBatteryMetric(raw);
+      this.hasBattery = parsed !== null;
+      this.cachedBattery = parsed;
+      this.lastBatteryPoll = Date.now();
+    } catch {
+      if (this.hasBattery === null) {
+        this.hasBattery = false;
+      }
+    }
+  }
+
   private async ensureInitialized() {
     if (this.initialized) return;
     this.initialized = true;
     try {
-      const [cpu, mem] = await Promise.all([si.cpu(), si.mem()]);
+      const [cpu, mem] = await Promise.all([si.cpu(), si.mem(), this.pollBattery()]);
       this.cpuCores = cpu.cores;
       this.memTotal = mem.total;
     } catch (err) {
@@ -76,12 +133,16 @@ class MetricsService extends EventEmitter {
   private startPolling() {
     const poll = async () => {
       try {
+        const shouldRefreshBattery =
+          this.hasBattery === true && Date.now() - this.lastBatteryPoll >= BATTERY_POLL_INTERVAL_MS;
+
         const [cpu, mem, time, disks, fsStats] = await Promise.all([
           si.currentLoad(),
           si.mem(),
           si.time(),
           si.fsSize(),
           si.fsStats(),
+          ...(shouldRefreshBattery ? [this.pollBattery()] : []),
         ]);
 
         const metric: SystemMetric = {
@@ -96,6 +157,7 @@ class MetricsService extends EventEmitter {
           swapUsed: mem.swapused,
           swapFree: mem.swapfree,
           uptime: time.uptime,
+          ...(this.cachedBattery ? { battery: this.cachedBattery } : {}),
           disks: disks.map((d) => ({
             fs: d.fs,
             type: d.type,

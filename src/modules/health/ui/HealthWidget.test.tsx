@@ -75,4 +75,27 @@ describe('HealthWidget', () => {
     expect(screen.queryByTestId('health-progress-shimmer')).toBeNull();
     expect(screen.getByText('10.0%')).toBeDefined();
   });
+
+  it('renders battery row only when battery data is present', () => {
+    const { rerender } = render(<HealthWidget metric={metric(10, 20, 30)} />);
+    expect(screen.queryByText('Battery')).toBeNull();
+
+    rerender(
+      <HealthWidget
+        metric={{
+          ...metric(10, 20, 30),
+          battery: {
+            hasBattery: true,
+            percent: 78,
+            isCharging: true,
+            acConnected: true,
+            timeRemaining: -1,
+          },
+        }}
+      />
+    );
+    expect(screen.getByText('Battery')).toBeDefined();
+    expect(screen.getByText('78.0%')).toBeDefined();
+    expect(screen.getByText(/Charging/)).toBeDefined();
+  });
 });
