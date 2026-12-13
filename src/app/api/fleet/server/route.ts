@@ -14,6 +14,7 @@ import { getSession } from '@/lib/session';
 import { enforceRbac } from '@/lib/fleet/rbac';
 import { fleetEventBus } from '@/lib/fleet/eventBus';
 import { getOrCreateHubAuthToken } from '@/lib/fleet/hubAuth';
+import { systemUpdateService } from '@/lib/updates/system-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,18 @@ const PatchZ = z.object({
   vhostHttpsPort: z.number().int().min(1).max(65535).optional(),
   subdomainHost: z.string().max(253).optional(),
 });
+
+const AGENT_CONFLICT_ERROR =
+  'Hub Setup is disabled because servermon-agent is installed on this host. A server cannot act as both a Hub and an Agent.';
+
+async function isLocalAgentInstalled(): Promise<boolean> {
+  try {
+    const status = await systemUpdateService.getServermonAgentStatus();
+    return Boolean(status?.installed);
+  } catch {
+    return false;
+  }
+}
 
 async function getOrCreateState() {
   let state = await FrpServerState.findOne({ key: 'global' });
@@ -103,7 +116,10 @@ export async function GET() {
     }
 
     await connectDB();
-    const state = await getOrCreateState();
+    const [state, agentInstalled] = await Promise.all([
+      getOrCreateState(),
+      isLocalAgentInstalled(),
+    ]);
 
     // Auto-repair/Sync: If env vars are set but DB is empty, update DB to match Env.
     // This ensures that changes in /etc/servermon/env are reflected in the UI/Wizard.
@@ -136,6 +152,7 @@ export async function GET() {
     return NextResponse.json({
       state: state.toObject(),
       envDefaults,
+      agentInstalled,
     });
   } catch (error) {
     log.error('Failed to fetch FRP server state', error);
@@ -153,6 +170,13 @@ export async function POST(req: NextRequest) {
     }
 
     await connectDB();
+
+    if (await isLocalAgentInstalled()) {
+      return NextResponse.json(
+        { error: AGENT_CONFLICT_ERROR, code: 'AGENT_INSTALLED' },
+        { status: 409 }
+      );
+    }
 
     const body = await req.json();
     const { enabled, force } = ToggleZ.parse(body);
@@ -211,6 +235,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     await connectDB();
+
+    if (await isLocalAgentInstalled()) {
+      return NextResponse.json(
+        { error: AGENT_CONFLICT_ERROR, code: 'AGENT_INSTALLED' },
+        { status: 409 }
+      );
+    }
 
     const body = await req.json();
     const patch = PatchZ.parse(body);

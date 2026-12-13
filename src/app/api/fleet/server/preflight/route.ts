@@ -7,6 +7,7 @@ import { runPreflight, type PreflightEnv } from '@/lib/fleet/preflight';
 import { createDefaultExecutors } from '@/lib/fleet/preflightExecutors';
 import { getSession } from '@/lib/session';
 import { enforceRbac } from '@/lib/fleet/rbac';
+import { systemUpdateService } from '@/lib/updates/system-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,18 @@ export async function POST() {
     }
 
     await connectDB();
+
+    const agentStatus = await systemUpdateService.getServermonAgentStatus().catch(() => null);
+    if (agentStatus?.installed) {
+      return NextResponse.json(
+        {
+          error:
+            'Hub Setup is disabled because servermon-agent is installed on this host. A server cannot act as both a Hub and an Agent.',
+          code: 'AGENT_INSTALLED',
+        },
+        { status: 409 }
+      );
+    }
 
     const frp = await FrpServerState.findOne({ key: 'global' }).lean();
     const nginx = await NginxState.findOne({ key: 'global' }).lean();

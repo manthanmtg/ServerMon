@@ -336,4 +336,24 @@ describe('ProShell', () => {
     renderProShell({ headerContent: <span>Custom Header</span> });
     expect(screen.getByText('Custom Header')).toBeDefined();
   });
+
+  it('disables Hub Setup in the sidebar with tooltip when agent is installed', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ agent: { installed: true } }),
+    }) as unknown as typeof fetch;
+
+    try {
+      renderProShell();
+      await waitFor(() => {
+        const disabledHub = screen.getByRole('link', { name: 'Hub Setup' });
+        expect(disabledHub.getAttribute('aria-disabled')).toBe('true');
+        expect(disabledHub.getAttribute('title')).toContain('ServerMon Agent is installed');
+      });
+      expect(document.querySelector('a[href="/fleet/setup"]')).toBeNull();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

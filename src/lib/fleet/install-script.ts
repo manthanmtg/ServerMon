@@ -189,6 +189,18 @@ verify_checksum() {
   fi
 }
 
+ensure_not_hub_host() {
+  local env_file="\${SERVERMON_ENV_FILE:-/etc/servermon/env}"
+  if [ -f "$env_file" ] && grep -Eq '^(FRP_SUBDOMAIN_HOST|FLEET_HUB_PUBLIC_URL)=.+' "$env_file" 2>/dev/null; then
+    log_err "This host is already configured as a ServerMon Hub ($env_file). A Hub cannot run the ServerMon Agent."
+  fi
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet frps 2>/dev/null || systemctl is-enabled --quiet frps 2>/dev/null; then
+      log_err "This host is running the ServerMon Hub FRP server (frps). A Hub cannot run the ServerMon Agent."
+    fi
+  fi
+}
+
 ensure_core_tools() {
   detect_target
   if [ "$PLATFORM_NAME" = "linux" ]; then
@@ -381,6 +393,7 @@ EOF
   $SUDO launchctl kickstart -k system/com.servermon.agent || true
 }
 
+ensure_not_hub_host
 ensure_core_tools
 ensure_node_pnpm
 

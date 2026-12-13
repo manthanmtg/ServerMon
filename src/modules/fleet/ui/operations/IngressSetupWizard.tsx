@@ -7,7 +7,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
-import { Check, ChevronRight, ChevronLeft, ExternalLink, Settings } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  ChevronLeft,
+  ExternalLink,
+  Settings,
+  AlertTriangle,
+} from 'lucide-react';
+import { HUB_SETUP_DISABLED_REASON } from '@/components/layout/navigation';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -105,6 +113,7 @@ export function IngressSetupWizard() {
   const [serverState, setServerState] = useState<FrpServerState | null>(null);
   const [nginxState, setNginxState] = useState<NginxState | null>(null);
   const [showWizard, setShowWizard] = useState(false);
+  const [agentInstalled, setAgentInstalled] = useState(false);
 
   // Load current state and env defaults on mount
   useEffect(() => {
@@ -116,6 +125,7 @@ export function IngressSetupWizard() {
         ]);
         if (!serverRes.ok) return;
         const data = await serverRes.json();
+        setAgentInstalled(Boolean(data.agentInstalled));
         const nextServerState = data.state ?? null;
         setServerState(nextServerState);
 
@@ -151,6 +161,26 @@ export function IngressSetupWizard() {
         <CardContent className="pt-6 flex flex-col items-center justify-center min-h-[300px]">
           <Spinner size="lg" />
           <p className="mt-4 text-muted-foreground">Loading existing configuration...</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (agentInstalled) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <AlertTriangle className="h-4 w-4 text-warning" />
+            Hub Setup Disabled
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-muted-foreground">
+          <p>{HUB_SETUP_DISABLED_REASON}</p>
+          <p>
+            Uninstall <span className="font-mono text-foreground">servermon-agent</span> from this
+            host if you want to configure it as a Fleet Hub instead.
+          </p>
         </CardContent>
       </Card>
     );

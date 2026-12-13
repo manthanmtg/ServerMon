@@ -44,6 +44,9 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+export const HUB_SETUP_DISABLED_REASON =
+  'Hub Setup is disabled because the ServerMon Agent is installed on this host. A server cannot act as both a Hub and an Agent.';
+
 export const navGroups: NavGroup[] = [
   {
     label: 'Overview',

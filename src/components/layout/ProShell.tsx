@@ -13,7 +13,12 @@ import { resilientFetch } from '@/lib/fetch-utils';
 import { useToast } from '@/components/ui/toast';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import QuickAccessBar from '@/components/layout/QuickAccessBar';
-import { footerNavItems, navGroups } from '@/components/layout/navigation';
+import { Tooltip } from '@/components/ui/tooltip';
+import {
+  footerNavItems,
+  HUB_SETUP_DISABLED_REASON,
+  navGroups,
+} from '@/components/layout/navigation';
 
 interface ProShellProps {
   children: React.ReactNode;
@@ -37,10 +42,12 @@ const SidebarNav = React.memo(function SidebarNav({
   pathname,
   onNavigate,
   onLogout,
+  agentInstalled,
 }: {
   pathname: string;
   onNavigate?: () => void;
   onLogout: () => void;
+  agentInstalled?: boolean;
 }) {
   const { settings } = useBrand();
   const navRef = React.useRef<HTMLElement>(null);
@@ -94,6 +101,30 @@ const SidebarNav = React.memo(function SidebarNav({
             <div className="space-y-0.5">
               {group.items.map((item) => {
                 const isActive = pathname === item.href;
+                if (agentInstalled && item.href === '/fleet/setup') {
+                  return (
+                    <Tooltip
+                      key={item.href}
+                      side="right"
+                      className="w-full"
+                      content={HUB_SETUP_DISABLED_REASON}
+                    >
+                      <div
+                        role="link"
+                        aria-disabled="true"
+                        tabIndex={0}
+                        title={HUB_SETUP_DISABLED_REASON}
+                        className={cn(
+                          navLinkClass(false),
+                          'w-full opacity-50 cursor-not-allowed hover:bg-transparent hover:text-sidebar-foreground hover:translate-x-0 active:bg-transparent active:translate-x-0'
+                        )}
+                      >
+                        <item.icon className="w-4 h-4 shrink-0" />
+                        {item.label}
+                      </div>
+                    </Tooltip>
+                  );
+                }
                 return (
                   <Link
                     key={item.href}
@@ -152,6 +183,25 @@ export default function ProShell({ children, title, subtitle, headerContent }: P
   const [showRebootConfirm, setShowRebootConfirm] = useState(false);
   const [isRebooting, setIsRebooting] = useState(false);
   const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+  const [agentInstalled, setAgentInstalled] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof fetch !== 'function') return;
+    fetch('/api/modules/updates/agent')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { agent?: { installed?: boolean } } | null) => {
+        if (!cancelled && data?.agent?.installed) {
+          setAgentInstalled(true);
+        }
+      })
+      .catch(() => {
+        // Ignore transient or test-environment fetch failures
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Update document title
   useEffect(() => {
@@ -234,7 +284,7 @@ export default function ProShell({ children, title, subtitle, headerContent }: P
     <div className="min-h-[100dvh] flex bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-[232px] border-r border-sidebar-border bg-sidebar shrink-0 sticky top-0 h-screen">
-        <SidebarNav pathname={pathname} onLogout={handleLogout} />
+        <SidebarNav pathname={pathname} onLogout={handleLogout} agentInstalled={agentInstalled} />
       </aside>
 
       {/* Mobile Sidebar Overlay */}
@@ -247,7 +297,12 @@ export default function ProShell({ children, title, subtitle, headerContent }: P
             className="absolute inset-0 bg-background/80 backdrop-blur-sm cursor-default border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           />
           <aside className="absolute left-0 top-0 bottom-0 w-[260px] bg-sidebar border-r border-sidebar-border shadow-xl animate-fade-in">
-            <SidebarNav pathname={pathname} onNavigate={handleNavigate} onLogout={handleLogout} />
+            <SidebarNav
+              pathname={pathname}
+              onNavigate={handleNavigate}
+              onLogout={handleLogout}
+              agentInstalled={agentInstalled}
+            />
           </aside>
         </div>
       )}
@@ -323,7 +378,7 @@ export default function ProShell({ children, title, subtitle, headerContent }: P
         </header>
 
         {/* Quick Access Bar */}
-        {pathname === '/dashboard' && <QuickAccessBar />}
+        {pathname === '/dashboard' && <QuickAccessBar agentInstalled={agentInstalled} />}
 
         {/* Content */}
         <main className="flex-1 p-3 sm:p-4 lg:p-6 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">

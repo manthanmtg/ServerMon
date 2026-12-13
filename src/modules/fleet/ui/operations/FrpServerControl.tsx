@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
+import { Tooltip } from '@/components/ui/tooltip';
+import { HUB_SETUP_DISABLED_REASON } from '@/components/layout/navigation';
 
 interface FrpServerState {
   enabled: boolean;
@@ -33,6 +35,7 @@ export function FrpServerControl() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
   const [busy, setBusy] = useState(false);
+  const [agentInstalled, setAgentInstalled] = useState(false);
   const [blocked, setBlocked] = useState<{
     activeConnections: number;
     connectedNodeIds: string[];
@@ -44,6 +47,7 @@ export function FrpServerControl() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setState(data.state ?? null);
+      setAgentInstalled(Boolean(data.agentInstalled));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -187,23 +191,32 @@ export function FrpServerControl() {
               <div>{state.lastError.message}</div>
             </div>
           )}
+          {agentInstalled && (
+            <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              {HUB_SETUP_DISABLED_REASON}
+            </p>
+          )}
           <div className="flex gap-2 pt-2 flex-wrap">
-            <Button
-              variant={state.enabled ? 'destructive' : 'default'}
-              className={mobileActionClassName}
-              disabled={busy}
-              onClick={() => setPending({ kind: 'toggle', enabled: !state.enabled })}
-            >
-              {state.enabled ? 'Disable FRP server' : 'Enable FRP server'}
-            </Button>
-            <Button
-              variant="outline"
-              className={mobileActionClassName}
-              disabled={busy}
-              onClick={() => setPending({ kind: 'restart' })}
-            >
-              Restart
-            </Button>
+            <Tooltip content={HUB_SETUP_DISABLED_REASON} disabled={!agentInstalled}>
+              <Button
+                variant={state.enabled ? 'destructive' : 'default'}
+                className={mobileActionClassName}
+                disabled={busy || agentInstalled}
+                onClick={() => setPending({ kind: 'toggle', enabled: !state.enabled })}
+              >
+                {state.enabled ? 'Disable FRP server' : 'Enable FRP server'}
+              </Button>
+            </Tooltip>
+            <Tooltip content={HUB_SETUP_DISABLED_REASON} disabled={!agentInstalled}>
+              <Button
+                variant="outline"
+                className={mobileActionClassName}
+                disabled={busy || agentInstalled}
+                onClick={() => setPending({ kind: 'restart' })}
+              >
+                Restart
+              </Button>
+            </Tooltip>
           </div>
         </CardContent>
       </Card>

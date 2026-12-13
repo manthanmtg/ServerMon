@@ -36,6 +36,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
+import { Tooltip } from '@/components/ui/tooltip';
+import { HUB_SETUP_DISABLED_REASON } from '@/components/layout/navigation';
 
 export interface QuickAccessItem {
   id: string;
@@ -99,7 +101,11 @@ function isQuickAccessPayload(data: unknown): data is { items: QuickAccessItem[]
   return Array.isArray(items) && items.every(isQuickAccessItem);
 }
 
-export default React.memo(function QuickAccessBar() {
+export default React.memo(function QuickAccessBar({
+  agentInstalled = false,
+}: {
+  agentInstalled?: boolean;
+}) {
   const pathname = usePathname();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<QuickAccessItem[]>([]);
@@ -188,6 +194,23 @@ export default React.memo(function QuickAccessBar() {
           items.map((item) => {
             const Icon = ICON_MAP[item.id] ?? LayoutDashboard;
             const isActive = pathname === item.href;
+            if (agentInstalled && item.href === '/fleet/setup') {
+              return (
+                <Tooltip key={item.id} side="bottom" content={HUB_SETUP_DISABLED_REASON}>
+                  <span
+                    role="link"
+                    aria-disabled="true"
+                    tabIndex={0}
+                    aria-label={item.label}
+                    title={HUB_SETUP_DISABLED_REASON}
+                    className="flex items-center gap-1.5 px-3 h-11 rounded-full text-xs font-medium whitespace-nowrap shrink-0 min-w-[44px] justify-center sm:h-8 text-muted-foreground opacity-50 cursor-not-allowed"
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">{item.label}</span>
+                  </span>
+                </Tooltip>
+              );
+            }
             return (
               <MotionLink
                 key={item.id}

@@ -13,6 +13,7 @@ const {
   mockGetFrpOrchestrator,
   mockGetNginxOrchestrator,
   mockEmit,
+  mockGetServermonAgentStatus,
 } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockFrpFindOne: vi.fn(),
@@ -24,6 +25,7 @@ const {
   mockGetFrpOrchestrator: vi.fn(() => ({})),
   mockGetNginxOrchestrator: vi.fn(() => ({})),
   mockEmit: vi.fn(),
+  mockGetServermonAgentStatus: vi.fn().mockResolvedValue({ installed: false }),
 }));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
@@ -59,6 +61,11 @@ vi.mock('@/lib/fleet/eventBus', () => ({
     emit: mockEmit,
     subscribe: vi.fn(),
     subscribeFiltered: vi.fn(),
+  },
+}));
+vi.mock('@/lib/updates/system-service', () => ({
+  systemUpdateService: {
+    getServermonAgentStatus: mockGetServermonAgentStatus,
   },
 }));
 
@@ -105,6 +112,7 @@ describe('GET /api/fleet/server', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSession.mockResolvedValue({ user: { username: 'admin', role: 'admin' } });
+    mockGetServermonAgentStatus.mockResolvedValue({ installed: false });
     delete process.env.FRP_BIND_PORT;
     delete process.env.FRP_SUBDOMAIN_HOST;
   });
@@ -352,5 +360,25 @@ describe('PATCH /api/fleet/server', () => {
       if (prev === undefined) delete process.env.FLEET_AUTO_APPLY_REVISIONS;
       else process.env.FLEET_AUTO_APPLY_REVISIONS = prev;
     }
+  });
+
+  it('blocks GET/POST/PATCH hub operations when servermon-agent is installed', async () => {
+    mockGetServermonAgentStatus.mockResolvedValue({ installed: true });
+    mockFrpFindOne.mockResolvedValue(buildStateDoc());
+
+    const getRes = await GET();
+    expect(getRes.status).toBe(200);
+    const getJson = await getRes.json();
+    expect(getJson.agentInstalled).toBe(true);
+
+    const postRes = await POST(makeRequest('POST', { enabled: true }));
+    expect(postRes.status).toBe(409);
+    const postJson = await postRes.json();
+    expect(postJson.code).toBe('AGENT_INSTALLED');
+
+    const patchRes = await PATCH(makeRequest('PATCH', { subdomainHost: 'example.com' }));
+    expect(patchRes.status).toBe(409);
+    const patchJson = await patchRes.json();
+    expect(patchJson.code).toBe('AGENT_INSTALLED');
   });
 });

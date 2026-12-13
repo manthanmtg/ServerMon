@@ -158,6 +158,30 @@ describe('AGENT_INSTALLER_BASH', () => {
     expect(AGENT_INSTALLER_BASH).toContain('pnpm build');
   });
 
+  it('refuses to install on a host configured as a ServerMon Hub', () => {
+    const start = AGENT_INSTALLER_BASH.indexOf('ensure_not_hub_host()');
+    const end = AGENT_INSTALLER_BASH.indexOf('ensure_core_tools()');
+    const fnBody = AGENT_INSTALLER_BASH.slice(start, end);
+
+    const tmpEnv = `/tmp/servermon-hub-test-${Date.now()}.env`;
+    const harness = [
+      'set -euo pipefail',
+      'log_err(){ echo "$1"; exit 1; }',
+      `cat <<'ENV' > "${tmpEnv}"`,
+      'FRP_SUBDOMAIN_HOST=hub.example.com',
+      'ENV',
+      `SERVERMON_ENV_FILE="${tmpEnv}"`,
+      fnBody,
+      'ensure_not_hub_host',
+      `rm -f "${tmpEnv}"`,
+    ].join('\n');
+
+    const run = spawnSync('bash', [], { input: harness, encoding: 'utf8' });
+    spawnSync('rm', ['-f', tmpEnv]);
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain('already configured as a ServerMon Hub');
+  });
+
   it('supports latest and pinned release selection', () => {
     expect(AGENT_INSTALLER_BASH).toContain('--release');
     expect(AGENT_INSTALLER_BASH).toContain('--version');

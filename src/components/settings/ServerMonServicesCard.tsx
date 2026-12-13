@@ -66,6 +66,7 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     agent: { settings: null, schedule: null, loading: true },
   });
   const [agentLoading, setAgentLoading] = useState(true);
+  const [isHubConfigured, setIsHubConfigured] = useState(false);
   const [updating, setUpdating] = useState<ServiceUpdateType | null>(null);
   const [confirmType, setConfirmType] = useState<ServiceUpdateType | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<LocalAutoUpdateTarget | null>(null);
@@ -127,6 +128,21 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     void loadAgentStatus();
     void loadAutoSettings('servermon');
     void loadAutoSettings('agent');
+
+    let cancelled = false;
+    if (typeof fetch === 'function') {
+      fetch('/api/fleet/server')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { state?: { enabled?: boolean; subdomainHost?: string } } | null) => {
+          if (!cancelled && data?.state?.enabled && data?.state?.subdomainHost) {
+            setIsHubConfigured(true);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [loadAgentStatus, loadAutoSettings]);
 
   const openSchedule = (target: LocalAutoUpdateTarget, enabled?: boolean) => {
@@ -334,6 +350,11 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
                   ? 'Agent Installed'
                   : 'Agent Not Installed'}
             </Badge>
+            {!isAgentInstalled && isHubConfigured && (
+              <Badge variant="secondary" className="text-[10px] uppercase font-bold tracking-wider">
+                Disabled on Hub
+              </Badge>
+            )}
             {isAgentInstalled && (
               <>
                 <Badge
@@ -370,6 +391,11 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
                 <p className="text-xs text-muted-foreground">{agentStatus.message}</p>
               )}
             </div>
+          ) : isHubConfigured ? (
+            <p className="text-sm text-muted-foreground">
+              This host is configured as a Fleet Hub. A ServerMon Hub cannot have the ServerMon
+              Agent installed.
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">
               Install the colocated Fleet agent to enable agent schedules and agent updates.
