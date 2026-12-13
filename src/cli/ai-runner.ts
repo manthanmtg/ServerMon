@@ -37,6 +37,13 @@ const bundleResourceLabels: Record<string, string> = {
   schedules: 'Schedules',
 };
 const directoriesSchema = z.object({ directories: z.array(z.string()) });
+const aiRunnerStatusSchema = z.object({
+  maxConcurrentRuns: z.number(),
+  schedulesGloballyEnabled: z.boolean(),
+  queued: z.number(),
+  running: z.number(),
+  retrying: z.number(),
+});
 const bundlePreviewSchema = z.object({
   valid: z.boolean(),
   resources: z.record(
@@ -254,6 +261,20 @@ export async function invokeAiRunner(
 export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: number): string {
   const [command, resource, third] = args.positionals;
   const action = command === 'run' ? third : command;
+  if (resource === 'ai-runner' && action === 'status') {
+    const parsed = aiRunnerStatusSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      {
+        schedules: parsed.data.schedulesGloballyEnabled ? 'Enabled' : 'Disabled',
+        maxConcurrentRuns: parsed.data.maxConcurrentRuns,
+        queued: parsed.data.queued,
+        running: parsed.data.running,
+        retrying: parsed.data.retrying,
+      },
+      columns
+    );
+  }
   if (resource === bundleResource && action === 'preview') {
     const parsed = bundlePreviewSchema.safeParse(data);
     if (!parsed.success) return renderResult(data, columns);

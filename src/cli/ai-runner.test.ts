@@ -159,4 +159,42 @@ describe('AI Runner CLI helpers', () => {
     );
     expect(fallback).toContain('mock');
   });
+
+  it('renders ai-runner status with readable schedule state and falls back cleanly', () => {
+    const enabled = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner', 'status'], values: {} },
+      {
+        maxConcurrentRuns: 3,
+        schedulesGloballyEnabled: true,
+        queued: 1,
+        running: 2,
+        retrying: 0,
+      },
+      80
+    );
+    expect(enabled).toContain('Enabled');
+    expect(enabled).toContain('maxConcurrentRuns');
+    expect(enabled).not.toContain('schedulesGloballyEnabled');
+
+    const disabled = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner', 'status'], values: {} },
+      {
+        maxConcurrentRuns: 1,
+        schedulesGloballyEnabled: false,
+        queued: 0,
+        running: 0,
+        retrying: 0,
+      },
+      40
+    );
+    expect(disabled).toContain('Disabled');
+    expect(disabled.split('\n').every((line: string) => line.length <= 40)).toBe(true);
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner', 'status'], values: {} },
+      { unexpected: true },
+      80
+    );
+    expect(fallback).toContain('unexpected');
+  });
 });

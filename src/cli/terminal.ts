@@ -71,3 +71,54 @@ export function renderResult(data: unknown, columns = process.stdout.columns ?? 
         )) + '\n'
   );
 }
+
+const authStatusSchema = z.object({
+  scope: z.string().optional(),
+  permissions: z.array(z.string()).optional(),
+  tokenName: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+  context: z.string().nullable(),
+  server: z.string(),
+  source: z.enum(['context', 'environment']),
+});
+
+const scriptRunnerStatusSchema = z.object({
+  supported: z.boolean(),
+  online: z.boolean(),
+  runtimes: z.array(z.string()),
+});
+
+export function renderAuthStatusHuman(data: unknown, columns?: number): string {
+  const parsed = authStatusSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { scope, permissions, tokenName, expiresAt, context, server, source } = parsed.data;
+  const permissionList = permissions?.length
+    ? permissions.join(', ')
+    : scope?.trim()
+      ? scope.trim().split(/\s+/).join(', ')
+      : '—';
+  return renderResult(
+    {
+      context: source === 'environment' ? 'Environment' : (context ?? '—'),
+      server,
+      token: tokenName ?? (source === 'environment' ? 'Environment token' : '—'),
+      permissions: permissionList,
+      expiresAt: expiresAt ?? '—',
+    },
+    columns
+  );
+}
+
+export function renderScriptRunnerStatusHuman(data: unknown, columns?: number): string {
+  const parsed = scriptRunnerStatusSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { supported, online, runtimes } = parsed.data;
+  return renderResult(
+    {
+      worker: online ? 'Online' : supported ? 'Offline' : 'Unavailable',
+      supported: supported ? 'Yes' : 'No',
+      runtimes: runtimes.length ? runtimes.join(', ') : '—',
+    },
+    columns
+  );
+}
