@@ -129,7 +129,7 @@ export const launchInput = scriptPatchInput.extend({
   cwd: directoryInput.optional(),
   timeoutSeconds: timeoutInput.optional(),
 });
-export const rerunRequestInput = z.strictObject({
+const rerunRequestInput = z.strictObject({
   id: runIdInput.optional(),
   rerunOf: runIdInput,
 });

@@ -17,7 +17,7 @@ function scheduleTiming(schedule: ScheduleRecord): ScheduleTiming {
   throw new Error('Script schedule has no timing configuration.');
 }
 
-export function scheduleTimingFilter(timing: ScheduleTiming) {
+function scheduleTimingFilter(timing: ScheduleTiming) {
   return 'calendar' in timing
     ? {
         'schedule.calendar.frequency': timing.calendar.frequency,
@@ -42,7 +42,7 @@ export function scheduleResponse(scriptId: string, schedule: ScheduleRecord): Sc
   };
 }
 
-export function nextScheduleTime(timing: ScheduleTiming, now: Date, dueAt = now) {
+function nextScheduleTime(timing: ScheduleTiming, now: Date, dueAt = now) {
   if ('calendar' in timing) return nextCalendarRun(timing.calendar, now);
   const interval = timing.intervalMinutes * 60_000;
   const elapsed = now.getTime() - dueAt.getTime();
