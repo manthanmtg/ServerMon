@@ -93,4 +93,14 @@ describe('servermonStatus', () => {
     expect(status.healthStatus).toBe('unhealthy');
     expect(status.lastError).toContain('connection refused');
   });
+
+  it('explains when an older release rejects the anonymous health probe', async () => {
+    const status = await collectServerMonStatus({
+      spawnImpl: makeSpawn('LoadState=loaded\nActiveState=active\n') as never,
+      readFile: vi.fn().mockResolvedValue(''),
+      fetchImpl: vi.fn().mockResolvedValue({ ok: false, status: 401 }),
+    });
+    expect(status.healthStatus).toBe('unhealthy');
+    expect(status.lastError).toMatch(/401.*update/i);
+  });
 });

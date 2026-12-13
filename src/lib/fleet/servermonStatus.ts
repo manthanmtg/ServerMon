@@ -183,7 +183,10 @@ export async function collectServerMonStatus(
         });
         healthStatus = res.ok ? 'healthy' : 'unhealthy';
         if (!res.ok) {
-          lastError = `health probe returned HTTP ${res.status}`;
+          lastError =
+            res.status === 401
+              ? 'Health probe returned HTTP 401. Update ServerMon to a release that allows the health ping, then recheck.'
+              : `health probe returned HTTP ${res.status}`;
         }
       } catch (err) {
         healthStatus = 'unhealthy';

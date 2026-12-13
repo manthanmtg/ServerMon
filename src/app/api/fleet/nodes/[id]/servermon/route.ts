@@ -7,6 +7,7 @@ import FrpServerState from '@/models/FrpServerState';
 import { getSession } from '@/lib/session';
 import { enforceRbac } from '@/lib/fleet/rbac';
 import { buildDefaultServerMonRouteIntent } from '@/lib/fleet/servermonInstall';
+import { deriveNodeStatus } from '@/lib/fleet/status';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +89,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         _id: String(node._id),
         name: node.name,
         slug: node.slug,
-        status: node.status,
+        status: deriveNodeStatus({
+          lastSeen: node.lastSeen,
+          tunnelStatus: node.tunnelStatus,
+          disabled: node.status === 'disabled',
+          unpaired: !node.pairingVerifiedAt && node.status === 'unpaired',
+          maintenanceEnabled: node.maintenance?.enabled === true,
+          now: new Date(),
+        }),
         tunnelStatus: node.tunnelStatus,
       },
       canInstall: node.tunnelStatus === 'connected' && node.servermon?.installed !== true,

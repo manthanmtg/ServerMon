@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
 import { useToast } from '@/components/ui/toast';
+import { ExposeServiceWizard } from './exposeService/ExposeServiceWizard';
+import { INITIAL_FORM } from './exposeService/schema';
 
 interface ServerMonStatus {
   installed: boolean;
@@ -49,7 +51,7 @@ interface ServerMonRoute {
 
 interface ServerMonResponse {
   servermon: ServerMonStatus;
-  node: { _id: string; name: string; slug: string; tunnelStatus: string };
+  node: { _id: string; name: string; slug: string; tunnelStatus: string; status?: string };
   canInstall: boolean;
   route: ServerMonRoute | null;
   defaultRouteIntent: RouteIntent;
@@ -120,6 +122,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
   const { toast } = useToast();
   const [data, setData] = useState<ServerMonResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mongoUri, setMongoUri] = useState('');
   const [mongoError, setMongoError] = useState<string | null>(null);
@@ -136,6 +139,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
   const [installLogs, setInstallLogs] = useState<InstallLogEvent[]>([]);
   const [installLogsError, setInstallLogsError] = useState<string | null>(null);
   const [installLogPolling, setInstallLogPolling] = useState(false);
+  const [showRouteWizard, setShowRouteWizard] = useState(false);
 
   const load = useCallback(async (): Promise<ServerMonResponse | null> => {
     try {
@@ -194,8 +198,10 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
       if (cancelled || !body) return;
     };
     void run();
+    const interval = setInterval(() => void run(), 15000);
     return () => {
       cancelled = true;
+      clearInterval(interval);
     };
   }, [load]);
 
@@ -239,27 +245,6 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
     }
   };
 
-  const createRouteIfHealthy = async (routeIntent: RouteIntent | null) => {
-    if (!routeIntent) return;
-    const latest = await load();
-    if (!latest?.servermon.installed || latest.servermon.healthStatus !== 'healthy') return;
-    const res = await fetch('/api/fleet/routes', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(routeIntent),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(body.error ?? `Route setup failed with HTTP ${res.status}`);
-    }
-    toast({
-      title: 'Public route created',
-      description: routeIntent.domain,
-      variant: 'success',
-    });
-    await load();
-  };
-
   const startInstall = async () => {
     setMongoError(null);
     if (!mongoUri.trim()) {
@@ -295,6 +280,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
         error?: string;
         commandId?: string;
         routeIntent?: RouteIntent | null;
+        routeError?: string;
       };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       const commandId = typeof body.commandId === 'string' ? body.commandId : null;
@@ -304,8 +290,15 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
         description: 'The agent will start the ServerMon installer on its next heartbeat.',
         variant: 'success',
       });
+      if (body.routeError) {
+        toast({
+          title: 'Public route needs attention',
+          description: body.routeError,
+          variant: 'destructive',
+        });
+        setRouteError(body.routeError);
+      }
       await loadInstallLogs(startedAt, commandId);
-      await createRouteIfHealthy(createPublicRoute ? (body.routeIntent ?? null) : null);
     } catch (err) {
       setInstallLogPolling(false);
       toast({
@@ -340,10 +333,19 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
 
   if (!data) return null;
   const { servermon, route } = data;
+  const offline = data.node.status === 'offline';
 
   if (servermon.installed) {
     return (
       <div className="space-y-4">
+        {routeError && (
+          <div
+            role="alert"
+            className="rounded border border-destructive/30 p-3 text-sm text-destructive"
+          >
+            Public route: {routeError}
+          </div>
+        )}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -351,25 +353,30 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
               ServerMon on this node
             </CardTitle>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={busy} onClick={queueRecheck}>
+              <Button variant="outline" size="sm" disabled={busy || offline} onClick={queueRecheck}>
                 <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Recheck
               </Button>
-              <Button variant="outline" size="sm" disabled={busy} onClick={queueRestart}>
+              <Button variant="outline" size="sm" disabled={busy || offline} onClick={queueRestart}>
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                 Restart
               </Button>
             </div>
           </CardHeader>
+          {offline && (
+            <div className="px-6 text-sm text-muted-foreground">
+              The agent is offline; current service and route status are unavailable.
+            </div>
+          )}
           <CardContent className="grid gap-3 md:grid-cols-4">
             <StatusCell label="Service">
-              <Badge variant={statusVariant(servermon.serviceState)}>
-                {servermon.serviceState}
+              <Badge variant={offline ? 'outline' : statusVariant(servermon.serviceState)}>
+                {offline ? 'unknown' : servermon.serviceState}
               </Badge>
             </StatusCell>
             <StatusCell label="Health">
-              <Badge variant={statusVariant(servermon.healthStatus)}>
-                {servermon.healthStatus}
+              <Badge variant={offline ? 'outline' : statusVariant(servermon.healthStatus)}>
+                {offline ? 'unknown' : servermon.healthStatus}
               </Badge>
             </StatusCell>
             <StatusCell label="Local port">{servermon.port}</StatusCell>
@@ -381,6 +388,11 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
                   : 'no'}
             </StatusCell>
           </CardContent>
+          {!offline && servermon.lastError && (
+            <div className="px-6 pb-4 text-sm text-destructive">
+              Health check: {servermon.lastError}
+            </div>
+          )}
         </Card>
 
         <Card>
@@ -393,8 +405,10 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
                 <div>
                   <div className="font-mono text-xs">{route.domain}</div>
                   <div className="mt-1 flex gap-2">
-                    <Badge variant={statusVariant(route.status)}>{route.status}</Badge>
-                    {route.healthStatus && (
+                    <Badge variant={offline ? 'outline' : statusVariant(route.status)}>
+                      {offline ? 'unknown' : route.status}
+                    </Badge>
+                    {!offline && route.healthStatus && (
                       <Badge variant={statusVariant(route.healthStatus)}>
                         {route.healthStatus}
                       </Badge>
@@ -413,10 +427,33 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
                 </a>
               </div>
             ) : (
-              <div className="text-muted-foreground">No ServerMon public route is configured.</div>
+              <div className="space-y-2">
+                <div className="text-muted-foreground">
+                  No ServerMon public route is configured.
+                </div>
+                <Button variant="outline" onClick={() => setShowRouteWizard(true)}>
+                  Add public route
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>
+        {showRouteWizard && (
+          <ExposeServiceWizard
+            nodeId={nodeId}
+            initialForm={{
+              ...INITIAL_FORM,
+              ...data.defaultRouteIntent,
+              domainMode: 'custom',
+              createNewProxyRule: true,
+            }}
+            onCancel={() => setShowRouteWizard(false)}
+            onCreated={() => {
+              setShowRouteWizard(false);
+              void load();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -430,6 +467,14 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {routeError && (
+          <div
+            role="alert"
+            className="rounded border border-destructive/30 p-3 text-sm text-destructive"
+          >
+            Public route: {routeError}
+          </div>
+        )}
         {!data.canInstall && (
           <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
             The agent must be connected before ServerMon can be installed.

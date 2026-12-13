@@ -69,6 +69,7 @@ describe('auth-routes', () => {
 
     it('allows health checks and endpoints that authenticate with their own tokens', () => {
       expect(isPublicApiRoute('/api/health')).toBe(true);
+      expect(isPublicApiRoute('/api/health/ping')).toBe(true);
       expect(isPublicApiRoute('/api/endpoints/uptime-check')).toBe(true);
       expect(isPublicApiRoute('/api/fleet/install')).toBe(true);
       expect(isPublicApiRoute('/api/fleet/public/install-script')).toBe(true);

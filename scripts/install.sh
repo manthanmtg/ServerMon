@@ -668,6 +668,12 @@ else
     log "Application built successfully"
 fi
 
+log_info "Verifying native terminal module..."
+if ! node --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))"; then
+    log_err "The node-pty native module failed to start. Check dependency build output or use a valid release artifact."
+    exit 1
+fi
+
 # ── Environment Configuration ────────────────────────────
 mkdir -p "$CONFIG_DIR"
 

@@ -11,6 +11,7 @@ const {
   mockStoreCommandSecret,
   mockFleetLogCreate,
   mockRecordAudit,
+  mockCreateRoute,
 } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockNodeFindById: vi.fn(),
@@ -20,7 +21,10 @@ const {
   mockStoreCommandSecret: vi.fn(),
   mockFleetLogCreate: vi.fn(),
   mockRecordAudit: vi.fn(),
+  mockCreateRoute: vi.fn(),
 }));
+
+vi.mock('@/app/api/fleet/routes/route', () => ({ POST: mockCreateRoute }));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
@@ -91,6 +95,9 @@ describe('POST /api/fleet/nodes/[id]/servermon/install', () => {
     mockStoreCommandSecret.mockResolvedValue(undefined);
     mockFleetLogCreate.mockResolvedValue({});
     mockRecordAudit.mockResolvedValue(undefined);
+    mockCreateRoute.mockResolvedValue(
+      new Response(JSON.stringify({ route: { _id: 'route-1' } }), { status: 201 })
+    );
   });
 
   it('queues install-servermon with encrypted secret reference only', async () => {
@@ -107,6 +114,7 @@ describe('POST /api/fleet/nodes/[id]/servermon/install', () => {
     const json = await res.json();
     expect(json.queued).toBe(true);
     expect(json.routeIntent.domain).toBe('orion-servermon.apps.example.com');
+    expect(mockCreateRoute).toHaveBeenCalledOnce();
 
     expect(mockStoreCommandSecret).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -122,6 +130,33 @@ describe('POST /api/fleet/nodes/[id]/servermon/install', () => {
     expect(update.$push.pendingCommands.args.installMode).toBe('release');
     expect(update.$push.pendingCommands.args.versionTarget).toBe('latest');
     expect(JSON.stringify(update)).not.toContain('mongodb://user:pass@db/servermon');
+  });
+
+  it('reports a route creation failure without hiding that the install was queued', async () => {
+    mockCreateRoute.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Route creation failed' }), { status: 403 })
+    );
+    const res = await POST(
+      makeReq({ mongoUri: 'mongodb://db/servermon', createPublicRoute: true }),
+      makeContext()
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({
+      queued: true,
+      routeCreated: false,
+      routeError: 'Route creation failed',
+    });
+    expect(mockNodeUpdateOne).toHaveBeenCalledOnce();
+  });
+
+  it('does not create a route when queueing the install fails', async () => {
+    mockNodeUpdateOne.mockRejectedValue(new Error('database unavailable'));
+    const res = await POST(
+      makeReq({ mongoUri: 'mongodb://db/servermon', createPublicRoute: true }),
+      makeContext()
+    );
+    expect(res.status).toBe(500);
+    expect(mockCreateRoute).not.toHaveBeenCalled();
   });
 
   it('queues pinned release and source install options', async () => {

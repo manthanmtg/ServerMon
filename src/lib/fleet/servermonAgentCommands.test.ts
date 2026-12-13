@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { buildInstallServerMonCommand, redactServerMonInstallText } from './servermonAgentCommands';
 
 describe('servermonAgentCommands', () => {
+  it('checks the installed native terminal module before switching releases', () => {
+    const installer = readFileSync('scripts/install.sh', 'utf8');
+    expect(installer).toContain('Verifying native terminal module');
+    expect(installer.indexOf('Verifying native terminal module')).toBeLessThan(
+      installer.indexOf('ln -sfn "$NEW_RELEASE_DIR" "$INSTALL_DIR"')
+    );
+  });
   it('builds release artifact installer command by default', () => {
     const command = buildInstallServerMonCommand({
       mongoUri: 'mongodb://db/servermon',
@@ -22,6 +30,10 @@ describe('servermonAgentCommands', () => {
     expect(command[1][1]).toContain('servermon-hub-$PLATFORM_NAME-$ARCH_NAME.tar.gz');
     expect(command[1][1]).toContain('SHA256SUMS');
     expect(command[1][1]).toContain('run_installer release --prebuilt');
+    expect(command[1][1]).toContain('verify_native_pty');
+    expect(command[1][1].indexOf('verify_native_pty "$RELEASE_TMP_DIR/app"')).toBeLessThan(
+      command[1][1].indexOf('run_installer release --prebuilt')
+    );
     expect(command[1][1]).toContain('./scripts/install.sh "$@" --unattended');
   });
 

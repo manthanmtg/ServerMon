@@ -115,7 +115,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       secretRef: commandId,
     };
 
-    await Node.updateOne(
+    const queueResult = await Node.updateOne(
       { _id: id },
       {
         $push: {
@@ -128,6 +128,35 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         },
       }
     );
+    if (queueResult.matchedCount === 0) {
+      return NextResponse.json(
+        { error: 'Node was removed before the install could be queued' },
+        { status: 404 }
+      );
+    }
+
+    let routeCreated = false;
+    let routeError: string | undefined;
+    if (parsed.createPublicRoute) {
+      try {
+        const { POST: createRoute } = await import('@/app/api/fleet/routes/route');
+        const routeRequest = new NextRequest(new URL('/api/fleet/routes', req.url), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(routeIntent),
+        });
+        const routeResponse = await createRoute(routeRequest);
+        if (!routeResponse.ok) {
+          const details = (await routeResponse.json().catch(() => ({}))) as { error?: string };
+          routeError = details.error ?? `Route creation failed (HTTP ${routeResponse.status})`;
+        } else {
+          routeCreated = true;
+        }
+      } catch (error) {
+        log.error('Failed to create requested ServerMon route', error);
+        routeError = 'Unable to create the public route. Add it from the node page.';
+      }
+    }
 
     await FleetLogEvent.create({
       nodeId: id,
@@ -140,7 +169,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         args: redactInstallArgs(commandArgs),
         routeIntent: parsed.createPublicRoute ? routeIntent : undefined,
       },
-    });
+    }).catch((error) => log.warn('Failed to record install event', error));
 
     await recordAudit(FleetLogEvent, {
       action: 'servermon.install_queued',
@@ -159,7 +188,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         sourceRef: parsed.installMode === 'source' ? parsed.sourceRef : undefined,
         routeDomain: parsed.createPublicRoute ? routeIntent.domain : undefined,
       },
-    });
+    }).catch((error) => log.warn('Failed to record install audit', error));
 
     return NextResponse.json(
       {
@@ -167,6 +196,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         queued: true,
         commandId,
         routeIntent: parsed.createPublicRoute ? routeIntent : null,
+        routeCreated,
+        ...(routeError ? { routeError } : {}),
       },
       { status: 202 }
     );

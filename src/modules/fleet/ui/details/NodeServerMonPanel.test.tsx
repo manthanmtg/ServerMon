@@ -137,6 +137,34 @@ describe('NodeServerMonPanel', () => {
     );
   });
 
+  it('offers a way to add a missing ServerMon route', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue({ ok: true, json: async () => ({ ...installedResponse, route: null }) })
+    );
+    render(<NodeServerMonPanel nodeId="node-1" />);
+    expect(await screen.findByRole('button', { name: 'Add public route' })).toBeDefined();
+  });
+
+  it('does not present stale service or route health as current when the agent is offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...installedResponse,
+          node: { ...installedResponse.node, status: 'offline' },
+        }),
+      })
+    );
+    render(<NodeServerMonPanel nodeId="node-1" />);
+    expect(await screen.findByText(/agent is offline/i)).toBeDefined();
+    expect(screen.queryByText('running')).toBeNull();
+    expect(screen.queryByText('healthy')).toBeNull();
+  });
+
   it('shows validation error when MongoDB URI is missing', async () => {
     vi.stubGlobal(
       'fetch',
@@ -161,7 +189,32 @@ describe('NodeServerMonPanel', () => {
     expect(screen.getByText('MongoDB URI is required')).toBeDefined();
   });
 
-  it('queues install and creates public route after healthy verification', async () => {
+  it('shows a route error while keeping the install queued', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/install'))
+          return {
+            ok: true,
+            json: async () => ({
+              queued: true,
+              commandId: 'cmd-1',
+              routeError: 'DNS domain already in use',
+            }),
+          };
+        if (url.includes('/fleet/logs?')) return { ok: true, json: async () => ({ events: [] }) };
+        return { ok: true, json: async () => missingResponse };
+      })
+    );
+    render(<NodeServerMonPanel nodeId="node-1" />);
+    fireEvent.change(await screen.findByLabelText('MongoDB URI'), {
+      target: { value: 'mongodb://db/servermon' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Start install' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('DNS domain already in use');
+  });
+
+  it('requests public route creation as part of the install', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/fleet/nodes/node-1/servermon/install' && init?.method === 'POST') {
         return {
@@ -209,13 +262,7 @@ describe('NodeServerMonPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start install' }));
     });
 
-    await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(
-          ([url, init]) => url === '/api/fleet/routes' && init?.method === 'POST'
-        )
-      ).toBe(true);
-    });
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/fleet/routes')).toBe(false);
     const installCall = fetchMock.mock.calls.find(
       ([url, init]) =>
         url === '/api/fleet/nodes/node-1/servermon/install' && init?.method === 'POST'

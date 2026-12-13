@@ -109,4 +109,13 @@ describe('GET /api/fleet/nodes/[id]/servermon', () => {
       proxyRuleName: 'orion-servermon',
     });
   });
+
+  it('reports an agent offline when its last heartbeat is stale', async () => {
+    mockNodeFindById.mockReturnValue({
+      lean: vi.fn().mockResolvedValue({ ...node, lastSeen: new Date(Date.now() - 120_000) }),
+    });
+    mockRouteFindOne.mockReturnValue({ lean: vi.fn().mockResolvedValue(null) });
+    const res = await GET(makeReq(), makeContext());
+    expect((await res.json()).node.status).toBe('offline');
+  });
 });

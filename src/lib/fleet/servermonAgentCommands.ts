@@ -96,6 +96,11 @@ verify_checksum() {
   fi
 }
 
+verify_native_pty() {
+  (cd "$1" && node --import tsx -e "require('node-pty').spawn(process.execPath, ['-e', 'process.exit(0)']).onExit(({exitCode, signal}) => process.exit(signal || exitCode ? 1 : 0))") ||
+    log_err "The release's node-pty native module failed to start. Choose a different release or build from source."
+}
+
 run_installer() {
   local mode="$1"
   shift
@@ -123,6 +128,7 @@ install_from_release() {
 
   mkdir -p "$RELEASE_TMP_DIR/app"
   tar -xzf "$RELEASE_TMP_DIR/$asset" -C "$RELEASE_TMP_DIR/app" --strip-components=1
+  verify_native_pty "$RELEASE_TMP_DIR/app"
   cd "$RELEASE_TMP_DIR/app"
   run_installer release --prebuilt
 }
