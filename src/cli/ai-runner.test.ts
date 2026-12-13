@@ -197,4 +197,158 @@ describe('AI Runner CLI helpers', () => {
     );
     expect(fallback).toContain('unexpected');
   });
+
+  it('adds exampleInput and usages when describing ai-runner.workspaces actions', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.workspaces',
+        description: 'AI Runner workspaces and directory discovery',
+        actions: [
+          { name: 'create', scope: 'write', description: 'Create a workspace' },
+          { name: 'update', scope: 'write', description: 'Update a workspace', idField: 'id' },
+          { name: 'detect-git', scope: 'read', description: 'Check Git workspace' },
+          {
+            name: 'delete',
+            scope: 'write',
+            description: 'Delete a workspace',
+            idField: 'id',
+            confirmation: true,
+          },
+        ],
+      },
+    ]);
+
+    expect(described[0].actions[0]).toMatchObject({
+      name: 'create',
+      usage: 'servermon create ai-runner.workspaces --input FILE',
+      exampleInput: { name: 'App Repo', path: '/srv/projects/app' },
+    });
+    expect(described[0].actions[1]).toMatchObject({
+      name: 'update',
+      usage: 'servermon update ai-runner.workspaces ID --input FILE',
+      exampleInput: { name: 'App Repo', enabled: true },
+    });
+    expect(described[0].actions[2]).toMatchObject({
+      name: 'detect-git',
+      usage: 'servermon run ai-runner.workspaces detect-git --input FILE',
+      exampleInput: { path: '/srv/projects/app' },
+    });
+    expect(described[0].actions[3]).toMatchObject({
+      name: 'delete',
+      usage: 'servermon run ai-runner.workspaces delete ID -y',
+    });
+  });
+
+  it('validates disallowed options before confirmation and provides actionable -y hints', async () => {
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.workspaces', 'delete', 'a'.repeat(24)],
+          values: { limit: '5' },
+        },
+        'ai-runner.workspaces',
+        'delete',
+        'a'.repeat(24)
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--limit'),
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.workspaces', 'delete', 'a'.repeat(24)],
+          values: {},
+        },
+        'ai-runner.workspaces',
+        'delete',
+        'a'.repeat(24)
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('-y'),
+      fields: ['servermon run ai-runner.workspaces delete ID -y'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders ai-runner.workspaces list, detail, detect-git, and delete cleanly', () => {
+    const workspaces = [
+      {
+        _id: '507f1f77bcf86cd799439011',
+        name: 'ServerMon\u001b[31m',
+        path: '/opt/servermon/repo',
+        blocking: false,
+        isGitRepo: true,
+        gitWorktreesEnabled: true,
+        enabled: true,
+        createdAt: '2026-12-13T10:00:00.000Z',
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+      {
+        _id: '507f1f77bcf86cd799439012',
+        name: 'Scripts',
+        path: '/srv/scripts',
+        blocking: true,
+        isGitRepo: false,
+        gitWorktreesEnabled: false,
+        enabled: false,
+        notes: 'Manual folder',
+        createdAt: '2026-12-13T10:00:00.000Z',
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+    ];
+
+    const listOutput = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.workspaces'], values: {} },
+      workspaces,
+      120
+    );
+    expect(listOutput).toContain('Enabled');
+    expect(listOutput).toContain('Disabled');
+    expect(listOutput).toContain('Worktrees');
+    expect(listOutput).not.toContain('\u001b');
+    expect(listOutput).not.toContain('gitWorktreesEnabled');
+    expect(listOutput.split('\n').every((line: string) => line.length <= 120)).toBe(true);
+
+    const emptyList = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.workspaces'], values: {} },
+      [],
+      100
+    );
+    expect(emptyList).toBe('(no results)\n');
+
+    const detailOutput = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.workspaces', workspaces[0]._id], values: {} },
+      workspaces[0],
+      80
+    );
+    expect(detailOutput).toContain('gitRepo');
+    expect(detailOutput).toContain('gitWorktrees');
+    expect(detailOutput).toContain('—');
+    expect(detailOutput).not.toContain('\u001b');
+
+    const detectGitOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.workspaces', 'detect-git'], values: {} },
+      { isGitRepo: true },
+      80
+    );
+    expect(detectGitOutput).toContain('gitRepository');
+    expect(detectGitOutput).toContain('Yes');
+
+    const deleteOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.workspaces', 'delete', workspaces[0]._id], values: {} },
+      { id: workspaces[0]._id, deleted: true },
+      80
+    );
+    expect(deleteOutput).toContain(workspaces[0]._id);
+    expect(deleteOutput).toContain('Yes');
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.workspaces', workspaces[0]._id], values: {} },
+      { unexpected: true },
+      80
+    );
+    expect(fallback).toContain('unexpected');
+  });
 });

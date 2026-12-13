@@ -850,4 +850,66 @@ describe('servermon executable', () => {
     expect(aiJson.exit, aiJson.stderr).toBe(0);
     expect(JSON.parse(aiJson.stdout).data).toEqual(aiStatusPayload);
   });
+
+  it('validates create actions and renders ai-runner.workspaces cleanly while keeping json intact', async () => {
+    const id = 'a'.repeat(24);
+    const workspacesPayload = [
+      {
+        _id: id,
+        name: 'ServerMon',
+        path: '/opt/servermon/repo',
+        blocking: false,
+        isGitRepo: true,
+        gitWorktreesEnabled: true,
+        enabled: true,
+        createdAt: '2026-12-13T10:00:00.000Z',
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+    ];
+    const origin = await instance('workspaces-test', token, (url) => {
+      if (url?.endsWith('/list')) return workspacesPayload;
+      if (url?.endsWith('/get')) return workspacesPayload[0];
+      if (url?.endsWith('/detect-git')) return { isGitRepo: true };
+      if (url?.endsWith('/delete')) return { id, deleted: true };
+      return {};
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const missingCreateInput = await cli(['create', 'ai-runner.workspaces'], '', env);
+    expect(missingCreateInput.exit).toBe(2);
+    expect(JSON.parse(missingCreateInput.stderr).error.fields).toContain(
+      'servermon create ai-runner.workspaces --input FILE'
+    );
+
+    const invalidCreateResource = await cli(['create', 'fleet.nodes'], '', env);
+    expect(invalidCreateResource.exit).toBe(2);
+    expect(JSON.parse(invalidCreateResource.stderr).error.code).toBe('ACTION_UNKNOWN');
+
+    const tableList = await cli(['list', 'ai-runner.workspaces', '--format=table'], '', env);
+    expect(tableList.exit, tableList.stderr).toBe(0);
+    expect(tableList.stdout).toContain('ServerMon');
+    expect(tableList.stdout).toContain('Worktrees');
+    expect(tableList.stdout).not.toContain('gitWorktreesEnabled');
+
+    const jsonList = await cli(['list', 'ai-runner.workspaces', '--format=json'], '', env);
+    expect(jsonList.exit, jsonList.stderr).toBe(0);
+    expect(JSON.parse(jsonList.stdout).data).toEqual(workspacesPayload);
+
+    const tableDetectGit = await cli(
+      ['run', 'ai-runner.workspaces', 'detect-git', '--input', '-', '--format=table'],
+      '{"path":"/opt/servermon/repo"}',
+      env
+    );
+    expect(tableDetectGit.exit, tableDetectGit.stderr).toBe(0);
+    expect(tableDetectGit.stdout).toContain('gitRepository');
+    expect(tableDetectGit.stdout).toContain('Yes');
+
+    const jsonDelete = await cli(
+      ['run', 'ai-runner.workspaces', 'delete', id, '-y', '--format=json'],
+      '',
+      env
+    );
+    expect(jsonDelete.exit, jsonDelete.stderr).toBe(0);
+    expect(JSON.parse(jsonDelete.stdout).data).toEqual({ id, deleted: true });
+  });
 });

@@ -221,16 +221,14 @@ async function execute(args: CliArgs, machine: boolean) {
     case 'describe':
       return discover(args, machine);
     case 'create': {
-      assertCliResource(
-        resource,
-        command,
-        [third, fourth].filter((value): value is string => Boolean(value))
-      );
+      const extraTokens = [third, fourth].filter((value): value is string => Boolean(value));
+      findCliAction(resource, 'create', command, extraTokens);
       checkOptions(args, ['input']);
       if (args.values.input === undefined) {
         throw new CliError(
           'INVALID_INPUT',
-          'Provide the complete record as --input FILE or --input -.'
+          'Provide the complete record as --input FILE or --input -.',
+          ['servermon create ' + resource + ' --input FILE']
         );
       }
       if (resource.startsWith('ai-runner.')) return invokeAiRunner(args, resource, 'create');
