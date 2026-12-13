@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, FormEvent } f
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowUp,
+  ChevronDown,
   ChevronRight,
   FolderPlus,
+  FolderTree,
   Heart,
-  PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   Plus,
@@ -20,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/lib/useIsMobile';
 
 import FileBrowserSettingsModal, {
   FileBrowserSettings,
@@ -373,7 +376,10 @@ export default function FileBrowserPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showCodeEditor, setShowCodeEditor] = useState(false);
-  const [showTree, setShowTree] = useState(true);
+  const mobile = useIsMobile();
+  const [showDesktopTree, setShowDesktopTree] = useState(true);
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
+  const showTree = mobile ? mobileTreeOpen : showDesktopTree;
   const [treeWidth, setTreeWidth] = useState(288);
   const [previewWidth, setPreviewWidth] = useState(420);
   const treeWidthRef = useRef(288);
@@ -420,6 +426,7 @@ export default function FileBrowserPage() {
   }, []);
 
   const breadcrumbSegments = useMemo(() => buildSegments(currentPath), [currentPath]);
+  const parentFolder = breadcrumbSegments.at(-2);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -606,7 +613,11 @@ export default function FileBrowserPage() {
 
   const navigate = useCallback(
     (nextPath: string, recordHistory = true) => {
-      router.replace(`/file-browser?path=${encodeURIComponent(nextPath)}`);
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('path', nextPath);
+      const href = `/file-browser?${params}`;
+      if (mobile && recordHistory) router.push(href);
+      else router.replace(href);
       if (!recordHistory) {
         void loadListing(nextPath, false);
         return;
@@ -622,7 +633,7 @@ export default function FileBrowserPage() {
         return next;
       });
     },
-    [router, loadListing]
+    [router, loadListing, searchParams, mobile]
   );
 
   const refresh = useCallback(() => {
@@ -854,20 +865,33 @@ export default function FileBrowserPage() {
       <div className="flex flex-col border-b border-border/50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         {/* Row 1: Nav + actions */}
         <div className="flex items-center gap-2 px-3 py-3 md:px-6 md:py-4 flex-wrap">
-          <div className="flex items-center gap-1 md:gap-2 min-w-0 flex-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 md:h-9 md:w-9 text-muted-foreground hover:bg-accent shrink-0 md:hidden"
-              onClick={() => setShowTree(!showTree)}
+          <div className="flex min-w-0 flex-1 items-center gap-1 lg:hidden">
+            {parentFolder && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 shrink-0 active:bg-accent"
+                aria-label={`Go up to ${parentFolder.path}`}
+                onClick={() => navigate(parentFolder.path)}
+              >
+                <ArrowUp className="size-5" />
+              </Button>
+            )}
+            <button
+              type="button"
+              className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl bg-primary/10 px-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-primary/15 active:bg-primary/20 focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => setMobileTreeOpen(true)}
+              aria-label={`Open directory tree, current folder ${currentPath}`}
+              aria-haspopup="dialog"
+              aria-expanded={mobileTreeOpen}
             >
-              {showTree ? (
-                <PanelLeftClose className="w-4 h-4" />
-              ) : (
-                <PanelLeftOpen className="w-4 h-4" />
-              )}
-            </Button>
-            <div className="hidden md:flex items-center gap-2">
+              <FolderTree className="size-[18px] shrink-0 text-primary" />
+              <span className="truncate">{breadcrumbSegments.at(-1)?.label}</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          </div>
+          <div className="hidden min-w-0 flex-1 items-center gap-2 lg:flex">
+            <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
                 size="icon"
@@ -899,7 +923,8 @@ export default function FileBrowserPage() {
               variant="outline"
               size="sm"
               onClick={refresh}
-              className="h-8 w-8 md:h-9 md:w-9 p-0"
+              aria-label="Refresh"
+              className="size-11 p-0 max-md:hidden lg:size-9"
             >
               <RefreshCcw className={cn('h-3.5 w-3.5 md:h-4 md:w-4', loading && 'animate-spin')} />
             </Button>
@@ -907,7 +932,8 @@ export default function FileBrowserPage() {
               variant="outline"
               size="sm"
               onClick={() => setShowSettings(true)}
-              className="h-8 w-8 md:h-9 md:w-9 p-0"
+              aria-label="File browser settings"
+              className="size-11 p-0 lg:size-9"
             >
               <Settings2 className="h-3.5 w-3.5 md:h-4 md:w-4" />
             </Button>
@@ -915,7 +941,8 @@ export default function FileBrowserPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-8 md:h-9 gap-2 hidden md:inline-flex"
+              aria-label="Upload"
+              className="h-11 min-w-11 gap-2 max-md:hidden lg:h-9 lg:min-w-0"
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className="h-4 w-4" />
@@ -924,14 +951,16 @@ export default function FileBrowserPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-8 md:h-9 gap-2 hidden md:inline-flex"
+              aria-label="New Folder"
+              className="h-11 min-w-11 gap-2 max-md:hidden lg:h-9 lg:min-w-0"
               onClick={() => setDialogState({ type: 'create', kind: 'directory' })}
             >
               <FolderPlus className="h-4 w-4" />
               <span className="hidden lg:inline">New Folder</span>
             </Button>
             <Button
-              className="h-8 md:h-9 gap-2 shadow-sm shadow-primary/20"
+              aria-label="New File"
+              className="h-11 gap-2 shadow-sm shadow-primary/20 lg:h-9"
               onClick={() => setDialogState({ type: 'create', kind: 'file' })}
             >
               <Plus className="h-4 w-4" />
@@ -964,6 +993,7 @@ export default function FileBrowserPage() {
         {/* Sidebar Tree — overlay on mobile, inline on desktop */}
         {showTree && (
           <FileBrowserTreePanel
+            mobile={mobile}
             tree={tree}
             currentPath={currentPath}
             expandedPaths={expandedPaths}
@@ -987,18 +1017,18 @@ export default function FileBrowserPage() {
             onSelectDirectory={navigate}
             onSelectFile={handleSelectFileFromTree}
             onCreateDirectory={() => setDialogState({ type: 'create', kind: 'directory' })}
-            onClose={() => setShowTree(false)}
+            onClose={() => (mobile ? setMobileTreeOpen(false) : setShowDesktopTree(false))}
           />
         )}
 
         {/* Expand sidebar button when tree is hidden (desktop) */}
-        {!showTree && (
-          <div className="hidden md:flex items-start shrink-0">
+        {!showDesktopTree && (
+          <div className="hidden lg:flex items-start shrink-0">
             <Button
               variant="ghost"
               size="icon"
               className="h-9 w-9 m-1 text-muted-foreground hover:text-foreground"
-              onClick={() => setShowTree(true)}
+              onClick={() => setShowDesktopTree(true)}
               title="Show directory tree"
             >
               <PanelLeftOpen className="h-4 w-4" />
@@ -1007,7 +1037,7 @@ export default function FileBrowserPage() {
         )}
 
         {/* Resize handle: tree ↔ content */}
-        {showTree && (
+        {!mobile && showDesktopTree && (
           <ResizeHandle
             side="left"
             onResize={(delta) => {
@@ -1111,7 +1141,7 @@ export default function FileBrowserPage() {
         <Button
           variant="ghost"
           size="sm"
-          className="h-9 gap-1.5 text-xs"
+          className="min-h-11 gap-1.5 text-xs"
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload className="h-3.5 w-3.5" /> Upload
@@ -1119,12 +1149,12 @@ export default function FileBrowserPage() {
         <Button
           variant="ghost"
           size="sm"
-          className="h-9 gap-1.5 text-xs"
+          className="min-h-11 gap-1.5 text-xs"
           onClick={() => setDialogState({ type: 'create', kind: 'directory' })}
         >
           <FolderPlus className="h-3.5 w-3.5" /> Folder
         </Button>
-        <Button variant="ghost" size="sm" className="h-9 gap-1.5 text-xs" onClick={refresh}>
+        <Button variant="ghost" size="sm" className="min-h-11 gap-1.5 text-xs" onClick={refresh}>
           <RefreshCcw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} /> Refresh
         </Button>
       </div>

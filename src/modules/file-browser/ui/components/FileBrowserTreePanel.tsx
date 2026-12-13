@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Check,
   ChevronRight,
   FileText,
   Folder,
@@ -8,9 +9,9 @@ import {
   FolderPlus,
   LoaderCircle,
   PanelLeftClose,
-  X,
 } from 'lucide-react';
 
+import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -30,13 +31,8 @@ interface TreeBranchProps {
   onToggle: (path: string, isExpanded: boolean) => void | Promise<void>;
   onSelectDirectory: (path: string) => void;
   onSelectFile: (path: string) => void;
-  onCloseMobileTree: () => void;
-}
-
-function closeMobileTree(onClose: () => void) {
-  if (window.innerWidth < 768) {
-    onClose();
-  }
+  onCloseMobileTree?: () => void;
+  depth?: number;
 }
 
 function TreeBranch({
@@ -48,29 +44,33 @@ function TreeBranch({
   onSelectDirectory,
   onSelectFile,
   onCloseMobileTree,
+  depth = 0,
 }: TreeBranchProps) {
   const isExpanded = expanded.has(node.path);
   const isActive = currentPath === node.path;
   const isFolder = node.isDirectory;
+  const expandable = isFolder && (node.hasChildren || Boolean(node.children?.length));
+  const label = onCloseMobileTree && node.path === '/' ? 'Root' : node.name || node.path;
 
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-0.5">
         <button
           className={cn(
-            'min-h-[28px] min-w-[28px] rounded-md text-muted-foreground/50 hover:bg-accent hover:text-foreground transition-colors flex items-center justify-center',
-            !isFolder && 'invisible'
+            'size-11 shrink-0 lg:size-7 rounded-lg text-muted-foreground lg:text-muted-foreground/50 active:bg-accent hover:bg-accent hover:text-foreground transition-colors flex items-center justify-center',
+            !expandable && 'invisible'
           )}
           onClick={(e) => {
             e.stopPropagation();
             void onToggle(node.path, isExpanded);
           }}
-          disabled={!node.hasChildren && !node.children?.length}
-          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${node.name || node.path}`}
+          disabled={!expandable}
+          aria-expanded={expandable ? isExpanded : undefined}
+          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${label}`}
         >
           <ChevronRight
             className={cn(
-              'w-3.5 h-3.5 transition-transform duration-200',
+              'size-4 lg:size-3.5 motion-safe:transition-transform duration-200',
               isExpanded && 'rotate-90'
             )}
           />
@@ -78,42 +78,50 @@ function TreeBranch({
         <button
           onClick={() => {
             if (isFolder) {
-              if (!isExpanded) void onToggle(node.path, false);
+              if (expandable && !isExpanded) void onToggle(node.path, false);
               onSelectDirectory(node.path);
             } else {
               onSelectFile(node.path);
             }
-            closeMobileTree(onCloseMobileTree);
+            onCloseMobileTree?.();
           }}
           className={cn(
-            'flex min-h-[32px] flex-1 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-all duration-200',
+            'flex min-w-0 min-h-11 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors active:bg-accent lg:min-h-8 lg:gap-2 lg:rounded-lg lg:px-2 lg:py-0 lg:text-[13px]',
             isActive
-              ? 'bg-primary/10 text-primary font-semibold shadow-sm border border-primary/20'
-              : 'text-muted-foreground/80 hover:bg-accent/50 hover:text-foreground border border-transparent'
+              ? 'bg-primary/10 text-foreground lg:text-primary font-semibold shadow-sm border border-primary/20'
+              : 'text-foreground lg:text-muted-foreground/80 hover:bg-accent/50 hover:text-foreground border border-transparent'
           )}
+          aria-current={isActive ? 'location' : undefined}
           title={node.path}
         >
           {isFolder ? (
             isExpanded ? (
-              <FolderOpen className="w-3.5 h-3.5 shrink-0 text-primary/70" />
+              <FolderOpen className="size-[18px] lg:size-3.5 shrink-0 text-primary lg:text-primary/70" />
             ) : (
-              <Folder className="w-3.5 h-3.5 shrink-0 text-primary/70" />
+              <Folder className="size-[18px] lg:size-3.5 shrink-0 text-primary lg:text-primary/70" />
             )
           ) : (
-            <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground/40" />
+            <FileText className="size-[18px] lg:size-3.5 shrink-0 text-muted-foreground lg:text-muted-foreground/40" />
           )}
-          <span className="truncate">{node.name || node.path}</span>
+          <span className="wrap-anywhere lg:truncate">{label}</span>
+          {isActive && <Check aria-hidden="true" className="ml-auto size-4 shrink-0 lg:hidden" />}
           {loadingPaths.has(node.path) && (
-            <LoaderCircle className="ml-auto h-3 w-3 animate-spin text-primary" />
+            <LoaderCircle className="ml-auto size-3 shrink-0 motion-safe:animate-spin text-primary" />
           )}
         </button>
       </div>
       {isExpanded && node.children && (
-        <div className="ml-3.5 border-l border-border/40 pl-2 py-0.5">
+        <div
+          className={cn(
+            'space-y-1 lg:space-y-0 lg:ml-3.5 lg:border-l lg:border-border/40 lg:pl-2 lg:py-0.5',
+            depth < 5 && 'ml-3 border-l border-border pl-1'
+          )}
+        >
           {node.children.map((child) => (
             <TreeBranch
               key={child.path}
               node={child}
+              depth={depth + 1}
               currentPath={currentPath}
               expanded={expanded}
               loadingPaths={loadingPaths}
@@ -130,6 +138,7 @@ function TreeBranch({
 }
 
 interface FileBrowserTreePanelProps {
+  mobile: boolean;
   tree: FileBrowserTreeNode[];
   currentPath: string;
   expandedPaths: Set<string>;
@@ -143,6 +152,7 @@ interface FileBrowserTreePanelProps {
 }
 
 export function FileBrowserTreePanel({
+  mobile,
   tree,
   currentPath,
   expandedPaths,
@@ -154,69 +164,83 @@ export function FileBrowserTreePanel({
   onCreateDirectory,
   onClose,
 }: FileBrowserTreePanelProps) {
-  return (
-    <>
-      <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={onClose} />
-      <div
-        className={cn(
-          'flex flex-col bg-background md:bg-secondary/5 overflow-hidden border-r border-border/50 z-30 shrink-0',
-          'fixed inset-y-0 left-0 w-[280px] shadow-2xl md:shadow-none',
-          'md:relative md:inset-auto md:w-auto'
-        )}
-        style={{ width }}
-      >
-        <div className="flex items-center justify-between px-4 py-3 md:px-5 md:py-4 border-b border-border/40">
-          <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-            Directory Tree
-          </h3>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-muted-foreground"
-              onClick={onCreateDirectory}
-              aria-label="Create directory"
-            >
-              <FolderPlus className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-muted-foreground md:hidden"
-              onClick={onClose}
-              aria-label="Close directory tree"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
-          {tree.map((node) => (
-            <TreeBranch
-              key={node.path}
-              node={node}
-              currentPath={currentPath}
-              expanded={expandedPaths}
-              loadingPaths={loadingPaths}
-              onToggle={onTogglePath}
-              onSelectDirectory={onSelectDirectory}
-              onSelectFile={onSelectFile}
-              onCloseMobileTree={onClose}
-            />
-          ))}
-        </div>
-        <div className="hidden md:flex items-center justify-center py-2 border-t border-border/40 shrink-0">
+  const branches = tree.map((node) => (
+    <TreeBranch
+      key={node.path}
+      node={node}
+      currentPath={currentPath}
+      expanded={expandedPaths}
+      loadingPaths={loadingPaths}
+      onToggle={onTogglePath}
+      onSelectDirectory={onSelectDirectory}
+      onSelectFile={onSelectFile}
+      onCloseMobileTree={mobile ? onClose : undefined}
+    />
+  ));
+
+  if (mobile) {
+    return (
+      <Drawer
+        open
+        fillViewport
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        title="Directory tree"
+        description={
+          <span className="line-clamp-2 font-mono text-xs wrap-anywhere">{currentPath}</span>
+        }
+        className="pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        bodyClassName="space-y-1 overscroll-contain custom-scrollbar"
+        footer={
           <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 w-full mx-2 gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-            onClick={onClose}
+            className="h-11 w-full rounded-xl"
+            onClick={() => {
+              onClose();
+              onCreateDirectory();
+            }}
           >
-            <PanelLeftClose className="h-3.5 w-3.5" />
-            Collapse
+            <FolderPlus className="size-4" />
+            New folder
           </Button>
-        </div>
+        }
+      >
+        {branches}
+      </Drawer>
+    );
+  }
+
+  return (
+    <div
+      className="relative z-30 hidden shrink-0 flex-col overflow-hidden border-r border-border/50 bg-secondary/5 lg:flex"
+      style={{ width }}
+    >
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
+        <h3 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          Directory Tree
+        </h3>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 text-muted-foreground"
+          onClick={onCreateDirectory}
+          aria-label="Create directory"
+        >
+          <FolderPlus className="h-3.5 w-3.5" />
+        </Button>
       </div>
-    </>
+      <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">{branches}</div>
+      <div className="flex items-center justify-center py-2 border-t border-border/40 shrink-0">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-full mx-2 gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+          onClick={onClose}
+        >
+          <PanelLeftClose className="h-3.5 w-3.5" />
+          Collapse
+        </Button>
+      </div>
+    </div>
   );
 }

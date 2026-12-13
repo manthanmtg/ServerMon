@@ -30,10 +30,10 @@ describe('FileBrowserTreePanel', () => {
   it('selects directory nodes and closes mobile tree overlays', () => {
     const onSelectDirectory = vi.fn();
     const onClose = vi.fn();
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 });
 
     render(
       <FileBrowserTreePanel
+        mobile
         tree={tree}
         currentPath="/"
         expandedPaths={new Set(['/'])}
@@ -47,6 +47,8 @@ describe('FileBrowserTreePanel', () => {
       />
     );
 
+    expect(screen.getByRole('button', { name: 'Root', current: 'location' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Collapse Root', expanded: true })).toBeVisible();
     fireEvent.click(screen.getByTitle('/etc'));
 
     expect(onSelectDirectory).toHaveBeenCalledWith('/etc');
@@ -58,6 +60,7 @@ describe('FileBrowserTreePanel', () => {
 
     render(
       <FileBrowserTreePanel
+        mobile={false}
         tree={tree}
         currentPath="/"
         expandedPaths={new Set(['/'])}

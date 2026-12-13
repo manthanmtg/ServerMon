@@ -4,8 +4,14 @@ import React from 'react';
 
 // ── Navigation mocks ──────────────────────────────────────────────────────────
 
+const mockUseIsMobile = vi.fn(() => false);
+vi.mock('@/lib/useIsMobile', () => ({ useIsMobile: () => mockUseIsMobile() }));
+
 const mockPush = vi.fn();
-const mockSearchParams = { get: vi.fn((): string | null => null) };
+const mockSearchParams = {
+  get: vi.fn((): string | null => null),
+  toString: () => 'view=list',
+};
 const mockPathname = vi.fn(() => '/file-browser');
 
 const mockToast = vi.fn();
@@ -353,6 +359,7 @@ describe('FileBrowserPage', () => {
     vi.clearAllMocks();
     mockSearchParams.get.mockReturnValue(null);
     mockPathname.mockReturnValue('/file-browser');
+    mockUseIsMobile.mockReturnValue(false);
     mockPush.mockReset();
     mockReplace.mockReset();
     setupFetch();
@@ -421,6 +428,55 @@ describe('FileBrowserPage', () => {
       { timeout: 15000 }
     );
   }, 15000);
+
+  it('starts with the file list on mobile and restores focus when the tree closes', async () => {
+    mockUseIsMobile.mockReturnValue(true);
+    renderPage();
+    expect(await screen.findByText('index.ts')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTitle('/')).toBeNull();
+
+    const trigger = screen.getByRole('button', {
+      name: 'Open directory tree, current folder /root',
+    });
+    expect(trigger).toHaveTextContent('root');
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Directory tree' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Close Directory tree' })).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByTitle('/'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockPush).toHaveBeenCalledWith('/file-browser?view=list&path=%2F');
+  });
+
+  it('opens the parent folder as a mobile history entry while retaining other parameters', async () => {
+    mockUseIsMobile.mockReturnValue(true);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Go up to /' }));
+    expect(mockPush).toHaveBeenCalledWith('/file-browser?view=list&path=%2F');
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('keeps desktop tree visibility independent of mobile navigation', async () => {
+    const { rerender } = renderPage();
+    expect(await screen.findByTitle('/')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    mockUseIsMobile.mockReturnValue(true);
+    rerender(<FileBrowserPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Open directory tree/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByPlaceholderText('folder-name')).toBeVisible();
+    mockUseIsMobile.mockReturnValue(false);
+    rerender(<FileBrowserPage />);
+    expect(screen.queryByTitle('/')).toBeNull();
+    expect(screen.getByTitle('Show directory tree')).toBeVisible();
+  });
 
   it('navigates into a directory when clicked', async () => {
     await act(async () => {
