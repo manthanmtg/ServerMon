@@ -23,7 +23,9 @@ describe('DatabasesWidget', () => {
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('public')).toBeTruthy();
     expect(screen.getByText('Main Postgres')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /view all/i })).toHaveAttribute('href', '/databases');
+    const viewAllLink = screen.getByRole('link', { name: /view all/i });
+    expect(viewAllLink).toHaveAttribute('href', '/databases');
+    expect(viewAllLink.className).toContain('min-h-[44px]');
   });
 
   it('exposes previewed databases as a labelled status list', async () => {

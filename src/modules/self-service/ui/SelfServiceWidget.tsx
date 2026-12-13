@@ -59,7 +59,8 @@ export default function SelfServiceWidget() {
           </CardTitle>
           <a
             href="/self-service"
-            className="flex items-center gap-1 text-[11px] text-primary hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-transparent px-3 text-[11px] font-medium text-primary transition-all duration-200 hover:border-border/60 hover:bg-accent/35 hover:text-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.99]"
+            aria-label="View all self-service templates"
           >
             View all
             <ArrowRight className="w-3 h-3" />
