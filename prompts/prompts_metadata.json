@@ -81,13 +81,13 @@
       "category": "feature-quality",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 4,
+      "totalSelected": 5,
       "totalCompleted": 4,
-      "totalNoop": 0,
+      "totalNoop": 1,
       "totalFailed": 0,
-      "lastSelectedAt": "2026-12-13T07:40:30.000Z",
-      "lastCompletedAt": "2026-12-13T07:49:10.000Z",
-      "lastOutcome": "completed",
+      "lastSelectedAt": "2026-12-13T12:20:28.099Z",
+      "lastCompletedAt": "2026-12-13T12:20:50.551Z",
+      "lastOutcome": "noop",
       "updatedAt": "2026-12-13T07:49:10.000Z"
     },
     "dead_code_cleaner.md": {
@@ -177,14 +177,14 @@
       "category": "performance",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 52,
+      "totalSelected": 53,
       "totalCompleted": 50,
       "totalNoop": 2,
-      "totalFailed": 1,
-      "lastSelectedAt": "2026-12-12T20:20:28.961Z",
-      "lastOutcome": "completed",
+      "totalFailed": 2,
+      "lastSelectedAt": "2026-12-13T12:20:50.551Z",
+      "lastOutcome": "failed",
       "updatedAt": "2026-12-12T14:36:27.000Z",
-      "lastCompletedAt": "2026-12-12T20:24:22.016Z"
+      "lastCompletedAt": "2026-12-13T12:23:12.597Z"
     },
     "project_guidelines_sync.md": {
       "id": "project-guidelines-sync",
@@ -364,6 +364,6 @@
       "updatedAt": "2026-05-25T02:38:54.014Z"
     }
   },
-  "updatedAt": "2026-12-13T11:47:36.000Z",
+  "updatedAt": "2026-12-13T12:23:12.597Z",
   "stats": {}
 }
