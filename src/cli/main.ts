@@ -32,7 +32,13 @@ import {
 import { runBrowserLogin } from './browser-login';
 import { runDeviceLogin } from './device-login';
 import { resolveLoginServer } from './login-helpers';
-import { escapeMultilineText, escapeText, renderResult } from './terminal';
+import {
+  escapeMultilineText,
+  escapeText,
+  renderAuthStatusHuman,
+  renderResult,
+  renderScriptRunnerStatusHuman,
+} from './terminal';
 import { runUpdateSelf } from './update';
 import {
   describeRunnerResources,
@@ -122,6 +128,7 @@ async function authenticate(args: CliArgs, machine: boolean) {
       return localResult({ context: name, server });
     }
     case 'status': {
+      checkOptions(args, []);
       const credential = await resolveCredentials(options.context);
       const session = await cliRequest(credential, '/session');
       return {
@@ -135,6 +142,7 @@ async function authenticate(args: CliArgs, machine: boolean) {
       };
     }
     case 'logout':
+      checkOptions(args, []);
       await removeContext(name);
       return localResult({ context: name, removed: true });
     default:
@@ -386,6 +394,14 @@ async function main(argv: string[]) {
         renderAiRunnerHuman(args, result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
+    } else if (args.positionals[0] === 'auth' && args.positionals[1] === 'status') {
+      process.stdout.write(renderAuthStatusHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'script-runner' &&
+      args.positionals[2] === 'status'
+    ) {
+      process.stdout.write(renderScriptRunnerStatusHuman(result.data));
     } else {
       const data =
         args.positionals[0] === 'modules'

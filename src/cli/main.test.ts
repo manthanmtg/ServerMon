@@ -787,4 +787,67 @@ describe('servermon executable', () => {
     expect((await cli(['--context', 'prod', 'auth', 'logout'])).exit).toBe(0);
     expect((await cli(['--context', 'prod', 'auth', 'status'])).exit).toBe(3);
   });
+
+  it('renders auth, script-runner, and ai-runner status cleanly in table mode while keeping json intact', async () => {
+    const authPayload = {
+      scope: 'read execute',
+      permissions: ['read', 'execute'],
+      tokenName: 'ops-token',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+    };
+    const scriptStatusPayload = {
+      supported: true,
+      online: true,
+      runtimes: ['bash', 'python'],
+    };
+    const aiStatusPayload = {
+      maxConcurrentRuns: 4,
+      schedulesGloballyEnabled: true,
+      queued: 1,
+      running: 2,
+      retrying: 0,
+    };
+    const origin = await instance('status-render-test', token, (url) => {
+      if (url === '/api/cli/v1/session') return authPayload;
+      if (url === '/api/cli/v1/resources/script-runner/status') return scriptStatusPayload;
+      if (url === '/api/cli/v1/resources/ai-runner/status') return aiStatusPayload;
+      return {};
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const authTable = await cli(['auth', 'status', '--format=table'], '', env);
+    expect(authTable.exit, authTable.stderr).toBe(0);
+    expect(authTable.stdout).toContain('Environment');
+    expect(authTable.stdout).toContain('ops-token');
+    expect(authTable.stdout).toContain('read, execute');
+    expect(authTable.stdout).not.toContain('["read"');
+
+    const authJson = await cli(['auth', 'status', '--format=json'], '', env);
+    expect(authJson.exit, authJson.stderr).toBe(0);
+    expect(JSON.parse(authJson.stdout).data).toMatchObject({
+      ...authPayload,
+      context: null,
+      server: origin,
+      source: 'environment',
+    });
+
+    const scriptTable = await cli(['run', 'script-runner', 'status', '--format=table'], '', env);
+    expect(scriptTable.exit, scriptTable.stderr).toBe(0);
+    expect(scriptTable.stdout).toContain('Online');
+    expect(scriptTable.stdout).toContain('bash, python');
+    expect(scriptTable.stdout).not.toContain('["bash"');
+
+    const scriptJson = await cli(['run', 'script-runner', 'status', '--format=json'], '', env);
+    expect(scriptJson.exit, scriptJson.stderr).toBe(0);
+    expect(JSON.parse(scriptJson.stdout).data).toEqual(scriptStatusPayload);
+
+    const aiTable = await cli(['run', 'ai-runner', 'status', '--format=table'], '', env);
+    expect(aiTable.exit, aiTable.stderr).toBe(0);
+    expect(aiTable.stdout).toContain('Enabled');
+    expect(aiTable.stdout).not.toContain('schedulesGloballyEnabled');
+
+    const aiJson = await cli(['run', 'ai-runner', 'status', '--format=json'], '', env);
+    expect(aiJson.exit, aiJson.stderr).toBe(0);
+    expect(JSON.parse(aiJson.stdout).data).toEqual(aiStatusPayload);
+  });
 });
