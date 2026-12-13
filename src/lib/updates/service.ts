@@ -18,7 +18,7 @@ class UpdateService {
   private static instance: UpdateService;
   private cachedSnapshot: UpdateSnapshot | null = null;
   private lastCheck: number = 0;
-  private isChecking: boolean = false;
+  private inFlight: Promise<UpdateSnapshot> | null = null;
   private CACHE_DURATION = 3600 * 1000; // 1 hour
 
   private constructor() {}
@@ -245,11 +245,15 @@ class UpdateService {
       return this.cachedSnapshot;
     }
 
-    if (this.isChecking) {
-      return this.cachedSnapshot || this.buildMockSnapshot();
+    if (!this.inFlight) {
+      this.inFlight = this.collectSnapshot().finally(() => {
+        this.inFlight = null;
+      });
     }
+    return this.inFlight;
+  }
 
-    this.isChecking = true;
+  private async collectSnapshot(): Promise<UpdateSnapshot> {
     try {
       if (process.env.SERVERMON_UPDATES_MOCK === '1') {
         this.cachedSnapshot = this.buildMockSnapshot();
@@ -311,9 +315,7 @@ class UpdateService {
       return this.cachedSnapshot;
     } catch (err) {
       log.error('Failed to get updates snapshot', err);
-      return this.cachedSnapshot || this.buildMockSnapshot();
-    } finally {
-      this.isChecking = false;
+      throw err;
     }
   }
 }

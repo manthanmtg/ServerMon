@@ -189,6 +189,32 @@ describe('UpdateService', () => {
       expect(si.osInfo).toHaveBeenCalledTimes(1);
     });
 
+    it('shares the real check across concurrent callers', async () => {
+      vi.mocked(si.osInfo).mockResolvedValue({
+        distro: 'Debian',
+        release: '12',
+      } as si.Systeminformation.OsData);
+      mockExec({});
+      const [first, second] = await Promise.all([
+        updateService.getSnapshot(),
+        updateService.getSnapshot(true),
+      ]);
+      expect(second).toEqual(first);
+      expect(first.osName).toBe('Debian');
+      expect(si.osInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports discovery failures and allows a retry without caching sample data', async () => {
+      vi.mocked(si.osInfo).mockRejectedValueOnce(new Error('Discovery failed'));
+      await expect(updateService.getSnapshot()).rejects.toThrow('Discovery failed');
+      vi.mocked(si.osInfo).mockResolvedValue({
+        distro: 'Debian',
+        release: '12',
+      } as si.Systeminformation.OsData);
+      mockExec({});
+      expect((await updateService.getSnapshot()).osName).toBe('Debian');
+    });
+
     it('should fallback to mock data if forced', async () => {
       vi.stubEnv('SERVERMON_UPDATES_MOCK', '1');
       const snapshot = await updateService.getSnapshot(true);
