@@ -196,6 +196,28 @@ describe('NetworkPage', () => {
     expect(screen.getByText('Showing first 50 of 55 connections.')).toBeDefined();
   });
 
+  it('keeps current data and reports a failed manual refresh', async () => {
+    await renderPage();
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      Response.json({ error: 'Snapshot unavailable' }, { status: 400 })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh now' }));
+    expect(await screen.findByText('Snapshot unavailable')).toBeVisible();
+    expect(screen.getByText('eth0')).toBeVisible();
+  });
+
+  it('refreshes speedtest results once after a manual run', async () => {
+    await renderPage();
+    vi.mocked(global.fetch)
+      .mockClear()
+      .mockResolvedValueOnce(Response.json(mockSpeedtestOverview.latest));
+    fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
+    expect(await screen.findByText('Speedtest complete')).toBeVisible();
+    expect(
+      vi.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/speedtest'))
+    ).toHaveLength(2);
+  });
+
   it('renders diagnostics', async () => {
     await renderPage();
     await waitFor(() => expect(screen.getByText('Network Diagnostics Terminal')).toBeDefined());
@@ -232,6 +254,8 @@ describe('NetworkPage', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
     expect(screen.getByText('Speedtest History')).toBeDefined();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('does not render unsafe speedtest result links', async () => {

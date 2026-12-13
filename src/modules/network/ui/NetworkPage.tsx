@@ -53,7 +53,8 @@ function tooltipBytes(value: unknown) {
 const NETWORK_REQUEST_TIMEOUT_MS = 5000;
 const SPEEDTEST_OVERVIEW_TIMEOUT_MS = 8000;
 const TRANSIENT_RETRY_STATUSES = [502, 503, 504];
-const SPEEDTEST_RUN_TIMEOUT_MS = 20000;
+// Allow for the host's 180s test plus CLI detection and persistence.
+const SPEEDTEST_RUN_TIMEOUT_MS = 205_000;
 
 type SpeedtestRunResponse = {
   status?: string;
@@ -77,7 +78,8 @@ export default function NetworkPage() {
   const [terminalCommand, setTerminalCommand] = useState('ip addr\n');
   const [speedtestOverview, setSpeedtestOverview] = useState<NetworkSpeedtestOverview | null>(null);
   const [speedtestLoading, setSpeedtestLoading] = useState(false);
-  const [speedtestRunning, setSpeedtestRunning] = useState(false);
+  const [submittingTest, setSubmittingTest] = useState(false);
+  const speedtestRunning = submittingTest || Boolean(speedtestOverview?.running);
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [showSpeedtestHistory, setShowSpeedtestHistory] = useState(false);
 
@@ -114,11 +116,10 @@ export default function NetworkPage() {
       throw new Error('Speedtest API returned an invalid response');
     }
     setSpeedtestOverview(data);
-    setSpeedtestRunning(Boolean(data.running));
   }, []);
 
   const runSpeedtest = useCallback(async () => {
-    setSpeedtestRunning(true);
+    setSubmittingTest(true);
     try {
       const response = await resilientFetch('/api/modules/network/speedtest', {
         method: 'POST',
@@ -139,7 +140,6 @@ export default function NetworkPage() {
       if (typeof data !== 'object' || data === null || typeof data.status !== 'string') {
         throw new Error('Speedtest API returned an invalid response');
       }
-      await loadSpeedtestOverview();
       if (data.status === 'failed') {
         toast({
           title: 'Speedtest failed',
@@ -160,8 +160,10 @@ export default function NetworkPage() {
         variant: 'destructive',
       });
     } finally {
-      setSpeedtestRunning(false);
-      await loadSpeedtestOverview().catch(() => {});
+      await loadSpeedtestOverview().catch(() => {
+        toast({ title: 'Could not refresh speedtest history', variant: 'destructive' });
+      });
+      setSubmittingTest(false);
     }
   }, [loadSpeedtestOverview, toast]);
 
@@ -337,23 +339,23 @@ export default function NetworkPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-[28px] border border-border/60 bg-[radial-gradient(circle_at_top_left,var(--primary)/0.18,transparent_40%),linear-gradient(180deg,var(--card),color-mix(in_oklab,var(--card)_92%,transparent))] p-4 shadow-sm sm:p-6">
+    <div className="space-y-3 lg:space-y-6">
+      <section className="rounded-[28px] border border-border/60 bg-[radial-gradient(circle_at_top_left,var(--primary)/0.18,transparent_40%),linear-gradient(180deg,var(--card),color-mix(in_oklab,var(--card)_92%,transparent))] p-3 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-lg lg:text-2xl font-semibold tracking-tight text-foreground">
               Network Intelligence
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="hidden lg:block text-sm text-muted-foreground">
               Real-time bandwidth, interfaces, and connections monitoring.
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="flex min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-3 py-2 text-xs uppercase tracking-[0.18em] text-muted-foreground">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem_2.75rem] gap-2 sm:grid-cols-3 lg:gap-3">
+            <label className="flex min-w-0 min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-2 pt-2 lg:px-3 lg:pb-2 text-xs uppercase lg:tracking-[0.18em] text-muted-foreground">
               Interface
               <select
-                className="mt-1 bg-transparent text-sm font-semibold text-foreground outline-none"
+                className="w-full min-w-0 max-lg:min-h-11 lg:mt-1 bg-transparent text-sm font-semibold text-foreground focus-visible:outline-primary"
                 value={selectedIface}
                 onChange={(e) => setSelectedIface(e.target.value)}
               >
@@ -365,10 +367,10 @@ export default function NetworkPage() {
                 ))}
               </select>
             </label>
-            <label className="flex min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-3 py-2 text-xs uppercase tracking-[0.18em] text-muted-foreground">
+            <label className="flex min-w-0 min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-2 pt-2 lg:px-3 lg:pb-2 text-xs uppercase lg:tracking-[0.18em] text-muted-foreground">
               Refresh
               <select
-                className="mt-1 bg-transparent text-sm font-semibold text-foreground outline-none"
+                className="w-full min-w-0 max-lg:min-h-11 lg:mt-1 bg-transparent text-sm font-semibold text-foreground focus-visible:outline-primary"
                 value={String(refreshMs)}
                 onChange={(e) => setRefreshMs(Number(e.target.value))}
               >
@@ -380,11 +382,19 @@ export default function NetworkPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => loadSnapshot()}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-border/60 bg-background/70 px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
+                onClick={() =>
+                  loadSnapshot().catch((error: unknown) =>
+                    toast({
+                      title: 'Network snapshot failed',
+                      description: error instanceof Error ? error.message : 'Unknown error',
+                      variant: 'destructive',
+                    })
+                  )
+                }
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-border/60 bg-background/70 w-full sm:w-auto sm:px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent"
               >
                 <RefreshCcw className="h-4 w-4" />
-                Refresh now
+                <span className="max-sm:sr-only">Refresh now</span>
               </button>
             </div>
           </div>
@@ -411,8 +421,8 @@ export default function NetworkPage() {
               className="group overflow-hidden border-border/60 bg-card/80 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-card hover:shadow-[0_18px_36px_-28px_color-mix(in_oklab,var(--primary)_45%,transparent)]"
             >
               <CardContent className="space-y-4 p-5">
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 wrap-anywhere">
                     <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
                       {iface.iface}
                     </p>
@@ -446,7 +456,7 @@ export default function NetworkPage() {
         })}
       </div>
 
-      <section className="grid gap-6 2xl:grid-cols-[2fr_1fr]">
+      <section className="grid grid-cols-1 gap-6 2xl:grid-cols-[2fr_1fr]">
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle>Bandwidth History</CardTitle>
@@ -533,7 +543,7 @@ export default function NetworkPage() {
         </Card>
       </section>
 
-      <section className="grid gap-6 2xl:grid-cols-[1fr_2fr]">
+      <section className="grid grid-cols-1 gap-6 2xl:grid-cols-[1fr_2fr]">
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle>Packet Statistics</CardTitle>
@@ -548,8 +558,7 @@ export default function NetworkPage() {
                 <XAxis dataKey="name" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} />
                 <YAxis
                   tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                  scale="log"
-                  domain={['auto', 'auto']}
+                  domain={[0, 'auto']}
                 />
                 <Tooltip
                   contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)' }}
@@ -563,6 +572,7 @@ export default function NetworkPage() {
                   name="Errors"
                   radius={[4, 4, 0, 0]}
                 />
+                <Bar dataKey="dropped" fill="var(--warning)" name="Dropped" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -580,9 +590,9 @@ export default function NetworkPage() {
               <Badge variant="outline">{snapshot?.connections.length || 0} total</Badge>
             </div>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-[0.18em] text-muted-foreground">
+          <CardContent className="lg:overflow-x-auto max-lg:px-3">
+            <table aria-label="Active connections" className="max-lg:block w-full text-sm">
+              <thead className="max-lg:sr-only text-left text-xs uppercase tracking-[0.18em] text-muted-foreground">
                 <tr>
                   <th className="pb-3 pr-4">Proto</th>
                   <th className="pb-3 pr-4">Local Address</th>
@@ -591,24 +601,36 @@ export default function NetworkPage() {
                   <th className="pb-3">Process</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/40">
+              <tbody className="max-lg:block divide-y divide-border/40">
                 {visibleConnections.map((conn, idx) => (
                   <tr
                     key={`${conn.localAddress}-${conn.localPort}-${idx}`}
-                    className="hover:bg-muted/30 transition-colors"
+                    className="hover:bg-muted/30 transition-colors max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:gap-2 max-lg:py-3 max-lg:wrap-anywhere max-lg:[&>td]:p-0"
                   >
                     <td className="py-2.5 pr-4">
                       <Badge variant="outline" className="text-[10px] uppercase font-bold">
                         {conn.protocol}
                       </Badge>
                     </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs">
+                    <td className="max-lg:col-span-full py-2.5 pr-4 font-mono text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-12 text-muted-foreground lg:hidden"
+                      >
+                        Local
+                      </span>
                       {conn.localAddress}:{conn.localPort}
                     </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs">
+                    <td className="max-lg:col-span-full py-2.5 pr-4 font-mono text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-12 text-muted-foreground lg:hidden"
+                      >
+                        Peer
+                      </span>
                       {conn.peerAddress}:{conn.peerPort}
                     </td>
-                    <td className="py-2.5 pr-4">
+                    <td className="py-2.5 pr-4 max-lg:row-start-1 max-lg:col-start-2 max-lg:text-right">
                       <span
                         className={cn(
                           'text-[10px] font-bold uppercase tracking-tight',
@@ -622,7 +644,7 @@ export default function NetworkPage() {
                         {conn.state}
                       </span>
                     </td>
-                    <td className="py-2.5 font-medium truncate max-w-[150px]">
+                    <td className="py-2.5 font-medium max-lg:col-span-full lg:truncate lg:max-w-[150px]">
                       <div className="flex items-center gap-2">
                         <Shield className="h-3 w-3 text-muted-foreground" />
                         <span>{conn.process}</span>
@@ -630,6 +652,13 @@ export default function NetworkPage() {
                     </td>
                   </tr>
                 ))}
+                {visibleConnections.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-3 text-sm text-muted-foreground">
+                      {snapshot ? 'No active connections' : 'Connections unavailable'}
+                    </td>
+                  </tr>
+                )}
                 {snapshot && snapshot.connections.length > 50 && (
                   <tr>
                     <td

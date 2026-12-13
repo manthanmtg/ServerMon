@@ -78,23 +78,32 @@ export function SpeedtestCard({
 
   return (
     <Card className="overflow-hidden border-border/60">
-      <CardHeader>
+      <CardHeader className="max-lg:p-3">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
               <Gauge className="h-5 w-5 text-primary" />
               Internet Speedtest
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
+            <p className="hidden lg:block text-sm text-muted-foreground">
               Manual and scheduled WAN throughput checks using the host speedtest CLI.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={onOpenHistory} disabled={historyCount === 0}>
+            <Button
+              className="max-lg:h-11 max-sm:flex-1 max-sm:px-2"
+              variant="outline"
+              onClick={onOpenHistory}
+              disabled={historyCount === 0}
+            >
               <History className="h-4 w-4" />
               History
             </Button>
-            <Button onClick={onRun} disabled={running}>
+            <Button
+              className="max-lg:h-11 max-sm:flex-1 max-sm:px-2"
+              onClick={onRun}
+              disabled={running || loading}
+            >
               {running ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
@@ -105,47 +114,47 @@ export function SpeedtestCard({
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+      <CardContent className="space-y-3 lg:space-y-5 max-lg:px-3">
+        <div className="grid grid-cols-2 gap-2 lg:gap-3 md:grid-cols-4">
+          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
               <ArrowDown className="h-3.5 w-3.5 text-success" />
               Download
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
+            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
               {loading ? '-' : formatMbps(latest?.downloadMbps)}
             </p>
           </div>
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
               <ArrowUp className="h-3.5 w-3.5 text-primary" />
               Upload
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
+            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
               {loading ? '-' : formatMbps(latest?.uploadMbps)}
             </p>
           </div>
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
               <Zap className="h-3.5 w-3.5 text-warning" />
               Ping
             </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
+            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
               {loading ? '-' : formatLatency(latest?.pingMs)}
             </p>
           </div>
-          <label className="rounded-xl border border-border/50 bg-muted/20 p-4">
-            <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              <CalendarClock className="h-3.5 w-3.5 text-accent" />
+          <label className="min-w-0 rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
+            <span className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
+              <CalendarClock className="h-3.5 w-3.5 text-muted-foreground" />
               Schedule
             </span>
             <select
-              className="mt-2 w-full bg-transparent text-sm font-semibold text-foreground outline-none"
+              className="max-lg:min-h-11 lg:mt-2 w-full bg-transparent text-sm font-semibold text-foreground focus-visible:outline-primary"
               value={overview?.settings.scheduleInterval ?? 'off'}
               onChange={(event) =>
                 onScheduleChange(event.target.value as NetworkSpeedtestScheduleInterval)
               }
-              disabled={scheduleSaving}
+              disabled={loading || scheduleSaving}
             >
               {scheduleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -174,7 +183,7 @@ export function SpeedtestCard({
             )}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span className="truncate">
+            <span className="wrap-anywhere lg:truncate">
               {latest?.serverName || 'Server unavailable'}
               {latest?.serverLocation ? ` - ${latest.serverLocation}` : ''}
             </span>
@@ -185,7 +194,7 @@ export function SpeedtestCard({
             )}
             {resultUrl && (
               <a
-                className="inline-flex items-center gap-1 text-primary hover:underline"
+                className="inline-flex max-lg:min-h-11 items-center gap-1 text-primary hover:underline"
                 href={resultUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -198,7 +207,7 @@ export function SpeedtestCard({
         </div>
 
         {latest?.status === 'failed' && latest.error && (
-          <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
+          <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 wrap-anywhere text-sm text-destructive">
             {latest.error}
           </div>
         )}
