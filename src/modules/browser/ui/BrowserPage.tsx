@@ -2,9 +2,25 @@
 
 import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Globe, RefreshCw, Square } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Globe, RefreshCw, Square, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 type Action = Record<string, string | number>;
+
+type BrowserApiResult = {
+  id?: string;
+  image?: string;
+  url?: string;
+  error?: string;
+};
+
+async function parseBrowserResponse(response: Response): Promise<BrowserApiResult> {
+  try {
+    return (await response.json()) as BrowserApiResult;
+  } catch {
+    return {};
+  }
+}
 
 export default function BrowserPage() {
   const [id, setId] = useState('');
@@ -23,15 +39,18 @@ export default function BrowserPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const result = await response.json();
+    const result = await parseBrowserResponse(response);
     if (!response.ok) throw new Error(result.error || 'Browser request failed.');
     return result;
   }, []);
 
   const send = useCallback(
     (payload: Action) => {
+      if (!id) return;
       queue.current = queue.current.then(async () => {
+        if (!activeId.current) return;
         try {
+          setError('');
           await action({ ...payload, id });
         } catch (err: unknown) {
           setError(err instanceof Error ? err.message : 'Browser request failed.');
@@ -51,15 +70,19 @@ export default function BrowserPage() {
         const response = await fetch(`/api/modules/browser?id=${encodeURIComponent(id)}`, {
           cache: 'no-store',
         });
-        const result = await response.json();
+        const result = await parseBrowserResponse(response);
         if ([401, 403, 404].includes(response.status)) {
-          setId('');
+          if (!stopped) {
+            setId('');
+            setImage('');
+            setUrl('');
+          }
           throw new Error(result.error || 'Browser session ended.');
         }
         if (!response.ok) throw new Error(result.error || 'Could not refresh the browser view.');
-        if (!stopped) {
+        if (!stopped && result.image) {
           setImage(`data:image/jpeg;base64,${result.image}`);
-          if (!editingUrl.current) setUrl(result.url === 'about:blank' ? '' : result.url);
+          if (!editingUrl.current) setUrl(result.url === 'about:blank' ? '' : (result.url ?? ''));
         }
       } catch (err) {
         if (!stopped) {
@@ -91,8 +114,11 @@ export default function BrowserPage() {
   async function start() {
     setBusy(true);
     setError('');
+    setImage('');
+    setUrl('');
     try {
       const result = await action({ action: 'start' });
+      if (!result.id) throw new Error('Browser session did not return an ID.');
       setId(result.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start Chromium.');
@@ -102,6 +128,7 @@ export default function BrowserPage() {
   }
   async function stop() {
     setBusy(true);
+    setError('');
     try {
       await action({ action: 'stop', id });
       setId('');
@@ -132,28 +159,33 @@ export default function BrowserPage() {
           </p>
         </div>
         {id ? (
-          <button
-            className="rounded-md border px-4 py-2 text-sm"
-            onClick={() => void stop()}
-            disabled={busy}
-          >
-            <Square className="mr-2 inline h-4 w-4" />
-            End session
-          </button>
+          <Button type="button" variant="outline" onClick={() => void stop()} loading={busy}>
+            {!busy && <Square className="h-4 w-4" />}
+            {busy ? 'Ending…' : 'End session'}
+          </Button>
         ) : (
-          <button
-            className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
-            onClick={() => void start()}
-            disabled={busy}
-          >
+          <Button type="button" onClick={() => void start()} loading={busy}>
             {busy ? 'Starting…' : 'Start browser'}
-          </button>
+          </Button>
         )}
       </div>
       {error && (
-        <p role="alert" className="rounded-md border border-red-500/40 p-3 text-sm text-red-500">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Dismiss error"
+            onClick={() => setError('')}
+            className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/15 hover:text-destructive"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
       )}
       {id && (
         <div className="overflow-hidden rounded-lg border bg-card">
@@ -165,35 +197,41 @@ export default function BrowserPage() {
               send({ action: 'navigate', url });
             }}
           >
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="Back"
-              className="rounded p-2 hover:bg-accent"
+              disabled={busy}
               onClick={() => send({ action: 'back' })}
             >
               <ArrowLeft size={18} />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="Forward"
-              className="rounded p-2 hover:bg-accent"
+              disabled={busy}
               onClick={() => send({ action: 'forward' })}
             >
               <ArrowRight size={18} />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label="Reload"
-              className="rounded p-2 hover:bg-accent"
+              disabled={busy}
               onClick={() => send({ action: 'reload' })}
             >
               <RefreshCw size={18} />
-            </button>
+            </Button>
             <label className="flex min-w-40 flex-1 items-center gap-2 rounded-md border px-3">
-              <Globe size={16} />
+              <Globe size={16} className="shrink-0 text-muted-foreground" />
               <span className="sr-only">Web address</span>
               <input
-                className="w-full bg-transparent py-2 text-sm outline-none"
+                className="min-h-[44px] w-full bg-transparent py-2 text-sm outline-none sm:min-h-0"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
                 onFocus={() => {
@@ -205,12 +243,12 @@ export default function BrowserPage() {
                 placeholder="Enter a web address"
               />
             </label>
-            <button className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">
+            <Button type="submit" disabled={busy}>
               Go
-            </button>
+            </Button>
           </form>
           <div
-            className="bg-neutral-900"
+            className="bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             tabIndex={0}
             role="application"
             aria-label="Remote browser. Click to focus, then type to interact."
@@ -273,7 +311,7 @@ export default function BrowserPage() {
                 }}
               />
             ) : (
-              <div className="flex aspect-[8/5] items-center justify-center text-sm text-white">
+              <div className="flex aspect-[8/5] items-center justify-center text-sm text-muted-foreground">
                 Connecting to Chromium…
               </div>
             )}
