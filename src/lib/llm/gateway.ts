@@ -87,7 +87,7 @@ function chunks(alias: string, id: string, stream: boolean, native: boolean) {
     };
   };
 }
-export function outputStream(
+function outputStream(
   source: AsyncGenerator<unknown>,
   native: boolean,
   cancel: () => void,
