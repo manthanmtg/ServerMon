@@ -14,6 +14,7 @@ import {
   isExplorerIdleExpired,
   mapManagedDatabaseToDTO,
   normalizeCreateManagedDatabaseInput,
+  parseDockerInspect,
   waitForExplorerHttpReady,
 } from './service';
 
@@ -469,5 +470,34 @@ describe('database service helpers', () => {
       method: 'GET',
       redirect: 'manual',
     });
+  });
+
+  it('parses valid docker inspect output and rejects malformed inspect payloads', () => {
+    const valid = parseDockerInspect(
+      JSON.stringify([
+        {
+          Id: 'abc123',
+          NetworkSettings: {
+            Networks: {
+              bridge: { IPAddress: '172.17.0.4' },
+            },
+          },
+        },
+      ])
+    );
+    expect(valid.NetworkSettings?.Networks?.bridge?.IPAddress).toBe('172.17.0.4');
+
+    expect(() => parseDockerInspect('not-json')).toThrow('Docker inspect returned invalid JSON');
+    expect(() => parseDockerInspect('[]')).toThrow(
+      'Docker inspect returned an unexpected response'
+    );
+    expect(() => parseDockerInspect('{}')).toThrow(
+      'Docker inspect returned an unexpected response'
+    );
+    expect(() =>
+      parseDockerInspect(
+        JSON.stringify([{ NetworkSettings: { Networks: { bridge: { IPAddress: 123 } } } }])
+      )
+    ).toThrow('Docker inspect returned an unexpected response');
   });
 });

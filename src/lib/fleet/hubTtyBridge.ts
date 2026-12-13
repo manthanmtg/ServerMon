@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { TTY_MSG, parseTtyMessage, type TtyOpen } from './tty-bridge';
+import { TTY_MSG, parseTtyMessage, parseTtyWireFrame, type TtyOpen } from './tty-bridge';
 
 export interface AgentEndpoint {
   host: string;
@@ -56,32 +56,6 @@ export interface HubTtySession {
 
 const DEFAULT_OPEN_TIMEOUT_MS = 5_000;
 
-type FrameMessage = { type: string; payload: unknown };
-
-function parseIncomingFrame(raw: unknown): FrameMessage | null {
-  let text: string;
-  if (typeof raw === 'string') {
-    text = raw;
-  } else if (raw instanceof Buffer) {
-    text = raw.toString('utf8');
-  } else if (raw && typeof raw === 'object' && 'toString' in (raw as object)) {
-    // Permissive fallback for ArrayBuffer/Uint8Array-like inputs
-    text = String(raw);
-  } else {
-    return null;
-  }
-
-  try {
-    const obj = JSON.parse(text) as unknown;
-    if (!obj || typeof obj !== 'object') return null;
-    const t = (obj as { type?: unknown }).type;
-    if (typeof t !== 'string') return null;
-    return { type: t, payload: (obj as { payload?: unknown }).payload };
-  } catch {
-    return null;
-  }
-}
-
 export class HubTtyBridge {
   private readonly deps: HubTtyBridgeDeps;
   private readonly openTimeoutMs: number;
@@ -134,7 +108,7 @@ export class HubTtyBridge {
     let closed = false;
 
     const onMessage = (raw: unknown): void => {
-      const frame = parseIncomingFrame(raw);
+      const frame = parseTtyWireFrame(raw);
       if (!frame) return;
       let parsed;
       try {

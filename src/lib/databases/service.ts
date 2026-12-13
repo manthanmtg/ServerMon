@@ -939,22 +939,33 @@ export async function waitForExplorerHttpReady(
   throw new Error(`Explorer did not become ready on ${url}: ${lastError}`);
 }
 
-interface DockerInspectNetwork {
-  IPAddress?: string;
-}
+const DockerInspectEntrySchema = z.object({
+  NetworkSettings: z
+    .object({
+      Networks: z.record(z.string(), z.object({ IPAddress: z.string().optional() })).optional(),
+    })
+    .optional(),
+});
 
-interface DockerInspectResult {
-  NetworkSettings?: {
-    Networks?: Record<string, DockerInspectNetwork>;
-  };
-}
+const DockerInspectResultSchema = z.array(DockerInspectEntrySchema).min(1);
 
-function parseDockerInspect(output: string): DockerInspectResult {
-  const parsed = JSON.parse(output) as unknown;
-  if (!Array.isArray(parsed) || typeof parsed[0] !== 'object' || parsed[0] === null) {
+export type DockerInspectResult = z.infer<typeof DockerInspectEntrySchema>;
+
+/**
+ * Parse and validate `docker inspect` JSON output using Zod.
+ */
+export function parseDockerInspect(output: string): DockerInspectResult {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(output);
+  } catch {
+    throw new Error('Docker inspect returned invalid JSON');
+  }
+  const parsed = DockerInspectResultSchema.safeParse(decoded);
+  if (!parsed.success) {
     throw new Error('Docker inspect returned an unexpected response');
   }
-  return parsed[0] as DockerInspectResult;
+  return parsed.data[0];
 }
 
 async function resolveDatabaseContainerTarget(db: IManagedDatabase, runner: DockerRunner) {

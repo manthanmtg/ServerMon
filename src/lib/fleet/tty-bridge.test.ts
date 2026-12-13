@@ -9,6 +9,7 @@ import {
   TtyExitSchema,
   TtyReadySchema,
   parseTtyMessage,
+  parseTtyWireFrame,
 } from './tty-bridge';
 
 describe('TTY_MSG constants', () => {
@@ -270,5 +271,38 @@ describe('parseTtyMessage', () => {
     expect(() => parseTtyMessage(TTY_MSG.DATA, { sessionId: 's' })).toThrow(
       /Invalid tty:data payload/
     );
+  });
+});
+
+describe('parseTtyWireFrame', () => {
+  it('parses a JSON string frame with type and payload', () => {
+    const frame = parseTtyWireFrame(
+      JSON.stringify({ type: TTY_MSG.DATA, payload: { sessionId: 's-1', data: 'hi' } })
+    );
+    expect(frame).toEqual({
+      type: TTY_MSG.DATA,
+      payload: { sessionId: 's-1', data: 'hi' },
+    });
+  });
+
+  it('parses a Buffer frame and a stringifiable object frame', () => {
+    const bufFrame = parseTtyWireFrame(
+      Buffer.from(JSON.stringify({ type: TTY_MSG.READY, payload: { sessionId: 's-1' } }))
+    );
+    expect(bufFrame).toEqual({ type: TTY_MSG.READY, payload: { sessionId: 's-1' } });
+
+    const objFrame = parseTtyWireFrame({
+      toString: () => JSON.stringify({ type: TTY_MSG.CLOSE }),
+    });
+    expect(objFrame).toEqual({ type: TTY_MSG.CLOSE, payload: undefined });
+  });
+
+  it('returns null for non-stringifiable primitives, invalid JSON, or invalid frame shape', () => {
+    expect(parseTtyWireFrame(null)).toBeNull();
+    expect(parseTtyWireFrame(123)).toBeNull();
+    expect(parseTtyWireFrame('not-json')).toBeNull();
+    expect(parseTtyWireFrame(JSON.stringify(['array']))).toBeNull();
+    expect(parseTtyWireFrame(JSON.stringify({ payload: {} }))).toBeNull();
+    expect(parseTtyWireFrame(JSON.stringify({ type: 42, payload: {} }))).toBeNull();
   });
 });

@@ -69,6 +69,41 @@ function formatZodError(context: string, err: z.ZodError): Error {
   return new Error(`Invalid ${context} payload: ${issues}`);
 }
 
+export const TtyWireFrameSchema = z.object({
+  type: z.string(),
+  payload: z.unknown().optional(),
+});
+
+export type TtyWireFrame = {
+  type: string;
+  payload: unknown;
+};
+
+/**
+ * Parse and validate an inbound WebSocket TTY wire frame (`{ type, payload }`)
+ * from string, Buffer, or stringifiable raw socket message input.
+ */
+export function parseTtyWireFrame(raw: unknown): TtyWireFrame | null {
+  let text: string;
+  if (typeof raw === 'string') {
+    text = raw;
+  } else if (raw instanceof Buffer) {
+    text = raw.toString('utf8');
+  } else if (raw && typeof raw === 'object' && 'toString' in raw) {
+    text = String(raw);
+  } else {
+    return null;
+  }
+  try {
+    const decoded: unknown = JSON.parse(text);
+    const parsed = TtyWireFrameSchema.safeParse(decoded);
+    if (!parsed.success) return null;
+    return { type: parsed.data.type, payload: parsed.data.payload };
+  } catch {
+    return null;
+  }
+}
+
 export function parseTtyMessage(type: string, payload: unknown): ParsedTtyMessage {
   switch (type) {
     case TTY_MSG.OPEN: {

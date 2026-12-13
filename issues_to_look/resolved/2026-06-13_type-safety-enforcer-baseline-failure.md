@@ -17,3 +17,9 @@ Since `pnpm check` failed (even though the errors were baseline issues already p
 ## Next Steps
 
 The baseline typecheck issues need to be resolved by a human or a different automated sweep (like `test_corrector.md`) before `type_safety_enforcer` can safely commit new changes.
+
+## Resolution (2026-12-13)
+
+- Added shared `TtyWireFrameSchema` and `parseTtyWireFrame()` in `src/lib/fleet/tty-bridge.ts`, replacing duplicate `JSON.parse(...) as unknown` and manual assertion logic in `src/lib/fleet/agentPtyBridge.ts` and `src/lib/fleet/hubTtyBridge.ts`.
+- Replaced `JSON.parse(...) as unknown` and `as DockerInspectResult` assertions in `src/lib/databases/service.ts` (`parseDockerInspect`) with `DockerInspectResultSchema` Zod validation.
+- Added unit tests for `parseTtyWireFrame` (`src/lib/fleet/tty-bridge.test.ts`) and `parseDockerInspect` (`src/lib/databases/service.test.ts`).
