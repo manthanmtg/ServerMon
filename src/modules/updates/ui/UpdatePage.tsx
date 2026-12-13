@@ -264,6 +264,14 @@ export default function UpdatePage() {
     }));
   }, [snapshot]);
 
+  const { aptUpdates, securityCount } = useMemo(() => {
+    const aptUpdates = (snapshot?.updates ?? []).filter((update) => update.manager === 'apt');
+    return {
+      aptUpdates,
+      securityCount: aptUpdates.filter((update) => update.category === 'security').length,
+    };
+  }, [snapshot]);
+
   if (loading && !snapshot) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 animate-fade-in">
@@ -284,10 +292,8 @@ export default function UpdatePage() {
     );
   }
   const { counts, updates } = snapshot;
-  const aptUpdates = updates.filter((update) => update.manager === 'apt');
   const hasOtherManagers = aptUpdates.length !== updates.length;
   const actionLabel = hasOtherManagers ? 'Update APT packages' : 'Update All';
-  const securityCount = aptUpdates.filter((update) => update.category === 'security').length;
   const isRunning = phase === 'running';
   const currentRunCopy = RUN_COPY[runType];
   const displayedActiveLog =
