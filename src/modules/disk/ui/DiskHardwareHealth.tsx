@@ -1,8 +1,9 @@
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { HardDrive, AlertCircle } from 'lucide-react';
+import { HardDrive, AlertCircle, RefreshCw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/utils';
 import { DiskSettings } from './DiskSettingsModal';
 
@@ -18,12 +19,16 @@ interface DiskHardwareHealthProps {
       size: number;
     }[];
   } | null;
+  healthError?: string | null;
+  onRetry?: () => void;
   settings: DiskSettings;
 }
 
 export function DiskHardwareHealth({
   loadingHealth,
   healthData,
+  healthError,
+  onRetry,
   settings,
 }: DiskHardwareHealthProps) {
   return (
@@ -50,6 +55,29 @@ export function DiskHardwareHealth({
                 <Skeleton className="h-5 w-16 rounded-full shrink-0" />
               </div>
             ))}
+          </div>
+        ) : healthError ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center min-h-48 text-center p-6 gap-3"
+          >
+            <AlertCircle className="w-8 h-8 text-destructive/70" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-semibold text-foreground">Unable to load hardware info</p>
+              <p className="text-[11px] text-muted-foreground mt-1">{healthError}</p>
+            </div>
+            {onRetry && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetry}
+                className="min-h-[44px] sm:min-h-8"
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                Retry
+              </Button>
+            )}
           </div>
         ) : (healthData?.layout?.length ?? 0) > 0 ? (
           <div className="divide-y divide-border/30">
