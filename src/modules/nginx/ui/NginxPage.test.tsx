@@ -443,4 +443,137 @@ describe('NginxPage', () => {
       within(screen.getByText('Stopped').closest('.flex') as HTMLElement).getByText('PID: 0')
     ).toBeDefined();
   });
+
+  it('handles non-JSON error responses on config test gracefully', async () => {
+    vi.mocked(global.fetch).mockImplementation((url) => {
+      const urlString = url.toString();
+      if (urlString === '/api/modules/nginx/test') {
+        return Promise.resolve({
+          ok: false,
+          status: 502,
+          json: async () => {
+            throw new SyntaxError('Unexpected token <');
+          },
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => mockNginxSnapshot,
+      } as unknown as Response);
+    });
+
+    await act(async () => {
+      render(<NginxPage />);
+    });
+    await waitFor(() => screen.getByText('Test Config'));
+    await act(async () => {
+      fireEvent.click(screen.getByText('Test Config'));
+    });
+
+    await waitFor(() => screen.getByText('Config test failed (HTTP 502)'));
+  });
+
+  it('rejects malformed payloads on reload', async () => {
+    vi.mocked(global.fetch).mockImplementation((url) => {
+      const urlString = url.toString();
+      if (urlString === '/api/modules/nginx/reload') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ unexpected: true }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => mockNginxSnapshot,
+      } as unknown as Response);
+    });
+
+    await act(async () => {
+      render(<NginxPage />);
+    });
+    await waitFor(() => screen.getByText('Reload Nginx'));
+    await act(async () => {
+      fireEvent.click(screen.getByText('Reload Nginx'));
+    });
+
+    await waitFor(() => screen.getByText('Unexpected response format'));
+  });
+
+  it('shows a non-blocking banner when refresh fails with cached snapshot data', async () => {
+    let shouldFail = false;
+    vi.mocked(global.fetch).mockImplementation(() => {
+      if (shouldFail) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          json: async () => ({ error: 'Service Unavailable' }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => mockNginxSnapshot,
+      } as unknown as Response);
+    });
+
+    await act(async () => {
+      render(<NginxPage />);
+    });
+    await waitFor(() => screen.getByText('Refresh'));
+
+    shouldFail = true;
+    await act(async () => {
+      fireEvent.click(screen.getByText('Refresh'));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Failed to refresh Nginx status: Request failed with 503'
+      )
+    );
+    expect(screen.getByText('example.com')).toBeDefined();
+
+    shouldFail = false;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    });
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('renders an error card with retry when initial load fails', async () => {
+    vi.resetModules();
+    const { default: IsolatedNginxPage } = await import('./NginxPage');
+
+    let shouldFail = true;
+    global.fetch = vi.fn().mockImplementation(() => {
+      if (shouldFail) {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Internal Server Error' }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => mockNginxSnapshot,
+      } as unknown as Response);
+    });
+
+    await act(async () => {
+      render(<IsolatedNginxPage />);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Unable to load Nginx status')
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Request failed with 500');
+
+    shouldFail = false;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    });
+
+    await waitFor(() => screen.getByText('Nginx Version'));
+  });
 });

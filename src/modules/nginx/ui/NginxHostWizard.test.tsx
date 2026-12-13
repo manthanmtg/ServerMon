@@ -76,4 +76,21 @@ describe('NginxHostWizard', () => {
       )
     );
   });
+
+  it('surfaces HTTP status when host creation returns a non-JSON error', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    });
+
+    render(<NginxHostWizard />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add host' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create host' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('HTTP 502'));
+  });
 });
