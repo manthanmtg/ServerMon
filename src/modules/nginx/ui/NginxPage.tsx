@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle,
   Globe,
   LoaderCircle,
@@ -14,11 +15,47 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { cn } from '@/lib/utils';
 import type { NginxSnapshot, NginxConfigTest, NginxVirtualHost } from '../types';
 import { NginxHostWizard } from './NginxHostWizard';
 import { useSharedJsonPollingQuery } from '@/lib/polling/useSharedJsonPollingQuery';
+
+const ACTION_TIMEOUT_MS = 15_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNginxConfigTest(value: unknown): value is NginxConfigTest {
+  return isRecord(value) && typeof value.success === 'boolean' && typeof value.output === 'string';
+}
+
+async function postNginxAction(
+  url: string,
+  fallbackError: string,
+  signal: AbortSignal
+): Promise<NginxConfigTest> {
+  const res = await resilientFetch(url, {
+    method: 'POST',
+    timeout: ACTION_TIMEOUT_MS,
+    signal,
+  });
+  const data = await safeJson<unknown>(res);
+  if (!res.ok) {
+    const apiError =
+      isRecord(data) && typeof data.error === 'string' && data.error.trim().length > 0
+        ? data.error
+        : `${fallbackError} (HTTP ${res.status})`;
+    throw new Error(apiError);
+  }
+  if (!isNginxConfigTest(data)) {
+    throw new Error('Unexpected response format');
+  }
+  return data;
+}
 
 function getDisplayVhostName(vhost: NginxVirtualHost): string {
   return (
@@ -38,7 +75,9 @@ function formatRedirect(code: number, target?: string): string {
 export default function NginxPage() {
   const {
     data: snapshot,
+    error,
     loading,
+    refreshing,
     refresh,
   } = useSharedJsonPollingQuery<NginxSnapshot>({
     key: 'nginx:hosts',
@@ -53,52 +92,139 @@ export default function NginxPage() {
     null
   );
   const [expandedVhost, setExpandedVhost] = useState<string | null>(null);
+  const testAbortRef = useRef<AbortController | null>(null);
+  const reloadAbortRef = useRef<AbortController | null>(null);
+  const activeControllersRef = useRef<Set<AbortController>>(new Set());
 
-  const handleTest = async () => {
-    setTesting(true);
-    setTestResult(null);
+  useEffect(() => {
+    const controllers = activeControllersRef.current;
+    return () => {
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
+    };
+  }, []);
+
+  const runControlAction = async ({
+    url,
+    fallbackError,
+    abortRef,
+    setBusy,
+    setResult,
+    onSuccess,
+  }: {
+    url: string;
+    fallbackError: string;
+    abortRef: { current: AbortController | null };
+    setBusy: (busy: boolean) => void;
+    setResult: (result: NginxConfigTest | null) => void;
+    onSuccess?: (result: NginxConfigTest) => void;
+  }) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    activeControllersRef.current.add(controller);
+
+    setBusy(true);
+    setResult(null);
     try {
-      const res = await fetch('/api/modules/nginx/test', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Config test failed');
-      setTestResult(data);
+      const data = await postNginxAction(url, fallbackError, controller.signal);
+      if (abortRef.current !== controller || controller.signal.aborted) return;
+      setResult(data);
+      onSuccess?.(data);
     } catch (err) {
-      setTestResult({
+      if (isAbortError(err) || abortRef.current !== controller || controller.signal.aborted) {
+        return;
+      }
+      setResult({
         success: false,
         output: err instanceof Error ? err.message : 'Request failed',
       });
     } finally {
-      setTesting(false);
+      activeControllersRef.current.delete(controller);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(false);
+      }
     }
   };
 
-  const handleReload = async () => {
-    setReloading(true);
-    setReloadResult(null);
-    try {
-      const res = await fetch('/api/modules/nginx/reload', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Reload failed');
-      setReloadResult(data);
-      if (data.success) void refresh();
-    } catch (err) {
-      setReloadResult({
-        success: false,
-        output: err instanceof Error ? err.message : 'Request failed',
-      });
-    } finally {
-      setReloading(false);
-    }
-  };
+  const handleTest = () =>
+    runControlAction({
+      url: '/api/modules/nginx/test',
+      fallbackError: 'Config test failed',
+      abortRef: testAbortRef,
+      setBusy: setTesting,
+      setResult: setTestResult,
+    });
+
+  const handleReload = () =>
+    runControlAction({
+      url: '/api/modules/nginx/reload',
+      fallbackError: 'Reload failed',
+      abortRef: reloadAbortRef,
+      setBusy: setReloading,
+      setResult: setReloadResult,
+      onSuccess: (data) => {
+        if (data.success) void refresh();
+      },
+    });
 
   if (loading && !snapshot) {
     return <PageSkeleton statCards={4} />;
   }
 
-  if (!snapshot) return null;
+  if (!snapshot) {
+    return (
+      <Card className="border-destructive/30 bg-destructive/5">
+        <CardContent
+          role="alert"
+          className="flex flex-col items-center justify-center py-12 text-center gap-3"
+        >
+          <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-semibold text-foreground">Unable to load Nginx status</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {error?.message || 'Nginx data is currently unavailable.'}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refresh()}
+            className="min-h-[44px]"
+          >
+            <RefreshCw className="w-4 h-4 mr-2" aria-hidden="true" />
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Failed to refresh Nginx status: {error.message}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', refreshing && 'animate-spin')} />
+            Retry
+          </Button>
+        </div>
+      )}
       {/* Status & Controls */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border-border/60">

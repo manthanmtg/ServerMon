@@ -1,11 +1,18 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { renderManagedServerBlock } from '@/lib/nginx/renderer';
+
+const SUBMIT_TIMEOUT_MS = 15_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 
 interface NginxHostWizardProps {
   onCreated?: () => void;
@@ -41,6 +48,13 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      submitAbortRef.current?.abort();
+    };
+  }, []);
 
   const preview = useMemo(() => {
     if (mode === 'raw') return rawConfig;
@@ -66,6 +80,10 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
   const wildcard = domain.startsWith('*.');
 
   const submit = async () => {
+    submitAbortRef.current?.abort();
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+
     setSubmitting(true);
     setError(null);
     setMessage(null);
@@ -87,22 +105,42 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
               timeoutSeconds: 60,
               headers: {},
             };
-      const res = await fetch('/api/modules/nginx/vhosts', {
+      const res = await resilientFetch('/api/modules/nginx/vhosts', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
+        timeout: SUBMIT_TIMEOUT_MS,
+        signal: controller.signal,
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        result?: { path?: string; output?: string };
-      };
-      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-      setMessage(`Created ${data.result?.path ?? fileName}`);
+      const data = await safeJson<unknown>(res);
+      if (submitAbortRef.current !== controller || controller.signal.aborted) return;
+
+      const apiError =
+        isRecord(data) && typeof data.error === 'string' && data.error.trim().length > 0
+          ? data.error
+          : `HTTP ${res.status}`;
+      if (!res.ok) throw new Error(apiError);
+
+      const createdPath =
+        isRecord(data) && isRecord(data.result) && typeof data.result.path === 'string'
+          ? data.result.path
+          : fileName;
+      setMessage(`Created ${createdPath}`);
       if (onCreated) onCreated();
     } catch (submitError) {
+      if (
+        isAbortError(submitError) ||
+        submitAbortRef.current !== controller ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
       setError(submitError instanceof Error ? submitError.message : 'Create failed');
     } finally {
-      setSubmitting(false);
+      if (submitAbortRef.current === controller) {
+        submitAbortRef.current = null;
+        setSubmitting(false);
+      }
     }
   };
 
