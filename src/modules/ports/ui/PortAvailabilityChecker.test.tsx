@@ -70,4 +70,33 @@ describe('PortAvailabilityChecker', () => {
     });
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes accessible error, loading, and status semantics', async () => {
+    const pending = deferred<Response>();
+    global.fetch = vi.fn().mockImplementationOnce(() => pending.promise);
+
+    render(<PortAvailabilityChecker />);
+    const input = screen.getByRole('spinbutton', { name: 'Port number' });
+
+    fireEvent.change(input, { target: { value: '70000' } });
+    const validationAlert = screen.getByRole('alert');
+    expect(validationAlert).toHaveTextContent('Port must be a number between 1 and 65535.');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', validationAlert.id);
+
+    fireEvent.change(input, { target: { value: '3000' } });
+    expect(input).not.toHaveAttribute('aria-invalid');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    const busyButton = screen.getByRole('button', { name: 'Checking port availability' });
+    expect(busyButton).toHaveAttribute('aria-busy', 'true');
+
+    await act(async () => {
+      pending.resolve(portCheckResponse(3000, true));
+    });
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Port 3000 is available');
+    expect(screen.getByRole('button', { name: 'Check' })).not.toHaveAttribute('aria-busy');
+  });
 });
