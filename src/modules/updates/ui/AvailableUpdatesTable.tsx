@@ -4,58 +4,66 @@ import { ArrowRight, Box, Boxes, Cpu, Loader2, ShieldCheck, Zap } from 'lucide-r
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
 import type { PackageUpdate } from '../types';
 
 export interface AvailableUpdatesTableProps {
-  updates?: PackageUpdate[];
-  totalUpdates: number;
+  updates: PackageUpdate[];
+  actionLabel?: string;
+  hasOtherManagers: boolean;
+  disabled: boolean;
   isRunning: boolean;
   onUpdateAll: () => void;
 }
 
 export function AvailableUpdatesTable({
   updates,
-  totalUpdates,
+  actionLabel,
+  hasOtherManagers,
+  disabled,
   isRunning,
   onUpdateAll,
 }: AvailableUpdatesTableProps) {
   return (
-    <Card className="lg:col-span-2 bg-card/20 backdrop-blur-xl border border-white/5 flex flex-col h-[600px] overflow-hidden shadow-2xl">
-      <CardHeader className="flex flex-row items-center justify-between px-6 py-5 border-b border-border/50 bg-white/5">
+    <Card className="lg:col-span-2 bg-card/20 backdrop-blur-xl border border-white/5 flex flex-col lg:h-[600px] overflow-hidden shadow-2xl">
+      <CardHeader className="flex-row! items-center justify-between max-lg:p-3 lg:px-6 lg:py-5 border-b border-border/50 bg-white/5">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Boxes className="w-5 h-5 text-primary" />
-            <CardTitle className="text-xl font-bold tracking-tight">Available Updates</CardTitle>
+            <Boxes className="hidden sm:block w-5 h-5 text-primary" />
+            <CardTitle className="text-base lg:text-xl font-bold tracking-tight">
+              Available Updates
+            </CardTitle>
           </div>
           <CardDescription className="text-xs">
-            System and package updates ready for installation
+            {hasOtherManagers ? 'Install non-APT packages separately.' : 'System package updates'}
           </CardDescription>
         </div>
         <div className="flex items-center gap-3">
-          <Badge className="bg-primary/20 text-primary border-primary/30 font-bold px-3 py-1">
-            {totalUpdates} Total
+          <Badge variant="outline" className="shrink-0 whitespace-nowrap font-bold">
+            {updates.length} Total
           </Badge>
-          {totalUpdates > 0 && (
+          {actionLabel && (
             <Button
               size="sm"
-              className="h-9 gap-2 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 transition-all active:scale-95"
+              className="max-lg:hidden h-9 gap-2 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 transition-all active:scale-95"
               onClick={onUpdateAll}
-              disabled={isRunning}
+              disabled={isRunning || disabled}
             >
               {isRunning ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Zap className="w-4 h-4" />
               )}
-              {isRunning ? 'Updating...' : 'Update All'}
+              {isRunning ? 'Updating...' : actionLabel}
             </Button>
           )}
         </div>
       </CardHeader>
-      <CardContent className="p-0 flex-1 overflow-auto bg-black/5">
-        <table className="w-full text-left border-collapse">
-          <thead className="sticky top-0 bg-background/40 backdrop-blur-2xl border-b border-border/50 z-10">
+      <CardContent className="max-lg:px-0 max-lg:pb-0 lg:p-0 flex-1 lg:overflow-auto bg-black/5">
+        <table
+          aria-label="Available updates"
+          className="max-lg:block w-full text-left border-collapse"
+        >
+          <thead className="max-lg:sr-only lg:sticky top-0 bg-background/40 backdrop-blur-2xl border-b border-border/50 z-10">
             <tr>
               <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/60">
                 Package Info
@@ -63,7 +71,7 @@ export function AvailableUpdatesTable({
               <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/60 text-center">
                 Version Journey
               </th>
-              <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/60">
+              <th className="hidden lg:table-cell px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/60">
                 System
               </th>
               <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/60 text-right">
@@ -71,12 +79,15 @@ export function AvailableUpdatesTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/20">
-            {updates?.map((update, i) => (
-              <tr key={i} className="group hover:bg-primary/[0.03] transition-all duration-300">
+          <tbody className="max-lg:block divide-y divide-border/20">
+            {updates.map((update, i) => (
+              <tr
+                key={i}
+                className="group hover:bg-primary/[0.03] transition-all duration-300 max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-2 max-lg:p-3 wrap-anywhere max-lg:[&>td]:p-0"
+              >
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-muted/30 rounded-xl group-hover:bg-primary/10 group-hover:scale-110 transition-all duration-300">
+                    <div className="hidden lg:block p-2.5 bg-muted/30 rounded-xl group-hover:bg-primary/10 group-hover:scale-110 transition-all duration-300">
                       {update.manager === 'apt' ? (
                         <Cpu className="w-4 h-4 text-muted-foreground group-hover:text-primary" />
                       ) : (
@@ -88,15 +99,18 @@ export function AvailableUpdatesTable({
                         {update.name}
                       </span>
                       <span className="text-[10px] text-muted-foreground/70 uppercase tracking-widest font-medium">
+                        {update.manager !== update.repository && (
+                          <span className="lg:hidden">{update.manager} · </span>
+                        )}
                         {update.repository}
                       </span>
                     </div>
                   </div>
                 </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center justify-center gap-6">
+                <td className="px-6 py-4 max-lg:col-span-full max-lg:row-start-2">
+                  <div className="grid grid-cols-[1fr_auto_1fr] lg:flex items-center justify-center gap-2 lg:gap-6">
                     <div className="flex flex-col items-center gap-1">
-                      <span className="text-[9px] font-black text-muted-foreground/40 uppercase tracking-tighter">
+                      <span className="text-[9px] font-black text-muted-foreground uppercase tracking-tighter">
                         From
                       </span>
                       <code className="text-[11px] px-2 py-0.5 bg-muted/30 rounded text-muted-foreground font-mono">
@@ -108,7 +122,7 @@ export function AvailableUpdatesTable({
                       <ArrowRight className="w-4 h-4 text-primary relative z-10 group-hover:translate-x-1 transition-transform" />
                     </div>
                     <div className="flex flex-col items-center gap-1">
-                      <span className="text-[9px] font-black text-success/60 uppercase tracking-tighter">
+                      <span className="text-[9px] font-black text-success uppercase tracking-tighter">
                         To
                       </span>
                       <code className="text-[11px] px-2 py-0.5 bg-success/10 rounded border border-success/20 text-success font-mono font-bold">
@@ -117,7 +131,7 @@ export function AvailableUpdatesTable({
                     </div>
                   </div>
                 </td>
-                <td className="px-6 py-4">
+                <td className="hidden lg:table-cell px-6 py-4">
                   <div className="flex items-center gap-2">
                     <Badge
                       variant="outline"
@@ -127,37 +141,35 @@ export function AvailableUpdatesTable({
                     </Badge>
                   </div>
                 </td>
-                <td className="px-6 py-4 text-right">
+                <td className="px-6 py-4 text-right max-lg:col-start-2 max-lg:row-start-1">
                   <Badge
-                    className={cn(
-                      'text-[9px] uppercase font-black tracking-widest px-2 py-0.5 border-0 shadow-sm',
-                      update.severity === 'critical'
-                        ? 'bg-destructive text-destructive-foreground'
-                        : update.severity === 'high'
-                          ? 'bg-orange-500 text-white'
-                          : update.severity === 'medium'
-                            ? 'bg-warning text-warning-foreground'
-                            : 'bg-primary text-primary-foreground'
-                    )}
+                    variant={
+                      update.severity === 'critical' || update.severity === 'high'
+                        ? 'destructive'
+                        : update.severity === 'medium'
+                          ? 'warning'
+                          : 'outline'
+                    }
+                    className="text-[10px] font-bold uppercase"
                   >
                     {update.severity}
                   </Badge>
                 </td>
               </tr>
             ))}
-            {updates?.length === 0 && (
+            {updates.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-6 py-24 text-center">
+                <td colSpan={4} className="px-6 py-8 lg:py-24 text-center">
                   <div className="flex flex-col items-center gap-4 animate-in zoom-in duration-500">
                     <div className="p-4 bg-success/10 rounded-full shadow-inner">
                       <ShieldCheck className="w-12 h-12 text-success" />
                     </div>
                     <div className="space-y-1">
                       <h3 className="text-xl font-bold bg-gradient-to-br from-foreground to-muted-foreground bg-clip-text text-transparent">
-                        System is Secure
+                        No updates found
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        All packages are running the latest versions.
+                        No package updates were reported at the last check.
                       </p>
                     </div>
                   </div>

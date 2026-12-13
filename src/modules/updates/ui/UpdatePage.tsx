@@ -65,6 +65,8 @@ function updateRunOperationStatus(status: UpdateRunStatus['status']): OperationS
 export default function UpdatePage() {
   const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [snapshotError, setSnapshotError] = useState(false);
+  const [statusError, setStatusError] = useState(false);
   const [checking, setChecking] = useState(false);
   const { toast } = useToast();
 
@@ -74,6 +76,7 @@ export default function UpdatePage() {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [activeRun, setActiveRun] = useState<UpdateRunStatus | null>(null);
   const [runHistory, setRunHistory] = useState<UpdateRunStatus[]>([]);
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [showHistory, setShowHistory] = useState(false);
   const [selectedHistoryRun, setSelectedHistoryRun] = useState<UpdateRunStatus | null>(null);
   const [activeLogDialogOpen, setActiveLogDialogOpen] = useState(false);
@@ -82,6 +85,7 @@ export default function UpdatePage() {
 
   const loadSnapshot = useCallback(
     async (force: boolean = false) => {
+      setChecking(true);
       try {
         const res = await fetch('/api/modules/updates', {
           method: force ? 'POST' : 'GET',
@@ -89,9 +93,18 @@ export default function UpdatePage() {
           headers: force ? { 'Content-Type': 'application/json' } : undefined,
         });
         const data = await res.json();
-        if (data.error) throw new Error(data.error);
+        if (
+          !res.ok ||
+          data?.error ||
+          !Array.isArray(data?.updates) ||
+          !Array.isArray(data.history) ||
+          !data.counts
+        )
+          throw new Error(data?.error || 'Invalid update snapshot');
+        setSnapshotError(false);
         setSnapshot(data);
       } catch (error) {
+        setSnapshotError(true);
         const message = error instanceof Error ? error.message : 'Unknown error';
         toast({
           title: 'Failed to fetch updates',
@@ -114,11 +127,13 @@ export default function UpdatePage() {
   const loadRunHistory = useCallback(async () => {
     try {
       const res = await fetch('/api/modules/updates/run');
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('History unavailable');
       const data = await res.json();
-      if (data.runs) setRunHistory(data.runs);
+      if (!Array.isArray(data?.runs)) throw new Error('Invalid history');
+      setRunHistory(data.runs);
+      setHistoryStatus('ready');
     } catch {
-      /* ignore */
+      setHistoryStatus('error');
     }
   }, []);
 
@@ -126,38 +141,53 @@ export default function UpdatePage() {
     loadRunHistory();
   }, [loadRunHistory]);
 
+  const historyMessage =
+    historyStatus === 'error'
+      ? 'Update history unavailable'
+      : historyStatus === 'loading'
+        ? 'Loading history…'
+        : null;
+
   // Poll active run status
   useEffect(() => {
-    if (!activeRunId || phase === 'idle' || phase === 'confirming') return;
+    if (!activeRunId || phase !== 'running') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
 
     const pollStatus = async () => {
       try {
-        const res = await fetch(`/api/modules/updates/run?runId=${activeRunId}`);
-        if (!res.ok) return;
+        const res = await fetch(
+          `/api/modules/updates/run?runId=${encodeURIComponent(activeRunId)}`,
+          { signal }
+        );
+        if (!res.ok) throw new Error('Run status unavailable');
         const data: UpdateRunStatus = await res.json();
+        if (signal.aborted) return;
+        setStatusError(false);
         setActiveRun(data);
-
-        if (data.status === 'completed') {
-          setPhase('completed');
-          loadSnapshot(true);
-          loadRunHistory();
-        } else if (data.status === 'failed') {
-          setPhase('failed');
-          loadRunHistory();
+        if (data.status !== 'running') {
+          setPhase(data.status === 'completed' ? 'completed' : 'failed');
+          if (data.status === 'completed') void loadSnapshot(true);
+          void loadRunHistory();
+          return;
         }
       } catch {
-        /* ignore polling errors */
+        if (signal.aborted) return;
+        setStatusError(true);
       }
+      timer = setTimeout(pollStatus, 2000);
     };
 
-    pollStatus();
-    const interval = setInterval(pollStatus, 2000);
-    return () => clearInterval(interval);
+    void pollStatus();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [activeRunId, phase, loadSnapshot, loadRunHistory]);
 
   const handleCheckUpdates = () => {
-    setChecking(true);
-    loadSnapshot(true);
+    void loadSnapshot(true);
   };
 
   const openConfirm = (type: UpdateRunType) => {
@@ -166,6 +196,9 @@ export default function UpdatePage() {
   };
 
   const handleTriggerUpdate = async () => {
+    setActiveRun(null);
+    setActiveRunId(null);
+    setStatusError(false);
     setPhase('running');
     try {
       const res = await fetch('/api/modules/updates/run', {
@@ -175,7 +208,7 @@ export default function UpdatePage() {
       });
       const data = await res.json();
 
-      if (data.success && data.runId) {
+      if (res.ok && data.success && data.runId) {
         setActiveRunId(data.runId);
         toast({
           title: 'Update started',
@@ -202,12 +235,12 @@ export default function UpdatePage() {
 
   const handleViewHistoryRun = async (runId: string) => {
     try {
-      const res = await fetch(`/api/modules/updates/run?runId=${runId}`);
-      if (!res.ok) return;
+      const res = await fetch(`/api/modules/updates/run?runId=${encodeURIComponent(runId)}`);
+      if (!res.ok) throw new Error('Run not available');
       const data: UpdateRunStatus = await res.json();
       setSelectedHistoryRun(data);
     } catch {
-      /* ignore */
+      toast({ title: 'Could not load update logs', variant: 'destructive' });
     }
   };
 
@@ -240,9 +273,21 @@ export default function UpdatePage() {
     );
   }
 
-  const counts = snapshot?.counts || { security: 0, regular: 0, optional: 0, language: 0 };
-  const totalUpdates = counts.security + counts.regular + counts.optional + counts.language;
-
+  if (!snapshot) {
+    return (
+      <Card className="p-5 text-center space-y-3">
+        <p role="alert">Updates unavailable</p>
+        <Button onClick={handleCheckUpdates} disabled={checking}>
+          {checking ? 'Checking...' : 'Retry'}
+        </Button>
+      </Card>
+    );
+  }
+  const { counts, updates } = snapshot;
+  const aptUpdates = updates.filter((update) => update.manager === 'apt');
+  const hasOtherManagers = aptUpdates.length !== updates.length;
+  const actionLabel = hasOtherManagers ? 'Update APT packages' : 'Update All';
+  const securityCount = aptUpdates.filter((update) => update.category === 'security').length;
   const isRunning = phase === 'running';
   const currentRunCopy = RUN_COPY[runType];
   const displayedActiveLog =
@@ -251,17 +296,17 @@ export default function UpdatePage() {
       : (activeRun?.logContent ?? '');
 
   return (
-    <div className="space-y-6 container mx-auto py-6 animate-in fade-in duration-500">
+    <div className="space-y-3 lg:space-y-6 container mx-auto lg:py-6 animate-in fade-in duration-500">
       {/* Confirmation Modal */}
       <ConfirmationModal
         isOpen={phase === 'confirming'}
         onConfirm={handleTriggerUpdate}
         onCancel={() => setPhase('idle')}
         title={currentRunCopy.confirmTitle}
-        message={`This will install ${totalUpdates} package update${totalUpdates !== 1 ? 's' : ''} on the system. The process runs in the background and you can monitor its progress in real-time.`}
+        message={`APT will refresh package lists, upgrade eligible packages and remove unused dependencies. The last check found ${aptUpdates.length} APT update${aptUpdates.length === 1 ? '' : 's'}. Other package managers are excluded.`}
         description={
-          runType === 'packages' && counts.security > 0
-            ? `Includes ${counts.security} security update${counts.security !== 1 ? 's' : ''} (recommended)`
+          securityCount
+            ? `Includes ${securityCount} security update${securityCount === 1 ? '' : 's'} (recommended)`
             : undefined
         }
         confirmLabel={currentRunCopy.confirmLabel}
@@ -270,31 +315,31 @@ export default function UpdatePage() {
       />
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card/50 backdrop-blur-sm p-6 rounded-2xl border border-border/50">
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 bg-card/50 backdrop-blur-sm p-3 lg:p-6 rounded-2xl border border-border/50">
         <div className="space-y-1">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-xl">
+            <div className="hidden lg:block p-2.5 bg-primary/10 rounded-xl">
               <Package className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">System Updates</h1>
-              <div className="flex items-center gap-2 mt-1">
+              <h1 className="text-lg lg:text-2xl font-bold tracking-tight">System Updates</h1>
+              <div className="flex items-center flex-wrap gap-2 mt-1 wrap-anywhere">
                 <Badge variant="secondary" className="bg-primary/5 text-primary border-primary/10">
-                  {snapshot?.osName} {snapshot?.osVersion}
+                  {snapshot.osName} {snapshot.osVersion}
                 </Badge>
                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  Last checked: {snapshot ? new Date(snapshot.lastCheck).toLocaleString() : 'Never'}
+                  Last checked: {new Date(snapshot.lastCheck).toLocaleString()}
                 </span>
               </div>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap sm:items-center lg:gap-3">
           <Button
             variant="ghost"
             size="sm"
-            className="gap-2 h-10 px-3 rounded-xl text-muted-foreground hover:text-foreground"
+            className="gap-2 h-11 lg:h-10 px-2 lg:px-3 rounded-xl text-muted-foreground hover:text-foreground"
             aria-expanded={showHistory}
             aria-controls="update-run-history"
             onClick={() => {
@@ -308,19 +353,19 @@ export default function UpdatePage() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 h-10 px-4 rounded-xl hover:bg-primary/5 hover:text-primary transition-all active:scale-95"
+            className="gap-2 h-11 lg:h-10 px-2 lg:px-4 rounded-xl hover:bg-primary/5 hover:text-primary transition-all active:scale-95"
             onClick={handleCheckUpdates}
-            disabled={checking}
+            disabled={checking || isRunning}
           >
             <RefreshCcw className={cn('w-4 h-4', checking && 'animate-spin')} />
             {checking ? 'Checking...' : 'Check for Updates'}
           </Button>
-          {totalUpdates > 0 && (
+          {aptUpdates.length > 0 && (
             <Button
               size="sm"
-              className="gap-2 h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-95"
+              className="col-span-full gap-2 h-11 lg:h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-95"
               onClick={() => openConfirm('packages')}
-              disabled={isRunning}
+              disabled={isRunning || checking || snapshotError}
             >
               {isRunning ? (
                 <>
@@ -330,7 +375,7 @@ export default function UpdatePage() {
               ) : (
                 <>
                   <Download className="w-4 h-4" />
-                  Update All
+                  {actionLabel}
                 </>
               )}
             </Button>
@@ -338,6 +383,16 @@ export default function UpdatePage() {
         </div>
       </div>
 
+      {snapshotError && (
+        <p role="alert" className="text-sm text-warning">
+          Refresh failed. Showing the last check. Check again before installing.
+        </p>
+      )}
+      {statusError && (
+        <p role="status" className="text-sm text-warning">
+          Run status unavailable. Retrying…
+        </p>
+      )}
       {/* Live Progress Panel */}
       {(phase === 'running' || phase === 'completed' || phase === 'failed') && activeRun && (
         <Card
@@ -352,7 +407,7 @@ export default function UpdatePage() {
         >
           <div
             className={cn(
-              'px-6 py-4 flex items-center justify-between',
+              'px-3 lg:px-6 py-4 flex flex-wrap gap-2 items-center justify-between',
               phase === 'running'
                 ? 'bg-primary/5'
                 : phase === 'completed'
@@ -375,7 +430,11 @@ export default function UpdatePage() {
                     ? currentRunCopy.running
                     : phase === 'completed'
                       ? currentRunCopy.completed
-                      : currentRunCopy.failed}
+                      : activeRun.status === 'skipped'
+                        ? 'Update skipped'
+                        : activeRun.status === 'unknown'
+                          ? 'Update status unknown'
+                          : currentRunCopy.failed}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {phase === 'running' ? (
@@ -385,7 +444,8 @@ export default function UpdatePage() {
                     </span>
                   ) : (
                     <span>
-                      Completed in {formatElapsed(activeRun.startedAt, activeRun.finishedAt)}
+                      {activeRun.finishedAt &&
+                        `Duration ${formatElapsed(activeRun.startedAt, activeRun.finishedAt)}`}
                       {activeRun.exitCode !== null && activeRun.exitCode !== 0 && (
                         <span className="ml-2 text-destructive">
                           (exit code {activeRun.exitCode})
@@ -406,7 +466,7 @@ export default function UpdatePage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 px-3 text-xs rounded-lg"
+                  className="h-11 lg:h-8 px-3 text-xs rounded-lg"
                   onClick={handleDismissProgress}
                 >
                   Dismiss
@@ -446,6 +506,7 @@ export default function UpdatePage() {
       {showHistory && (
         <UpdateRunHistoryPanel
           runHistory={runHistory}
+          message={historyMessage}
           selectedRunId={selectedHistoryRun?.runId}
           onViewRun={handleViewHistoryRun}
         />
@@ -454,15 +515,17 @@ export default function UpdatePage() {
       {/* Status Grid */}
       <UpdateStatusGrid
         counts={counts}
-        pendingRestart={snapshot?.pendingRestart}
-        restartRequiredBy={snapshot?.restartRequiredBy}
+        pendingRestart={snapshot.pendingRestart}
+        restartRequiredBy={snapshot.restartRequiredBy}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Available Updates Table */}
         <AvailableUpdatesTable
-          updates={snapshot?.updates}
-          totalUpdates={totalUpdates}
+          updates={updates}
+          actionLabel={aptUpdates.length ? actionLabel : undefined}
+          hasOtherManagers={hasOtherManagers}
+          disabled={checking || snapshotError}
           isRunning={isRunning}
           onUpdateAll={() => openConfirm('packages')}
         />
@@ -530,10 +593,15 @@ export default function UpdatePage() {
                 </div>
                 {runHistory.length > 0 && (
                   <button
-                    className="text-[10px] uppercase font-bold tracking-wider text-primary hover:text-primary/80 transition-colors cursor-pointer"
+                    className="max-lg:min-h-11 text-[10px] uppercase font-bold tracking-wider text-primary hover:text-primary/80 transition-colors cursor-pointer"
                     onClick={() => {
                       setShowHistory(true);
-                      loadRunHistory();
+                      void loadRunHistory();
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById('update-run-history')
+                          ?.scrollIntoView({ block: 'start' })
+                      );
                     }}
                   >
                     View All
@@ -545,17 +613,16 @@ export default function UpdatePage() {
               {runHistory.length === 0 ? (
                 <div className="text-center py-6">
                   <Terminal className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">No runs yet</p>
+                  <p className="text-xs text-muted-foreground">{historyMessage ?? 'No runs yet'}</p>
                 </div>
               ) : (
                 <div className="space-y-2">
                   {runHistory.slice(0, 5).map((run) => (
                     <button
                       key={run.runId}
-                      className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted/30 transition-all text-left cursor-pointer"
+                      className="w-full min-h-11 flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted/30 transition-all text-left cursor-pointer"
                       onClick={() => {
-                        setShowHistory(true);
-                        handleViewHistoryRun(run.runId);
+                        void handleViewHistoryRun(run.runId);
                       }}
                     >
                       {run.status === 'completed' && (

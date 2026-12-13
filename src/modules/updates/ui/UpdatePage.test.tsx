@@ -149,6 +149,19 @@ describe('UpdatePage', () => {
     );
   });
 
+  it('distinguishes unavailable history from an empty history', async () => {
+    vi.mocked(global.fetch).mockImplementation(async (url) =>
+      String(url).endsWith('/run')
+        ? Response.json({}, { status: 500 })
+        : Response.json(mockSnapshot)
+    );
+    await renderPage();
+    expect(screen.getByText('Update history unavailable')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(await screen.findAllByText('Update history unavailable')).toHaveLength(2);
+    expect(screen.queryByText('No update runs recorded yet')).toBeNull();
+  });
+
   it('announces the history panel expanded state', async () => {
     await renderPage();
     const historyButton = screen.getByRole('button', { name: 'History' });
@@ -333,7 +346,7 @@ describe('UpdatePage', () => {
     pendingButtons.forEach((button) => expect(button).toBeDisabled());
   });
 
-  it('renders "System is Secure" when no updates are available', async () => {
+  it('renders "No updates found" when no updates are available', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url === '/api/modules/updates/run') {
         return Promise.resolve({
@@ -355,17 +368,85 @@ describe('UpdatePage', () => {
     await renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText('System is Secure')).toBeDefined();
+      expect(screen.getByText('No updates found')).toBeDefined();
       expect(screen.getByText('No')).toBeDefined(); // Reboot Required
     });
   });
 
-  it('handles fetch errors with a toast', async () => {
+  it('does not offer an APT upgrade when only language updates are available', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      Response.json({
+        ...mockSnapshot,
+        counts: { security: 0, regular: 0, optional: 0, language: 1 },
+        updates: [{ ...mockSnapshot.updates[0], name: 'typescript', manager: 'npm' }],
+      })
+    );
+    await renderPage();
+    expect(screen.getByText('typescript')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /update all|update apt/i })).toBeNull();
+    expect(screen.getByText(/separately/i)).toBeVisible();
+  });
+
+  it.each(['completed', 'failed', 'skipped', 'unknown'])(
+    'stops polling a %s run',
+    async (status) => {
+      vi.useFakeTimers();
+      try {
+        await renderPage();
+        vi.mocked(global.fetch)
+          .mockClear()
+          .mockResolvedValueOnce(Response.json({ success: true, runId: 'run1' }))
+          .mockResolvedValueOnce(
+            Response.json({
+              runId: 'run1',
+              status,
+              pid: 123,
+              startedAt: new Date().toISOString(),
+              exitCode: null,
+            })
+          );
+        fireEvent.click(screen.getAllByRole('button', { name: 'Update All' })[0]);
+        await act(async () => {
+          fireEvent.click(screen.getByText('Confirm'));
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(6000);
+        });
+        const urls = vi.mocked(global.fetch).mock.calls.map(([url]) => String(url));
+        expect(urls.filter((url) => url.includes('?runId='))).toHaveLength(1);
+        expect(urls.filter((url) => url === '/api/modules/updates')).toHaveLength(
+          status === 'completed' ? 1 : 0
+        );
+        expect(screen.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('retains the last successful snapshot and blocks installation until a retry succeeds', async () => {
+    await renderPage();
+    vi.mocked(global.fetch).mockResolvedValueOnce(Response.json({}, { status: 500 }));
+    const check = screen.getByRole('button', { name: 'Check for Updates' });
+    fireEvent.click(check);
+    expect(await screen.findByText(/Refresh failed/)).toBeVisible();
+    expect(screen.getByText('nginx')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Update All' })[0]).toBeDisabled();
+    fireEvent.click(check);
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Update All' })[0]).toBeEnabled()
+    );
+    expect(screen.queryByText(/Refresh failed/)).toBeNull();
+  });
+
+  it('offers retry instead of displaying zero counts when the first check fails', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('Failed to load'));
 
     await renderPage();
 
-    expect(global.fetch).toHaveBeenCalled();
+    expect(screen.getByText('Updates unavailable')).toBeVisible();
+    expect(screen.queryByText('Reboot Required')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
 
   it('does not render ServerMon service controls in system updates', async () => {

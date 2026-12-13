@@ -18,12 +18,14 @@ export function formatElapsed(startedAt: string, finishedAt?: string) {
 
 interface UpdateRunHistoryPanelProps {
   runHistory: UpdateRunStatus[];
+  message: string | null;
   selectedRunId?: string | null;
   onViewRun: (runId: string) => void;
 }
 
 export function UpdateRunHistoryPanel({
   runHistory,
+  message,
   selectedRunId,
   onViewRun,
 }: UpdateRunHistoryPanelProps) {
@@ -33,7 +35,7 @@ export function UpdateRunHistoryPanel({
       data-testid="update-run-history"
       className="animate-in slide-in-from-top-2 duration-300 border-border/50"
     >
-      <CardHeader className="px-6 py-4 border-b border-border/50">
+      <CardHeader className="max-lg:p-3 lg:px-6 lg:py-4 border-b border-border/50">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ScrollText className="w-4 h-4 text-primary" />
@@ -48,15 +50,15 @@ export function UpdateRunHistoryPanel({
         {runHistory.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <Terminal className="w-8 h-8 mb-2 opacity-40" />
-            <p className="text-sm">No update runs recorded yet</p>
+            <p className="text-sm">{message ?? 'No update runs recorded yet'}</p>
           </div>
         ) : (
-          <div className="divide-y divide-border/20 max-h-[300px] overflow-auto">
+          <div className="divide-y divide-border/20 lg:max-h-[300px] lg:overflow-auto">
             {runHistory.map((run) => (
               <button
                 key={run.runId}
                 className={cn(
-                  'w-full flex items-center justify-between px-6 py-3 hover:bg-muted/30 transition-all text-left cursor-pointer',
+                  'w-full flex items-center justify-between gap-2 px-3 lg:px-6 py-3 hover:bg-muted/30 transition-all text-left cursor-pointer',
                   selectedRunId === run.runId && 'bg-primary/5'
                 )}
                 onClick={() => onViewRun(run.runId)}

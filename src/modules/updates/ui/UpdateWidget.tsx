@@ -39,14 +39,18 @@ export default function UpdateWidget() {
 
   if (!snapshot) return null;
 
-  const total = snapshot.counts.security + snapshot.counts.regular + snapshot.counts.language;
+  const total =
+    snapshot.counts.security +
+    snapshot.counts.regular +
+    snapshot.counts.language +
+    snapshot.counts.optional;
   if (total === 0 && !snapshot.pendingRestart) {
     return (
       <div className="flex flex-col items-center justify-center py-6 bg-success/5 border border-success/10 rounded-2xl animate-in fade-in duration-500">
         <div className="p-3 bg-success/10 rounded-full mb-3">
           <Package className="w-6 h-6 text-success opacity-80" />
         </div>
-        <span className="text-sm font-bold text-success tracking-tight">System Secure</span>
+        <span className="text-sm font-bold text-success tracking-tight">No updates found</span>
       </div>
     );
   }
@@ -92,14 +96,14 @@ export default function UpdateWidget() {
           </div>
         )}
 
-        {snapshot.counts.regular > 0 && (total > 0 || snapshot.counts.security > 0) && (
+        {total > snapshot.counts.security && (
           <div className="flex items-center justify-between p-3 rounded-2xl bg-primary/5 border border-primary/10 group hover:bg-primary/10 transition-all cursor-default">
             <div className="flex items-center gap-2.5">
               <Package className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
               <span className="text-xs font-bold text-foreground">Packages</span>
             </div>
             <span className="text-xs font-black text-primary tabular-nums">
-              {snapshot.counts.regular}
+              {total - snapshot.counts.security}
             </span>
           </div>
         )}

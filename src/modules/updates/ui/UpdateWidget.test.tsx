@@ -32,7 +32,7 @@ describe('UpdateWidget', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders "System Secure" when there are no updates and no pending restart', async () => {
+  it('renders "No updates found" when there are no updates and no pending restart', async () => {
     vi.mocked(global.fetch).mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -46,8 +46,19 @@ describe('UpdateWidget', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('System Secure')).toBeDefined();
+      expect(screen.getByText('No updates found')).toBeDefined();
     });
+  });
+
+  it('includes optional updates in the total', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      Response.json({
+        counts: { security: 0, regular: 0, language: 0, optional: 4 },
+        pendingRestart: false,
+      })
+    );
+    render(<UpdateWidget />);
+    expect(await screen.findAllByText('4')).toHaveLength(2);
   });
 
   it('renders updates and restart badges when present', async () => {
@@ -73,7 +84,7 @@ describe('UpdateWidget', () => {
 
     // Packages count
     expect(screen.getByText('Packages')).toBeDefined();
-    expect(screen.getByText('5')).toBeDefined();
+    expect(screen.getByText('6')).toBeDefined();
 
     // Reboot badge
     expect(screen.getByText('Reboot')).toBeDefined();
