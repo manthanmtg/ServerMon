@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   FolderOpen,
   GitBranch,
@@ -49,7 +50,11 @@ import { AppsSummaryCards } from './AppsSummaryCards';
 import { AutomationHealthNotice } from './components/AutoUpdateStatus';
 import { AppsCollectionToolbar, type AppsCollectionView } from './components/AppsCollectionToolbar';
 import { AppCard } from './components/AppCard';
-import { AppWorkspace, type AppWorkspaceTab } from './components/AppWorkspace';
+import {
+  AppWorkspace,
+  readWorkspaceLocation,
+  type AppWorkspaceTab,
+} from './components/AppWorkspace';
 import { filterApps, isWorkerQueueOperation, type AppsCollectionFilter } from './appPresentation';
 
 interface FormState {
@@ -585,10 +590,11 @@ export default function AppsPage() {
   const [collectionQuery, setCollectionQuery] = useState('');
   const [collectionFilter, setCollectionFilter] = useState<AppsCollectionFilter>('all');
   const [collectionView, setCollectionView] = useState<AppsCollectionView>('grid');
-  const [workspaceAppId, setWorkspaceAppId] = useState<string | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<AppWorkspaceTab>('overview');
+  const [{ appId: workspaceAppId, tab: workspaceTab }, setWorkspace] =
+    useState(readWorkspaceLocation);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [appsSettings, setAppsSettings] = useState<AppsSettings | null>(null);
+  const workspaceTrigger = useRef<HTMLButtonElement | null>(null);
   const appsRef = useRef<ManagedAppDTO[]>([]);
   const deployRequestIdsRef = useRef<Set<string>>(new Set());
   const updateRequestIdsRef = useRef<Set<string>>(new Set());
@@ -697,8 +703,35 @@ export default function AppsPage() {
   const workspaceApp = workspaceAppId ? apps.find((app) => app.id === workspaceAppId) : undefined;
 
   useEffect(() => {
-    if (workspaceAppId && !workspaceApp && !snapshotUnavailable) setWorkspaceAppId(null);
-  }, [snapshotUnavailable, workspaceApp, workspaceAppId]);
+    const syncWorkspace = () => {
+      const next = readWorkspaceLocation();
+      if (workspaceAppId !== next.appId) {
+        // Unwind child dialogs first so their focus and scroll locks restore in stack order.
+        flushSync(() => {
+          setRuntimeLogsApp(null);
+          setDeleteCandidate(null);
+          if (workspaceAppId) closeForm();
+          setOperationLogsTarget(null);
+        });
+      }
+      setWorkspace(next);
+    };
+    window.addEventListener('popstate', syncWorkspace);
+    return () => window.removeEventListener('popstate', syncWorkspace);
+  }, [workspaceAppId]);
+
+  useEffect(() => {
+    if (!loading && workspaceAppId && !workspaceApp && !snapshotUnavailable) {
+      clearWorkspaceLocation();
+    }
+    if (!workspaceApp) {
+      // On touch devices the opener may never have received focus, or the editor replaced the drawer.
+      workspaceTrigger.current?.focus({ preventScroll: true });
+      workspaceTrigger.current = null;
+      setRollbackError(null);
+      setOperationLogsTarget((current) => (current?.inline ? null : current));
+    }
+  }, [loading, snapshotUnavailable, workspaceApp, workspaceAppId]);
 
   const operationLogsApp = operationLogsTarget
     ? apps.find((app) => app.id === operationLogsTarget.appId)
@@ -888,9 +921,25 @@ export default function AppsPage() {
   };
 
   const openWorkspace = (appId: string, tab: AppWorkspaceTab = 'overview') => {
-    setWorkspaceAppId(appId);
-    setWorkspaceTab(tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set('app', appId);
+    url.searchParams.set('tab', tab);
+    // Keep a single history entry per workspace so Back always returns to the collection.
+    if (workspaceAppId) {
+      window.history.replaceState({ appsWorkspace: window.history.state?.appsWorkspace }, '', url);
+    } else {
+      window.history.pushState({ appsWorkspace: true }, '', url);
+    }
+    setWorkspace(readWorkspaceLocation());
   };
+
+  function clearWorkspaceLocation() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('app');
+    url.searchParams.delete('tab');
+    window.history.replaceState(null, '', url);
+    setWorkspace(readWorkspaceLocation());
+  }
 
   const submitAppForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1680,7 +1729,10 @@ export default function AppsPage() {
                   )
                 }
                 now={automationHealth ? new Date(automationHealth.serverTime) : new Date()}
-                onOpenWorkspace={(tab) => openWorkspace(app.id, tab)}
+                onOpenWorkspace={(tab, trigger) => {
+                  workspaceTrigger.current = trigger;
+                  openWorkspace(app.id, tab);
+                }}
                 onDeploy={() => void deployApp(app.id)}
                 onUpdate={() => void updateApp(app.id)}
               />
@@ -1712,17 +1764,17 @@ export default function AppsPage() {
         </Card>
       )}
 
-      {workspaceApp && (
+      {workspaceApp && !editingApp && (
         <AppWorkspace
-          key={`${workspaceApp.id}:${workspaceTab}`}
+          key={workspaceApp.id}
           app={workspaceApp}
-          initialTab={workspaceTab}
+          tab={workspaceTab}
+          onTabChange={(tab) => openWorkspace(workspaceApp.id, tab)}
           snapshotUnavailable={snapshotUnavailable}
           automationHealth={automationHealth}
           onClose={() => {
-            setWorkspaceAppId(null);
-            setRollbackError(null);
-            if (showWorkspaceLogs) setOperationLogsTarget(null);
+            if (window.history.state?.appsWorkspace) window.history.back();
+            else clearWorkspaceLocation();
           }}
           onEdit={() => startEditing(workspaceApp)}
           onDelete={() => setDeleteCandidate(workspaceApp)}

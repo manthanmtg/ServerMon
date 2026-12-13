@@ -2,7 +2,7 @@
 
 import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { Button } from './button';
 import { cn } from '@/lib/utils';
 import { useOverlayAccessibility } from './overlay/useOverlayAccessibility';
@@ -16,6 +16,7 @@ export interface DialogProps {
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'fullscreen' | 'viewport';
   dismissible?: boolean;
+  mobileBack?: boolean;
   closeLabel?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
@@ -49,6 +50,7 @@ export function Dialog({
   footer,
   size = 'md',
   dismissible = true,
+  mobileBack,
   closeLabel,
   initialFocusRef,
   className,
@@ -132,11 +134,12 @@ export function Dialog({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-11 w-11 shrink-0"
+              className={cn('h-11 w-11 shrink-0', mobileBack && 'max-lg:order-first')}
               aria-label={resolvedCloseLabel}
               onClick={() => onOpenChange(false)}
             >
-              <X className="h-5 w-5" />
+              {mobileBack && <ArrowLeft aria-hidden="true" className="size-5 lg:hidden" />}
+              <X aria-hidden="true" className={cn('h-5 w-5', mobileBack && 'max-lg:hidden')} />
             </Button>
           )}
         </header>

@@ -1,7 +1,20 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { ExternalLink, Eye, EyeOff, FileText, Pencil, Trash2 } from 'lucide-react';
+import {
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
+  LayoutDashboard,
+  Pencil,
+  Rocket,
+  Settings2,
+  Terminal,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/Drawer';
@@ -14,7 +27,8 @@ export type AppWorkspaceTab = 'overview' | 'deployments' | 'logs' | 'settings';
 
 interface AppWorkspaceProps {
   app: ManagedAppDTO;
-  initialTab: AppWorkspaceTab;
+  tab: AppWorkspaceTab;
+  onTabChange: (tab: AppWorkspaceTab) => void;
   snapshotUnavailable: boolean;
   automationHealth?: AppsAutomationHealth;
   onClose: () => void;
@@ -30,12 +44,21 @@ interface AppWorkspaceProps {
   onOpenOperationLogs?: (operationId: string) => void;
 }
 
-const tabs: Array<{ id: AppWorkspaceTab; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'deployments', label: 'Deployments' },
-  { id: 'logs', label: 'Logs' },
-  { id: 'settings', label: 'Settings' },
+const tabs: Array<{ id: AppWorkspaceTab; label: string; icon: LucideIcon }> = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'deployments', label: 'Deployments', icon: Rocket },
+  { id: 'logs', label: 'Logs', icon: Terminal },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
 ];
+
+export function readWorkspaceLocation() {
+  const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  const tab = tabs.find(({ id }) => id === params.get('tab')) ?? tabs[0];
+  return { appId: params.get('app'), tab: tab.id };
+}
+
+const panelClasses =
+  'space-y-4 max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:wrap-anywhere max-lg:bg-background max-lg:p-4';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -57,7 +80,8 @@ function formatUptime(seconds: number | undefined): string {
 
 export function AppWorkspace({
   app,
-  initialTab,
+  tab,
+  onTabChange,
   snapshotUnavailable,
   automationHealth,
   onClose,
@@ -72,7 +96,6 @@ export function AppWorkspace({
   onOpenDeploymentLogs,
   onOpenOperationLogs,
 }: AppWorkspaceProps) {
-  const [tab, setTab] = useState<AppWorkspaceTab>(initialTab);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const tabsId = useId();
   const runningOperations = app.operations
@@ -82,32 +105,60 @@ export function AppWorkspace({
     runningOperations.find((operation) => !isWorkerQueueOperation(operation)) ??
     runningOperations[0];
 
+  function selectTab(next: AppWorkspaceTab) {
+    if (next !== tab) {
+      if (tab === 'settings') setRevealed(new Set());
+      onTabChange(next);
+    }
+    document.getElementById(`${tabsId}-${next}-tab`)?.focus({ preventScroll: true });
+  }
+
   return (
     <Drawer
+      mobileBack
       open
       onOpenChange={(open) => !open && onClose()}
       title={app.name}
       description={
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-2 max-lg:justify-between">
           <a
             href={getAppPublicUrl(app)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-primary hover:underline max-lg:min-w-0 max-lg:min-h-11 max-lg:text-muted-foreground"
           >
-            {app.domain}
-            <ExternalLink className="h-3.5 w-3.5" />
+            <span className="max-lg:truncate">{app.domain}</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           </a>
-          {snapshotUnavailable && <Badge variant="warning">Last known snapshot</Badge>}
+          {snapshotUnavailable ? (
+            <Badge variant="warning" className="shrink-0">
+              Last known snapshot
+            </Badge>
+          ) : (
+            <Badge
+              className="shrink-0 capitalize lg:hidden"
+              variant={
+                app.status === 'running'
+                  ? 'success'
+                  : app.status === 'failed'
+                    ? 'destructive'
+                    : 'secondary'
+              }
+            >
+              {app.status}
+            </Badge>
+          )}
         </span>
       }
-      className="[&]:w-screen md:[&]:w-[min(92vw,64rem)]"
+      className="max-lg:absolute! max-lg:inset-0 max-lg:w-screen! max-lg:max-w-none! max-lg:border-0 max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)] lg:[&]:w-[min(92vw,64rem)]"
+      headerClassName="max-lg:justify-start max-lg:gap-2 max-lg:px-3! max-lg:pt-[max(0.75rem,env(safe-area-inset-top))] max-lg:pb-0 max-lg:[&>div]:flex-1 max-lg:[&_h2]:truncate max-lg:[&_h2+div]:-mt-2"
+      bodyClassName="max-lg:overflow-hidden max-lg:p-0!"
     >
-      <div className="space-y-5">
+      <div className="max-lg:flex max-lg:h-full max-lg:flex-col lg:space-y-5">
         <div
           role="tablist"
           aria-label={`${app.name} workspace`}
-          className="flex rounded-xl border border-border bg-muted/20 p-1 sm:overflow-x-auto"
+          className="grid shrink-0 grid-cols-[1fr_1.3fr_0.75fr_1fr] border-t border-border bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] max-lg:order-last sm:grid-cols-4 lg:flex lg:overflow-x-auto lg:rounded-xl lg:border lg:bg-muted/20 lg:p-1"
           onKeyDown={(event) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
@@ -119,27 +170,39 @@ export function AppWorkspace({
                   ? tabs.length - 1
                   : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) %
                     tabs.length;
-            const nextTab = tabs[nextIndex];
-            setTab(nextTab.id);
-            if (nextTab.id !== 'settings') setRevealed(new Set());
-            document.getElementById(`${tabsId}-${nextTab.id}-tab`)?.focus();
+            selectTab(tabs[nextIndex].id);
           }}
         >
-          {tabs.map((entry) => (
+          {tabs.map(({ id, label, icon: Icon }) => (
             <button
-              key={entry.id}
-              id={`${tabsId}-${entry.id}-tab`}
+              key={id}
+              id={`${tabsId}-${id}-tab`}
               role="tab"
               type="button"
-              aria-selected={tab === entry.id}
-              aria-controls={`${tabsId}-${entry.id}-panel`}
-              className={`min-h-11 min-w-11 flex-auto wrap-anywhere rounded-lg px-1.5 text-xs font-medium transition-colors sm:flex-none sm:px-3 sm:text-sm ${tab === entry.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-              onClick={() => {
-                setTab(entry.id);
-                if (entry.id !== 'settings') setRevealed(new Set());
-              }}
+              aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              aria-controls={`${tabsId}-${id}-panel`}
+              className={cn(
+                'flex min-h-14 min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted lg:min-h-11 lg:flex-none lg:px-3 lg:text-sm',
+                tab === id
+                  ? 'text-foreground max-lg:font-semibold lg:bg-card lg:shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+              onClick={() => selectTab(id)}
             >
-              {entry.label}
+              <span
+                className={cn(
+                  'rounded-full px-4 py-1 motion-safe:transition-colors lg:hidden',
+                  tab === id && 'bg-primary/20'
+                )}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="size-5"
+                  strokeWidth={tab === id ? 2.25 : 1.75}
+                />
+              </span>
+              {label}
             </button>
           ))}
         </div>
@@ -149,7 +212,7 @@ export function AppWorkspace({
             id={`${tabsId}-overview-panel`}
             role="tabpanel"
             aria-labelledby={`${tabsId}-overview-tab`}
-            className="space-y-4"
+            className={panelClasses}
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <Section title="Current release">
@@ -159,11 +222,14 @@ export function AppWorkspace({
                 </p>
               </Section>
               <Section title="Runtime">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between max-lg:gap-2">
                   <span className="text-sm text-muted-foreground">
                     {app.runtime?.available ? app.runtime.serviceName : 'Runtime unavailable'}
                   </span>
-                  <Badge variant={app.runtime?.available ? 'success' : 'warning'}>
+                  <Badge
+                    className="max-lg:shrink-0"
+                    variant={app.runtime?.available ? 'success' : 'warning'}
+                  >
                     {app.runtime?.available ? (app.runtime.activeState ?? 'active') : 'Unavailable'}
                   </Badge>
                 </div>
@@ -197,8 +263,8 @@ export function AppWorkspace({
               <Section title="Current operation">
                 <button
                   type="button"
-                  className="text-left text-sm font-medium text-primary hover:underline"
-                  onClick={() => setTab('deployments')}
+                  className="text-left text-sm font-medium text-primary hover:underline max-lg:min-h-11"
+                  onClick={() => selectTab('deployments')}
                 >
                   {snapshotUnavailable
                     ? `Last observed: ${activeOperation.step}`
@@ -223,7 +289,7 @@ export function AppWorkspace({
             id={`${tabsId}-deployments-panel`}
             role="tabpanel"
             aria-labelledby={`${tabsId}-deployments-tab`}
-            className="space-y-4"
+            className={panelClasses}
           >
             {rollbackError && (
               <p
@@ -268,7 +334,12 @@ export function AppWorkspace({
         )}
 
         {tab === 'logs' && (
-          <div id={`${tabsId}-logs-panel`} role="tabpanel" aria-labelledby={`${tabsId}-logs-tab`}>
+          <div
+            id={`${tabsId}-logs-panel`}
+            role="tabpanel"
+            className={panelClasses}
+            aria-labelledby={`${tabsId}-logs-tab`}
+          >
             <Section title="Runtime logs">
               <p className="text-sm text-muted-foreground">
                 Open the latest journal entries for this app&apos;s service.
@@ -286,7 +357,7 @@ export function AppWorkspace({
             id={`${tabsId}-settings-panel`}
             role="tabpanel"
             aria-labelledby={`${tabsId}-settings-tab`}
-            className="space-y-4"
+            className={panelClasses}
           >
             <Section title="Runtime settings">
               <dl className="grid gap-3 text-sm sm:grid-cols-2">

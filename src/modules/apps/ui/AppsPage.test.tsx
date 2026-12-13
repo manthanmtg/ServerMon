@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppsPage, {
   countLogicalActiveOperations,
   deriveAppsPageSummary,
@@ -27,6 +27,10 @@ const localApp = {
   releases: [],
   operations: [],
 };
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/apps');
+});
 
 describe('AppsPage', () => {
   it('derives app summary counts and logical active operations without mutation', () => {
@@ -67,6 +71,64 @@ describe('AppsPage', () => {
     expect(screen.queryByText('sk-secret')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show OPENAI_API_KEY' }));
     expect(screen.getByText('sk-secret')).toBeTruthy();
+  });
+
+  it('returns to the filtered list with Back and restores the last workspace tab with Forward', async () => {
+    window.history.replaceState(null, '', '/apps?keep=1#list');
+    global.fetch = vi.fn(async () => Response.json({ apps: [localApp] }));
+    render(<AppsPage />);
+    const search = await screen.findByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'inventory' } });
+    const actions = screen.getByRole('button', { name: 'Actions for Inventory Portal' });
+    fireEvent.click(actions);
+    fireEvent.click(screen.getByRole('button', { name: 'Deployment history' }));
+    expect(window.location.search).toBe('?keep=1&app=app-1&tab=deployments');
+    fireEvent.click(screen.getByRole('tab', { name: 'Logs' }));
+    expect(window.location.search).toBe('?keep=1&app=app-1&tab=logs');
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(actions).toHaveFocus();
+    expect(search).toHaveValue('inventory');
+    expect(window.location.search).toBe('?keep=1');
+    expect(window.location.hash).toBe('#list');
+    window.history.forward();
+    expect(await screen.findByRole('tab', { name: 'Logs', selected: true })).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'View runtime logs' }));
+    expect(await screen.findByRole('dialog', { name: 'Runtime logs' })).toBeVisible();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('searchbox')).toBeVisible();
+    expect(document.body.style.overflow).not.toBe('hidden');
+  });
+
+  it('returns from configuration to the same workspace and restores the card on close', async () => {
+    global.fetch = vi.fn(async () => Response.json({ apps: [localApp] }));
+    render(<AppsPage />);
+    const title = await screen.findByRole('button', { name: 'Open Inventory Portal workspace' });
+    fireEvent.click(title);
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit configuration' }));
+    expect(screen.getByRole('dialog', { name: 'Edit App' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close app form' }));
+    expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close Inventory Portal' }));
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it('opens a deep link after loading and closes it without leaving Apps', async () => {
+    window.history.replaceState(null, '', '/apps?app=app-1&tab=settings&keep=1');
+    global.fetch = vi.fn(async () => Response.json({ apps: [localApp] }));
+    render(<AppsPage />);
+    expect(await screen.findByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Show OPENAI_API_KEY' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(screen.queryByText('sk-secret')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.search).toBe('?keep=1');
   });
 
   it('queues a deployment from the card and keeps the action locked', async () => {

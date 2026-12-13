@@ -12,6 +12,7 @@ import {
   getAppMonogram,
   getAppPublicUrl,
 } from '../appPresentation';
+import type { AppWorkspaceTab } from './AppWorkspace';
 import type { AppsCollectionView } from './AppsCollectionToolbar';
 
 export interface AppCardProps {
@@ -23,7 +24,7 @@ export interface AppCardProps {
   deploying: boolean;
   updating: boolean;
   now: Date;
-  onOpenWorkspace: (tab?: 'overview' | 'deployments' | 'logs' | 'settings') => void;
+  onOpenWorkspace: (tab: AppWorkspaceTab, trigger: HTMLButtonElement | null) => void;
   onDeploy: () => void;
   onUpdate: () => void;
 }
@@ -74,6 +75,7 @@ export function AppCard({
 }: AppCardProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsId = useId();
+  const actionsButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const status = appStatus(app, snapshotUnavailable);
   const activeOperation = app.operations.find((operation) => operation.status === 'running');
@@ -94,6 +96,11 @@ export function AppCard({
       document.removeEventListener('keydown', escape);
     };
   }, [actionsOpen]);
+
+  function openFromActions(tab: 'deployments' | 'logs' | 'settings') {
+    setActionsOpen(false);
+    onOpenWorkspace(tab, actionsButtonRef.current);
+  }
 
   return (
     <Card
@@ -123,9 +130,9 @@ export function AppCard({
                 <h3 className="min-w-0 truncate text-base font-semibold">
                   <button
                     type="button"
-                    className="truncate text-left text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="max-lg:min-h-11 max-lg:max-w-full truncate text-left text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={`Open ${app.name} workspace`}
-                    onClick={() => onOpenWorkspace()}
+                    onClick={(event) => onOpenWorkspace('overview', event.currentTarget)}
                   >
                     {app.name}
                   </button>
@@ -163,8 +170,8 @@ export function AppCard({
         <div className="min-w-0 text-sm">
           <button
             type="button"
-            className="max-w-full text-left text-xs leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => onOpenWorkspace('overview')}
+            className="max-lg:min-h-11 max-w-full text-left text-xs leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={(event) => onOpenWorkspace('overview', event.currentTarget)}
           >
             {automationLabel(app, automationHealth, snapshotUnavailable)}
           </button>
@@ -182,8 +189,8 @@ export function AppCard({
           {(activeOperation || busy) && (
             <button
               type="button"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-warning hover:underline"
-              onClick={() => onOpenWorkspace('deployments')}
+              className="mt-2 max-lg:min-h-11 inline-flex items-center gap-1 text-xs font-medium text-warning hover:underline"
+              onClick={(event) => onOpenWorkspace('deployments', event.currentTarget)}
             >
               <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
               {activeOperation
@@ -212,6 +219,7 @@ export function AppCard({
             type="button"
             size="icon"
             variant="ghost"
+            ref={actionsButtonRef}
             aria-label={`Actions for ${app.name}`}
             aria-expanded={actionsOpen}
             aria-controls={actionsId}
@@ -246,10 +254,7 @@ export function AppCard({
                 size="sm"
                 variant="ghost"
                 className="justify-start"
-                onClick={() => {
-                  setActionsOpen(false);
-                  onOpenWorkspace('deployments');
-                }}
+                onClick={() => openFromActions('deployments')}
               >
                 Deployment history
               </Button>
@@ -258,10 +263,7 @@ export function AppCard({
                 size="sm"
                 variant="ghost"
                 className="justify-start"
-                onClick={() => {
-                  setActionsOpen(false);
-                  onOpenWorkspace('logs');
-                }}
+                onClick={() => openFromActions('logs')}
               >
                 Runtime logs
               </Button>
@@ -270,10 +272,7 @@ export function AppCard({
                 size="sm"
                 variant="ghost"
                 className="justify-start"
-                onClick={() => {
-                  setActionsOpen(false);
-                  onOpenWorkspace('settings');
-                }}
+                onClick={() => openFromActions('settings')}
               >
                 Settings
               </Button>

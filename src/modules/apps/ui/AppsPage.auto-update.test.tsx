@@ -29,7 +29,10 @@ const health = {
   scheduler: { status: 'healthy', lastSuccessfulScanAt: '2026-09-06T12:00:00Z' },
 };
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  window.history.replaceState(null, '', '/apps');
+});
 
 describe('Apps automatic status refresh', () => {
   it('shows detailed automatic status inside the app workspace', async () => {

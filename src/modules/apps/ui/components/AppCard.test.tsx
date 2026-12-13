@@ -53,7 +53,8 @@ describe('AppCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Solar Stats' }));
     fireEvent.click(screen.getByRole('button', { name: 'Check & deploy' }));
     expect(onUpdate).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Solar Stats workspace' }));
-    expect(onOpenWorkspace).toHaveBeenCalledWith();
+    const title = screen.getByRole('button', { name: 'Open Solar Stats workspace' });
+    fireEvent.click(title);
+    expect(onOpenWorkspace).toHaveBeenCalledWith('overview', title);
   });
 });

@@ -13,6 +13,7 @@ interface DrawerProps {
   footer?: ReactNode;
   side?: 'left' | 'right';
   dismissible?: boolean;
+  mobileBack?: boolean;
   className?: string;
   bodyClassName?: string;
   headerClassName?: string;
@@ -28,6 +29,7 @@ export function Drawer({
   footer,
   side = 'right',
   dismissible = true,
+  mobileBack,
   className,
   bodyClassName,
   headerClassName,
@@ -41,6 +43,7 @@ export function Drawer({
       description={description}
       footer={footer}
       dismissible={dismissible}
+      mobileBack={mobileBack}
       size={fillViewport ? 'viewport' : 'fullscreen'}
       bodyClassName={bodyClassName}
       headerClassName={headerClassName}
