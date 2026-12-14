@@ -1,10 +1,47 @@
 import { NextResponse } from 'next/server';
 import si from 'systeminformation';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 const log = createLogger('api:processes');
+
+const PROCESS_SORT_FIELDS = [
+  'pid',
+  'parentPid',
+  'name',
+  'command',
+  'path',
+  'user',
+  'state',
+  'cpu',
+  'mem',
+  'memRss',
+  'started',
+  'priority',
+] as const;
+
+type ProcessSortField = (typeof PROCESS_SORT_FIELDS)[number];
+
+const killProcessSchema = z.object({
+  pid: z.number().int().positive(),
+  signal: z.string().optional(),
+});
+
+function parseSortField(raw: string | null): ProcessSortField {
+  if (raw && (PROCESS_SORT_FIELDS as readonly string[]).includes(raw)) {
+    return raw as ProcessSortField;
+  }
+  return 'cpu';
+}
+
+function parseLimit(raw: string | null): number {
+  if (!raw) return 50;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1) return 50;
+  return Math.min(Math.floor(parsed), 200);
+}
 
 export async function GET(request: Request) {
   const session = await getSession();
@@ -13,9 +50,9 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const limitParam = Math.min(Number(searchParams.get('limit') || '50'), 200);
-  const sortBy = searchParams.get('sort') || 'cpu';
-  const search = searchParams.get('search') || '';
+  const limitParam = parseLimit(searchParams.get('limit'));
+  const sortKey = parseSortField(searchParams.get('sort'));
+  const search = (searchParams.get('search') || '').slice(0, 200);
 
   try {
     const [procs, cpuInfo, memInfo] = await Promise.all([
@@ -50,7 +87,6 @@ export async function GET(request: Request) {
       );
     }
 
-    const sortKey = sortBy as keyof (typeof list)[0];
     list.sort((a, b) => {
       const aVal = a[sortKey];
       const bVal = b[sortKey];
@@ -85,11 +121,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { pid, signal } = await request.json();
-    if (!pid || typeof pid !== 'number') {
-      return NextResponse.json({ error: 'Valid PID required' }, { status: 400 });
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
 
+    const parsed = killProcessSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Valid positive integer PID required' }, { status: 400 });
+    }
+
+    const { pid, signal } = parsed.data;
     const sig = signal === 'SIGKILL' ? 'SIGKILL' : 'SIGTERM';
     process.kill(pid, sig);
 
