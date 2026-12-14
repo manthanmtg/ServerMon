@@ -1,12 +1,14 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetSession, mockGetSnapshot, mockAddEnvVar, mockDeleteEnvVar } = vi.hoisted(() => ({
-  mockGetSession: vi.fn(),
-  mockGetSnapshot: vi.fn(),
-  mockAddEnvVar: vi.fn(),
-  mockDeleteEnvVar: vi.fn(),
-}));
+const { mockGetSession, mockGetSnapshot, mockAddEnvVar, mockDeleteEnvVar, mockLogError } =
+  vi.hoisted(() => ({
+    mockGetSession: vi.fn(),
+    mockGetSnapshot: vi.fn(),
+    mockAddEnvVar: vi.fn(),
+    mockDeleteEnvVar: vi.fn(),
+    mockLogError: vi.fn(),
+  }));
 
 vi.mock('@/lib/session', () => ({
   getSession: mockGetSession,
@@ -21,7 +23,7 @@ vi.mock('@/lib/env-vars/service', () => ({
 }));
 
 vi.mock('@/lib/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: mockLogError, debug: vi.fn() }),
 }));
 
 import { DELETE, GET, POST } from './route';
@@ -92,5 +94,19 @@ describe('/api/modules/env-vars', () => {
       key: 'OPENAI_API_KEY',
       scope: 'user',
     });
+  });
+  it.each([
+    ['add', POST, mockAddEnvVar],
+    ['delete', DELETE, mockDeleteEnvVar],
+  ] as const)('does not expose sensitive %s errors', async (action, handler, mutation) => {
+    mutation.mockRejectedValueOnce(new Error('command failed with secret-value'));
+
+    const response = await handler(
+      request({ key: 'API_KEY', value: 'secret-value', scope: 'user' })
+    );
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: `Failed to ${action} environment variable` });
+    expect(mockLogError).toHaveBeenCalledWith(`Failed to ${action} environment variable`);
   });
 });

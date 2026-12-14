@@ -65,13 +65,13 @@
       "enabled": true,
       "autonomousSafe": true,
       "weight": 0.4,
-      "totalSelected": 55,
+      "totalSelected": 56,
       "totalCompleted": 15,
-      "totalNoop": 39,
+      "totalNoop": 40,
       "totalFailed": 1,
-      "lastOutcome": "selected",
-      "lastSelectedAt": "2026-12-12T11:04:04.497Z",
-      "lastCompletedAt": "2026-11-21T13:58:38.732Z",
+      "lastOutcome": "noop",
+      "lastSelectedAt": "2026-12-14T20:20:38.407Z",
+      "lastCompletedAt": "2026-12-14T20:33:40.570Z",
       "updatedAt": "2026-05-24T17:43:23.199Z"
     },
     "cli_beautifier.md": {
@@ -257,12 +257,12 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 39,
-      "totalCompleted": 37,
+      "totalSelected": 40,
+      "totalCompleted": 38,
       "totalNoop": 0,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-14T13:00:37.029Z",
-      "lastCompletedAt": "2026-12-14T13:09:13.621Z",
+      "lastSelectedAt": "2026-12-14T20:33:40.570Z",
+      "lastCompletedAt": "2026-12-14T20:40:23.419Z",
       "lastOutcome": "completed",
       "updatedAt": "2026-12-14T13:09:13.621Z"
     },
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-14T11:02:00.000Z"
     }
   },
-  "updatedAt": "2026-12-14T19:49:05.309Z",
+  "updatedAt": "2026-12-14T20:40:23.419Z",
   "stats": {}
 }
