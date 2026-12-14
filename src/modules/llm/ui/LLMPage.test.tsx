@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { forgetChatSessions } from './chatSession';
 import LLMPage from './LLMPage';
 
@@ -14,19 +14,25 @@ beforeEach(() => {
   history.replaceState(null, '', '/llm?view=Playground&keep=1');
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      Response.json({
-        userId: 'user',
-        role: 'operator',
-        instances: [
-          { _id: 'host', name: 'Local', models: [{ name: 'demo', capabilities: ['completion'] }] },
-        ],
-        active: {},
-        endpoints: [],
-        jobs: [],
-        events: [],
-        servers: [],
-      })
+    vi.fn(async (_url: string, init: RequestInit) =>
+      init.method === 'POST'
+        ? Response.json({ run: null, running: false, history: [], error: '' })
+        : Response.json({
+            userId: 'user',
+            role: 'operator',
+            instances: [
+              {
+                _id: 'host',
+                name: 'Local',
+                models: [{ name: 'demo', capabilities: ['completion'] }],
+              },
+            ],
+            active: {},
+            endpoints: [],
+            jobs: [],
+            events: [],
+            servers: [],
+          })
     )
   );
 });
@@ -46,7 +52,7 @@ it('keeps the mobile composer outside the transcript and allows multiline input'
   expect(message).toHaveValue('Write a JSON example');
   expect(message).toHaveFocus();
   expect(fireEvent.keyDown(message, { key: 'Enter' })).toBe(true);
-  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
 });
 
 it('keeps unrelated search parameters and restores chat on history navigation', async () => {
@@ -61,31 +67,48 @@ it('keeps unrelated search parameters and restores chat on history navigation', 
   expect(await screen.findAllByRole('textbox', { name: 'Message' })).toHaveLength(1);
 });
 
-it('keeps one request alive across tab changes and a full LLM page remount', async () => {
+it('recovers a dropped acknowledgement and restores the same chat after a reload', async () => {
   const original = window.fetch;
-  let finish!: (r: Response) => void;
-  const pending = new Promise<Response>((resolve) => {
-    finish = resolve;
+  let submissions = 0,
+    complete = false;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!init.method) return original(url, init);
+    const { action } = JSON.parse(String(init.body));
+    if (action === 'chat') {
+      submissions++;
+      throw new TypeError('Load failed');
+    }
+    if (!submissions) return original(url, init);
+    return Response.json({
+      run: 'run',
+      running: !complete,
+      error: '',
+      history: [{ role: 'user', content: 'hello' }],
+      answer: {
+        role: 'assistant',
+        partial: !complete,
+        content: complete ? 'Finished in background' : 'Partial reply',
+      },
+    });
   });
-  const post = vi.fn((_init: RequestInit) => pending);
-  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
-    init.method === 'POST' ? post(init) : original(url, init)
-  );
   const view = render(<LLMPage />);
   fireEvent.change(await screen.findByRole('textbox', { name: 'Message' }), {
     target: { value: 'hello' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Instances' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+  const send = screen.getByRole('button', { name: 'Send' });
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.click(send);
+  expect(await screen.findByText('Partial reply', {}, { timeout: 3000 })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
   view.unmount();
-  expect(post.mock.calls[0][0].signal?.aborted).toBe(false);
-  finish(
-    new Response(JSON.stringify({ message: { content: 'Finished in background' }, done: true }))
-  );
+  forgetChatSessions();
+  complete = true;
   render(<LLMPage />);
   expect(await screen.findByText('Finished in background')).toBeVisible();
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(localStorage.setItem).not.toHaveBeenCalled();
+  expect(screen.getByText('hello')).toBeVisible();
+  expect(submissions).toBe(1);
+  expect(localStorage.setItem).not.toHaveBeenCalledWith(
+    'servermon:llm:user:hostdemo',
+    expect.anything()
+  );
 });

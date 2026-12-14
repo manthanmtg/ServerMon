@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Conversation } from './playground';
 import connectDB from '@/lib/db';
 import {
   getFleetLogRetentionDays,
@@ -10,6 +11,7 @@ import type { Instance, Endpoint, Key, Event, Job, Suite } from './contract';
 type Expiry = { expiresAt: Date };
 async function open() {
   const db = (await connectDB()).connection.db!;
+  const conversations = db.collection<Conversation>('llmConversations');
   const presets = db.collection<Suite>('llmSuites');
   const instances = db.collection<Instance>('llmInstances');
   const endpoints = db.collection<Endpoint>('llmEndpoints');
@@ -32,7 +34,7 @@ async function open() {
       c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     ),
   ]);
-  return { instances, endpoints, keys, jobs, events, counters, presets };
+  return { conversations, instances, endpoints, keys, jobs, events, counters, presets };
 }
 let connection: ReturnType<typeof open> | undefined;
 export function store() {

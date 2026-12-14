@@ -100,7 +100,14 @@ export default function LLMPage() {
         warn('');
       }
     } catch (e) {
-      if (n === seq.current) warn(e instanceof Error ? e.message : 'Connection lost');
+      if (n === seq.current)
+        warn(
+          e instanceof TypeError
+            ? 'Dashboard connection interrupted. Retrying…'
+            : e instanceof Error
+              ? e.message
+              : 'Connection lost'
+        );
     }
   }, [page, tab]);
   useEffect(() => {

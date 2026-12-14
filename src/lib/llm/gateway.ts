@@ -102,7 +102,11 @@ function outputStream(
         () => {
           if (!closed) {
             closed = true;
-            c.error(new Error('Generation stopped'));
+            c.error(
+              signal.reason?.name === 'TimeoutError'
+                ? new Fault('Generation reached the configured time limit.', 504)
+                : new Fault('Generation stopped.', 499)
+            );
             void source.return(undefined).catch(() => {});
           }
         },

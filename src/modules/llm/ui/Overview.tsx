@@ -554,7 +554,8 @@ location / { return 404; }`}
         <Panel title="Privacy and access">
           <p>
             Signed in as {d.user} · {d.role}. Request logs retain metadata for {d.retention} days.
-            Playground history stays in memory unless you opt into browser storage.
+            Playground saves encrypted chat text on the server until you clear it. Browser copies
+            are optional.
           </p>
           <p>
             Use SERVERMON_LLM_USERS and SERVERMON_LLM_OPERATORS to grant access by user ID. Other

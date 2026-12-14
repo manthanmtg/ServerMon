@@ -21,6 +21,7 @@ import {
   tag,
 } from './contract';
 import { issueKey } from './policy';
+import { chatControl, startChat } from './playground';
 import { inference } from './gateway';
 import { active } from './queue';
 import { provider } from './provider';
@@ -44,6 +45,7 @@ const actions = z.enum([
   'rotate',
   'revoke',
   'probe',
+  'chatControl',
   'chat',
   'explain',
 ]);
@@ -172,6 +174,7 @@ async function browserInference(
     .object({
       instanceId: z.uuid().optional(),
       model: tag.optional(),
+      previous: z.uuid().nullable().optional(),
       body: z.record(z.string(), z.unknown()).optional(),
       kind: z
         .enum(['Explain logs', 'Summarize alerts', 'Health report', 'Troubleshoot'])
@@ -252,6 +255,21 @@ async function browserInference(
         { role: 'user', content: d.kind + '\n' + evidence },
       ],
     });
+  }
+  if (d.previous !== undefined) {
+    if (id && (d.model !== e.model || d.instanceId !== i._id))
+      throw new Fault('Endpoint changed. Refresh and choose the model again.', 409);
+    return json(
+      await startChat(
+        v.userId,
+        v.user,
+        i,
+        e,
+        body,
+        d.previous,
+        action === 'explain' ? d.kind : undefined
+      )
+    );
   }
   return inference(i, e, body, false, req.signal, v.user, randomUUID(), true);
 }
@@ -425,6 +443,7 @@ export async function management(req: Request) {
     )
       throw new Fault('Same-origin request required', 403);
     const c = command.parse(await readJson(req));
+    if (c.action === 'chatControl') return json(await chatControl(v.userId, v.role, c.data));
     const audit = { action: c.action, detail: c.id, actor: v.user };
     if (['register', 'endpoint', 'job'].includes(c.action)) {
       const obj = z

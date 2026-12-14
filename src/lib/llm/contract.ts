@@ -162,6 +162,22 @@ export type Stats = {
   duration?: number;
   wait?: number;
 };
+export type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+  images?: string[];
+  thinking?: string;
+  tools?: unknown[];
+  metrics?: Stats;
+  partial?: boolean;
+};
+export type ChatSnapshot = {
+  run: string | null;
+  running: boolean;
+  history?: ChatMessage[];
+  answer?: ChatMessage;
+  error: string;
+};
 export type Result = Stats & {
   at: number;
   error?: string;

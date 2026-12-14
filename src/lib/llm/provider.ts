@@ -116,6 +116,7 @@ export function provider(target: Target): InferenceProvider {
   };
 }
 export type Frame = {
+  servermon?: Stats;
   error?: string;
   done?: boolean;
   done_reason?: string;

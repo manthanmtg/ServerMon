@@ -16,29 +16,10 @@ import {
   Select,
   download,
   num,
-  send,
   useLLM,
 } from './shared';
 
 import { chatSession, lastTarget, selectTarget, type Message } from './chatSession';
-type StreamLine = {
-  message?: { content?: string; thinking?: string; tool_calls?: unknown[] };
-  done?: boolean;
-  servermon?: Stats;
-};
-async function consume(r: Response, onLine: (line: StreamLine) => void) {
-  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    const lines = buffer.split('\n');
-    buffer = lines.pop()!;
-    for (const line of lines) if (line.trim()) onLine(JSON.parse(line));
-  }
-  if (buffer.trim()) onLine(JSON.parse(buffer));
-}
 function Metrics({ v }: { v: Stats }) {
   return (
     <small>
@@ -92,9 +73,23 @@ export function Playground() {
   const e = d.endpoints.find((e) => e._id === current?.endpoint);
   const model = i?.models.find((m) => m.name === current?.model);
   const session = chatSession(d.userId, key ?? '');
-  const { messages, prompt, system, tools, structured, image, params, error, retain, controller } =
-    useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
-  const running = !!controller;
+  const {
+    messages,
+    prompt,
+    system,
+    tools,
+    structured,
+    image,
+    params,
+    error,
+    retain,
+    running,
+    busy,
+    reconnecting,
+  } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  useEffect(() => {
+    if (key && d.role !== 'viewer') return session.connect();
+  }, [session, key, d.role]);
   const write = (prompt: string) => session.update({ prompt });
   const attach = (image: string) => session.update({ image });
   const thread = useRef<HTMLDivElement>(null);
@@ -106,7 +101,6 @@ export function Playground() {
   useEffect(() => {
     if (key) selectTarget(d.userId, key);
     follow.current = true;
-    setAway(false);
   }, [d.userId, key]);
   function latest() {
     const el = thread.current;
@@ -115,7 +109,8 @@ export function Playground() {
     setAway(false);
   }
   useEffect(() => {
-    if (follow.current && messages.length) latest();
+    const el = thread.current;
+    if (el && follow.current && messages.length) el.scrollTop = el.scrollHeight;
   }, [messages]);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -141,24 +136,15 @@ export function Playground() {
   function clear() {
     latest();
     showOptions(false);
-    session.reset();
-    session.remember(false);
+    void session.control('clear');
   }
   async function ask(text: string, history: Message[], kind?: string, attachment = image) {
-    if (!current || !text.trim() || running) return;
+    if (!current || !text.trim() || running || busy) return;
+    setAway(false);
     const turns = [
       ...history,
       { role: 'user' as const, content: text, images: attachment ? [attachment] : undefined },
     ];
-    const answer: Message = { role: 'assistant', content: '', partial: true };
-    const ctrl = new AbortController();
-    session.update({
-      controller: ctrl,
-      error: '',
-      prompt: '',
-      image: '',
-      messages: [...turns, answer],
-    });
     follow.current = true;
     try {
       const body = {
@@ -173,45 +159,19 @@ export function Playground() {
         num_ctx: params.context,
         max_tokens: params.output,
       };
-      const r = await send(
+      await session.start(
         kind ? 'explain' : 'chat',
         { model: current.model, instanceId: current.instanceId, kind, body },
-        current.endpoint || undefined,
-        ctrl.signal
+        current.endpoint,
+        turns
       );
-      if (!r.ok) throw new Error((await r.json()).error);
-      await consume(r, (line) => {
-        if (session.snapshot().controller !== ctrl) return;
-        const m = line.message;
-        answer.content += m?.content ?? '';
-        if (m?.thinking) answer.thinking = (answer.thinking ?? '') + m.thinking;
-        if (m?.tool_calls) answer.tools = [...(answer.tools ?? []), ...m.tool_calls];
-        if (line.done) {
-          answer.metrics = line.servermon;
-          answer.partial = false;
-        }
-        session.update({ messages: [...turns, { ...answer }] });
-      });
-      if (answer.partial) throw new Error('Stream ended before completion');
     } catch (err) {
-      if (session.snapshot().controller === ctrl)
-        session.update({
-          error: ctrl.signal.aborted
-            ? 'Generation stopped.'
-            : err instanceof Error
-              ? err.message
-              : 'Disconnected',
-        });
-    } finally {
-      if (session.snapshot().controller === ctrl) {
-        session.update({ controller: null, messages: [...turns, { ...answer }] });
-        if (session.snapshot().retain) session.remember(true);
-      }
+      session.update({ error: err instanceof Error ? err.message : 'Invalid generation settings' });
     }
   }
   if (d.role === 'viewer')
     return <Empty title="Inference access required">Ask an administrator to grant access.</Empty>;
-  if (!hasChoices)
+  if (!hasChoices && !messages.length && !running)
     return (
       <Empty title={target.kind ? 'Choose a chat endpoint first' : 'No chat models available'}>
         <Button onClick={() => go(target.kind ? 'Endpoints' : 'Models')}>
@@ -237,6 +197,7 @@ export function Playground() {
       </Button>
       <Button
         variant="ghost"
+        disabled={busy}
         size="sm"
         onClick={() => {
           if (
@@ -255,6 +216,10 @@ export function Playground() {
   );
   const controls = (
     <div className="ll-stack">
+      <p>
+        ServerMon saves encrypted conversation text until you clear it. Attachments and system
+        prompts stay out of saved history.
+      </p>
       <Field name="System prompt">
         <textarea value={system} onChange={(ev) => session.update({ system: ev.target.value })} />
       </Field>
@@ -294,7 +259,7 @@ export function Playground() {
             session.remember(ev.target.checked);
           }}
         />
-        Remember this conversation in this browser until cleared (text only)
+        Keep an additional text copy in this browser
       </label>
     </div>
   );
@@ -323,14 +288,27 @@ export function Playground() {
     >
       <fieldset className="ll-stack" disabled={!mobile && running}>
         <Select
-          disabled={running}
+          disabled={running || busy}
           label="Chat target"
           value={key ?? ''}
           items={[
             ...(!current ? [[key ?? '', 'Target unavailable'] as [string, string]] : []),
             ...choices.map((c): [string, string] => [c.key, c.label]),
           ]}
-          onChange={choose}
+          onChange={(value) => {
+            const choice = choices.find((c) => c.key === value);
+            if (!choice) return;
+            const url = new URL(location.href);
+            for (const name of ['instance', 'model', 'endpoint']) url.searchParams.delete(name);
+            if (choice.endpoint) url.searchParams.set('endpoint', choice.endpoint);
+            else {
+              url.searchParams.set('instance', choice.instanceId);
+              url.searchParams.set('model', choice.model);
+            }
+            window.history.replaceState(null, '', url);
+            setAway(false);
+            choose(value);
+          }}
         />
         {mobile ? (
           options && (
@@ -376,7 +354,7 @@ export function Playground() {
               . No commands run.
             </p>
             <Button
-              disabled={!current || running}
+              disabled={!current || running || busy}
               onClick={() => ask(target.kind!, [], target.kind)}
             >
               Analyze evidence
@@ -387,7 +365,7 @@ export function Playground() {
           <div className="ll-starters text-center py-10">
             <Orbit className="ll-ink mx-auto mb-3" size={36} />
             <h2>{model?.name}</h2>
-            {!mobile && <p>Ask a question or try a starter prompt.</p>}
+            <small>ServerMon saves encrypted chat text until you clear it.</small>
             <div className="ll-actions justify-center mt-5">
               {['Explain a load average', 'Write a JSON example', 'Compare TCP and UDP'].map(
                 (t) => (
@@ -447,7 +425,7 @@ export function Playground() {
             {m.metrics && <Metrics v={m.metrics} />}
             <div className="ll-actions mt-2">
               <Copy text={m.content} />
-              {!running && m.role === 'user' && (
+              {!running && !busy && m.role === 'user' && (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -469,7 +447,13 @@ export function Playground() {
           Jump to latest
         </Button>
       )}
-      {error && <div role="alert">{error}</div>}
+      {reconnecting ? (
+        <div role="status">Reconnecting to Playground…</div>
+      ) : busy ? (
+        <div role="status">{error || 'Syncing conversation…'}</div>
+      ) : (
+        error && <div role="alert">{error}</div>
+      )}
       <form
         className="ll-stack ll-composer"
         onSubmit={(ev) => {
@@ -517,7 +501,7 @@ export function Playground() {
                 <X className="lg:hidden" size={16} />
               </Button>
             )}
-            {!running && messages.length >= 2 && (
+            {!running && !busy && messages.length >= 2 && (
               <Button
                 type="button"
                 variant="outline"
@@ -539,15 +523,16 @@ export function Playground() {
             <Button
               type="button"
               variant="destructive"
+              disabled={busy}
               onClick={() => {
-                if (!mobile || confirm('Stop generation?')) controller?.abort();
+                if (!mobile || confirm('Stop generation?')) void session.control('stop');
               }}
             >
               <Square size={14} />
               <span className="max-lg:sr-only">Stop</span>
             </Button>
           ) : (
-            <Button disabled={!current || !prompt.trim()}>
+            <Button disabled={busy || !current || !prompt.trim()}>
               <ArrowUp size={16} />
               <span className="max-lg:sr-only">Send</span>
             </Button>
