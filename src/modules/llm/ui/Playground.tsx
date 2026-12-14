@@ -204,6 +204,16 @@ export function Playground() {
     output: e?.output ?? i?.output,
     ...params,
   };
+  const contextLimit = settings.context ?? model?.configured ?? model?.context;
+  const contextUsed = metrics?.prompt != null ? metrics.prompt + (metrics.tokens ?? 0) : undefined;
+  const contextRemaining =
+    contextLimit != null && contextUsed != null
+      ? Math.max(0, contextLimit - contextUsed)
+      : undefined;
+  const contextPercent =
+    contextLimit != null && contextLimit > 0 && contextUsed != null
+      ? Math.min(100, Math.round((contextUsed / contextLimit) * 100))
+      : undefined;
   const actions = (
     <div className="ll-actions">
       <Button
@@ -577,6 +587,13 @@ export function Playground() {
         {elapsed !== undefined && <span>{elapsed}s elapsed</span>}
         {!running && metrics?.speed != null && <span>{num(metrics.speed)} tok/s</span>}
         {!running && metrics?.tokens != null && <span>{num(metrics.tokens)} tokens</span>}
+        {!running && contextUsed != null && (
+          <span>
+            {contextLimit != null
+              ? `Context ${contextUsed.toLocaleString()} / ${contextLimit.toLocaleString()} (${contextPercent}% · ${contextRemaining?.toLocaleString()} left)`
+              : `Context ${contextUsed.toLocaleString()} used`}
+          </span>
+        )}
         {running && <span>Speed available when complete</span>}
       </div>
     </Panel>

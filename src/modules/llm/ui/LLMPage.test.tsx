@@ -173,3 +173,42 @@ it('shows model management actions directly in the Models tab and disables cance
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   expect(await screen.findByRole('button', { name: 'Confirm delete' })).toBeVisible();
 });
+
+it('shows context used and remaining in the Playground footer', async () => {
+  const original = window.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      return Response.json({
+        run: 'run-ctx',
+        running: false,
+        error: '',
+        history: [{ role: 'user', content: 'hi' }],
+        answer: {
+          role: 'assistant',
+          content: 'Hello!',
+          metrics: { prompt: 1200, tokens: 300, speed: 25 },
+        },
+      });
+    }
+    return Response.json({
+      userId: 'user',
+      role: 'operator',
+      instances: [
+        {
+          _id: 'host',
+          name: 'Local',
+          context: 32000,
+          models: [{ name: 'demo', capabilities: ['completion'] }],
+        },
+      ],
+      active: {},
+      endpoints: [],
+      jobs: [],
+      events: [],
+      servers: [],
+    });
+  });
+  expect(original).toBeDefined();
+  render(<LLMPage />);
+  expect(await screen.findByText(/Context 1,500 \/ 32,000 \(5% · 30,500 left\)/)).toBeVisible();
+});
