@@ -1,5 +1,6 @@
 'use client';
 
+import { motion, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, LoaderCircle, LockKeyhole, Shield, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,13 +8,16 @@ import { cn } from '@/lib/utils';
 import type { FirewallSnapshot } from '../types';
 import { useSharedJsonPollingQuery } from '@/lib/polling/useSharedJsonPollingQuery';
 
-function scoreColor(score: number): string {
-  if (score >= 85) return 'text-success';
-  if (score >= 65) return 'text-warning';
-  return 'text-destructive';
+const MotionCard = motion.create(Card);
+
+function scoreToneClasses(score: number): string {
+  if (score >= 85) return 'text-success border-success/30 bg-success/10';
+  if (score >= 65) return 'text-warning border-warning/30 bg-warning/10';
+  return 'text-destructive border-destructive/30 bg-destructive/10';
 }
 
 export default function FirewallWidget() {
+  const reducedMotion = useReducedMotion() ?? false;
   const { data: snapshot, loading: initialLoad } = useSharedJsonPollingQuery<FirewallSnapshot>({
     key: 'firewall:rules',
     url: '/api/modules/firewall',
@@ -23,7 +27,7 @@ export default function FirewallWidget() {
 
   if (initialLoad && !snapshot) {
     return (
-      <Card className="border-border/60">
+      <Card className="border-border/70 bg-card/85">
         <CardContent
           role="status"
           aria-label="Loading firewall summary"
@@ -38,11 +42,19 @@ export default function FirewallWidget() {
   const score = snapshot?.summary.healthScore ?? 0;
 
   return (
-    <Card className="border-border/60">
+    <MotionCard
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: 'easeOut' }}
+      whileHover={reducedMotion ? undefined : { scale: 1.01 }}
+      whileTap={reducedMotion ? undefined : { scale: 0.99 }}
+      tabIndex={0}
+      className="overflow-hidden border-border/70 bg-card/85 shadow-sm shadow-black/10 backdrop-blur-sm transition-colors duration-200 hover:border-primary/40 hover:shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-primary" />
+            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
             Firewall
           </CardTitle>
           <Badge variant={snapshot?.enabled ? 'success' : 'warning'} className="text-[10px]">
@@ -54,32 +66,34 @@ export default function FirewallWidget() {
         <div className="flex items-center gap-4">
           <div
             className={cn(
-              'flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border bg-muted/30 text-xl font-bold',
-              scoreColor(score)
+              'flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border text-xl font-bold tabular-nums transition-colors duration-300',
+              scoreToneClasses(score)
             )}
             aria-label={`Firewall health score ${score}`}
           >
             {score}
           </div>
-          <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2 text-xs">
+          <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
             <div className="flex items-center gap-1.5">
-              <LockKeyhole className="h-3 w-3 text-primary" />
+              <LockKeyhole className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
               <span className="text-muted-foreground">Default In</span>
               <span className="ml-auto font-semibold capitalize">
                 {snapshot?.defaultIncoming || '--'}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3 w-3 text-success" />
+              <ShieldCheck className="h-3 w-3 shrink-0 text-success" aria-hidden="true" />
               <span className="text-muted-foreground">Rules</span>
-              <span className="ml-auto font-semibold">{snapshot?.summary.rulesCount ?? 0}</span>
+              <span className="ml-auto font-semibold tabular-nums">
+                {snapshot?.summary.rulesCount ?? 0}
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <AlertTriangle className="h-3 w-3 text-warning" />
+              <AlertTriangle className="h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
               <span className="text-muted-foreground">Exposed</span>
               <span
                 className={cn(
-                  'ml-auto font-semibold',
+                  'ml-auto font-semibold tabular-nums',
                   (snapshot?.summary.exposedWellKnownCount ?? 0) > 0 && 'text-destructive'
                 )}
               >
@@ -87,13 +101,13 @@ export default function FirewallWidget() {
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <Shield className="h-3 w-3 text-muted-foreground" />
+              <Shield className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="text-muted-foreground">Backend</span>
               <span className="ml-auto font-semibold uppercase">{snapshot?.backend ?? 'none'}</span>
             </div>
           </div>
         </div>
       </CardContent>
-    </Card>
+    </MotionCard>
   );
 }
