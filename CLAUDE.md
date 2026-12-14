@@ -156,6 +156,16 @@ Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 | `SERVERMON_BRANDING_MOCK`             | No       | Set to `1` to return default branding without MongoDB                              |
 | `SERVERMON_CHROMIUM_PATH`             | No       | Path to Chromium or Chrome executable for the Browser module                       |
 | `SERVERMON_BROWSER_USER`              | No       | Unprivileged Linux user for Browser module sessions when root (default: `nobody`)  |
+| `SERVERMON_FIREWALL_MOCK`             | No       | Set to `1` to mock Firewall posture data                                           |
+| `SERVERMON_SKIP_STARTUP_JOBS`         | No       | Set to `1` to skip background startup jobs                                         |
+| `SERVERMON_OLLAMA_MANAGE`             | No       | Set to `1` to enable managed Ollama installation and controls                      |
+| `SERVERMON_OLLAMA_VERSION`            | No       | Pinned Ollama release version (`major.minor.patch`) for managed installs           |
+| `SERVERMON_OLLAMA_SHA256`             | No       | Lowercase SHA-256 checksum for the managed Ollama archive                          |
+| `SERVERMON_OLLAMA_PORTS`              | No       | Comma-separated allowed local Ollama ports (default: `11434`)                      |
+| `SERVERMON_LLM_PUBLIC_URL`            | No       | Public gateway origin advertised in LLM endpoint setup                             |
+| `SERVERMON_LLM_TRUST_PROXY`           | No       | Set to `1` to trust `x-real-ip` for LLM endpoint IP allowlists                     |
+| `SERVERMON_LLM_USERS`                 | No       | Comma-separated user IDs granted LLM endpoint inference access                     |
+| `SERVERMON_LLM_OPERATORS`             | No       | Comma-separated user IDs granted direct LLM inference and model actions            |
 
 ---
 
@@ -233,8 +243,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ## `src/` Layout
 
-- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, logs, memory, network, nginx, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
-- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, memory, network, nginx, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
+- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, llm, logs, memory, network, nginx, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
+- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, llm, memory, network, nginx, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)
 - `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
@@ -253,6 +263,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/runtime-diagnostics.ts`, `src/lib/server-request-diagnostics.ts` — system health snapshots and Next.js request instrumentation
 - `src/lib/runtime-launch-context.ts` — platform and environment detection during server startup
 - `src/lib/fetch-utils.ts` — resilient server/client fetch helpers for request timeouts, retries, and safe JSON parsing
+- `src/lib/polling/` — visibility-aware shared client polling hooks (`useSharedPollingQuery.ts`, `useSharedJsonPollingQuery.ts`)
 - `src/lib/session.ts`, `src/lib/session-core.ts`, `src/lib/auth-routes.ts` — JWT session management, cookie handling, and auth guard logic
 - `src/lib/themes.ts` — System-wide theme definitions and color palette logic
 - `src/lib/crons/service.ts` — internal job scheduling and management
@@ -264,7 +275,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/endpoints/` — executors for custom API logic (scripts, webhooks, logic handlers)
 - `src/lib/certificates/`, `src/lib/ports/`, `src/lib/memory/`, `src/lib/security/` — service-layer logic for certificates, ports, memory monitoring, and security management
 - `src/models/` — Mongoose schemas
-- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, nginx, network, hardware, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
+- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, llm, nginx, network, hardware, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
 - `src/modules/apps/ui/components/AppsOperationLogsDialog.tsx` — expanded live and historical Apps operation log viewer
 - `src/models/NetworkSpeedtestResult.ts`, `src/models/NetworkSpeedtestSettings.ts`, `src/models/NetworkAlert.ts`, `src/models/NetworkStatAggregate.ts` — persisted Network module data
 - `src/models/CustomEndpoint.ts`, `src/models/EndpointExecutionLog.ts` — persisted endpoint configuration and execution history
@@ -344,7 +355,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/apps/auto-update.ts`, `src/lib/apps/auto-update-scheduler.ts` — Git-based auto-update logic and background polling scheduler for managed apps
 - `src/modules/apps/ui/components/AutoUpdateStatus.tsx` — visible automatic-update state, attempt/check/deploy timestamps, and worker/scheduler health
 - `docs/apps-auto-update.md` — automatic update behavior, status meanings, troubleshooting, and rollout verification
-- `src/models/ManagedApp.ts`, `src/models/AppOperation.ts`, `src/models/AppOperationEvent.ts`, `src/models/AppsWorkerHeartbeat.ts` — persisted app state, durable operation ownership/events, and worker readiness
+- `src/models/ManagedApp.ts`, `src/models/AppOperation.ts`, `src/models/AppOperationEvent.ts`, `src/models/AppRelease.ts`, `src/models/AppsSettings.ts`, `src/models/AppsWorkerHeartbeat.ts` — persisted app state, durable operation ownership/events, release history/retention settings, and worker readiness
 - `src/app/api/modules/apps/` — authenticated Apps routes; asynchronous deploy/update/rollback/delete mutations return `503` without creating an operation when the worker heartbeat is unavailable
 - `src/app/apps/` — Apps module page route wrapped in `ProShell`
 
