@@ -523,4 +523,22 @@ describe('NodeServerMonPanel', () => {
     });
     expect(await screen.findByText(/ServerMon update completed/)).toBeDefined();
   });
+
+  it('wraps the ServerMon status header and action bar for narrow screens', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => installedResponse,
+      })
+    );
+
+    render(<NodeServerMonPanel nodeId="node-1" />);
+
+    const title = await screen.findByText('ServerMon on this node');
+    const header = title.parentElement;
+    expect(header?.className).toContain('flex-wrap');
+    const recheckButton = screen.getByRole('button', { name: 'Recheck' });
+    expect(recheckButton.parentElement?.className).toContain('flex-wrap');
+  });
 });
