@@ -1,7 +1,7 @@
 import AlertChannel from '@/models/AlertChannel';
 import AlertSubscription from '@/models/AlertSubscription';
 import FleetLogEvent from '@/models/FleetLogEvent';
-import { dispatchAlert, type AlertDispatchDeps } from '@/lib/fleet/alerts';
+import { dispatchAlert } from '@/lib/fleet/alerts';
 import { record, store } from './store';
 import { failure } from './errors';
 import { provider } from './provider';
@@ -76,7 +76,7 @@ export async function poll(i: Instance) {
         nodeId: i.serverId === 'hub' ? undefined : i.serverId,
         severity: 'warn',
       },
-      { AlertChannel, AlertSubscription, FleetLogEvent } as unknown as AlertDispatchDeps
+      { AlertChannel, AlertSubscription, FleetLogEvent }
     ).catch(failure);
   }
 }
