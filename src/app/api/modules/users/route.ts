@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { usersService } from '@/lib/users/service';
+import {
+  CreateUserBodySchema,
+  DeleteUserQuerySchema,
+  UpdateUserBodySchema,
+  UsersQuerySchema,
+} from '@/lib/users/validation';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 
@@ -8,23 +14,43 @@ const log = createLogger('api:users');
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+async function requireAdminSession(): Promise<boolean> {
+  const session = await getSession();
+  const user = session?.user as { role?: unknown } | undefined;
+  return user?.role === 'admin';
+}
+
+async function parseJsonBody(
+  request: Request
+): Promise<{ ok: true; data: unknown } | { ok: false }> {
+  try {
+    return { ok: true, data: await request.json() };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function GET(request: Request) {
   try {
-    const session = (await getSession()) as { user: { role: string } } | null;
-    if (!session || session.user.role !== 'admin') {
+    if (!(await requireAdminSession())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get('type') || 'os'; // 'os' or 'web'
+    const parsed = UsersQuerySchema.safeParse({
+      type: searchParams.get('type') ?? undefined,
+    });
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid user type' }, { status: 400 });
+    }
 
-    if (type === 'web') {
+    if (parsed.data.type === 'web') {
       const users = await usersService.listWebUsers();
       return NextResponse.json(users);
-    } else {
-      const users = await usersService.listOSUsers();
-      return NextResponse.json(users);
     }
+
+    const users = await usersService.listOSUsers();
+    return NextResponse.json(users);
   } catch (err: unknown) {
     log.error('Failed to fetch users', err);
     return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
@@ -33,81 +59,95 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = (await getSession()) as { user: { role: string } } | null;
-    if (!session || session.user.role !== 'admin') {
+    if (!(await requireAdminSession())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { type, username, shell } = body;
-
-    if (type === 'os') {
-      await usersService.createOSUser(username, shell);
-      return NextResponse.json({ message: 'OS user created successfully' });
+    const bodyResult = await parseJsonBody(request);
+    if (!bodyResult.ok) {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
 
-    return NextResponse.json({ error: 'Invalid user type' }, { status: 400 });
+    const parsed = CreateUserBodySchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: 'Invalid user creation parameters',
+          details: parsed.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
+    }
+
+    await usersService.createOSUser(parsed.data.username, parsed.data.shell);
+    return NextResponse.json({ message: 'OS user created successfully' });
   } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-    log.error('Failed to create user', { error: errorMessage });
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    log.error('Failed to create user', err);
+    return NextResponse.json({ error: 'Failed to create user' }, { status: 500 });
   }
 }
 
 export async function PATCH(request: Request) {
   try {
-    const session = (await getSession()) as { user: { role: string } } | null;
-    if (!session || session.user.role !== 'admin') {
+    if (!(await requireAdminSession())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { type, id, username, role, sudo } = body;
+    const bodyResult = await parseJsonBody(request);
+    if (!bodyResult.ok) {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
 
-    if (type === 'web' && id && role) {
-      await usersService.updateWebUserRole(id, role);
+    const parsed = UpdateUserBodySchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid update parameters', details: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.type === 'web') {
+      await usersService.updateWebUserRole(parsed.data.id, parsed.data.role);
       return NextResponse.json({ message: 'Web user role updated' });
     }
 
-    if (type === 'os' && username && typeof sudo === 'boolean') {
-      await usersService.toggleSudo(username, sudo);
-      return NextResponse.json({ message: 'OS user sudo privileges updated' });
-    }
-
-    return NextResponse.json({ error: 'Invalid update parameters' }, { status: 400 });
+    await usersService.toggleSudo(parsed.data.username, parsed.data.sudo);
+    return NextResponse.json({ message: 'OS user sudo privileges updated' });
   } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-    log.error('Failed to update user', { error: errorMessage });
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    log.error('Failed to update user', err);
+    return NextResponse.json({ error: 'Failed to update user' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const session = (await getSession()) as { user: { role: string } } | null;
-    if (!session || session.user.role !== 'admin') {
+    if (!(await requireAdminSession())) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get('type');
-    const id = searchParams.get('id');
-    const username = searchParams.get('username');
+    const parsed = DeleteUserQuerySchema.safeParse({
+      type: searchParams.get('type') ?? undefined,
+      id: searchParams.get('id') ?? undefined,
+      username: searchParams.get('username') ?? undefined,
+    });
 
-    if (type === 'web' && id) {
-      await usersService.deleteWebUser(id);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid deletion parameters', details: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.type === 'web') {
+      await usersService.deleteWebUser(parsed.data.id);
       return NextResponse.json({ message: 'Web user deleted' });
     }
 
-    if (type === 'os' && username) {
-      await usersService.deleteOSUser(username);
-      return NextResponse.json({ message: 'OS user deleted' });
-    }
-
-    return NextResponse.json({ error: 'Invalid deletion parameters' }, { status: 400 });
+    await usersService.deleteOSUser(parsed.data.username);
+    return NextResponse.json({ message: 'OS user deleted' });
   } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-    log.error('Failed to delete user', { error: errorMessage });
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    log.error('Failed to delete user', err);
+    return NextResponse.json({ error: 'Failed to delete user' }, { status: 500 });
   }
 }

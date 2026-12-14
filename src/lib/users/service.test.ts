@@ -217,6 +217,12 @@ describe('UsersService', () => {
       await expect(usersService.createOSUser('-baduser')).rejects.toThrow(
         'Invalid username format'
       );
+      await expect(usersService.createOSUser(undefined as unknown as string)).rejects.toThrow(
+        'Invalid username format'
+      );
+      await expect(usersService.createOSUser(null as unknown as string)).rejects.toThrow(
+        'Invalid username format'
+      );
     });
 
     it('throws for invalid shell path', async () => {
@@ -382,6 +388,11 @@ describe('UsersService', () => {
 
       await expect(usersService.deleteWebUser('abc123')).rejects.toThrow('DB error');
     });
+
+    it('throws for invalid user id', async () => {
+      await expect(usersService.deleteWebUser('   ')).rejects.toThrow('Invalid user id');
+      expect(mockUserFindByIdAndDelete).not.toHaveBeenCalled();
+    });
   });
 
   // ── updateWebUserRole ────────────────────────────────────────────────────
@@ -406,6 +417,14 @@ describe('UsersService', () => {
       await expect(usersService.updateWebUserRole('id-1', 'admin')).rejects.toThrow(
         'Update failed'
       );
+    });
+
+    it('throws for invalid role or user id', async () => {
+      await expect(usersService.updateWebUserRole('id-1', 'superadmin' as 'admin')).rejects.toThrow(
+        'Invalid web user role'
+      );
+      await expect(usersService.updateWebUserRole('', 'admin')).rejects.toThrow('Invalid user id');
+      expect(mockUserFindByIdAndUpdate).not.toHaveBeenCalled();
     });
   });
 });

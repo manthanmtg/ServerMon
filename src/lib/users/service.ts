@@ -5,6 +5,12 @@ import path from 'node:path';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import {
+  ALLOWED_OS_SHELLS,
+  OS_USERNAME_REGEX,
+  WEB_USER_ROLES,
+  type WebUserRole,
+} from './validation';
 
 const execFileAsync = promisify(execFile);
 const log = createLogger('users-service');
@@ -58,21 +64,11 @@ class UsersService {
   private isValidUsername(username: string): boolean {
     // Linux username regex: starts with letter/underscore, followed by letters, numbers, hyphens, underscores.
     // Length is usually limited to 32 characters.
-    return /^[a-z_][a-z0-9_-]{0,31}\$?$/.test(username);
+    return typeof username === 'string' && OS_USERNAME_REGEX.test(username);
   }
 
   private isValidShell(shell: string): boolean {
-    const allowedShells = [
-      '/bin/bash',
-      '/bin/sh',
-      '/bin/zsh',
-      '/usr/bin/bash',
-      '/usr/bin/sh',
-      '/usr/bin/zsh',
-      '/usr/sbin/nologin',
-      '/bin/false',
-    ];
-    return allowedShells.includes(shell);
+    return typeof shell === 'string' && (ALLOWED_OS_SHELLS as readonly string[]).includes(shell);
   }
 
   // --- OS Users ---
@@ -207,6 +203,9 @@ class UsersService {
   }
 
   public async deleteWebUser(id: string): Promise<void> {
+    if (typeof id !== 'string' || !id.trim()) {
+      throw new Error('Invalid user id');
+    }
     try {
       await connectDB();
       await User.findByIdAndDelete(id);
@@ -216,7 +215,13 @@ class UsersService {
     }
   }
 
-  public async updateWebUserRole(id: string, role: 'admin' | 'user'): Promise<void> {
+  public async updateWebUserRole(id: string, role: WebUserRole): Promise<void> {
+    if (typeof id !== 'string' || !id.trim()) {
+      throw new Error('Invalid user id');
+    }
+    if (!(WEB_USER_ROLES as readonly string[]).includes(role)) {
+      throw new Error('Invalid web user role');
+    }
     try {
       await connectDB();
       await User.findByIdAndUpdate(id, { role });

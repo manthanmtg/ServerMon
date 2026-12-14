@@ -97,6 +97,19 @@ describe('GET /api/modules/users', () => {
     const res = await GET(makeRequest('GET'));
     expect(res.status).toBe(500);
   });
+
+  it('returns 400 for invalid user type query param', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const res = await GET(makeRequest('GET', undefined, { type: 'invalid' }));
+    expect(res.status).toBe(400);
+    expect(mockListOSUsers).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when session has no user object', async () => {
+    mockGetSession.mockResolvedValue({});
+    const res = await GET(makeRequest('GET'));
+    expect(res.status).toBe(401);
+  });
 });
 
 describe('POST /api/modules/users', () => {
@@ -127,11 +140,38 @@ describe('POST /api/modules/users', () => {
     expect(res.status).toBe(400);
   });
 
-  it('returns 500 on service error', async () => {
+  it('returns 500 on service error without leaking raw internal message', async () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-    mockCreateOSUser.mockRejectedValue(new Error('useradd failed'));
+    mockCreateOSUser.mockRejectedValue(new Error('sudo: internal secret detail'));
     const res = await POST(makeRequest('POST', { type: 'os', username: 'test' }));
     expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to create user');
+    expect(json.error).not.toContain('internal secret detail');
+  });
+
+  it('returns 400 when username is missing or invalid', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const resMissing = await POST(makeRequest('POST', { type: 'os' }));
+    expect(resMissing.status).toBe(400);
+    const resInvalid = await POST(makeRequest('POST', { type: 'os', username: '-bad' }));
+    expect(resInvalid.status).toBe(400);
+    const resBadShell = await POST(
+      makeRequest('POST', { type: 'os', username: 'newuser', shell: '/bin/evil' })
+    );
+    expect(resBadShell.status).toBe(400);
+    expect(mockCreateOSUser).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for malformed JSON body', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const req = new Request('http://localhost/api/modules/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid-json',
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
   });
 });
 
@@ -169,6 +209,28 @@ describe('PATCH /api/modules/users', () => {
     const res = await PATCH(makeRequest('PATCH', { type: 'invalid' }));
     expect(res.status).toBe(400);
   });
+
+  it('returns 400 for disallowed web role or non-string id', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const resRole = await PATCH(
+      makeRequest('PATCH', { type: 'web', id: 'user-1', role: 'superadmin' })
+    );
+    expect(resRole.status).toBe(400);
+    const resId = await PATCH(
+      makeRequest('PATCH', { type: 'web', id: { $ne: '' }, role: 'admin' })
+    );
+    expect(resId.status).toBe(400);
+    expect(mockUpdateWebUserRole).not.toHaveBeenCalled();
+  });
+
+  it('returns generic 500 without leaking raw service error', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    mockUpdateWebUserRole.mockRejectedValue(new Error('mongodb://internal-uri failure'));
+    const res = await PATCH(makeRequest('PATCH', { type: 'web', id: 'user-1', role: 'admin' }));
+    expect(res.status).toBe(500);
+    const json = await res.json();
+    expect(json.error).toBe('Failed to update user');
+  });
 });
 
 describe('DELETE /api/modules/users', () => {
@@ -204,5 +266,17 @@ describe('DELETE /api/modules/users', () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     const res = await DELETE(makeRequest('DELETE', undefined, {}));
     expect(res.status).toBe(400);
+  });
+
+  it('returns 400 for invalid OS username or empty web id in DELETE', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const resOs = await DELETE(
+      makeRequest('DELETE', undefined, { type: 'os', username: '; rm -rf /' })
+    );
+    expect(resOs.status).toBe(400);
+    const resWeb = await DELETE(makeRequest('DELETE', undefined, { type: 'web', id: '   ' }));
+    expect(resWeb.status).toBe(400);
+    expect(mockDeleteOSUser).not.toHaveBeenCalled();
+    expect(mockDeleteWebUser).not.toHaveBeenCalled();
   });
 });
