@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import { getSession } from '@/lib/session';
+import { parsePagination } from '@/lib/utils';
 import EndpointExecutionLog from '@/models/EndpointExecutionLog';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +20,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params;
 
     const { searchParams } = new URL(req.url);
-    const limit = Math.min(Number(searchParams.get('limit')) || 50, 100);
-    const offset = Number(searchParams.get('offset')) || 0;
+    const { limit, offset } = parsePagination(searchParams, {
+      defaultLimit: 50,
+      maxLimit: 100,
+    });
     const status = searchParams.get('status');
 
     const filter: Record<string, unknown> = { endpointId: id };

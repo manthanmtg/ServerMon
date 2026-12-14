@@ -107,6 +107,19 @@ describe('GET /api/modules/endpoints/[id]/logs', () => {
     expect(chainable.limit).toHaveBeenCalledWith(100);
   });
 
+  it('clamps negative limit and offset to safe defaults', async () => {
+    const chainable = {
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    };
+    mockFind.mockReturnValue(chainable);
+    await GET(makeRequest({ limit: '-5', offset: '-20' }), makeContext('ep-1'));
+    expect(chainable.limit).toHaveBeenCalledWith(50);
+    expect(chainable.skip).toHaveBeenCalledWith(0);
+  });
+
   it('returns 500 on db error', async () => {
     mockFind.mockReturnValue({
       sort: vi.fn().mockReturnThis(),

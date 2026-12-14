@@ -257,14 +257,14 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 38,
-      "totalCompleted": 36,
+      "totalSelected": 39,
+      "totalCompleted": 37,
       "totalNoop": 0,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-14T09:40:36.000Z",
-      "lastCompletedAt": "2026-12-14T09:49:35.000Z",
+      "lastSelectedAt": "2026-12-14T13:00:37.029Z",
+      "lastCompletedAt": "2026-12-14T13:09:13.621Z",
       "lastOutcome": "completed",
-      "updatedAt": "2026-12-14T09:49:35.000Z"
+      "updatedAt": "2026-12-14T13:09:13.621Z"
     },
     "state_management_optimizer.md": {
       "id": "state-management-optimizer",
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-14T11:02:00.000Z"
     }
   },
-  "updatedAt": "2026-12-14T12:26:54.112Z",
+  "updatedAt": "2026-12-14T13:09:13.621Z",
   "stats": {}
 }

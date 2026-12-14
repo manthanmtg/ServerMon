@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import { getSession } from '@/lib/session';
+import { escapeRegExp, parsePagination } from '@/lib/utils';
 import CustomEndpoint from '@/models/CustomEndpoint';
 
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:endpoints');
+const MAX_SEARCH_LENGTH = 200;
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,21 +20,24 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const search = searchParams.get('search') || '';
+    const rawSearch = (searchParams.get('search') || '').trim().slice(0, MAX_SEARCH_LENGTH);
     const method = searchParams.get('method') || '';
     const type = searchParams.get('type') || '';
     const tag = searchParams.get('tag') || '';
     const enabled = searchParams.get('enabled');
-    const limit = Math.min(Number(searchParams.get('limit')) || 100, 200);
-    const offset = Number(searchParams.get('offset')) || 0;
+    const { limit, offset } = parsePagination(searchParams, {
+      defaultLimit: 100,
+      maxLimit: 200,
+    });
 
     const filter: Record<string, unknown> = {};
 
-    if (search) {
+    if (rawSearch) {
+      const safeSearch = escapeRegExp(rawSearch);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { slug: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { slug: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 

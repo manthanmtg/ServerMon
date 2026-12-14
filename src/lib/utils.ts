@@ -50,3 +50,25 @@ export function slugify(text: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 }
+
+/** Escape special regular-expression characters so user input matches literally. */
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Parse and clamp integer limit/offset query parameters for safe pagination. */
+export function parsePagination(
+  searchParams: URLSearchParams,
+  options: { defaultLimit: number; maxLimit: number }
+): { limit: number; offset: number } {
+  const rawLimit = Number(searchParams.get('limit'));
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(Math.trunc(rawLimit), options.maxLimit)
+      : options.defaultLimit;
+
+  const rawOffset = Number(searchParams.get('offset'));
+  const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.trunc(rawOffset) : 0;
+
+  return { limit, offset };
+}
