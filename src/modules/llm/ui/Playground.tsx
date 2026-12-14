@@ -1,7 +1,15 @@
 'use client';
 import { useIsMobile } from '@/lib/useIsMobile';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import Markdown from 'react-markdown';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import Markdown, { type Components } from 'react-markdown';
 import gfm from 'remark-gfm';
 import { X, Settings2, ArrowUp, Square, Orbit, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import type { Stats } from '@/lib/llm/contract';
@@ -20,46 +28,166 @@ import {
 } from './shared';
 
 import { chatSession, lastTarget, selectTarget, type Message } from './chatSession';
-function Metrics({ v }: { v: Stats }) {
+
+const REMARK_PLUGINS = [gfm];
+const MARKDOWN_COMPONENTS: Components = {
+  img: () => null,
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  ),
+};
+
+function areStatsEqual(a?: Stats, b?: Stats): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.prompt === b.prompt &&
+    a.tokens === b.tokens &&
+    a.speed === b.speed &&
+    a.promptSpeed === b.promptSpeed &&
+    a.load === b.load &&
+    a.ttft === b.ttft &&
+    a.duration === b.duration &&
+    a.wait === b.wait
+  );
+}
+
+function areMessagesEqual(a: Message, b: Message): boolean {
+  if (a === b) return true;
+  if (
+    a.role !== b.role ||
+    a.content !== b.content ||
+    a.thinking !== b.thinking ||
+    Boolean(a.partial) !== Boolean(b.partial) ||
+    !areStatsEqual(a.metrics, b.metrics)
+  ) {
+    return false;
+  }
+  const aImages = a.images ?? [];
+  const bImages = b.images ?? [];
+  if (aImages.length !== bImages.length || aImages.some((img, idx) => img !== bImages[idx])) {
+    return false;
+  }
+  if (a.tools === b.tools) return true;
+  if (!a.tools || !b.tools) return false;
+  return JSON.stringify(a.tools) === JSON.stringify(b.tools);
+}
+
+const Metrics = memo(function Metrics({ v }: { v: Stats }) {
   return (
     <small>
       TTFT {num(v.ttft, ' ms')} · {num(v.duration, ' ms')} total · {num(v.load, ' ms')} load ·{' '}
       {num(v.prompt)} in / {num(v.tokens)} out · {num(v.speed, ' tok/s')}
     </small>
   );
-}
+});
+
+type ChatMessageItemProps = {
+  message: Message;
+  index: number;
+  modelName?: string;
+  statusSuffix: string;
+  canEdit: boolean;
+  onEdit: (index: number, message: Message) => void;
+};
+
+const ChatMessageItem = memo(
+  function ChatMessageItem({
+    message: m,
+    index,
+    modelName,
+    statusSuffix,
+    canEdit,
+    onEdit,
+  }: ChatMessageItemProps) {
+    const serializedTools = useMemo(
+      () => (m.tools ? JSON.stringify(m.tools, null, 2) : null),
+      [m.tools]
+    );
+
+    return (
+      <article className={'ll-message ' + m.role}>
+        <small>
+          {m.role === 'user' ? 'You' : 'AI · ' + modelName}
+          {statusSuffix}
+        </small>
+        {m.thinking && (
+          <details>
+            <summary>Reasoning</summary>
+            <pre>{m.thinking}</pre>
+          </details>
+        )}
+        {m.images?.length ? <p>Image attached</p> : null}
+        {m.role === 'user' ? (
+          <p>{m.content}</p>
+        ) : (
+          <Markdown remarkPlugins={REMARK_PLUGINS} skipHtml components={MARKDOWN_COMPONENTS}>
+            {m.content}
+          </Markdown>
+        )}
+        {serializedTools && (
+          <details>
+            <summary>Tool requests · never executed</summary>
+            <pre>{serializedTools}</pre>
+          </details>
+        )}
+        {m.metrics && <Metrics v={m.metrics} />}
+        <div className="ll-actions mt-2">
+          <Copy text={m.content} />
+          {canEdit && (
+            <Button size="sm" variant="ghost" onClick={() => onEdit(index, m)}>
+              Edit and resend
+            </Button>
+          )}
+        </div>
+      </article>
+    );
+  },
+  (prev, next) =>
+    prev.index === next.index &&
+    prev.modelName === next.modelName &&
+    prev.statusSuffix === next.statusSuffix &&
+    prev.canEdit === next.canEdit &&
+    prev.onEdit === next.onEdit &&
+    areMessagesEqual(prev.message, next.message)
+);
+
 export function Playground() {
   const { d, operator, go, target } = useLLM();
-  const routes = d.endpoints
-    .filter(
-      (e) =>
-        e.enabled &&
-        d.instances
-          .find((i) => i._id === e.instanceId)
-          ?.models.some((m) => m.name === e.model && m.capabilities.includes('completion'))
-    )
-    .map((e) => ({
-      key: e._id,
-      label: 'Endpoint · ' + e.name,
-      instanceId: e.instanceId,
-      model: e.model,
-      endpoint: e._id,
-    }));
-  const direct =
-    operator && !target.kind
-      ? d.instances.flatMap((i) =>
-          i.models
-            .filter((m) => !m.remote && m.capabilities.includes('completion'))
-            .map((m) => ({
-              key: i._id + m.name,
-              label: i.name + ' / ' + m.name,
-              instanceId: i._id,
-              model: m.name,
-              endpoint: '',
-            }))
-        )
-      : [];
-  const choices = [...routes, ...direct];
+  const choices = useMemo(() => {
+    const routes = d.endpoints
+      .filter(
+        (e) =>
+          e.enabled &&
+          d.instances
+            .find((i) => i._id === e.instanceId)
+            ?.models.some((m) => m.name === e.model && m.capabilities.includes('completion'))
+      )
+      .map((e) => ({
+        key: e._id,
+        label: 'Endpoint · ' + e.name,
+        instanceId: e.instanceId,
+        model: e.model,
+        endpoint: e._id,
+      }));
+    const direct =
+      operator && !target.kind
+        ? d.instances.flatMap((i) =>
+            i.models
+              .filter((m) => !m.remote && m.capabilities.includes('completion'))
+              .map((m) => ({
+                key: i._id + m.name,
+                label: i.name + ' / ' + m.name,
+                instanceId: i._id,
+                model: m.name,
+                endpoint: '',
+              }))
+          )
+        : [];
+    return [...routes, ...direct];
+  }, [d.endpoints, d.instances, operator, target.kind]);
   const [selected, choose] = useState(
     () =>
       target.endpoint ||
@@ -105,7 +233,22 @@ export function Playground() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
-  const metrics = [...messages].reverse().find((message) => message.role === 'assistant')?.metrics;
+  const metrics = useMemo(() => {
+    for (let idx = messages.length - 1; idx >= 0; idx--) {
+      if (messages[idx].role === 'assistant') return messages[idx].metrics;
+    }
+    return undefined;
+  }, [messages]);
+  const handleEditMessage = useCallback(
+    (index: number, message: Message) => {
+      session.update({
+        prompt: message.content,
+        messages: session.snapshot().messages.slice(0, index),
+        image: message.images?.[0] ?? '',
+      });
+    },
+    [session]
+  );
   const elapsed = running && started ? Math.max(0, Math.floor((now - started) / 1000)) : undefined;
   function confirmClear() {
     if (
@@ -413,60 +556,15 @@ export function Playground() {
           </div>
         )}
         {messages.map((m, n) => (
-          <article key={n} className={'ll-message ' + m.role}>
-            <small>
-              {m.role === 'user' ? 'You' : 'AI · ' + current?.model}
-              {m.partial ? (running ? ' · Generating…' : ' · Partial') : ''}
-            </small>
-            {m.thinking && (
-              <details>
-                <summary>Reasoning</summary>
-                <pre>{m.thinking}</pre>
-              </details>
-            )}
-            {m.images?.length ? <p>Image attached</p> : null}
-            {m.role === 'user' ? (
-              <p>{m.content}</p>
-            ) : (
-              <Markdown
-                remarkPlugins={[gfm]}
-                skipHtml
-                components={{
-                  img: () => null,
-                  a: ({ href, children }) => (
-                    <a href={href} target="_blank" rel="noreferrer">
-                      {children}
-                    </a>
-                  ),
-                }}
-              >
-                {m.content}
-              </Markdown>
-            )}
-            {m.tools && (
-              <details>
-                <summary>Tool requests · never executed</summary>
-                <pre>{JSON.stringify(m.tools, null, 2)}</pre>
-              </details>
-            )}
-            {m.metrics && <Metrics v={m.metrics} />}
-            <div className="ll-actions mt-2">
-              <Copy text={m.content} />
-              {!running && !busy && m.role === 'user' && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    write(m.content);
-                    session.update({ messages: messages.slice(0, n) });
-                    attach(m.images?.[0] ?? '');
-                  }}
-                >
-                  Edit and resend
-                </Button>
-              )}
-            </div>
-          </article>
+          <ChatMessageItem
+            key={n}
+            message={m}
+            index={n}
+            modelName={m.role === 'user' ? undefined : current?.model}
+            statusSuffix={m.partial ? (running ? ' · Generating…' : ' · Partial') : ''}
+            canEdit={!running && !busy && m.role === 'user'}
+            onEdit={handleEditMessage}
+          />
         ))}
       </div>
       {away && (
