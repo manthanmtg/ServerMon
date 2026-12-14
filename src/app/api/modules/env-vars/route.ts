@@ -49,10 +49,9 @@ export async function POST(request: Request) {
 
     const result = await envVarsService.addEnvVar(parsed.data);
     return NextResponse.json(result);
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to add environment variable';
-    log.error('Failed to add environment variable', { error: message });
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    log.error('Failed to add environment variable');
+    return NextResponse.json({ error: 'Failed to add environment variable' }, { status: 500 });
   }
 }
 
@@ -67,10 +66,8 @@ export async function DELETE(request: Request) {
 
     const result = await envVarsService.deleteEnvVar(parsed.data);
     return NextResponse.json(result);
-  } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Failed to delete environment variable';
-    log.error('Failed to delete environment variable', { error: message });
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    log.error('Failed to delete environment variable');
+    return NextResponse.json({ error: 'Failed to delete environment variable' }, { status: 500 });
   }
 }
