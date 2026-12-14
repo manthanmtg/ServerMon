@@ -291,7 +291,7 @@ function DashboardContent() {
         </motion.div>
         <motion.div variants={itemVariants}>
           <StatCard
-            label="Data Latency"
+            label="Latency"
             value={connected ? `${dataLatency}ms` : '--'}
             subLabel={connected ? 'Stream Lag' : 'Reconnecting...'}
             icon={ACTIVITY_ICON}
@@ -441,7 +441,7 @@ const StatCard = React.memo(function StatCard({
         transition: { duration: 0.2, ease: 'easeOut' },
       }}
       whileTap={{ scale: 0.98 }}
-      className="relative overflow-hidden group hover:border-primary/50 transition-all duration-300 shadow-sm hover:shadow-lg active:shadow-inner"
+      className="h-full relative overflow-hidden group hover:border-primary/50 transition-all duration-300 shadow-sm hover:shadow-lg active:shadow-inner"
     >
       {charging && (
         <div
@@ -457,55 +457,63 @@ const StatCard = React.memo(function StatCard({
           />
         </div>
       )}
-      <CardContent className="p-3 sm:p-4 relative z-10">
-        <div className="flex items-center justify-between mb-1">
-          <h4 className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
-            {label}
-          </h4>
-          <motion.span
-            whileHover={{ scale: 1.2, rotate: 5 }}
-            className={
-              status === 'warning'
-                ? 'text-warning'
-                : charging
-                  ? 'text-emerald-500'
-                  : 'text-muted-foreground/60 group-hover:text-primary transition-colors'
-            }
+      <CardContent className="p-3 sm:p-4 relative z-10 h-full flex flex-col justify-between">
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <h4 className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
+              {label}
+            </h4>
+            <motion.span
+              whileHover={{ scale: 1.2, rotate: 5 }}
+              className={
+                status === 'warning'
+                  ? 'text-warning'
+                  : charging
+                    ? 'text-emerald-500'
+                    : 'text-muted-foreground/60 group-hover:text-primary transition-colors'
+              }
+            >
+              {status === 'loading' ? (
+                <Spinner size="sm" />
+              ) : (
+                <div aria-hidden="true" className="flex items-center">
+                  {icon}
+                </div>
+              )}
+            </motion.span>
+          </div>
+
+          <div
+            className={`flex ${chargeLabel ? 'items-center' : 'items-baseline'} gap-2 min-w-0 min-h-[1.75rem] sm:min-h-[2rem]`}
           >
-            {status === 'loading' ? (
-              <Spinner size="sm" />
-            ) : (
-              <div aria-hidden="true" className="flex items-center">
-                {icon}
+            <p
+              className={`text-xl sm:text-2xl font-bold tracking-tight shrink-0 ${
+                status === 'warning' ? 'text-warning' : 'text-foreground'
+              }`}
+            >
+              {value}
+              {status === 'warning' && <span className="sr-only"> (Warning: high usage)</span>}
+            </p>
+            {(subLabel || chargeLabel) && (
+              <div className="flex flex-col min-w-0">
+                {subLabel && (
+                  <span className="text-[10px] sm:text-xs text-muted-foreground truncate opacity-70 group-hover:opacity-100 transition-opacity leading-tight">
+                    {subLabel}
+                  </span>
+                )}
+                {chargeLabel && (
+                  <span
+                    className={`text-[10px] sm:text-[11px] font-medium truncate leading-tight ${
+                      charging ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+                    }`}
+                  >
+                    {chargeLabel}
+                  </span>
+                )}
               </div>
             )}
-          </motion.span>
+          </div>
         </div>
-
-        <div className="flex items-baseline gap-2 flex-wrap">
-          <p
-            className={`text-xl sm:text-2xl font-bold tracking-tight ${
-              status === 'warning' ? 'text-warning' : 'text-foreground'
-            }`}
-          >
-            {value}
-            {status === 'warning' && <span className="sr-only"> (Warning: high usage)</span>}
-          </p>
-          {subLabel && (
-            <span className="text-[10px] sm:text-xs text-muted-foreground truncate opacity-70 group-hover:opacity-100 transition-opacity">
-              {subLabel}
-            </span>
-          )}
-        </div>
-        {chargeLabel && (
-          <p
-            className={`text-[10px] sm:text-xs font-medium mt-0.5 ${
-              charging ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
-            }`}
-          >
-            {chargeLabel}
-          </p>
-        )}
 
         <div className="mt-2 h-8 w-full">
           <Sparkline data={historyData} color={color} />

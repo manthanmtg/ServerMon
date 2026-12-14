@@ -91,7 +91,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('1d 5h')).toBeDefined();
 
     // Latency Card
-    expect(screen.getByText('Data Latency')).toBeDefined();
+    expect(screen.getByText('Latency')).toBeDefined();
 
     // Ping Card
     expect(screen.getByText('Ping')).toBeDefined();
