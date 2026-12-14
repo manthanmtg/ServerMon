@@ -101,6 +101,30 @@ describe('AddUserModal', () => {
     expect(mockOnClose).not.toHaveBeenCalled();
   });
 
+  it('handles non-JSON error responses gracefully', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    } as unknown as Response);
+
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText('e.g. jdoe'), {
+      target: { value: 'newuser' },
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Create User'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to create user (HTTP 502)')).toBeDefined();
+    });
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+  });
+
   it('calls onClose when clicking cancel or close button', () => {
     renderModal();
     const cancelButton = screen.getByText('Cancel');

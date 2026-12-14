@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { X, UserPlus, Terminal as TerminalIcon, Loader2 } from 'lucide-react';
+import { mutateUsersApi } from './userApi';
 
 interface AddUserModalProps {
   isOpen: boolean;
@@ -23,14 +24,11 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
     setError(null);
 
     try {
-      const res = await fetch('/api/modules/users', {
+      await mutateUsersApi('/api/modules/users', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'os', username, shell }),
+        fallbackError: 'Failed to create user',
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create user');
 
       onSuccess();
       onClose();

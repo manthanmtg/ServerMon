@@ -214,6 +214,119 @@ describe('UsersPage', () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('API Failure'));
     await renderPage();
     await waitFor(() => expect(screen.queryByText(/Scanning identity records/i)).toBeNull());
-    // Should show error toast (implicitly handled by mockFetch)
+    const alert = screen.getByRole('alert', { name: 'Users load error' });
+    expect(alert).toHaveTextContent('Failed to load users');
+    expect(alert).toHaveTextContent('API Failure');
+  });
+
+  it('retries transient 503 GET responses and recovers on Retry button click', async () => {
+    let osAttempts = 0;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('type=os')) {
+        osAttempts += 1;
+        if (osAttempts <= 2) {
+          return Promise.resolve({
+            ok: false,
+            status: 503,
+            json: async () => ({ error: 'Service unavailable' }),
+          });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockOSUsers });
+      }
+      if (url.includes('type=web')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockWebUsers });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ status: 'ok' }) });
+    });
+
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert', { name: 'Users load error' })).toHaveTextContent(
+        'Service unavailable'
+      );
+    });
+    expect(osAttempts).toBe(2);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    });
+
+    await waitFor(() => expect(tableView().getByText('root')).toBeDefined());
+    expect(screen.queryByRole('alert', { name: 'Users load error' })).toBeNull();
+  });
+
+  it('surfaces an error when the API returns a malformed user payload', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('type=os')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ unexpected: true }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => mockWebUsers });
+    });
+
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert', { name: 'Users load error' })).toHaveTextContent(
+        'Received invalid OS users payload'
+      );
+    });
+  });
+
+  it('aborts in-flight user requests on unmount', async () => {
+    const signals: AbortSignal[] = [];
+    global.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (init?.signal) signals.push(init.signal);
+      return new Promise(() => {});
+    });
+
+    const { unmount } = await renderPage();
+
+    await waitFor(() => {
+      expect(signals).toHaveLength(2);
+    });
+
+    unmount();
+
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it('surfaces an error toast when toggling sudo fails with a non-JSON 502 response', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        return Promise.resolve({
+          ok: false,
+          status: 502,
+          json: async () => {
+            throw new SyntaxError('Unexpected token <');
+          },
+        });
+      }
+      if (url.includes('type=os')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockOSUsers });
+      }
+      if (url.includes('type=web')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => mockWebUsers });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    await renderPage();
+    await waitFor(() => tableView().getByText('root'));
+
+    const row = tableView().getByText('root').closest('tr')!;
+    const sudoButton = within(row).getByTestId('toggle-sudo-btn');
+
+    await act(async () => {
+      fireEvent.click(sudoButton);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to update privileges (HTTP 502)')).toBeDefined();
+    });
   });
 });
