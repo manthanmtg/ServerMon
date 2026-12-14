@@ -60,4 +60,13 @@ describe('CLI fuzzy matching', () => {
       'servermon run ai-runner.workspaces detect-git --input FILE'
     );
   });
+
+  it('suggests script start and rerun commands with confirmation flags', () => {
+    expect(getCliCommandSuggestions(['start', 'script'])).toContain(
+      'servermon run script-runner.scripts start SCRIPTID -y'
+    );
+    expect(getCliActionSuggestions('rerun', 'script-runner.runs')).toContain(
+      'servermon run script-runner.runs rerun RERUNOF -y'
+    );
+  });
 });

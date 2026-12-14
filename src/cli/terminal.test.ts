@@ -3,6 +3,7 @@ import {
   renderAuthStatusHuman,
   renderEndpointLogsHuman,
   renderResult,
+  renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
 } from './terminal';
 
@@ -151,6 +152,72 @@ describe('CLI table rendering', () => {
     expect(empty).toBe('Endpoint: billing-hook (0 total)\n(no executions)\n');
 
     const fallback = renderEndpointLogsHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('formats queued script runs cleanly without raw JSON blobs', () => {
+    const basic = renderScriptRunLaunchHuman(
+      {
+        run: {
+          id: 'run-1',
+          scriptId: 'script-1',
+          title: 'Nightly backup',
+          language: 'bash',
+          cwd: '/srv/scripts',
+          args: [],
+          timeoutSeconds: 300,
+          status: 'queued',
+          requestedBy: 'cli:ops-token',
+          createdAt: '2026-12-14T13:40:00.000Z',
+        },
+      },
+      100
+    );
+    expect(basic).toContain('run-1');
+    expect(basic).toContain('script-1');
+    expect(basic).toContain('Queued');
+    expect(basic).toContain('Bash');
+    expect(basic).toContain('300s');
+    expect(basic).toContain('—');
+    expect(basic).not.toContain('{"id":');
+    expect(basic).not.toContain('[]');
+
+    const pythonNarrow = renderScriptRunLaunchHuman(
+      {
+        run: {
+          id: 'run-2',
+          scriptId: null,
+          title: 'Sync\u001b[31m job',
+          language: 'python',
+          cwd: '/opt/jobs',
+          attachmentCount: 2,
+          args: ['--dry-run', '--verbose'],
+          timeoutSeconds: 120,
+          status: 'timed_out',
+          pythonEnvironment: {
+            environmentId: 'env-1',
+            revisionId: 'rev-1',
+            name: 'ml-env',
+            pythonVersion: '3.12',
+          },
+          requestedBy: 'cli:ops',
+          createdAt: '2026-12-14T13:41:00.000Z',
+        },
+      },
+      36
+    );
+    expect(pythonNarrow).toContain('FIELD');
+    expect(pythonNarrow).toContain('Python');
+    expect(pythonNarrow).toContain('Timed out');
+    expect(pythonNarrow).toContain('--dry-run --verbose');
+    expect(pythonNarrow).toContain('ml-env (3.12)');
+    expect(pythonNarrow).toContain('attachment');
+    expect(pythonNarrow).toContain('2');
+    expect(pythonNarrow).not.toContain('\u001b');
+    expect(pythonNarrow).not.toContain('{"environmentId":');
+    expect(pythonNarrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    const fallback = renderScriptRunLaunchHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');
   });
 });

@@ -88,6 +88,48 @@ const scriptRunnerStatusSchema = z.object({
   runtimes: z.array(z.string()),
 });
 
+const scriptRunLaunchSchema = z.object({
+  run: z
+    .object({
+      id: z.string(),
+      scriptId: z.string().nullable().optional(),
+      title: z.string(),
+      language: z.string().default('bash'),
+      cwd: z.string(),
+      attachmentCount: z.number().optional(),
+      args: z.array(z.string()).default([]),
+      timeoutSeconds: z.number(),
+      status: z.string(),
+      pythonEnvironment: z
+        .object({
+          name: z.string(),
+          pythonVersion: z.string(),
+        })
+        .loose()
+        .nullable()
+        .optional(),
+      requestedBy: z.string(),
+      createdAt: z.string(),
+    })
+    .loose(),
+});
+
+const scriptRunStatusLabels: Record<string, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  stopped: 'Stopped',
+  timed_out: 'Timed out',
+  interrupted: 'Interrupted',
+};
+
+const scriptLanguageLabels: Record<string, string> = {
+  bash: 'Bash',
+  python: 'Python',
+  node: 'Node.js',
+};
+
 const endpointLogsSchema = z.object({
   slug: z.string(),
   total: z.number(),
@@ -133,6 +175,33 @@ export function renderScriptRunnerStatusHuman(data: unknown, columns?: number): 
       worker: online ? 'Online' : supported ? 'Offline' : 'Unavailable',
       supported: supported ? 'Yes' : 'No',
       runtimes: runtimes.length ? runtimes.join(', ') : '—',
+    },
+    columns
+  );
+}
+
+export function renderScriptRunLaunchHuman(data: unknown, columns?: number): string {
+  const parsed = scriptRunLaunchSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { run } = parsed.data;
+  return renderResult(
+    {
+      runId: run.id,
+      scriptId: run.scriptId ?? '—',
+      title: run.title,
+      status: scriptRunStatusLabels[run.status] ?? run.status,
+      language: scriptLanguageLabels[run.language] ?? run.language,
+      cwd: run.cwd,
+      args: run.args.length ? run.args.join(' ') : '—',
+      timeout: `${run.timeoutSeconds}s`,
+      ...(run.pythonEnvironment
+        ? {
+            pythonEnv: `${run.pythonEnvironment.name} (${run.pythonEnvironment.pythonVersion})`,
+          }
+        : {}),
+      ...(run.attachmentCount ? { attachments: String(run.attachmentCount) } : {}),
+      requestedBy: run.requestedBy,
+      createdAt: run.createdAt,
     },
     columns
   );
