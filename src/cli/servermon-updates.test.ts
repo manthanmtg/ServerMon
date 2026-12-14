@@ -35,6 +35,10 @@ describe('servermon updates CLI', () => {
     expect('help' in rootHelp && rootHelp.help).toContain('start [options] <target>');
     expect('help' in rootHelp && rootHelp.help).toContain('--context prod');
 
+    const startHelp = parseCliArguments(['updates', 'start', '--help']);
+    expect('help' in startHelp && startHelp.help).toContain('updates start app --yes');
+    expect('help' in startHelp && startHelp.help).toContain('updates start agent --yes');
+
     const scheduleHelp = parseCliArguments(['updates', 'schedule', '--help']);
     expect('help' in scheduleHelp && scheduleHelp.help).toContain('set [options] <target>');
     expect(mockCliRequest).not.toHaveBeenCalled();
