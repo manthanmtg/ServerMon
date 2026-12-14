@@ -1020,4 +1020,134 @@ describe('servermon executable', () => {
     expect(json.exit, json.stderr).toBe(0);
     expect(JSON.parse(json.stdout).data).toEqual(runPayload);
   });
+
+  it('validates apps rollback flags with actionable suggestions and renders app detail and operation tables cleanly', async () => {
+    const missingSlug = await cli(['run', 'apps', 'rollback', '--format=json']);
+    expect(missingSlug.exit).toBe(2);
+    expect(JSON.parse(missingSlug.stderr).error).toMatchObject({
+      code: 'INVALID_INPUT',
+      fields: ['servermon run apps rollback SLUG --release RELEASE_ID -y'],
+    });
+
+    const missingRelease = await cli(['run', 'apps', 'rollback', 'web', '-y', '--format=json']);
+    expect(missingRelease.exit).toBe(2);
+    expect(JSON.parse(missingRelease.stderr).error).toMatchObject({
+      code: 'INVALID_INPUT',
+      fields: ['servermon run apps rollback web --release RELEASE_ID -y'],
+    });
+    expect(JSON.parse(missingRelease.stderr).error.message).toContain('servermon get apps web');
+
+    const missingConfirm = await cli([
+      'run',
+      'apps',
+      'rollback',
+      'web',
+      '--release',
+      '20261208-101500-abc123',
+    ]);
+    expect(missingConfirm.exit).toBe(2);
+    expect(JSON.parse(missingConfirm.stderr).error).toMatchObject({
+      code: 'INVALID_INPUT',
+      fields: ['servermon run apps rollback web --release 20261208-101500-abc123 -y'],
+    });
+
+    const appPayload = {
+      slug: 'web',
+      name: 'Web',
+      status: 'running',
+      domain: 'web.example.com',
+      port: 3000,
+      tlsEnabled: true,
+      sourceType: 'git',
+      lastDeployedAt: '2026-12-08T10:16:00.000Z',
+      currentReleaseId: '20261208-101500-ccc111',
+      releases: [
+        {
+          id: '20261208-101500-ccc111',
+          status: 'active',
+          createdAt: '2026-12-08T10:15:00.000Z',
+          activatedAt: '2026-12-08T10:16:00.000Z',
+        },
+        {
+          id: '20261207-090000-bbb222',
+          status: 'superseded',
+          createdAt: '2026-12-07T09:00:00.000Z',
+          activatedAt: null,
+        },
+      ],
+    };
+    const operationPayload = {
+      id: 'op_c16587f2-d387-4a94-a773-2d44ebe53827',
+      trigger: 'manual',
+      appId: 'app-1',
+      type: 'rollback',
+      status: 'queued',
+      phase: 'queued',
+      createdAt: '2026-12-14T17:00:00.000Z',
+    };
+    const origin = await instance('apps-rollback-render-test', token, (url) => {
+      if (url === '/api/cli/v1/resources/apps/get') return appPayload;
+      if (url === '/api/cli/v1/resources/apps/rollback') return { operation: operationPayload };
+      if (url === '/api/cli/v1/resources/apps.operations/get') return operationPayload;
+      return {};
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const appTable = await cli(['get', 'apps', 'web', '--format=table'], '', env);
+    expect(appTable.exit, appTable.stderr).toBe(0);
+    expect(appTable.stdout).toContain('Releases (2):');
+    expect(appTable.stdout).toContain('20261207-090000-bbb222');
+    expect(appTable.stdout).toContain('Superseded');
+    expect(appTable.stdout).not.toContain('[{"id":');
+
+    const appJson = await cli(['get', 'apps', 'web', '--format=json'], '', env);
+    expect(appJson.exit, appJson.stderr).toBe(0);
+    expect(JSON.parse(appJson.stdout).data).toEqual(appPayload);
+
+    const rollbackTable = await cli(
+      [
+        'run',
+        'apps',
+        'rollback',
+        'web',
+        '--release',
+        '20261207-090000-bbb222',
+        '-y',
+        '--format=table',
+      ],
+      '',
+      env
+    );
+    expect(rollbackTable.exit, rollbackTable.stderr).toBe(0);
+    expect(rollbackTable.stdout).toContain('op_c16587f2-d387-4a94-a773-2d44ebe53827');
+    expect(rollbackTable.stdout).toContain('Rollback');
+    expect(rollbackTable.stdout).toContain('Queued');
+    expect(rollbackTable.stdout).not.toContain('{"id":');
+
+    const rollbackJson = await cli(
+      [
+        'run',
+        'apps',
+        'rollback',
+        'web',
+        '--release',
+        '20261207-090000-bbb222',
+        '-y',
+        '--format=json',
+      ],
+      '',
+      env
+    );
+    expect(rollbackJson.exit, rollbackJson.stderr).toBe(0);
+    expect(JSON.parse(rollbackJson.stdout).data).toEqual({ operation: operationPayload });
+
+    const operationTable = await cli(
+      ['get', 'apps.operations', 'op_c16587f2-d387-4a94-a773-2d44ebe53827', '--format=table'],
+      '',
+      env
+    );
+    expect(operationTable.exit, operationTable.stderr).toBe(0);
+    expect(operationTable.stdout).toContain('Rollback');
+    expect(operationTable.stdout).toContain('Manual');
+  });
 });

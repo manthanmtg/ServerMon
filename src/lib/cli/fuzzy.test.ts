@@ -69,4 +69,16 @@ describe('CLI fuzzy matching', () => {
       'servermon run script-runner.runs rerun RERUNOF -y'
     );
   });
+
+  it('suggests apps rollback with --release and -y across bare commands, resources, and actions', () => {
+    expect(getCliCommandSuggestions(['rollback'])).toContain(
+      'servermon run apps rollback SLUG --release RELEASE_ID -y'
+    );
+    expect(getCliResourceSuggestions('app', 'run', ['rollback'])).toContain(
+      'servermon run apps rollback SLUG --release RELEASE_ID -y'
+    );
+    expect(getCliActionSuggestions('rolback', 'apps')).toContain(
+      'servermon run apps rollback SLUG --release RELEASE_ID -y'
+    );
+  });
 });

@@ -283,6 +283,7 @@ Examples:
   servermon describe fleet.nodes list --format json
   servermon --context prod run system reboot -y
   servermon --context prod run apps deploy web -y
+  servermon --context prod run apps rollback web --release "$release_id" -y
   servermon --context prod run script-runner.scripts start "$script_id" -y
   servermon --context prod run ai-runner.runs start --input task.json -y
   servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600
@@ -468,6 +469,16 @@ Examples:
     ).argParser((value: string, previous: string[] = []) => [...previous, value])
   );
   add(run, new Option('-y, --yes', 'Confirm actions that require explicit approval.'));
+  run.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod run system health
+  servermon --context prod run apps deploy web -y
+  servermon --context prod run apps rollback web --release "$release_id" -y
+  servermon --context prod run script-runner.scripts start "$script_id" -y
+  servermon --context prod run endpoints logs billing-hook --limit 20`
+  );
 
   if (!args.length) return { help: program.helpInformation() };
   try {

@@ -35,6 +35,8 @@ import { resolveLoginServer } from './login-helpers';
 import {
   escapeMultilineText,
   escapeText,
+  renderAppDetailHuman,
+  renderAppOperationHuman,
   renderAuthStatusHuman,
   renderEndpointLogsHuman,
   renderResult,
@@ -314,8 +316,27 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'apps' && ['deploy', 'rollback', 'delete'].includes(action)) {
         checkOptions(args, action === 'rollback' ? ['yes', 'release'] : ['yes']);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the app slug.', [
+            action === 'rollback'
+              ? 'servermon run apps rollback SLUG --release RELEASE_ID -y'
+              : `servermon run apps ${action} SLUG -y`,
+          ]);
+        }
+        const releaseId = args.values.release?.trim();
+        if (action === 'rollback' && !releaseId) {
+          throw new CliError(
+            'INVALID_INPUT',
+            `Provide the target release ID with --release. Run servermon get apps ${identifier} to list releases.`,
+            [`servermon run apps rollback ${identifier} --release RELEASE_ID -y`]
+          );
+        }
         if (!args.values.yes) {
-          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
+          const suggestion =
+            action === 'rollback'
+              ? `servermon run apps rollback ${identifier} --release ${releaseId} -y`
+              : `servermon run apps ${action} ${identifier} -y`;
+          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.', [suggestion]);
         }
       } else {
         checkOptions(args, action === 'list' ? ['input', 'filter', 'limit', 'cursor'] : ['input']);
@@ -441,6 +462,15 @@ async function main(argv: string[]) {
         renderEndpointLogsHuman(result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
+    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'apps') {
+      process.stdout.write(renderAppDetailHuman(result.data));
+    } else if (
+      (args.positionals[0] === 'run' &&
+        args.positionals[1] === 'apps' &&
+        ['deploy', 'rollback', 'delete'].includes(args.positionals[2])) ||
+      (args.positionals[0] === 'get' && args.positionals[1] === 'apps.operations')
+    ) {
+      process.stdout.write(renderAppOperationHuman(result.data));
     } else {
       const data =
         args.positionals[0] === 'modules'
