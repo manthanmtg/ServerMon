@@ -23,7 +23,7 @@ export interface InferenceProvider {
   ) => Promise<Response>;
 }
 
-export async function transport(
+async function transport(
   target: Target,
   action: Operation['action'],
   payload?: Record<string, unknown>,
