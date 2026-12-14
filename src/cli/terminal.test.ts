@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  renderAppDetailHuman,
+  renderAppOperationHuman,
   renderAuthStatusHuman,
   renderEndpointLogsHuman,
   renderResult,
@@ -218,6 +220,118 @@ describe('CLI table rendering', () => {
     expect(pythonNarrow.split('\n').every((line) => line.length <= 36)).toBe(true);
 
     const fallback = renderScriptRunLaunchHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('formats app details and release history cleanly without raw JSON arrays', () => {
+    const output = renderAppDetailHuman(
+      {
+        slug: 'web',
+        name: 'Storefront\u001b[31m',
+        status: 'running',
+        domain: 'web.example.com',
+        port: 3000,
+        tlsEnabled: true,
+        sourceType: 'git',
+        lastDeployedAt: '2026-12-08T10:16:00.000Z',
+        currentReleaseId: '20261208-101500-ccc111',
+        releases: [
+          {
+            id: '20261208-101500-ccc111',
+            status: 'active',
+            createdAt: '2026-12-08T10:15:00.000Z',
+            activatedAt: '2026-12-08T10:16:00.000Z',
+          },
+          {
+            id: '20261207-090000-bbb222',
+            status: 'superseded',
+            createdAt: '2026-12-07T09:00:00.000Z',
+            activatedAt: null,
+          },
+        ],
+      },
+      100
+    );
+    expect(output).toContain('Running');
+    expect(output).toContain('Enabled');
+    expect(output).toContain('Git');
+    expect(output).toContain('Releases (2):');
+    expect(output).toContain('20261208-101500-ccc111');
+    expect(output).toContain('Superseded');
+    expect(output).not.toContain('\u001b');
+    expect(output).not.toContain('[{"id":');
+
+    const empty = renderAppDetailHuman(
+      {
+        slug: 'draft-app',
+        name: 'Draft',
+        status: 'draft',
+        domain: 'draft.example.com',
+        port: 3001,
+        tlsEnabled: false,
+        sourceType: 'local',
+        lastDeployedAt: null,
+        currentReleaseId: null,
+        releases: [],
+      },
+      80
+    );
+    expect(empty).toContain('Disabled');
+    expect(empty).toContain('Local');
+    expect(empty).toContain('Releases:\n(no releases)\n');
+
+    const fallback = renderAppDetailHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('formats app operations cleanly for both queued responses and direct status lookups', () => {
+    const queued = renderAppOperationHuman(
+      {
+        operation: {
+          id: 'op_c16587f2-d387-4a94-a773-2d44ebe53827',
+          trigger: 'manual',
+          appId: 'app-1',
+          type: 'rollback',
+          status: 'queued',
+          phase: 'queued',
+          createdAt: '2026-12-14T17:00:00.000Z',
+        },
+      },
+      100
+    );
+    expect(queued).toContain('op_c16587f2-d387-4a94-a773-2d44ebe53827');
+    expect(queued).toContain('Rollback');
+    expect(queued).toContain('Queued');
+    expect(queued).toContain('Manual');
+    expect(queued).not.toContain('{"id":');
+
+    const failedNarrow = renderAppOperationHuman(
+      {
+        id: 'op_c16587f2-d387-4a94-a773-2d44ebe53828',
+        trigger: 'auto',
+        appId: 'app-1',
+        type: 'deploy',
+        status: 'failed',
+        phase: 'health',
+        createdAt: '2026-12-14T17:00:00.000Z',
+        startedAt: '2026-12-14T17:00:05.000Z',
+        completedAt: '2026-12-14T17:01:00.000Z',
+        workerId: 'worker-1',
+        errorCode: 'HEALTH_TIMEOUT',
+        error: 'Timed out\u001b[31m',
+      },
+      36
+    );
+    expect(failedNarrow).toContain('FIELD');
+    expect(failedNarrow).toContain('Deploy');
+    expect(failedNarrow).toContain('Failed');
+    expect(failedNarrow).toContain('Health check');
+    expect(failedNarrow).toContain('Automatic');
+    expect(failedNarrow).toContain('HEALTH_TIMEOUT');
+    expect(failedNarrow).not.toContain('\u001b');
+    expect(failedNarrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    const fallback = renderAppOperationHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');
   });
 });

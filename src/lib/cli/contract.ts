@@ -18,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.18';
+export const CLI_CLIENT_VERSION = '0.1.19';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -493,6 +493,7 @@ const resources = [
         key: 'apps.rollback',
         scope: 'execute',
         description: 'Queue a rollback of the app to a previous release',
+        usage: 'servermon run apps rollback SLUG --release RELEASE_ID -y',
         schema: appRollbackInput,
         idField: 'slug',
       },

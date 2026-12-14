@@ -145,6 +145,110 @@ const endpointLogsSchema = z.object({
   ),
 });
 
+const appDetailSchema = z
+  .object({
+    slug: z.string(),
+    name: z.string(),
+    status: z.string(),
+    domain: z.string(),
+    port: z.number(),
+    tlsEnabled: z.boolean(),
+    sourceType: z.string(),
+    lastDeployedAt: z.string().nullable().optional(),
+    currentReleaseId: z.string().nullable().optional(),
+    releases: z.array(
+      z
+        .object({
+          id: z.string(),
+          status: z.string(),
+          createdAt: z.string().nullable().optional(),
+          activatedAt: z.string().nullable().optional(),
+        })
+        .loose()
+    ),
+  })
+  .loose();
+
+const appOperationRecordSchema = z
+  .object({
+    id: z.string(),
+    appId: z.string(),
+    type: z.string(),
+    status: z.string(),
+    phase: z.string(),
+    trigger: z.string().optional(),
+    createdAt: z.string(),
+    startedAt: z.string().nullable().optional(),
+    completedAt: z.string().nullable().optional(),
+    workerId: z.string().nullable().optional(),
+    errorCode: z.string().nullable().optional(),
+    error: z.string().nullable().optional(),
+  })
+  .loose();
+
+const wrappedOperationSchema = z.object({ operation: appOperationRecordSchema }).loose();
+
+const appStatusLabels: Record<string, string> = {
+  draft: 'Draft',
+  deploying: 'Deploying',
+  running: 'Running',
+  failed: 'Failed',
+  stopped: 'Stopped',
+  unknown: 'Unknown',
+};
+
+const appSourceLabels: Record<string, string> = {
+  local: 'Local',
+  git: 'Git',
+};
+
+const appReleaseStatusLabels: Record<string, string> = {
+  building: 'Building',
+  active: 'Active',
+  failed: 'Failed',
+  superseded: 'Superseded',
+  unknown: 'Unknown',
+};
+
+const appOperationTypeLabels: Record<string, string> = {
+  deploy: 'Deploy',
+  update: 'Update',
+  rollback: 'Rollback',
+  delete: 'Delete',
+};
+
+const appOperationStatusLabels: Record<string, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  cancel_requested: 'Cancel requested',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  unchanged: 'Unchanged',
+};
+
+const appOperationPhaseLabels: Record<string, string> = {
+  queued: 'Queued',
+  claiming: 'Claiming',
+  preflight: 'Preflight',
+  source: 'Source',
+  install: 'Install',
+  build: 'Build',
+  stage: 'Stage',
+  activate: 'Activate',
+  health: 'Health check',
+  routing: 'Routing',
+  tls: 'TLS',
+  finalize: 'Finalize',
+  cleanup: 'Cleanup',
+  terminal: 'Terminal',
+};
+
+const appTriggerLabels: Record<string, string> = {
+  manual: 'Manual',
+  auto: 'Automatic',
+};
+
 export function renderAuthStatusHuman(data: unknown, columns?: number): string {
   const parsed = authStatusSchema.safeParse(data);
   if (!parsed.success) return renderResult(data, columns);
@@ -222,4 +326,56 @@ export function renderEndpointLogsHuman(data: unknown, columns?: number): string
     createdAt: log.createdAt,
   }));
   return `${summary}\n${renderResult(rows, columns)}`;
+}
+
+export function renderAppDetailHuman(data: unknown, columns?: number): string {
+  const parsed = appDetailSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const app = parsed.data;
+  const summary = renderResult(
+    {
+      slug: app.slug,
+      name: app.name,
+      status: appStatusLabels[app.status] ?? app.status,
+      domain: app.domain,
+      port: app.port,
+      tls: app.tlsEnabled ? 'Enabled' : 'Disabled',
+      source: appSourceLabels[app.sourceType] ?? app.sourceType,
+      currentRelease: app.currentReleaseId ?? '—',
+      lastDeployedAt: app.lastDeployedAt ?? '—',
+    },
+    columns
+  );
+  if (!app.releases.length) return `${summary}Releases:\n(no releases)\n`;
+  const rows = app.releases.map((release) => ({
+    id: release.id,
+    status: appReleaseStatusLabels[release.status] ?? release.status,
+    createdAt: release.createdAt ?? '—',
+    activatedAt: release.activatedAt ?? '—',
+  }));
+  return `${summary}Releases (${app.releases.length}):\n${renderResult(rows, columns)}`;
+}
+
+export function renderAppOperationHuman(data: unknown, columns?: number): string {
+  const wrapped = wrappedOperationSchema.safeParse(data);
+  const direct = wrapped.success ? null : appOperationRecordSchema.safeParse(data);
+  const op = wrapped.success ? wrapped.data.operation : direct?.success ? direct.data : null;
+  if (!op) return renderResult(data, columns);
+  return renderResult(
+    {
+      operationId: op.id,
+      type: appOperationTypeLabels[op.type] ?? op.type,
+      status: appOperationStatusLabels[op.status] ?? op.status,
+      phase: appOperationPhaseLabels[op.phase] ?? op.phase,
+      trigger: op.trigger ? (appTriggerLabels[op.trigger] ?? op.trigger) : '—',
+      appId: op.appId,
+      createdAt: op.createdAt,
+      ...(op.startedAt ? { startedAt: op.startedAt } : {}),
+      ...(op.completedAt ? { completedAt: op.completedAt } : {}),
+      ...(op.workerId ? { workerId: op.workerId } : {}),
+      ...(op.errorCode ? { errorCode: op.errorCode } : {}),
+      ...(op.error ? { error: op.error } : {}),
+    },
+    columns
+  );
 }
