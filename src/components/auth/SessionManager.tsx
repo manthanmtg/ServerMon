@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetChatSessions } from '@/modules/llm/ui/chatSession';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { isPublicRoute } from '@/lib/auth-routes';
@@ -39,6 +40,9 @@ export default function SessionManager() {
   const redirectingRef = useRef(false);
 
   const routeIsPublic = isPublicRoute(pathname ?? '/');
+  useEffect(() => {
+    if (pathname === '/login') forgetChatSessions();
+  }, [pathname]);
 
   const redirectToLogin = useEffectEvent(() => {
     if (routeIsPublic || redirectingRef.current) return;

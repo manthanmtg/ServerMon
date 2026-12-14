@@ -1,6 +1,6 @@
 'use client';
 import { useIsMobile } from '@/lib/useIsMobile';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Markdown from 'react-markdown';
 import gfm from 'remark-gfm';
 import { X, Settings2, ArrowUp, Square, Orbit, Paperclip, RotateCcw } from 'lucide-react';
@@ -20,15 +20,7 @@ import {
   useLLM,
 } from './shared';
 
-type Message = {
-  role: 'user' | 'assistant';
-  content: string;
-  images?: string[];
-  thinking?: string;
-  tools?: unknown[];
-  metrics?: Stats;
-  partial?: boolean;
-};
+import { chatSession, lastTarget, selectTarget, type Message } from './chatSession';
 type StreamLine = {
   message?: { content?: string; thinking?: string; tool_calls?: unknown[] };
   done?: boolean;
@@ -87,31 +79,35 @@ export function Playground() {
         )
       : [];
   const choices = [...routes, ...direct];
-  const [key, choose] = useState(
-    target.endpoint || (target.model ? target.instanceId + target.model : choices[0]?.key)
+  const [selected, choose] = useState(
+    () =>
+      target.endpoint ||
+      (target.model && target.instanceId
+        ? target.instanceId + target.model
+        : (choices.find((c) => c.key === lastTarget(d.userId))?.key ?? choices[0]?.key))
   );
+  const key = selected ?? choices[0]?.key;
   const current = choices.find((c) => c.key === key);
   const i = d.instances.find((i) => i._id === current?.instanceId);
   const e = d.endpoints.find((e) => e._id === current?.endpoint);
   const model = i?.models.find((m) => m.name === current?.model);
-  const [tools, defineTools] = useState('');
-  const [structured, format] = useState(false);
-  const storage = 'servermon:llm:' + d.userId + ':' + key;
-  const [messages, set] = useState<Message[]>([]),
-    [prompt, write] = useState(''),
-    [system, instruct] = useState(''),
-    [image, attach] = useState(''),
-    [params, configure] = useState<Record<string, number>>({});
-  const [error, fail] = useState(''),
-    [running, spin] = useState(false),
-    [retain, save] = useState(false);
-  const controller = useRef<AbortController | null>(null),
-    thread = useRef<HTMLDivElement>(null);
+  const session = chatSession(d.userId, key ?? '');
+  const { messages, prompt, system, tools, structured, image, params, error, retain, controller } =
+    useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  const running = !!controller;
+  const write = (prompt: string) => session.update({ prompt });
+  const attach = (image: string) => session.update({ image });
+  const thread = useRef<HTMLDivElement>(null);
   const mobile = useIsMobile();
   const hasChoices = choices.length > 0;
   const [options, showOptions] = useState(false);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
+  useEffect(() => {
+    if (key) selectTarget(d.userId, key);
+    follow.current = true;
+    setAway(false);
+  }, [d.userId, key]);
   function latest() {
     const el = thread.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -142,36 +138,11 @@ export function Playground() {
       root.removeAttribute('data-compact');
     };
   }, [mobile, hasChoices]);
-  useEffect(() => () => controller.current?.abort(), []);
-  useEffect(() => {
-    try {
-      follow.current = true;
-      setAway(false);
-      const saved = localStorage.getItem(storage);
-      save(!!saved);
-      set(saved ? JSON.parse(saved) : []);
-    } catch {
-      fail('Browser storage unavailable');
-    }
-  }, [storage]);
-  function persist(history: Message[]) {
-    try {
-      localStorage.setItem(
-        storage,
-        JSON.stringify(history.map((m) => ({ ...m, images: undefined })))
-      );
-    } catch {
-      fail('Unable to save history in this browser');
-    }
-  }
   function clear() {
     latest();
     showOptions(false);
-    set([]);
-    save(false);
-    localStorage.removeItem(storage);
-    fail('');
-    attach('');
+    session.reset();
+    session.remember(false);
   }
   async function ask(text: string, history: Message[], kind?: string, attachment = image) {
     if (!current || !text.trim() || running) return;
@@ -181,12 +152,13 @@ export function Playground() {
     ];
     const answer: Message = { role: 'assistant', content: '', partial: true };
     const ctrl = new AbortController();
-    controller.current = ctrl;
-    spin(true);
-    fail('');
-    write('');
-    attach('');
-    set([...turns, answer]);
+    session.update({
+      controller: ctrl,
+      error: '',
+      prompt: '',
+      image: '',
+      messages: [...turns, answer],
+    });
     follow.current = true;
     try {
       const body = {
@@ -209,6 +181,7 @@ export function Playground() {
       );
       if (!r.ok) throw new Error((await r.json()).error);
       await consume(r, (line) => {
+        if (session.snapshot().controller !== ctrl) return;
         const m = line.message;
         answer.content += m?.content ?? '';
         if (m?.thinking) answer.thinking = (answer.thinking ?? '') + m.thinking;
@@ -217,21 +190,23 @@ export function Playground() {
           answer.metrics = line.servermon;
           answer.partial = false;
         }
-        set([...turns, { ...answer }]);
+        session.update({ messages: [...turns, { ...answer }] });
       });
       if (answer.partial) throw new Error('Stream ended before completion');
     } catch (err) {
-      fail(
-        ctrl.signal.aborted
-          ? 'Generation stopped.'
-          : err instanceof Error
-            ? err.message
-            : 'Disconnected'
-      );
+      if (session.snapshot().controller === ctrl)
+        session.update({
+          error: ctrl.signal.aborted
+            ? 'Generation stopped.'
+            : err instanceof Error
+              ? err.message
+              : 'Disconnected',
+        });
     } finally {
-      spin(false);
-      set([...turns, { ...answer }]);
-      if (retain) persist([...turns, answer]);
+      if (session.snapshot().controller === ctrl) {
+        session.update({ controller: null, messages: [...turns, { ...answer }] });
+        if (session.snapshot().retain) session.remember(true);
+      }
     }
   }
   if (d.role === 'viewer')
@@ -263,9 +238,15 @@ export function Playground() {
       <Button
         variant="ghost"
         size="sm"
-        disabled={running}
         onClick={() => {
-          if (confirm('Clear this conversation and its saved copy?')) clear();
+          if (
+            confirm(
+              running
+                ? 'Stop generation and clear this conversation and its saved copy?'
+                : 'Clear this conversation and its saved copy?'
+            )
+          )
+            clear();
         }}
       >
         Clear
@@ -275,19 +256,23 @@ export function Playground() {
   const controls = (
     <div className="ll-stack">
       <Field name="System prompt">
-        <textarea value={system} onChange={(ev) => instruct(ev.target.value)} />
+        <textarea value={system} onChange={(ev) => session.update({ system: ev.target.value })} />
       </Field>
       {model?.capabilities.includes('tools') && (
         <Field name="Function definitions (JSON array, optional)">
           <textarea
             value={tools}
-            onChange={(ev) => defineTools(ev.target.value)}
+            onChange={(ev) => session.update({ tools: ev.target.value })}
             placeholder='[{"type":"function","function":{"name":"example","parameters":{"type":"object"}}}]'
           />
         </Field>
       )}
       <label>
-        <input type="checkbox" checked={structured} onChange={(ev) => format(ev.target.checked)} />
+        <input
+          type="checkbox"
+          checked={structured}
+          onChange={(ev) => session.update({ structured: ev.target.checked })}
+        />
         Request JSON output
       </label>
       <Numbers
@@ -299,16 +284,14 @@ export function Playground() {
             output: 'Output limit',
           }).filter(([k]) => !e || e.overrides.some((x) => x === k))
         )}
-        change={(v) => configure({ ...params, ...v })}
+        change={(v) => session.update({ params: { ...params, ...v } })}
       />
       <label>
         <input
           type="checkbox"
           checked={retain}
           onChange={(ev) => {
-            save(ev.target.checked);
-            if (ev.target.checked) persist(messages);
-            else localStorage.removeItem(storage);
+            session.remember(ev.target.checked);
           }}
         />
         Remember this conversation in this browser until cleared (text only)
@@ -343,15 +326,11 @@ export function Playground() {
           disabled={running}
           label="Chat target"
           value={key ?? ''}
-          items={choices.map((c) => [c.key, c.label])}
-          onChange={(v) => {
-            choose(v);
-            defineTools('');
-            format(false);
-            configure({});
-            fail('');
-            attach('');
-          }}
+          items={[
+            ...(!current ? [[key ?? '', 'Target unavailable'] as [string, string]] : []),
+            ...choices.map((c): [string, string] => [c.key, c.label]),
+          ]}
+          onChange={choose}
         />
         {mobile ? (
           options && (
@@ -474,7 +453,7 @@ export function Playground() {
                   variant="ghost"
                   onClick={() => {
                     write(m.content);
-                    set(messages.slice(0, n));
+                    session.update({ messages: messages.slice(0, n) });
                     attach(m.images?.[0] ?? '');
                   }}
                 >
@@ -524,7 +503,7 @@ export function Playground() {
                   onChange={(ev) => {
                     const f = ev.target.files?.[0];
                     if (!f) return;
-                    if (f.size > 2097152) return fail('Image is too large');
+                    if (f.size > 2097152) return session.update({ error: 'Image is too large' });
                     const r = new FileReader();
                     r.onload = () => attach(String(r.result).split(',')[1]);
                     r.readAsDataURL(f);
@@ -561,7 +540,7 @@ export function Playground() {
               type="button"
               variant="destructive"
               onClick={() => {
-                if (!mobile || confirm('Stop generation?')) controller.current?.abort();
+                if (!mobile || confirm('Stop generation?')) controller?.abort();
               }}
             >
               <Square size={14} />
