@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ProShell from '@/components/layout/ProShell';
-import { Search, ShieldCheck, UserPlus } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Search, ShieldCheck, UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isAbortError } from '@/lib/fetch-utils';
 import { useToast } from '@/components/ui/toast';
 import AddUserModal from './AddUserModal';
 import { UsersList } from './UsersList';
+import { fetchUsersList, isOSUserPayload, isWebUserPayload, mutateUsersApi } from './userApi';
 import type { OSUser, UsersTab, WebUser } from './types';
 
 export default function UsersPage() {
@@ -15,28 +17,45 @@ export default function UsersPage() {
   const [osUsers, setOsUsers] = useState<OSUser[]>([]);
   const [webUsers, setWebUsers] = useState<WebUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const fetchAbortRef = useRef<AbortController | null>(null);
 
   const fetchData = useCallback(async () => {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+
     setIsLoading(true);
     try {
-      const [osRes, webRes] = await Promise.all([
-        fetch('/api/modules/users?type=os'),
-        fetch('/api/modules/users?type=web'),
+      const [nextOsUsers, nextWebUsers] = await Promise.all([
+        fetchUsersList('os', isOSUserPayload, controller.signal),
+        fetchUsersList('web', isWebUserPayload, controller.signal),
       ]);
 
-      if (osRes.ok) setOsUsers(await osRes.json());
-      if (webRes.ok) setWebUsers(await webRes.json());
-    } catch (_err: unknown) {
-      toast({ title: 'Error', description: 'Failed to fetch users data', variant: 'destructive' });
+      if (controller.signal.aborted) return;
+
+      setOsUsers(nextOsUsers);
+      setWebUsers(nextWebUsers);
+      setLoadError(null);
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      const message = err instanceof Error ? err.message : 'Failed to fetch users data';
+      setLoadError(message);
+      toast({ title: 'Error', description: message, variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      if (fetchAbortRef.current === controller) {
+        setIsLoading(false);
+      }
     }
   }, [toast]);
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
+    return () => {
+      fetchAbortRef.current?.abort();
+    };
   }, [fetchData]);
 
   const handleDeleteUser = useCallback(
@@ -44,26 +63,26 @@ export default function UsersPage() {
       if (!confirm(`Are you sure you want to delete this ${type} user?`)) return;
 
       try {
+        const encoded = encodeURIComponent(identifier);
         const url =
           type === 'web'
-            ? `/api/modules/users?type=web&id=${identifier}`
-            : `/api/modules/users?type=os&username=${identifier}`;
+            ? `/api/modules/users?type=web&id=${encoded}`
+            : `/api/modules/users?type=os&username=${encoded}`;
 
-        const res = await fetch(url, { method: 'DELETE' });
-        if (res.ok) {
-          toast({
-            title: 'User Deleted',
-            description: 'User has been removed successfully',
-            variant: 'success',
-          });
-          fetchData();
-        } else {
-          const data = await res.json();
-          throw new Error(data.error);
-        }
+        await mutateUsersApi(url, {
+          method: 'DELETE',
+          fallbackError: 'Failed to delete user',
+        });
+
+        toast({
+          title: 'User Deleted',
+          description: 'User has been removed successfully',
+          variant: 'success',
+        });
+        void fetchData();
       } catch (err: unknown) {
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-        toast({ title: 'Action Failed', description: errorMessage, variant: 'destructive' });
+        const message = err instanceof Error ? err.message : 'Failed to delete user';
+        toast({ title: 'Action Failed', description: message, variant: 'destructive' });
       }
     },
     [fetchData, toast]
@@ -72,23 +91,23 @@ export default function UsersPage() {
   const handleToggleSudo = useCallback(
     async (username: string, current: boolean) => {
       try {
-        const res = await fetch('/api/modules/users', {
+        await mutateUsersApi('/api/modules/users', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ type: 'os', username, sudo: !current }),
+          fallbackError: 'Failed to update privileges',
         });
-        if (res.ok) {
-          toast({
-            title: 'Success',
-            description: `Sudo privileges ${!current ? 'granted' : 'revoked'}`,
-            variant: 'success',
-          });
-          fetchData();
-        }
-      } catch (_err: unknown) {
+
+        toast({
+          title: 'Success',
+          description: `Sudo privileges ${!current ? 'granted' : 'revoked'}`,
+          variant: 'success',
+        });
+        void fetchData();
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Failed to update privileges';
         toast({
           title: 'Error',
-          description: 'Failed to update privileges',
+          description: message,
           variant: 'destructive',
         });
       }
@@ -100,21 +119,21 @@ export default function UsersPage() {
     async (id: string, current: WebUser['role']) => {
       const newRole = current === 'admin' ? 'user' : 'admin';
       try {
-        const res = await fetch('/api/modules/users', {
+        await mutateUsersApi('/api/modules/users', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ type: 'web', id, role: newRole }),
+          fallbackError: 'Failed to update user role',
         });
-        if (res.ok) {
-          toast({
-            title: 'Success',
-            description: `Role updated to ${newRole}`,
-            variant: 'success',
-          });
-          fetchData();
-        }
-      } catch (_err: unknown) {
-        toast({ title: 'Error', description: 'Failed to update user', variant: 'destructive' });
+
+        toast({
+          title: 'Success',
+          description: `Role updated to ${newRole}`,
+          variant: 'success',
+        });
+        void fetchData();
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Failed to update user';
+        toast({ title: 'Error', description: message, variant: 'destructive' });
       }
     },
     [fetchData, toast]
@@ -179,6 +198,31 @@ export default function UsersPage() {
             </button>
           </div>
         </div>
+
+        {loadError && (
+          <div
+            role="alert"
+            aria-label="Users load error"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold">Failed to load users</p>
+                <p className="text-xs text-destructive/90 mt-0.5">{loadError}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchData()}
+              disabled={isLoading}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-destructive text-destructive-foreground text-xs font-bold hover:bg-destructive/90 disabled:opacity-50 transition-colors shrink-0"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
+              Retry
+            </button>
+          </div>
+        )}
 
         <UsersList
           activeTab={activeTab}
