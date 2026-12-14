@@ -157,6 +157,33 @@ describe('GET /api/modules/processes', () => {
     expect(body.processes.length).toBeLessThanOrEqual(200);
   });
 
+  it('falls back to default limit when limit param is negative or non-numeric', async () => {
+    mockProcesses.mockResolvedValue({
+      ...defaultSiResponse().processes,
+      list: Array.from({ length: 80 }, (_, i) => makeProc({ pid: i + 1, cpu: 1 })),
+    });
+
+    for (const badLimit of ['-5', '0', 'abc']) {
+      const response = await GET(makeGetRequest({ limit: badLimit }));
+      const body = await response.json();
+      expect(response.status).toBe(200);
+      expect(body.processes).toHaveLength(50);
+    }
+  });
+
+  it('falls back to cpu sort when sort param is not an allowlisted field', async () => {
+    mockProcesses.mockResolvedValue({
+      ...defaultSiResponse().processes,
+      list: [makeProc({ pid: 1, cpu: 10 }), makeProc({ pid: 2, cpu: 80 })],
+    });
+
+    const response = await GET(makeGetRequest({ sort: '__proto__' }));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.processes.map((p: { pid: number }) => p.pid)).toEqual([2, 1]);
+  });
+
   it('returns 500 when systeminformation throws', async () => {
     mockProcesses.mockRejectedValue(new Error('si error'));
 
@@ -265,6 +292,39 @@ describe('POST /api/modules/processes', () => {
     const response = await POST(req);
 
     expect(response.status).toBe(400);
+  });
+
+  it.each([0, -1, -123, 1.5])(
+    'returns 400 without killing when PID is non-positive or non-integer (%s)',
+    async (badPid) => {
+      const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
+
+      const req = makePostRequest({ pid: badPid, signal: 'SIGKILL' });
+      const response = await POST(req);
+      const body = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(body.error).toBe('Valid positive integer PID required');
+      expect(killSpy).not.toHaveBeenCalled();
+      killSpy.mockRestore();
+    }
+  );
+
+  it('returns 400 when request body is malformed JSON', async () => {
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    const req = new Request('http://localhost/api/modules/processes', {
+      method: 'POST',
+      body: '{invalid-json',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const response = await POST(req);
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBe('Invalid JSON payload');
+    expect(killSpy).not.toHaveBeenCalled();
+    killSpy.mockRestore();
   });
 
   it('returns 401 without sending a signal when unauthenticated', async () => {
