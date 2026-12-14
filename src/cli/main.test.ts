@@ -579,9 +579,18 @@ describe('servermon executable', () => {
   it('requires -y for script operations and sends typed script input', async () => {
     const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
     const runId = 'c16587f2-d387-4a94-a773-2d44ebe53828';
+    const missingId = await cli(['run', 'script-runner.scripts', 'start', '--format=table']);
+    expect(missingId.exit).toBe(2);
+    expect(missingId.stderr).toContain('Provide the script ID.');
+    expect(missingId.stderr).toContain(
+      'Try: servermon run script-runner.scripts start SCRIPTID -y'
+    );
     const unconfirmed = await cli(['run', 'script-runner.scripts', 'start', scriptId]);
     expect(unconfirmed.exit).toBe(2);
     expect(JSON.parse(unconfirmed.stderr).error.message).toMatch(/-y/);
+    expect(JSON.parse(unconfirmed.stderr).error.fields).toContain(
+      `servermon run script-runner.scripts start ${scriptId} -y`
+    );
     const origin = await instance('script-ops-test', token);
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
     const start = await cli(['run', 'script-runner.scripts', 'start', scriptId, '-y'], '', env);
@@ -963,5 +972,52 @@ describe('servermon executable', () => {
     const json = await cli(['run', 'endpoints', 'logs', 'billing-hook', '--format=json'], '', env);
     expect(json.exit, json.stderr).toBe(0);
     expect(JSON.parse(json.stdout).data).toEqual(logsPayload);
+  });
+
+  it('renders script-runner.scripts start cleanly in table mode while keeping json intact', async () => {
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const runPayload = {
+      run: {
+        id: 'c16587f2-d387-4a94-a773-2d44ebe53829',
+        scriptId,
+        title: 'Nightly backup',
+        language: 'python',
+        cwd: '/srv/scripts',
+        attachmentCount: 1,
+        args: ['--check'],
+        timeoutSeconds: 300,
+        status: 'queued',
+        pythonEnvironment: {
+          environmentId: 'env-1',
+          revisionId: 'rev-1',
+          name: 'ops-py',
+          pythonVersion: '3.12',
+        },
+        requestedBy: 'cli:ops',
+        createdAt: '2026-12-14T13:40:00.000Z',
+      },
+    };
+    const origin = await instance('script-start-render-test', token, () => runPayload);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const table = await cli(
+      ['run', 'script-runner.scripts', 'start', scriptId, '-y', '--format=table'],
+      '',
+      env
+    );
+    expect(table.exit, table.stderr).toBe(0);
+    expect(table.stdout).toContain('Nightly backup');
+    expect(table.stdout).toContain('Queued');
+    expect(table.stdout).toContain('Python');
+    expect(table.stdout).toContain('ops-py (3.12)');
+    expect(table.stdout).not.toContain('{"id":');
+
+    const json = await cli(
+      ['run', 'script-runner.scripts', 'start', scriptId, '-y', '--format=json'],
+      '',
+      env
+    );
+    expect(json.exit, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).data).toEqual(runPayload);
   });
 });

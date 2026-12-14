@@ -38,6 +38,7 @@ import {
   renderAuthStatusHuman,
   renderEndpointLogsHuman,
   renderResult,
+  renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
 } from './terminal';
 import { runUpdateSelf } from './update';
@@ -293,8 +294,23 @@ async function execute(args: CliArgs, machine: boolean) {
         (resource === 'script-runner.schedules' && action === 'delete')
       ) {
         checkOptions(args, ['yes']);
+        const idPlaceholder =
+          resource === 'script-runner.scripts' && action === 'start'
+            ? 'SCRIPTID'
+            : resource === 'script-runner.runs' && action === 'rerun'
+              ? 'RERUNOF'
+              : 'ID';
+        const missingIdMessage =
+          resource === 'script-runner.runs' ? 'Provide the run ID.' : 'Provide the script ID.';
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', missingIdMessage, [
+            `servermon run ${resource} ${action} ${idPlaceholder} -y`,
+          ]);
+        }
         if (!args.values.yes) {
-          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
+          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.', [
+            `servermon run ${resource} ${action} ${identifier} -y`,
+          ]);
         }
       } else if (resource === 'apps' && ['deploy', 'rollback', 'delete'].includes(action)) {
         checkOptions(args, action === 'rollback' ? ['yes', 'release'] : ['yes']);
@@ -406,6 +422,12 @@ async function main(argv: string[]) {
       args.positionals[2] === 'status'
     ) {
       process.stdout.write(renderScriptRunnerStatusHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      ((args.positionals[1] === 'script-runner.scripts' && args.positionals[2] === 'start') ||
+        (args.positionals[1] === 'script-runner.runs' && args.positionals[2] === 'rerun'))
+    ) {
+      process.stdout.write(renderScriptRunLaunchHuman(result.data));
     } else if (
       args.positionals[0] === 'run' &&
       args.positionals[1] === 'endpoints' &&

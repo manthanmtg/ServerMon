@@ -18,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.17';
+export const CLI_CLIENT_VERSION = '0.1.18';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -923,6 +923,10 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
     usage: 'servermon update script-runner.scripts ID --input FILE',
     terms: ['edit script', 'update script source', 'replace script'],
   },
+  {
+    usage: 'servermon run script-runner.scripts start SCRIPTID -y',
+    terms: ['start script', 'run script'],
+  },
   { usage: 'servermon update-self [--check]', terms: ['update-self', 'self-update', 'upgrade'] },
   {
     usage: 'servermon updates status [TARGET]',
@@ -977,7 +981,7 @@ function actionUsage(
       'apps.delete',
       'scripts.start',
       'scripts.delete',
-      'scripts.runs.rerun',
+      'runs.rerun',
       'schedules.delete',
     ].includes(action.key);
   const confirm = requiresConfirmation ? ' -y' : '';
