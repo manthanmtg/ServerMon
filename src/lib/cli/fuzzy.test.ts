@@ -81,4 +81,13 @@ describe('CLI fuzzy matching', () => {
       'servermon run apps rollback SLUG --release RELEASE_ID -y'
     );
   });
+
+  it('suggests system reboot across reboot/restart aliases, resource typos, and action typos', () => {
+    expect(getCliCommandSuggestions(['restart'])).toContain('servermon run system reboot -y');
+    expect(getCliCommandSuggestions(['host', 'reboot'])).toContain(
+      'servermon run system reboot -y'
+    );
+    expect(getCliResourceSuggestions('restart', 'run')).toContain('servermon run system reboot -y');
+    expect(getCliActionSuggestions('reboto', 'system')).toContain('servermon run system reboot -y');
+  });
 });
