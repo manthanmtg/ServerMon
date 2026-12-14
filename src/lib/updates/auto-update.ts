@@ -38,7 +38,7 @@ export const AutoUpdateSchedulePatchZ = z.object({
   timezone: z.string().min(1).refine(isValidAutoUpdateTimezone, 'Invalid timezone'),
 });
 
-export const AutoUpdateSettingsZ = z.object({
+const AutoUpdateSettingsZ = z.object({
   enabled: z.boolean().default(false),
   time: TimeZ.default(DEFAULT_TIME),
   timezone: z.string().min(1).default(getSystemTimezone),
