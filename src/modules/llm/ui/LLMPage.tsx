@@ -1,4 +1,5 @@
 'use client';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Activity,
@@ -13,9 +14,19 @@ import {
   Server,
   Settings2,
   Orbit,
+  Ellipsis,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button, Context, api, send, type Tab, type Destination, type Workspace } from './shared';
+import {
+  Button,
+  Modal,
+  Context,
+  api,
+  send,
+  type Tab,
+  type Destination,
+  type Workspace,
+} from './shared';
 import type { Dashboard } from '@/lib/llm/contract';
 import { Overview, ActivityPage, Preferences } from './Overview';
 import { Instances, Models, Registration } from './Inventory';
@@ -53,22 +64,30 @@ export default function LLMPage() {
     [busy, working] = useState(false),
     [add, register] = useState(false),
     [loading, spin] = useState(false);
+  const mobile = useIsMobile();
   const seq = useRef(0);
+  const [more, setMore] = useState(false);
+  const primary: Tab[] = ['Overview', 'Instances', 'Models', 'Playground'];
   function go(next: Tab, t: Destination = {}) {
+    const url = new URL(location.href);
+    url.searchParams.set('view', next);
+    for (const field of ['instanceId', 'model', 'endpoint', 'kind'] as const) {
+      const name = field === 'instanceId' ? 'instance' : field;
+      const value = t[field];
+      if (value) url.searchParams.set(name, value);
+      else url.searchParams.delete(name);
+    }
+    if (url.href !== location.href) history.pushState(null, '', url);
     setTab(next);
-    setPage(0);
     setTarget(t);
+    setPage(0);
     fail('');
-    history.replaceState(
-      null,
-      '',
-      '/llm?view=' + next + (t.instanceId ? '&instance=' + t.instanceId : '')
-    );
-    const item = document.getElementById('llm-' + next);
-    item?.closest('main')?.scrollTo({ top: 0 });
-    const bar = item?.parentElement;
-    if (bar && item)
-      bar.scrollLeft = item.offsetLeft - bar.offsetLeft - (bar.clientWidth - item.clientWidth) / 2;
+    setMore(false);
+    document
+      .getElementById('llm-' + next)
+      ?.closest('main')
+      ?.scrollTo({ top: 0 });
+    if (window.scrollY) window.scrollTo(0, 0);
   }
   const refresh = useCallback(async () => {
     const n = ++seq.current;
@@ -85,10 +104,25 @@ export default function LLMPage() {
     }
   }, [page, tab]);
   useEffect(() => {
-    const q = new URLSearchParams(location.search),
-      view = q.get('view');
-    if (view && Object.hasOwn(tabs, view)) setTab(view as Tab);
-    setTarget({ instanceId: q.get('instance') ?? undefined });
+    function restore() {
+      const q = new URLSearchParams(location.search),
+        view = q.get('view');
+      setTab(view && Object.hasOwn(tabs, view) ? (view as Tab) : 'Overview');
+      setTarget({
+        instanceId: q.get('instance') ?? undefined,
+        model: q.get('model') ?? undefined,
+        endpoint: q.get('endpoint') ?? undefined,
+        kind: ['Explain logs', 'Summarize alerts', 'Health report', 'Troubleshoot'].find(
+          (k) => k === q.get('kind')
+        ),
+      });
+      setMore(false);
+      setPage(0);
+      fail('');
+    }
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
   }, []);
   useEffect(() => {
     void refresh();
@@ -143,20 +177,69 @@ export default function LLMPage() {
         busy,
       }}
     >
-      <div className="ll ll-stack">
-        <nav aria-label="LLM sections" className="ll-nav">
-          {Object.entries(tabs).map(([title, Icon]) => (
-            <button
-              key={title}
-              id={'llm-' + title}
-              aria-current={tab === title ? 'page' : undefined}
-              onClick={() => go(title as Tab)}
-            >
-              <Icon size={16} />
-              {title}
-            </button>
-          ))}
-        </nav>
+      <div className="ll ll-stack" data-view={tab}>
+        {mobile ? (
+          <>
+            <nav className="ll-dock" aria-label="LLM sections">
+              {primary.map((name) => {
+                const Icon = tabs[name];
+                return (
+                  <button
+                    key={name}
+                    aria-current={tab === name ? 'page' : undefined}
+                    onClick={() => go(name)}
+                  >
+                    <Icon size={19} />
+                    {name === 'Playground' ? 'Chat' : name}
+                  </button>
+                );
+              })}
+              <button
+                aria-haspopup="dialog"
+                aria-expanded={more}
+                aria-current={!primary.includes(tab) ? 'page' : undefined}
+                onClick={() => setMore(true)}
+              >
+                <Ellipsis size={19} />
+                More
+              </button>
+            </nav>
+            {more && (
+              <Modal title="More sections" close={() => setMore(false)}>
+                {(Object.keys(tabs) as Tab[])
+                  .filter((name) => !primary.includes(name))
+                  .map((name) => {
+                    const Icon = tabs[name];
+                    return (
+                      <Button
+                        key={name}
+                        variant={tab === name ? 'default' : 'outline'}
+                        aria-current={tab === name ? 'page' : undefined}
+                        onClick={() => go(name)}
+                      >
+                        <Icon size={18} />
+                        {name}
+                      </Button>
+                    );
+                  })}
+              </Modal>
+            )}
+          </>
+        ) : (
+          <nav aria-label="LLM sections" className="ll-nav">
+            {Object.entries(tabs).map(([title, Icon]) => (
+              <button
+                key={title}
+                id={'llm-' + title}
+                aria-current={tab === title ? 'page' : undefined}
+                onClick={() => go(title as Tab)}
+              >
+                <Icon size={16} />
+                {title}
+              </button>
+            ))}
+          </nav>
+        )}
         <div className="ll-row">
           <div className="ll-actions">
             <h2>{tab}</h2>
@@ -188,7 +271,7 @@ export default function LLMPage() {
         {tab === 'Overview' && !d.instances.length ? (
           <Welcome add={() => (admin ? register(true) : go('Settings'))} admin={admin} />
         ) : (
-          <View />
+          <View key={JSON.stringify(target)} />
         )}
         {add && <Registration close={() => register(false)} />}
       </div>

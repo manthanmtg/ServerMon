@@ -10,6 +10,7 @@ import {
   Empty,
   Field,
   Modal,
+  MobileOptions,
   Numbers,
   Panel,
   Select,
@@ -468,7 +469,15 @@ export function Endpoints() {
         </Empty>
       ) : (
         <>
-          <div className="ll-actions">
+          <div className="lg:hidden">
+            <Select
+              label="Endpoint"
+              value={e._id}
+              items={d.endpoints.map((x) => [x._id, x.name])}
+              onChange={select}
+            />
+          </div>
+          <div className="ll-actions ll-endpoint-list">
             {d.endpoints.map((x) => (
               <Button
                 key={x._id}
@@ -509,7 +518,7 @@ export function Endpoints() {
                 </Button>
               )}
               {admin && (
-                <>
+                <MobileOptions key={e._id + Boolean(wizard)} title="Manage endpoint">
                   <Button variant="outline" onClick={() => open({ value: e })}>
                     Edit
                   </Button>
@@ -532,7 +541,7 @@ export function Endpoints() {
                   >
                     Delete
                   </Button>
-                </>
+                </MobileOptions>
               )}
             </div>
           </Panel>

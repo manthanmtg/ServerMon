@@ -7,6 +7,7 @@ import {
   Empty,
   Field,
   Numbers,
+  MobileOptions,
   Panel,
   Select,
   bytes,
@@ -143,71 +144,73 @@ export function Benchmarks() {
             />
           </Field>
         </div>
-        <details>
-          <summary>Saved suites · {d.presets.length}</summary>
-          <div className="ll-stack">
-            <p>
-              Save a private version of these prompts and settings. Reuse a name to add another
-              version.
-            </p>
-            <Field name="Suite name">
-              <input value={name} maxLength={80} onChange={(ev) => rename(ev.target.value)} />
-            </Field>
-            <Button
-              loading={busy}
-              variant="outline"
-              disabled={!name.trim() || !config.prompt}
-              onClick={() => run('saveSuite', { name, config })}
-            >
-              Save version
-            </Button>
-            {d.presets.map((s) => (
-              <div className="ll-row" key={s._id}>
-                <strong>
-                  {s.name} · v{s.version}
-                </strong>
-                <small>{time(s.created)}</small>
-                <div className="ll-actions">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      set(s.config);
-                      rename(s.name);
-                    }}
-                  >
-                    Use version
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      if (confirm('Delete this saved version?'))
-                        void run('forgetSuite', null, s._id);
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </details>
         <Field name="Prompt">
           <textarea
             value={config.prompt}
             onChange={(e) => set({ ...config, suite: 'Custom', prompt: e.target.value })}
           />
         </Field>
-        <Numbers
-          values={config}
-          labels={{
-            repetitions: 'Repetitions (1–10)',
-            context: 'Context tokens',
-            output: 'Output limit',
-          }}
-          change={(v) => set({ ...config, ...v })}
-        />
+        <MobileOptions title="Run settings and saved suites">
+          <details>
+            <summary>Saved suites · {d.presets.length}</summary>
+            <div className="ll-stack">
+              <p>
+                Save a private version of these prompts and settings. Reuse a name to add another
+                version.
+              </p>
+              <Field name="Suite name">
+                <input value={name} maxLength={80} onChange={(ev) => rename(ev.target.value)} />
+              </Field>
+              <Button
+                loading={busy}
+                variant="outline"
+                disabled={!name.trim() || !config.prompt}
+                onClick={() => run('saveSuite', { name, config })}
+              >
+                Save version
+              </Button>
+              {d.presets.map((s) => (
+                <div className="ll-row" key={s._id}>
+                  <strong>
+                    {s.name} · v{s.version}
+                  </strong>
+                  <small>{time(s.created)}</small>
+                  <div className="ll-actions">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        set(s.config);
+                        rename(s.name);
+                      }}
+                    >
+                      Use version
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (confirm('Delete this saved version?'))
+                          void run('forgetSuite', null, s._id);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </details>
+          <Numbers
+            values={config}
+            labels={{
+              repetitions: 'Repetitions (1–10)',
+              context: 'Context tokens',
+              output: 'Output limit',
+            }}
+            change={(v) => set({ ...config, ...v })}
+          />
+        </MobileOptions>
         <div className="ll-row">
           <small>
             Prompt and output samples are retained with benchmark jobs. Use non-sensitive test data.
@@ -270,26 +273,40 @@ export function Benchmarks() {
               onChange={show}
             />
             {!!rows.length && (
-              <div className="overflow-auto">
-                <table>
-                  <thead>
-                    <tr>
-                      {Object.keys(rows[0]).map((k) => (
-                        <th key={k}>{k}</th>
+              <>
+                <div className="lg:hidden ll-stack">
+                  {rows.map((row, index) => (
+                    <dl className="ll-data ll-code" key={selected[index]._id}>
+                      {Object.entries(row).map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => (
-                      <tr key={selected[index]._id}>
-                        {Object.values(row).map((v, n) => (
-                          <td key={n}>{v}</td>
+                    </dl>
+                  ))}
+                </div>
+                <div className="hidden lg:block overflow-auto">
+                  <table>
+                    <thead>
+                      <tr>
+                        {Object.keys(rows[0]).map((k) => (
+                          <th key={k}>{k}</th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {rows.map((row, index) => (
+                        <tr key={selected[index]._id}>
+                          {Object.values(row).map((v, n) => (
+                            <td key={n}>{v}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
             <small>
               Median token speeds · peak observed host usage · — unavailable. Rate correctness,

@@ -1,8 +1,9 @@
 'use client';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import gfm from 'remark-gfm';
-import { ArrowUp, Square, Orbit, Paperclip, RotateCcw } from 'lucide-react';
+import { X, Settings2, ArrowUp, Square, Orbit, Paperclip, RotateCcw } from 'lucide-react';
 import type { Stats } from '@/lib/llm/contract';
 import {
   Button,
@@ -11,6 +12,7 @@ import {
   Field,
   Numbers,
   Panel,
+  Modal,
   Select,
   download,
   num,
@@ -104,10 +106,47 @@ export function Playground() {
     [running, spin] = useState(false),
     [retain, save] = useState(false);
   const controller = useRef<AbortController | null>(null),
-    bottom = useRef<HTMLDivElement>(null);
+    thread = useRef<HTMLDivElement>(null);
+  const mobile = useIsMobile();
+  const hasChoices = choices.length > 0;
+  const [options, showOptions] = useState(false);
+  const [away, setAway] = useState(false);
+  const follow = useRef(true);
+  function latest() {
+    const el = thread.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    follow.current = true;
+    setAway(false);
+  }
+  useEffect(() => {
+    if (follow.current && messages.length) latest();
+  }, [messages]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const root = thread.current?.closest<HTMLElement>('.ll');
+    if (!mobile || !viewport || !root) return;
+    function resize() {
+      if (!viewport || !root) return;
+      root.style.setProperty('--visible-height', viewport.height + 'px');
+      root.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+      root.toggleAttribute('data-compact', viewport.height < 500);
+      if (follow.current && thread.current && thread.current.querySelector('article'))
+        thread.current.scrollTop = thread.current.scrollHeight;
+    }
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      root.removeAttribute('data-compact');
+    };
+  }, [mobile, hasChoices]);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     try {
+      follow.current = true;
+      setAway(false);
       const saved = localStorage.getItem(storage);
       save(!!saved);
       set(saved ? JSON.parse(saved) : []);
@@ -126,6 +165,8 @@ export function Playground() {
     }
   }
   function clear() {
+    latest();
+    showOptions(false);
     set([]);
     save(false);
     localStorage.removeItem(storage);
@@ -146,7 +187,7 @@ export function Playground() {
     write('');
     attach('');
     set([...turns, answer]);
-    let scroll = true;
+    follow.current = true;
     try {
       const body = {
         messages: [
@@ -177,13 +218,6 @@ export function Playground() {
           answer.partial = false;
         }
         set([...turns, { ...answer }]);
-        if (scroll) {
-          scroll = false;
-          requestAnimationFrame(() => {
-            bottom.current?.scrollIntoView({ block: 'nearest' });
-            scroll = true;
-          });
-        }
       });
       if (answer.partial) throw new Error('Stream ended before completion');
     } catch (err) {
@@ -202,7 +236,7 @@ export function Playground() {
   }
   if (d.role === 'viewer')
     return <Empty title="Inference access required">Ask an administrator to grant access.</Empty>;
-  if (!choices.length)
+  if (!hasChoices)
     return (
       <Empty title={target.kind ? 'Choose a chat endpoint first' : 'No chat models available'}>
         <Button onClick={() => go(target.kind ? 'Endpoints' : 'Models')}>
@@ -216,6 +250,71 @@ export function Playground() {
     output: e?.output ?? i?.output,
     ...params,
   };
+  const actions = (
+    <div className="ll-actions">
+      <Button
+        variant="outline"
+        disabled={!messages.length}
+        size="sm"
+        onClick={() => download('chat.json', messages)}
+      >
+        Export
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={running}
+        onClick={() => {
+          if (confirm('Clear this conversation and its saved copy?')) clear();
+        }}
+      >
+        Clear
+      </Button>
+    </div>
+  );
+  const controls = (
+    <div className="ll-stack">
+      <Field name="System prompt">
+        <textarea value={system} onChange={(ev) => instruct(ev.target.value)} />
+      </Field>
+      {model?.capabilities.includes('tools') && (
+        <Field name="Function definitions (JSON array, optional)">
+          <textarea
+            value={tools}
+            onChange={(ev) => defineTools(ev.target.value)}
+            placeholder='[{"type":"function","function":{"name":"example","parameters":{"type":"object"}}}]'
+          />
+        </Field>
+      )}
+      <label>
+        <input type="checkbox" checked={structured} onChange={(ev) => format(ev.target.checked)} />
+        Request JSON output
+      </label>
+      <Numbers
+        values={settings}
+        labels={Object.fromEntries(
+          Object.entries({
+            temperature: 'Temperature',
+            context: 'Context tokens',
+            output: 'Output limit',
+          }).filter(([k]) => !e || e.overrides.some((x) => x === k))
+        )}
+        change={(v) => configure({ ...params, ...v })}
+      />
+      <label>
+        <input
+          type="checkbox"
+          checked={retain}
+          onChange={(ev) => {
+            save(ev.target.checked);
+            if (ev.target.checked) persist(messages);
+            else localStorage.removeItem(storage);
+          }}
+        />
+        Remember this conversation in this browser until cleared (text only)
+      </label>
+    </div>
+  );
   return (
     <Panel
       title={
@@ -225,30 +324,23 @@ export function Playground() {
         </span>
       }
       aside={
-        <div className="ll-actions">
+        mobile ? (
           <Button
             variant="outline"
-            disabled={!messages.length}
-            size="sm"
-            onClick={() => download('chat.json', messages)}
+            aria-label="Chat settings and history"
+            size="icon"
+            onClick={() => showOptions(true)}
           >
-            Export
+            <Settings2 size={18} />
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={running}
-            onClick={() => {
-              if (confirm('Clear this conversation and its saved copy?')) clear();
-            }}
-          >
-            Clear
-          </Button>
-        </div>
+        ) : (
+          actions
+        )
       }
     >
-      <fieldset className="ll-stack" disabled={running}>
+      <fieldset className="ll-stack" disabled={!mobile && running}>
         <Select
+          disabled={running}
           label="Chat target"
           value={key ?? ''}
           items={choices.map((c) => [c.key, c.label])}
@@ -261,88 +353,74 @@ export function Playground() {
             attach('');
           }}
         />
-        <details>
-          <summary>Generation settings and history</summary>
-          <div className="ll-stack">
-            <Field name="System prompt">
-              <textarea value={system} onChange={(ev) => instruct(ev.target.value)} />
-            </Field>
-            {model?.capabilities.includes('tools') && (
-              <Field name="Function definitions (JSON array, optional)">
-                <textarea
-                  value={tools}
-                  onChange={(ev) => defineTools(ev.target.value)}
-                  placeholder='[{"type":"function","function":{"name":"example","parameters":{"type":"object"}}}]'
-                />
-              </Field>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={structured}
-                onChange={(ev) => format(ev.target.checked)}
-              />
-              Request JSON output
-            </label>
-            <Numbers
-              values={settings}
-              labels={Object.fromEntries(
-                Object.entries({
-                  temperature: 'Temperature',
-                  context: 'Context tokens',
-                  output: 'Output limit',
-                }).filter(([k]) => !e || e.overrides.some((x) => x === k))
-              )}
-              change={(v) => configure({ ...params, ...v })}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={retain}
-                onChange={(ev) => {
-                  save(ev.target.checked);
-                  if (ev.target.checked) persist(messages);
-                  else localStorage.removeItem(storage);
-                }}
-              />
-              Remember this conversation in this browser until cleared (text only)
-            </label>
-          </div>
-        </details>
+        {mobile ? (
+          options && (
+            <Modal title="Chat settings and history" close={() => showOptions(false)}>
+              {actions}
+              <fieldset disabled={running}>{controls}</fieldset>
+              <Button onClick={() => showOptions(false)}>Done</Button>
+            </Modal>
+          )
+        ) : (
+          <details>
+            <summary>Generation settings and history</summary>
+            {controls}
+          </details>
+        )}
       </fieldset>
-      {target.kind && (
-        <div className="ll-code ll-stack">
-          <strong>{target.kind} · AI-generated analysis</strong>
-          <p>
-            Send bounded, redacted evidence to this endpoint. Verify conclusions against{' '}
-            <a
-              href={
-                target.kind === 'Explain logs'
-                  ? '/logs'
-                  : target.kind === 'Summarize alerts'
-                    ? '/llm?view=Activity'
-                    : '/llm?view=Instances'
-              }
+      <div
+        ref={thread}
+        className="ll-thread ll-stack max-h-[46dvh] overflow-auto"
+        aria-live="polite"
+        onScroll={({ currentTarget: el }) => {
+          if (!messages.length) return;
+          follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 32;
+          setAway(!follow.current);
+        }}
+      >
+        {target.kind && (
+          <div className="ll-code ll-stack">
+            <strong>{target.kind} · AI-generated analysis</strong>
+            <p>
+              Send bounded, redacted evidence to this endpoint. Verify conclusions against{' '}
+              <a
+                href={
+                  target.kind === 'Explain logs'
+                    ? '/logs'
+                    : target.kind === 'Summarize alerts'
+                      ? '/llm?view=Activity'
+                      : '/llm?view=Instances'
+                }
+              >
+                source observations
+              </a>
+              . No commands run.
+            </p>
+            <Button
+              disabled={!current || running}
+              onClick={() => ask(target.kind!, [], target.kind)}
             >
-              source observations
-            </a>
-            . No commands run.
-          </p>
-          <Button disabled={!current || running} onClick={() => ask(target.kind!, [], target.kind)}>
-            Analyze evidence
-          </Button>
-        </div>
-      )}
-      <div className="ll-stack max-h-[46dvh] overflow-auto" aria-live="polite">
+              Analyze evidence
+            </Button>
+          </div>
+        )}
         {!messages.length && !target.kind && (
-          <div className="text-center py-10">
+          <div className="ll-starters text-center py-10">
             <Orbit className="ll-ink mx-auto mb-3" size={36} />
             <h2>{model?.name}</h2>
-            <p>Ask a question or try a starter prompt.</p>
+            {!mobile && <p>Ask a question or try a starter prompt.</p>}
             <div className="ll-actions justify-center mt-5">
               {['Explain a load average', 'Write a JSON example', 'Compare TCP and UDP'].map(
                 (t) => (
-                  <Button key={t} size="sm" variant="outline" onClick={() => write(t)}>
+                  <Button
+                    key={t}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      write(t);
+                      document.querySelector<HTMLTextAreaElement>('.ll-composer textarea')?.focus();
+                    }}
+                  >
                     {t}
                   </Button>
                 )
@@ -406,11 +484,15 @@ export function Playground() {
             </div>
           </article>
         ))}
-        <div ref={bottom} />
       </div>
+      {away && (
+        <Button className="ll-jump" variant="outline" onClick={latest}>
+          Jump to latest
+        </Button>
+      )}
       {error && <div role="alert">{error}</div>}
       <form
-        className="ll-stack"
+        className="ll-stack ll-composer"
         onSubmit={(ev) => {
           ev.preventDefault();
           void ask(prompt, messages);
@@ -418,12 +500,12 @@ export function Playground() {
       >
         <textarea
           aria-label="Message"
-          rows={3}
+          rows={mobile ? 1 : 3}
           value={prompt}
-          placeholder="Message your model…   Shift + Enter for a new line"
+          placeholder={mobile ? 'Message…' : 'Message your model…   Shift + Enter for a new line'}
           onChange={(ev) => write(ev.target.value)}
           onKeyDown={(ev) => {
-            if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) {
+            if (!mobile && ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) {
               ev.preventDefault();
               ev.currentTarget.form?.requestSubmit();
             }
@@ -431,11 +513,12 @@ export function Playground() {
         />
         <div className="ll-row">
           <div className="ll-actions">
-            {model?.capabilities.includes('vision') && (
-              <label>
+            {model?.capabilities.includes('vision') && (!image || !mobile) && (
+              <label className="ll-attach">
                 <Paperclip size={16} />
-                Image (2 MiB max)
+                <span className="max-lg:sr-only">Image (2 MiB max)</span>
                 <input
+                  className="max-lg:sr-only"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(ev) => {
@@ -451,7 +534,8 @@ export function Playground() {
             )}
             {image && (
               <Button type="button" variant="ghost" onClick={() => attach('')}>
-                Remove image
+                <span className="max-lg:sr-only">Remove image</span>
+                <X className="lg:hidden" size={16} />
               </Button>
             )}
             {!running && messages.length >= 2 && (
@@ -468,19 +552,25 @@ export function Playground() {
                 }
               >
                 <RotateCcw size={14} />
-                Regenerate
+                <span className="max-lg:sr-only">Regenerate</span>
               </Button>
             )}
           </div>
           {running ? (
-            <Button type="button" variant="destructive" onClick={() => controller.current?.abort()}>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (!mobile || confirm('Stop generation?')) controller.current?.abort();
+              }}
+            >
               <Square size={14} />
-              Stop
+              <span className="max-lg:sr-only">Stop</span>
             </Button>
           ) : (
             <Button disabled={!current || !prompt.trim()}>
               <ArrowUp size={16} />
-              Send
+              <span className="max-lg:sr-only">Send</span>
             </Button>
           )}
         </div>

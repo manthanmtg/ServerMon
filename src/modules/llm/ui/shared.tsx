@@ -1,4 +1,5 @@
 'use client';
+import { useIsMobile } from '@/lib/useIsMobile';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy as Clipboard, X, Layers3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -184,15 +185,22 @@ export function Select({
   label,
   value,
   items,
+  disabled,
   onChange,
 }: {
   label: string;
   value: string;
   items: [string, string][];
+  disabled?: boolean;
   onChange: (v: string) => void;
 }) {
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select
+      disabled={disabled}
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
       {items.map(([key, name]) => (
         <option key={key} value={key}>
           {name}
@@ -273,4 +281,23 @@ export function download(filename: string, value: unknown, csv = false) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function MobileOptions({ title, children }: { title: string; children: ReactNode }) {
+  const mobile = useIsMobile();
+  const [open, setOpen] = useState(false);
+  if (!mobile) return children;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        {title}
+      </Button>
+      {open && (
+        <Modal title={title} close={() => setOpen(false)}>
+          {children}
+          <Button onClick={() => setOpen(false)}>Done</Button>
+        </Modal>
+      )}
+    </>
+  );
 }

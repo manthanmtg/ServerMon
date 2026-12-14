@@ -16,6 +16,7 @@ import {
   Field,
   Modal,
   Numbers,
+  MobileOptions,
   Panel,
   Select,
   bytes,
@@ -284,27 +285,39 @@ export function Models() {
   return (
     <>
       <div className="ll-row">
-        <div className="ll-actions">
-          <Select
-            label="Filter instance"
-            items={[
-              ['', 'All instances'],
-              ...d.instances.map((i) => [i._id, i.name] as [string, string]),
-            ]}
-            value={id}
-            onChange={pick}
-          />
-          <Select
-            label="Sort models"
-            value={sort}
-            items={[
-              ['name', 'Name'],
-              ['size', 'Largest first'],
-              ['loaded', 'Loaded first'],
-            ]}
-            onChange={order}
-          />
-        </div>
+        <MobileOptions title={`Filters · ${[id, sort !== 'name'].filter(Boolean).length}`}>
+          <div className="ll-actions">
+            <Select
+              label="Filter instance"
+              items={[
+                ['', 'All instances'],
+                ...d.instances.map((i) => [i._id, i.name] as [string, string]),
+              ]}
+              value={id}
+              onChange={pick}
+            />
+            <Select
+              label="Sort models"
+              value={sort}
+              items={[
+                ['name', 'Name'],
+                ['size', 'Largest first'],
+                ['loaded', 'Loaded first'],
+              ]}
+              onChange={order}
+            />
+          </div>
+          <Button
+            className="lg:hidden"
+            variant="ghost"
+            onClick={() => {
+              pick('');
+              order('name');
+            }}
+          >
+            Clear filters
+          </Button>
+        </MobileOptions>
         <div className="ll-actions">
           <a href="https://ollama.com/library" target="_blank" rel="noreferrer">
             Model library ↗

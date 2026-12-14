@@ -1,4 +1,5 @@
 'use client';
+import { useIsMobile } from '@/lib/useIsMobile';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -9,6 +10,7 @@ import {
   Button,
   Code,
   Empty,
+  MobileOptions,
   Panel,
   Select,
   bytes,
@@ -235,46 +237,68 @@ export function Overview() {
   ];
   return (
     <>
-      <div className="ll-actions ll-filters">
-        <Select
-          label="Server"
-          value={host}
-          onChange={(v) => {
-            setHost(v);
+      <MobileOptions
+        title={`Filters · ${[host, id, model, hours !== '24'].filter(Boolean).length}`}
+      >
+        <div className="ll-actions ll-filters">
+          <Select
+            label="Server"
+            value={host}
+            onChange={(v) => {
+              setHost(v);
+              setId('');
+              setModel('');
+            }}
+            items={[
+              ['', 'All servers'],
+              ...d.servers.map((s) => [s.id, s.name] as [string, string]),
+            ]}
+          />
+          <Select
+            label="Instance"
+            value={id}
+            onChange={(v) => {
+              setId(v);
+              setModel('');
+            }}
+            items={[
+              ['', 'All instances'],
+              ...hosts.map((s) => [s._id, s.name] as [string, string]),
+            ]}
+          />
+          <Select
+            label="Model"
+            value={model}
+            onChange={setModel}
+            items={[
+              ['', 'All models'],
+              ...[...new Set(models.map((m) => m.name))].map((m) => [m, m] as [string, string]),
+            ]}
+          />
+          <Select
+            label="Time window"
+            value={hours}
+            onChange={setHours}
+            items={[
+              ['1', 'Last hour'],
+              ['24', 'Last 24 hours'],
+              ['168', 'Last 7 days'],
+            ]}
+          />
+        </div>
+        <Button
+          className="lg:hidden"
+          variant="ghost"
+          onClick={() => {
+            setHost('');
             setId('');
             setModel('');
+            setHours('24');
           }}
-          items={[['', 'All servers'], ...d.servers.map((s) => [s.id, s.name] as [string, string])]}
-        />
-        <Select
-          label="Instance"
-          value={id}
-          onChange={(v) => {
-            setId(v);
-            setModel('');
-          }}
-          items={[['', 'All instances'], ...hosts.map((s) => [s._id, s.name] as [string, string])]}
-        />
-        <Select
-          label="Model"
-          value={model}
-          onChange={setModel}
-          items={[
-            ['', 'All models'],
-            ...[...new Set(models.map((m) => m.name))].map((m) => [m, m] as [string, string]),
-          ]}
-        />
-        <Select
-          label="Time window"
-          value={hours}
-          onChange={setHours}
-          items={[
-            ['1', 'Last hour'],
-            ['24', 'Last 24 hours'],
-            ['168', 'Last 7 days'],
-          ]}
-        />
-      </div>
+        >
+          Clear filters
+        </Button>
+      </MobileOptions>
       <div className="ll-tiles">
         {tiles.map(([t, Icon, label, value, sub]) => (
           <button className="ll-tile" key={label} onClick={() => go(t, { instanceId: id, model })}>
@@ -368,6 +392,7 @@ export function Overview() {
   );
 }
 export function Jobs({ instanceId }: { instanceId?: string }) {
+  const mobile = useIsMobile();
   const { d, operator, run } = useLLM();
   const jobs = d.jobs.filter((j) => !instanceId || j.instanceId === instanceId);
   const [limit, more] = useState(8);
@@ -390,7 +415,13 @@ export function Jobs({ instanceId }: { instanceId?: string }) {
                 {j.state}
               </Badge>
               {operator && !j.finished && ['pull', 'create', 'benchmark'].includes(j.op) && (
-                <Button variant="outline" size="sm" onClick={() => run('cancel', null, j._id)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (!mobile || confirm('Cancel this job?')) void run('cancel', null, j._id);
+                  }}
+                >
                   Cancel
                 </Button>
               )}
@@ -437,7 +468,9 @@ export function ActivityPage() {
   const [q, set] = useState('');
   return (
     <>
-      <Jobs />
+      <MobileOptions title={`Job history · ${d.jobs.filter((j) => !j.finished).length} active`}>
+        <Jobs />
+      </MobileOptions>
       <Panel title="Requests and audit log" aside={<Badge>{d.retention} day retention</Badge>}>
         <input
           aria-label="Filter activity"
@@ -469,24 +502,25 @@ export function Preferences() {
   const { d, go } = useLLM();
   return (
     <div className="ll-grid">
-      <Panel title="Public access">
-        <p>
-          Publish the authenticated gateway on your ServerMon HTTPS host. Keep port 11434 private,
-          including on Fleet nodes.
-        </p>
-        <pre>{d.publicUrl || location.origin}/api/llm/endpoints/…</pre>
-        <p>
-          Set SERVERMON_LLM_PUBLIC_URL for a dedicated TLS ingress. Disable proxy buffering and
-          forward Authorization.
-        </p>
-        <details>
-          <summary>Dedicated Nginx route</summary>
+      <MobileOptions title="Public access">
+        <Panel title="Public access">
           <p>
-            Inside a dedicated HTTPS server block, replace the port if needed. Set DNS and the
-            certificate in Nginx before enabling.
+            Publish the authenticated gateway on your ServerMon HTTPS host. Keep port 11434 private,
+            including on Fleet nodes.
           </p>
-          <Code
-            text={`location ^~ /api/llm/endpoints/ {
+          <pre>{d.publicUrl || location.origin}/api/llm/endpoints/…</pre>
+          <p>
+            Set SERVERMON_LLM_PUBLIC_URL for a dedicated TLS ingress. Disable proxy buffering and
+            forward Authorization.
+          </p>
+          <details>
+            <summary>Dedicated Nginx route</summary>
+            <p>
+              Inside a dedicated HTTPS server block, replace the port if needed. Set DNS and the
+              certificate in Nginx before enabling.
+            </p>
+            <Code
+              text={`location ^~ /api/llm/endpoints/ {
   client_max_body_size 5m;
   proxy_pass http://127.0.0.1:8912;
   proxy_http_version 1.1;
@@ -498,38 +532,45 @@ export function Preferences() {
   proxy_read_timeout 1900s;
 }
 location / { return 404; }`}
-          />
-        </details>
-        <Button variant="outline" onClick={() => go('Endpoints')}>
-          Manage endpoints
-        </Button>
-      </Panel>
-      <Panel title="Resource policy">
-        <p>
-          Start with one concurrent request, one loaded model, 4096 tokens and a five-minute
-          keep-alive. Service changes require separate confirmation.
-        </p>
-        <Button variant="outline" onClick={() => go('Instances')}>
-          Review instance limits
-        </Button>
-      </Panel>
-      <Panel title="Privacy and access">
-        <p>
-          Signed in as {d.user} · {d.role}. Request logs retain metadata for {d.retention} days.
-          Playground history stays in memory unless you opt into browser storage.
-        </p>
-        <p>
-          Use SERVERMON_LLM_USERS and SERVERMON_LLM_OPERATORS to grant access by user ID. Other
-          members have read-only access.
-        </p>
-      </Panel>
-      <Panel title="Alert delivery">
-        <p>
-          Subscribe to llm.alert for outages, failures, saturation, high latency, low resources or
-          sustained GPU heat. Repeated observations are grouped until recovery.
-        </p>
-        <Link href="/fleet/alerts">Configure Fleet delivery channels →</Link>
-      </Panel>
+            />
+          </details>
+          <Button variant="outline" onClick={() => go('Endpoints')}>
+            Manage endpoints
+          </Button>
+        </Panel>
+      </MobileOptions>
+      <MobileOptions title="Resource policy">
+        <Panel title="Resource policy">
+          <p>
+            Start with one concurrent request, one loaded model, 4096 tokens and a five-minute
+            keep-alive. Service changes require separate confirmation.
+          </p>
+          <Button variant="outline" onClick={() => go('Instances')}>
+            Review instance limits
+          </Button>
+        </Panel>
+      </MobileOptions>
+      <MobileOptions title="Privacy and access">
+        <Panel title="Privacy and access">
+          <p>
+            Signed in as {d.user} · {d.role}. Request logs retain metadata for {d.retention} days.
+            Playground history stays in memory unless you opt into browser storage.
+          </p>
+          <p>
+            Use SERVERMON_LLM_USERS and SERVERMON_LLM_OPERATORS to grant access by user ID. Other
+            members have read-only access.
+          </p>
+        </Panel>
+      </MobileOptions>
+      <MobileOptions title="Alert delivery">
+        <Panel title="Alert delivery">
+          <p>
+            Subscribe to llm.alert for outages, failures, saturation, high latency, low resources or
+            sustained GPU heat. Repeated observations are grouped until recovery.
+          </p>
+          <Link href="/fleet/alerts">Configure Fleet delivery channels →</Link>
+        </Panel>
+      </MobileOptions>
       {!d.instances.length && <Empty title="No host policies yet" />}
     </div>
   );
