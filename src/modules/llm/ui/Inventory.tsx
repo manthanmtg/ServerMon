@@ -381,15 +381,6 @@ export function Models() {
                     Cache size varies by architecture. CPU offload can slow generation. Disk totals
                     may share layers. {fit.disk}
                   </p>
-                  {operator && !m.remote && (
-                    <div className="ll-actions">
-                      {(['pull', 'copy', 'create', 'delete'] as const).map((op) => (
-                        <Button key={op} variant="outline" onClick={() => open({ i, m, op })}>
-                          {op === 'pull' ? 'Update' : op === 'create' ? 'Customize' : op}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </details>
               {!m.remote && (
@@ -416,6 +407,24 @@ export function Models() {
                           Try
                         </Button>
                       )}
+                      {(['pull', 'copy', 'create', 'delete'] as const).map((op) => (
+                        <Button
+                          key={op}
+                          variant="outline"
+                          className={
+                            op === 'delete' ? 'text-destructive hover:text-destructive' : undefined
+                          }
+                          onClick={() => open({ i, m, op })}
+                        >
+                          {op === 'pull'
+                            ? 'Update'
+                            : op === 'create'
+                              ? 'Customize'
+                              : op === 'copy'
+                                ? 'Copy'
+                                : 'Delete'}
+                        </Button>
+                      ))}
                     </>
                   )}
                   {admin && (

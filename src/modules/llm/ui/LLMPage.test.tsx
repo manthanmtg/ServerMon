@@ -6,6 +6,12 @@ import LLMPage from './LLMPage';
 vi.mock('@/lib/useIsMobile', () => ({ useIsMobile: () => true }));
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  });
   vi.stubGlobal('localStorage', {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -111,4 +117,59 @@ it('recovers a dropped acknowledgement and restores the same chat after a reload
     'servermon:llm:user:hostdemo',
     expect.anything()
   );
+});
+
+it('shows model management actions directly in the Models tab and disables cancel while cancelling', async () => {
+  history.replaceState(null, '', '/llm?view=Models');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ id: 'job-1' })
+        : Response.json({
+            userId: 'user',
+            role: 'operator',
+            instances: [
+              {
+                _id: 'host',
+                name: 'Local',
+                models: [{ name: 'demo', capabilities: ['completion'] }],
+              },
+            ],
+            active: {},
+            endpoints: [],
+            jobs: [
+              {
+                _id: '00000000-0000-4000-8000-000000000001',
+                instanceId: 'host',
+                op: 'pull',
+                model: 'llama3.2:latest',
+                actor: 'user',
+                state: 'running',
+                created: Date.now(),
+              },
+              {
+                _id: '00000000-0000-4000-8000-000000000002',
+                instanceId: 'host',
+                op: 'pull',
+                model: 'qwen2.5:latest',
+                actor: 'user',
+                state: 'cancelling',
+                created: Date.now(),
+              },
+            ],
+            events: [],
+            servers: [],
+          })
+    )
+  );
+  render(<LLMPage />);
+  expect(await screen.findByRole('button', { name: 'Delete' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Update' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Customize' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(await screen.findByRole('button', { name: 'Confirm delete' })).toBeVisible();
 });

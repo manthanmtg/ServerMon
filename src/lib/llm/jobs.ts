@@ -115,7 +115,7 @@ async function runBenchmark(i: Instance, j: Job, signal: AbortSignal) {
       );
       let answer = '',
         last = start;
-      for await (const f of frames(response)) {
+      for await (const f of frames(response, 90000, runSignal)) {
         if (hasOutput(f) && result.ttft == null) result.ttft = Date.now() - start;
         answer += f.message?.content ?? '';
         if (Date.now() - last > 2000) {
@@ -171,7 +171,7 @@ async function execute(j: Job, i: Instance, signal: AbortSignal) {
       await manage(op as (typeof serviceOps)[number], { ...i, models: [] }, signal)
     );
     let status = '';
-    for await (const frame of frames(response, 1000000)) {
+    for await (const frame of frames(response, 1000000, signal)) {
       status = frame.status ?? '';
       await progress(status);
     }
@@ -204,7 +204,7 @@ async function execute(j: Job, i: Instance, signal: AbortSignal) {
     const response = await checked(await manage(op, payload, signal));
     let last = 0,
       success = false;
-    for await (const f of frames(response, 180000)) {
+    for await (const f of frames(response, 180000, signal)) {
       if (f.digest && f.total != null)
         layers.set(f.digest, { digest: f.digest, total: f.total, completed: f.completed ?? 0 });
       success = f.status === 'success';
@@ -251,9 +251,14 @@ async function execute(j: Job, i: Instance, signal: AbortSignal) {
     await r.body?.cancel();
   }
 }
+const controllers = new Map<string, AbortController>();
+export function cancelJob(id: string) {
+  controllers.get(id)?.abort();
+}
 async function run(j: Job) {
   const { instances, jobs } = await store();
   const ctrl = new AbortController();
+  controllers.set(j._id, ctrl);
   const filter = { _id: j._id };
   const timer = setInterval(
     () =>
@@ -266,20 +271,19 @@ async function run(j: Job) {
     750
   );
   let state: Job['state'] = 'succeeded',
-    error = '';
+    error = '',
+    polledInstance: Instance | null = null;
   try {
     const i = await instances.findOne({ _id: j.instanceId, enabled: true });
     if (!i) throw new Fault('Instance unavailable');
-    try {
-      await execute(j, i, AbortSignal.any([ctrl.signal, AbortSignal.timeout(3600000)]));
-    } finally {
-      await poll(i).catch(failure);
-    }
+    polledInstance = i;
+    await execute(j, i, AbortSignal.any([ctrl.signal, AbortSignal.timeout(3600000)]));
   } catch (e) {
     state = 'failed';
     error = failure(e).message;
   } finally {
     clearInterval(timer);
+    controllers.delete(j._id);
   }
   if (ctrl.signal.aborted) {
     state = 'cancelled';
@@ -298,6 +302,7 @@ async function run(j: Job) {
     error,
     detail: j._id,
   });
+  if (polledInstance) await poll(polledInstance).catch(failure);
 }
 export async function reconcile() {
   const { jobs } = await store();

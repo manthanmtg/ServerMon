@@ -418,11 +418,12 @@ export function Jobs({ instanceId }: { instanceId?: string }) {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={j.state === 'cancelling'}
                   onClick={() => {
                     if (!mobile || confirm('Cancel this job?')) void run('cancel', null, j._id);
                   }}
                 >
-                  Cancel
+                  {j.state === 'cancelling' ? 'Cancelling…' : 'Cancel'}
                 </Button>
               )}
             </div>

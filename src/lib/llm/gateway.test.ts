@@ -240,9 +240,14 @@ describe('Ollama provider and restricted gateway', () => {
       true
     );
   });
-  it('enforces idle deadlines and interrupts work on process restart', async () => {
+  it('enforces idle deadlines, aborts active frames on signal, and interrupts work on process restart', async () => {
     const stream = frames(new Response(new ReadableStream()), 10);
     await expect(stream.next()).rejects.toMatchObject({ status: 504 });
+    const abort = new AbortController();
+    const pending = frames(new Response(new ReadableStream()), 60000, abort.signal);
+    const next = pending.next();
+    abort.abort();
+    await expect(next).rejects.toThrow();
     await reconcile();
     expect(mocks.updateMany).toHaveBeenCalledWith(
       { state: { $in: ['running', 'cancelling'] } },

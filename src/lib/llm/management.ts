@@ -27,7 +27,7 @@ import { active } from './queue';
 import { provider } from './provider';
 import { checkPort } from './bridge';
 import { poll } from './monitor';
-import { enqueue, serviceJob } from './jobs';
+import { cancelJob, enqueue, serviceJob } from './jobs';
 
 const actions = z.enum([
   'saveSuite',
@@ -368,8 +368,10 @@ async function mutate(v: Viewer, c: z.infer<typeof command>, req: Request) {
           $unset: { lock: '' },
         }
       );
-      if (!queued.modifiedCount)
+      if (!queued.modifiedCount) {
         await db.jobs.updateOne({ _id: key, state: 'running' }, { $set: { state: 'cancelling' } });
+        cancelJob(key);
+      }
       break;
     }
     case 'endpoint': {

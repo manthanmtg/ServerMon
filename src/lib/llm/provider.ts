@@ -135,19 +135,33 @@ export type Frame = {
   prompt_eval_duration?: number;
   load_duration?: number;
 };
-export async function* frames(response: Response, idle = 90000): AsyncGenerator<Frame> {
+export async function* frames(
+  response: Response,
+  idle = 90000,
+  signal?: AbortSignal
+): AsyncGenerator<Frame> {
   if (!response.body) throw new Fault('Empty response', 502);
+  signal?.throwIfAborted();
   const reader = response.body.getReader();
   let pending = '';
   const decoder = new TextDecoder();
+  let aborted = false;
+  const onAbort = () => {
+    aborted = true;
+    void reader.cancel();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     while (true) {
+      signal?.throwIfAborted();
       let expired = false;
       const timer = setTimeout(() => {
         expired = true;
         void reader.cancel();
       }, idle);
       const { value, done } = await reader.read().finally(() => clearTimeout(timer));
+      if (aborted || signal?.aborted)
+        throw signal?.reason ?? new DOMException('Aborted', 'AbortError');
       if (expired) throw new Fault('Provider idle timeout', 504);
       pending += decoder.decode(value, { stream: !done });
       const lines = pending.split('\n');
@@ -171,6 +185,7 @@ export async function* frames(response: Response, idle = 90000): AsyncGenerator<
       if (done) return;
     }
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     await reader.cancel().catch(() => {});
   }
 }
