@@ -102,6 +102,8 @@ describe('FirewallWidget', () => {
     await waitFor(() => {
       const scoreElement = screen.getByLabelText('Firewall health score 90');
       expect(scoreElement.className).toContain('text-success');
+      expect(scoreElement.className).toContain('border-success/30');
+      expect(scoreElement.className).toContain('tabular-nums');
     });
   });
 
@@ -111,6 +113,7 @@ describe('FirewallWidget', () => {
     await waitFor(() => {
       const scoreElement = screen.getByLabelText('Firewall health score 70');
       expect(scoreElement.className).toContain('text-warning');
+      expect(scoreElement.className).toContain('border-warning/30');
     });
   });
 
@@ -120,6 +123,7 @@ describe('FirewallWidget', () => {
     await waitFor(() => {
       const scoreElement = screen.getByLabelText('Firewall health score 50');
       expect(scoreElement.className).toContain('text-destructive');
+      expect(scoreElement.className).toContain('border-destructive/30');
     });
   });
 
