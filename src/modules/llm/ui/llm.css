@@ -669,3 +669,38 @@
     overflow: auto;
   }
 }
+
+.ll-chat-controls {
+  display: flex;
+  gap: 0.35rem;
+}
+.ll-chat-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  padding: 0 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+.ll-chat-indicator {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.ll-chat-indicator.active {
+  background: var(--success);
+}
+@media (width < 64rem) {
+  .ll-panel:has(.ll-thread) > fieldset {
+    padding-right: 6.25rem;
+  }
+  .ll-panel:has(.ll-thread) > fieldset select {
+    padding-block: 0.4rem;
+  }
+  .ll .ll-chat-footer {
+    flex: none;
+  }
+}

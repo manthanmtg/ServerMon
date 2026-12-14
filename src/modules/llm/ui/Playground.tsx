@@ -3,7 +3,7 @@ import { useIsMobile } from '@/lib/useIsMobile';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Markdown from 'react-markdown';
 import gfm from 'remark-gfm';
-import { X, Settings2, ArrowUp, Square, Orbit, Paperclip, RotateCcw } from 'lucide-react';
+import { X, Settings2, ArrowUp, Square, Orbit, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import type { Stats } from '@/lib/llm/contract';
 import {
   Button,
@@ -84,6 +84,7 @@ export function Playground() {
     error,
     retain,
     running,
+    started,
     busy,
     reconnecting,
   } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
@@ -98,6 +99,24 @@ export function Playground() {
   const [options, showOptions] = useState(false);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  const metrics = [...messages].reverse().find((message) => message.role === 'assistant')?.metrics;
+  const elapsed = running && started ? Math.max(0, Math.floor((now - started) / 1000)) : undefined;
+  function confirmClear() {
+    if (
+      confirm(
+        running
+          ? 'Stop generation and clear this conversation and its saved copy?'
+          : 'Clear this conversation and its saved copy?'
+      )
+    )
+      clear();
+  }
   useEffect(() => {
     if (key) selectTarget(d.userId, key);
     follow.current = true;
@@ -195,21 +214,7 @@ export function Playground() {
       >
         Export
       </Button>
-      <Button
-        variant="ghost"
-        disabled={busy}
-        size="sm"
-        onClick={() => {
-          if (
-            confirm(
-              running
-                ? 'Stop generation and clear this conversation and its saved copy?'
-                : 'Clear this conversation and its saved copy?'
-            )
-          )
-            clear();
-        }}
-      >
+      <Button variant="ghost" disabled={busy} size="sm" onClick={confirmClear}>
         Clear
       </Button>
     </div>
@@ -273,14 +278,26 @@ export function Playground() {
       }
       aside={
         mobile ? (
-          <Button
-            variant="outline"
-            aria-label="Chat settings and history"
-            size="icon"
-            onClick={() => showOptions(true)}
-          >
-            <Settings2 size={18} />
-          </Button>
+          <div className="ll-chat-controls">
+            <Button
+              variant="outline"
+              aria-label="Reset chat"
+              title="Reset chat"
+              size="icon"
+              disabled={busy || (!messages.length && !running)}
+              onClick={confirmClear}
+            >
+              <Trash2 size={17} />
+            </Button>
+            <Button
+              variant="outline"
+              aria-label="Chat settings and history"
+              size="icon"
+              onClick={() => showOptions(true)}
+            >
+              <Settings2 size={18} />
+            </Button>
+          </div>
         ) : (
           actions
         )
@@ -539,6 +556,29 @@ export function Playground() {
           )}
         </div>
       </form>
+      <div className="ll-chat-footer" aria-live="off">
+        <span
+          className={running ? 'll-chat-indicator active' : 'll-chat-indicator'}
+          aria-hidden="true"
+        />
+        <span>
+          {reconnecting
+            ? 'Reconnecting'
+            : busy
+              ? 'Syncing'
+              : running
+                ? 'Generating'
+                : error
+                  ? 'Interrupted'
+                  : messages.length
+                    ? 'Ready'
+                    : 'Ready to chat'}
+        </span>
+        {elapsed !== undefined && <span>{elapsed}s elapsed</span>}
+        {!running && metrics?.speed != null && <span>{num(metrics.speed)} tok/s</span>}
+        {!running && metrics?.tokens != null && <span>{num(metrics.tokens)} tokens</span>}
+        {running && <span>Speed available when complete</span>}
+      </div>
     </Panel>
   );
 }

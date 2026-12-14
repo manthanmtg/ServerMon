@@ -13,6 +13,7 @@ export type Conversation = {
   run: string;
   running: boolean;
   updated: number;
+  started?: number;
   history: string;
   answer: string;
   error: string;
@@ -100,6 +101,7 @@ export async function chatControl(
   try {
     return {
       run: doc.run,
+      started: doc.started,
       running: doc.running,
       error: doc.error,
       history: doc.history ? open<ChatMessage[]>(doc.history, aad + ':history') : undefined,
@@ -108,6 +110,7 @@ export async function chatControl(
   } catch {
     return {
       run: doc.run,
+      started: doc.started,
       running: doc.running,
       error: 'Cannot decrypt this conversation. Restore the previous JWT_SECRET or clear the chat.',
     };
@@ -147,6 +150,7 @@ export async function startChat(
     run,
     running: true,
     updated: Date.now(),
+    started: Date.now(),
     error: '',
     history: seal(history, aad + ':history'),
     answer: seal(answer, aad + ':answer'),

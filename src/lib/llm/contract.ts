@@ -172,6 +172,7 @@ export type ChatMessage = {
   partial?: boolean;
 };
 export type ChatSnapshot = {
+  started?: number;
   run: string | null;
   running: boolean;
   history?: ChatMessage[];

@@ -16,6 +16,7 @@ function initialState() {
     retain: false,
     run: null as string | null,
     running: false,
+    started: undefined as number | undefined,
     busy: true,
     reconnecting: false,
   };
@@ -131,6 +132,7 @@ class ChatSession {
       messages,
       run: value.run,
       running: value.running,
+      started: value.started,
       error: value.error || (pending && !accepted ? pending.error : ''),
       ...(accepted && this.state.prompt === pending.turns.at(-1)?.content
         ? { prompt: '', image: '' }
