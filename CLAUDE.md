@@ -447,6 +447,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/models/` — Users & Settings models: User, BrandSettings, QuickAccessSettings, FileBrowserSettings, UpdateHistory, AnalyticsEvent
 - `src/modules/users/` — Users & Permissions module definition and UI for managing system users, SSH access, sudo privileges, and ServerMon web access controls
+- `src/lib/users/` — user management service and shared Zod validation for user queries and mutations
 - `src/modules/updates/`, `src/lib/updates/`, `scripts/run-managed-update.sh` — System Updates module definition, UI, host-level update discovery, managed update wrapper (`run-managed-update.sh`), run ID validation (`run-id.ts`), scheduling, and package manager integration
 - `src/app/api/modules/users/`, `src/app/api/modules/updates/`, `src/app/api/settings/` — API routes for users, system updates, and global settings (branding, quick-access)
 - `src/lib/passkey-utils.ts`, `src/lib/auth-utils.ts` — Utility functions for WebAuthn passkey registration/authentication and general JWT/session auth logic
