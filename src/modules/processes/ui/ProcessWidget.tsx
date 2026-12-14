@@ -165,7 +165,7 @@ export default function ProcessWidget() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             icon={<Search className="w-4 h-4" />}
-            className="h-9"
+            className="h-11 sm:h-9"
             aria-label="Search processes"
           />
         </div>
