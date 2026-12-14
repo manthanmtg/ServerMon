@@ -36,7 +36,7 @@ const BridgeDatabaseMetadataZ = z.object({
   sslMode: z.enum(['disable', 'prefer', 'require']).optional(),
 });
 
-export const ServerMonBridgeRouteCandidateZodSchema = z.object({
+const ServerMonBridgeRouteCandidateZodSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['servermon', 'database', 'app', 'service']),
   module: z.string().min(1),

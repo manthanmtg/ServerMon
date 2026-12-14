@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import { z } from 'zod';
 
-export const ALERT_CHANNEL_KINDS = ['webhook', 'slack', 'email'] as const;
+const ALERT_CHANNEL_KINDS = ['webhook', 'slack', 'email'] as const;
 
 export const ALERT_SEVERITIES = ['info', 'warn', 'error'] as const;
 

@@ -3,8 +3,8 @@ import type { INodeDTO } from '@/models/Node';
 
 export const TERMINAL_BRIDGE_PROXY_NAME = 'terminal-bridge';
 export const DEFAULT_PTY_LISTEN_PORT = 8918;
-export const TERMINAL_BRIDGE_REMOTE_PORT_BASE = 20000;
-export const TERMINAL_BRIDGE_REMOTE_PORT_RANGE = 20000;
+const TERMINAL_BRIDGE_REMOTE_PORT_BASE = 20000;
+const TERMINAL_BRIDGE_REMOTE_PORT_RANGE = 20000;
 
 export interface FrpsRenderInput {
   bindPort: number;
