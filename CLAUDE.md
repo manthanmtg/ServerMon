@@ -418,6 +418,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### Security & System Health
 
 - `src/modules/health/` — Health Monitor module definition and dashboard widget for core CPU, memory, and disk utilization
+- `src/modules/hardware/ui/HardwareInfo.tsx` — hardware overview card and row presentation components
 - `src/modules/security/`, `src/lib/security/` — WebAuthn passkey management, security settings, and auth audit logs
 - `src/modules/certificates/`, `src/lib/certificates/` — SSL/TLS certificate monitoring, expiry alerts, and PEM parsing
 - `src/modules/ports/`, `src/lib/ports/` — Host port scanning, service detection, and open port monitoring
