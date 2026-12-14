@@ -416,7 +416,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
           </div>
         )}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Server className="h-4 w-4" aria-hidden="true" />
               ServerMon on this node

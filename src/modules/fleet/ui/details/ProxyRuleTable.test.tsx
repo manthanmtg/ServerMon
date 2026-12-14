@@ -302,4 +302,20 @@ describe('ProxyRuleTable', () => {
       ).toBe(true);
     });
   });
+
+  it('wraps header and rule action bars on narrow screens', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ node: nodeWithRules }) })
+    );
+
+    render(<ProxyRuleTable nodeId="n1" />);
+
+    const addButton = await screen.findByRole('button', { name: 'Add rule' });
+    expect(addButton.parentElement?.className).toContain('flex-wrap');
+    expect(addButton.parentElement?.parentElement?.className).toContain('flex-wrap');
+
+    const removeButton = screen.getByRole('button', { name: 'Remove rule 1' });
+    expect(removeButton.parentElement?.className).toContain('flex-wrap');
+  });
 });

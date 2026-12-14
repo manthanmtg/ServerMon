@@ -294,7 +294,7 @@ function ProxyEditor({ nodeId, active }: { nodeId: string; active: boolean }) {
     <Card>
       <CardHeader className="flex flex-row flex-wrap gap-2 items-center justify-between">
         <CardTitle>Proxy Rules</CardTitle>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" type="button" onClick={add} disabled={saving}>
             Add rule
           </Button>
@@ -503,7 +503,7 @@ function ProxyEditor({ nodeId, active }: { nodeId: string; active: boolean }) {
                     </label>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <label className="flex items-center gap-1">
                       <input
