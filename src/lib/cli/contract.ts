@@ -18,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.16';
+export const CLI_CLIENT_VERSION = '0.1.17';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -547,6 +547,7 @@ const resources = [
         description: 'List recent executions of an endpoint with status metadata',
         schema: endpointLogInput,
         idField: 'slug',
+        filters: ['status'],
       },
       {
         name: 'output',

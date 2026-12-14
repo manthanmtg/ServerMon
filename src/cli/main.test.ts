@@ -532,8 +532,25 @@ describe('servermon executable', () => {
     }
     const flagless = await cli(['run', 'endpoints', 'enable', 'web', '--limit', '2'], '', env);
     expect(flagless.exit).toBe(2);
+    const missingSlug = await cli(['run', 'endpoints', 'logs'], '', env);
+    expect(missingSlug.exit).toBe(2);
+    expect(JSON.parse(missingSlug.stderr).error.fields).toContain(
+      'servermon run endpoints logs SLUG'
+    );
     const logs = await cli(
-      ['run', 'endpoints', 'logs', 'web', '--limit', '5', '--cursor', '10'],
+      [
+        'run',
+        'endpoints',
+        'logs',
+        'web',
+        '--limit',
+        '5',
+        '--cursor',
+        '10',
+        '--filter',
+        'status',
+        'error',
+      ],
       '',
       env
     );
@@ -542,6 +559,7 @@ describe('servermon executable', () => {
       slug: 'web',
       limit: 5,
       cursor: 10,
+      status: 'error',
     });
     const output = await cli(
       ['run', 'endpoints', 'output', 'web', '--execution', executionId],
@@ -911,5 +929,39 @@ describe('servermon executable', () => {
     );
     expect(jsonDelete.exit, jsonDelete.stderr).toBe(0);
     expect(JSON.parse(jsonDelete.stdout).data).toEqual({ id, deleted: true });
+  });
+
+  it('renders endpoints logs cleanly in table mode while keeping json intact', async () => {
+    const logsPayload = {
+      slug: 'billing-hook',
+      total: 42,
+      logs: [
+        {
+          id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+          method: 'POST',
+          statusCode: 500,
+          duration: 24,
+          triggeredBy: 'external',
+          createdAt: '2026-12-14T08:00:00.000Z',
+        },
+      ],
+    };
+    const origin = await instance('endpoint-logs-render-test', token, () => logsPayload);
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const table = await cli(
+      ['run', 'endpoints', 'logs', 'billing-hook', '--format=table'],
+      '',
+      env
+    );
+    expect(table.exit, table.stderr).toBe(0);
+    expect(table.stdout).toContain('Endpoint: billing-hook (42 total)');
+    expect(table.stdout).toContain('24ms');
+    expect(table.stdout).toContain('external');
+    expect(table.stdout).not.toContain('[{"id":');
+
+    const json = await cli(['run', 'endpoints', 'logs', 'billing-hook', '--format=json'], '', env);
+    expect(json.exit, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).data).toEqual(logsPayload);
   });
 });

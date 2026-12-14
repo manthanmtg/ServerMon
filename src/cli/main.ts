@@ -36,6 +36,7 @@ import {
   escapeMultilineText,
   escapeText,
   renderAuthStatusHuman,
+  renderEndpointLogsHuman,
   renderResult,
   renderScriptRunnerStatusHuman,
 } from './terminal';
@@ -273,7 +274,12 @@ async function execute(args: CliArgs, machine: boolean) {
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
       } else if (resource === 'endpoints' && action === 'logs') {
-        checkOptions(args, ['limit', 'cursor']);
+        checkOptions(args, ['limit', 'cursor', 'filter']);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
+            'servermon run endpoints logs SLUG',
+          ]);
+        }
       } else if (resource === 'endpoints' && action === 'output') {
         checkOptions(args, ['execution']);
       } else if (resource === 'endpoints' && action === 'delete') {
@@ -400,6 +406,19 @@ async function main(argv: string[]) {
       args.positionals[2] === 'status'
     ) {
       process.stdout.write(renderScriptRunnerStatusHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'endpoints' &&
+      args.positionals[2] === 'logs'
+    ) {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderEndpointLogsHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
     } else {
       const data =
         args.positionals[0] === 'modules'

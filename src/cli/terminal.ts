@@ -88,6 +88,21 @@ const scriptRunnerStatusSchema = z.object({
   runtimes: z.array(z.string()),
 });
 
+const endpointLogsSchema = z.object({
+  slug: z.string(),
+  total: z.number(),
+  logs: z.array(
+    z.object({
+      id: z.string(),
+      method: z.string(),
+      statusCode: z.number(),
+      duration: z.number().nullable().optional(),
+      triggeredBy: z.string().nullable().optional(),
+      createdAt: z.string(),
+    })
+  ),
+});
+
 export function renderAuthStatusHuman(data: unknown, columns?: number): string {
   const parsed = authStatusSchema.safeParse(data);
   if (!parsed.success) return renderResult(data, columns);
@@ -121,4 +136,21 @@ export function renderScriptRunnerStatusHuman(data: unknown, columns?: number): 
     },
     columns
   );
+}
+
+export function renderEndpointLogsHuman(data: unknown, columns?: number): string {
+  const parsed = endpointLogsSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { slug, total, logs } = parsed.data;
+  const summary = `Endpoint: ${escapeText(slug)} (${total} total)`;
+  if (!logs.length) return `${summary}\n(no executions)\n`;
+  const rows = logs.map((log) => ({
+    id: log.id,
+    method: log.method,
+    status: log.statusCode,
+    duration: log.duration !== null && log.duration !== undefined ? `${log.duration}ms` : '—',
+    trigger: log.triggeredBy || '—',
+    createdAt: log.createdAt,
+  }));
+  return `${summary}\n${renderResult(rows, columns)}`;
 }
