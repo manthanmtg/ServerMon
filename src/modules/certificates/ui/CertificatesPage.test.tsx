@@ -217,4 +217,98 @@ describe('CertificatesPage', () => {
       expect(screen.getByText('Invalid renewal response')).toBeDefined();
     });
   });
+
+  it('surfaces error state with retry when initial snapshot fetch fails', async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    vi.mocked(global.fetch).mockImplementation((url) => {
+      if (url === '/api/modules/certificates') {
+        if (shouldFail) {
+          return Promise.resolve({ ok: false, status: 500 } as Response);
+        }
+        return Promise.resolve({ ok: true, json: async () => mockSnapshot } as Response);
+      }
+      return Promise.reject(new Error('URL not mocked'));
+    });
+
+    const { default: FreshCertificatesPage } = await import('./CertificatesPage');
+    await act(async () => {
+      render(<FreshCertificatesPage />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to load certificates')).toBeDefined();
+    });
+
+    shouldFail = false;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Total Certs')).toBeDefined();
+    });
+  });
+
+  it('shows warning banner when background refresh fails with cached snapshot', async () => {
+    let shouldFail = true;
+    vi.mocked(global.fetch).mockImplementation((url) => {
+      if (url === '/api/modules/certificates') {
+        if (shouldFail) {
+          return Promise.resolve({ ok: false, status: 500 } as Response);
+        }
+        return Promise.resolve({ ok: true, json: async () => mockSnapshot } as Response);
+      }
+      return Promise.reject(new Error('URL not mocked'));
+    });
+
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Refresh failed:/)).toBeDefined();
+      expect(screen.getByText('Total Certs')).toBeDefined();
+    });
+
+    shouldFail = false;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Refresh failed:/)).toBeNull();
+    });
+  });
+
+  it('surfaces HTTP error message on renewal failure and supports dismissing result', async () => {
+    vi.mocked(global.fetch).mockImplementation((url, options) => {
+      if (url === '/api/modules/certificates') {
+        return Promise.resolve({ ok: true, json: async () => mockSnapshot } as Response);
+      }
+      if (url === '/api/modules/certificates/renew' && options?.method === 'POST') {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Certbot permission denied' }),
+        } as Response);
+      }
+      return Promise.reject(new Error('URL not mocked'));
+    });
+
+    await renderPage();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Renew certificate for example.com' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Renewal failed for example.com')).toBeDefined();
+      expect(screen.getByText('Certbot permission denied')).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss renewal result' }));
+    });
+
+    expect(screen.queryByText('Renewal failed for example.com')).toBeNull();
+  });
 });

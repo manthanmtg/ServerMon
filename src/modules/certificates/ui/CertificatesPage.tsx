@@ -10,10 +10,12 @@ import {
   LoaderCircle,
   RefreshCw,
   ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { CertificatesSnapshot } from '../types';
 import { useSharedJsonPollingQuery } from '@/lib/polling/useSharedJsonPollingQuery';
@@ -30,6 +32,16 @@ function isRenewalResponse(value: unknown): value is RenewalResponse {
     typeof (value as { success?: unknown }).success === 'boolean' &&
     typeof (value as { output?: unknown }).output === 'string'
   );
+}
+
+function extractApiError(value: unknown): string | null {
+  if (typeof value === 'object' && value !== null) {
+    const errorValue = (value as { error?: unknown }).error;
+    if (typeof errorValue === 'string' && errorValue.trim().length > 0) {
+      return errorValue;
+    }
+  }
+  return null;
 }
 
 function expiryColor(days: number): string {
@@ -49,7 +61,9 @@ function expiryBg(days: number): string {
 export default function CertificatesPage() {
   const {
     data: snapshot,
+    error,
     loading,
+    refreshing,
     refresh,
   } = useSharedJsonPollingQuery<CertificatesSnapshot>({
     key: 'certificates:list',
@@ -73,7 +87,17 @@ export default function CertificatesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ domain }),
       });
-      const data: unknown = await res.json();
+      let data: unknown = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+      if (!res.ok) {
+        const errorMessage = extractApiError(data) ?? `Request failed (${res.status})`;
+        setRenewResult({ domain, success: false, output: errorMessage });
+        return;
+      }
       const result = isRenewalResponse(data)
         ? data
         : { success: false, output: 'Invalid renewal response' };
@@ -94,10 +118,44 @@ export default function CertificatesPage() {
     );
   }
 
-  if (!snapshot) return null;
+  if (!snapshot) {
+    return (
+      <Card className="border-destructive/30 bg-destructive/5">
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <AlertTriangle className="h-6 w-6 text-destructive" />
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Failed to load certificates</p>
+            <p className="text-xs text-muted-foreground">
+              {error?.message || 'An unexpected error occurred while fetching certificate status.'}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refresh()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {error && (
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex items-center justify-between flex-wrap gap-3 py-3">
+            <div className="flex items-center gap-2 text-xs text-warning min-w-0">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                Refresh failed: {error.message}. Showing last known status.
+              </span>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refresh()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      )}
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="border-border/60">
@@ -158,12 +216,12 @@ export default function CertificatesPage() {
       {snapshot.certbotTimer && (
         <Card className="border-border/60">
           <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <Clock className="w-4 h-4 text-primary" />
+                <Clock className="w-4 h-4 text-primary shrink-0" />
                 <span className="text-sm font-medium">Auto-Renewal Timer</span>
               </div>
-              <div className="flex items-center gap-4 text-xs">
+              <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs">
                 <Badge
                   variant={snapshot.certbotTimer.active ? 'success' : 'warning'}
                   className="text-[10px]"
@@ -203,18 +261,30 @@ export default function CertificatesPage() {
           )}
         >
           <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-2 mb-2">
-              {renewResult.success ? (
-                <CheckCircle className="w-4 h-4 text-success" />
-              ) : (
-                <XCircle className="w-4 h-4 text-destructive" />
-              )}
-              <span className="text-sm font-medium">
-                {renewResult.success ? 'Renewal successful' : 'Renewal failed'} for{' '}
-                {renewResult.domain}
-              </span>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {renewResult.success ? (
+                  <CheckCircle className="w-4 h-4 text-success shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-destructive shrink-0" />
+                )}
+                <span className="text-sm font-medium break-words">
+                  {renewResult.success ? 'Renewal successful' : 'Renewal failed'} for{' '}
+                  {renewResult.domain}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setRenewResult(null)}
+                aria-label="Dismiss renewal result"
+                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </Button>
             </div>
-            <pre className="text-xs text-muted-foreground whitespace-pre-wrap max-h-32 overflow-y-auto">
+            <pre className="text-xs text-muted-foreground whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
               {renewResult.output}
             </pre>
           </CardContent>
@@ -224,12 +294,12 @@ export default function CertificatesPage() {
       {/* Certificates List */}
       <Card className="border-border/60">
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Globe className="w-4 h-4 text-primary" />
+              <Globe className="w-4 h-4 text-primary shrink-0" />
               Certificates
             </CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <Badge
                 variant={snapshot.certbotAvailable ? 'success' : 'warning'}
                 className="text-[10px]"
@@ -242,20 +312,30 @@ export default function CertificatesPage() {
               >
                 {snapshot.source}
               </Badge>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => void refresh()}
+                disabled={refreshing}
                 aria-label="Refresh certificates"
-                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                 title="Refresh"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
+                <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
+              </Button>
             </div>
           </div>
         </CardHeader>
         <CardContent>
           {snapshot.certificates.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">No certificates found</p>
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+              <ShieldCheck className="w-8 h-8 text-muted-foreground/50" />
+              <p className="text-sm font-medium text-muted-foreground">No certificates found</p>
+              <p className="text-xs text-muted-foreground/80">
+                Managed TLS certificates will appear here once provisioned.
+              </p>
+            </div>
           ) : (
             <div className="space-y-3">
               {snapshot.certificates.map((cert) => (
@@ -264,11 +344,11 @@ export default function CertificatesPage() {
                   className={cn('rounded-lg border p-4 space-y-3', expiryBg(cert.daysUntilExpiry))}
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
-                      <Globe className="w-4 h-4 text-primary" />
-                      <span className="font-medium text-sm">{cert.name}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Globe className="w-4 h-4 text-primary shrink-0" />
+                      <span className="font-medium text-sm truncate">{cert.name}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <Badge
                         variant={
                           cert.isExpired
@@ -295,14 +375,16 @@ export default function CertificatesPage() {
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <Globe className="w-3 h-3 text-muted-foreground" />
-                      <span className="text-muted-foreground">Domains:</span>
-                      <span className="font-medium">{cert.domains.join(', ')}</span>
+                    <div className="flex items-start gap-1.5 min-w-0">
+                      <Globe className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5" />
+                      <span className="text-muted-foreground shrink-0">Domains:</span>
+                      <span className="font-medium break-words min-w-0">
+                        {cert.domains.join(', ')}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="w-3 h-3 text-muted-foreground" />
-                      <span className="text-muted-foreground">Expires:</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
+                      <span className="text-muted-foreground shrink-0">Expires:</span>
                       <span className="font-medium">
                         {new Date(cert.expiryDate).toLocaleDateString()}
                       </span>
@@ -314,11 +396,13 @@ export default function CertificatesPage() {
                     </div>
                   )}
                   <div className="flex items-center gap-2">
-                    <button
+                    <Button
+                      type="button"
+                      size="sm"
                       onClick={() => handleRenew(cert.name)}
-                      disabled={renewing === cert.name}
+                      disabled={renewing !== null}
+                      aria-busy={renewing === cert.name || undefined}
                       aria-label={`Renew certificate for ${cert.name}`}
-                      className="h-7 px-3 bg-primary text-primary-foreground rounded text-xs font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center gap-1.5"
                     >
                       {renewing === cert.name ? (
                         <LoaderCircle className="w-3 h-3 animate-spin" />
@@ -326,7 +410,7 @@ export default function CertificatesPage() {
                         <RefreshCw className="w-3 h-3" />
                       )}
                       Renew
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))}
