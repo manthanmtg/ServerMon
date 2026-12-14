@@ -357,6 +357,13 @@ Examples:
     'updates'
   );
   add(updatesStart, new Option('-y, --yes', 'Confirm launching the update.'));
+  updatesStart.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates start app --yes
+  servermon --context prod updates start agent --yes`
+  );
   const updatesHistory = action(
     updates,
     'history [target]',
