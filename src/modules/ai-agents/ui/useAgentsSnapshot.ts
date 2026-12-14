@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { AgentsSnapshot } from '../types';
 
 export interface UseAgentsSnapshotOptions {
@@ -45,12 +46,20 @@ export function useAgentsSnapshot({
 
     if (showRefresh) setRefreshing(true);
     try {
-      const res = await fetch('/api/modules/ai-agents', { cache: 'no-store', signal });
+      const res = await resilientFetch('/api/modules/ai-agents', {
+        cache: 'no-store',
+        signal,
+        timeout: 8000,
+        retries: 1,
+        retryDelay: 250,
+        retryOnStatuses: [502, 503, 504],
+      });
       if (!res.ok) throw new Error(`AI agents snapshot request failed with status ${res.status}`);
-      const data = (await res.json()) as AgentsSnapshot;
+      const data = await safeJson<AgentsSnapshot>(res);
+      if (!data) throw new Error('AI agents snapshot response returned invalid JSON');
       if (!signal.aborted) setSnapshot(data);
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
+    } catch (err: unknown) {
+      if (signal.aborted || isAbortError(err)) return;
       onErrorRef.current?.(err);
     } finally {
       if (!signal.aborted) {
