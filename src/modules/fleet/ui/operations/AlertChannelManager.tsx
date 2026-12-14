@@ -9,13 +9,27 @@ import { cn } from '@/lib/utils';
 
 type ChannelKind = 'webhook' | 'slack' | 'email';
 type Severity = 'info' | 'warn' | 'error';
+type WebhookMethod = 'POST' | 'PUT';
 
-interface AlertChannel {
+interface WebhookChannelConfig {
+  url: string;
+  method: WebhookMethod;
+}
+
+interface SlackChannelConfig {
+  webhookUrl: string;
+  channel?: string;
+}
+
+interface EmailChannelConfig {
+  to: string[];
+  subject?: string;
+}
+
+interface AlertChannelBase {
   _id: string;
   name: string;
   slug: string;
-  kind: ChannelKind;
-  config: Record<string, unknown>;
   enabled: boolean;
   minSeverity: Severity;
   description?: string;
@@ -23,6 +37,23 @@ interface AlertChannel {
   lastSuccess?: boolean;
   lastError?: string;
 }
+
+type AlertChannel =
+  | (AlertChannelBase & { kind: 'webhook'; config: Partial<WebhookChannelConfig> })
+  | (AlertChannelBase & { kind: 'slack'; config: Partial<SlackChannelConfig> })
+  | (AlertChannelBase & { kind: 'email'; config: Partial<EmailChannelConfig> });
+
+type AlertChannelPayload = {
+  name: string;
+  slug: string;
+  enabled: boolean;
+  minSeverity: Severity;
+  description?: string;
+} & (
+  | { kind: 'webhook'; config: WebhookChannelConfig }
+  | { kind: 'slack'; config: SlackChannelConfig }
+  | { kind: 'email'; config: EmailChannelConfig }
+);
 
 interface AlertSubscription {
   _id: string;
@@ -42,7 +73,7 @@ interface FormState {
   minSeverity: Severity;
   description: string;
   webhookUrl: string;
-  webhookMethod: 'POST' | 'PUT';
+  webhookMethod: WebhookMethod;
   slackWebhookUrl: string;
   slackChannel: string;
   emailTo: string;
@@ -66,24 +97,180 @@ const INITIAL_FORM: FormState = {
 
 type Tab = 'channels' | 'subscriptions';
 
-function buildConfig(form: FormState): Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isChannelKind(value: string): value is ChannelKind {
+  return value === 'webhook' || value === 'slack' || value === 'email';
+}
+
+function isSeverity(value: string): value is Severity {
+  return value === 'info' || value === 'warn' || value === 'error';
+}
+
+function isWebhookMethod(value: string): value is WebhookMethod {
+  return value === 'POST' || value === 'PUT';
+}
+
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function extractApiError(payload: unknown, fallback: string): string {
+  if (!isRecord(payload)) return fallback;
+  if (typeof payload.error === 'string' && payload.error.length > 0) {
+    return payload.error;
+  }
+  if (Array.isArray(payload.failures) && payload.failures.length > 0) {
+    const first = payload.failures[0];
+    if (isRecord(first) && typeof first.error === 'string' && first.error.length > 0) {
+      return first.error;
+    }
+  }
+  return fallback;
+}
+
+function parseChannelsResponse(payload: unknown): AlertChannel[] {
+  if (!isRecord(payload) || !Array.isArray(payload.channels)) return [];
+  const parsed: AlertChannel[] = [];
+
+  for (const item of payload.channels) {
+    if (
+      !isRecord(item) ||
+      typeof item._id !== 'string' ||
+      typeof item.name !== 'string' ||
+      typeof item.slug !== 'string' ||
+      typeof item.kind !== 'string' ||
+      !isChannelKind(item.kind)
+    ) {
+      continue;
+    }
+
+    const rawConfig = isRecord(item.config) ? item.config : {};
+    const base: AlertChannelBase = {
+      _id: item._id,
+      name: item.name,
+      slug: item.slug,
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      minSeverity:
+        typeof item.minSeverity === 'string' && isSeverity(item.minSeverity)
+          ? item.minSeverity
+          : 'warn',
+      ...(typeof item.description === 'string' ? { description: item.description } : {}),
+      ...(typeof item.lastTriggeredAt === 'string'
+        ? { lastTriggeredAt: item.lastTriggeredAt }
+        : {}),
+      ...(typeof item.lastSuccess === 'boolean' ? { lastSuccess: item.lastSuccess } : {}),
+      ...(typeof item.lastError === 'string' ? { lastError: item.lastError } : {}),
+    };
+
+    if (item.kind === 'webhook') {
+      parsed.push({
+        ...base,
+        kind: 'webhook',
+        config: {
+          ...(typeof rawConfig.url === 'string' ? { url: rawConfig.url } : {}),
+          ...(typeof rawConfig.method === 'string' && isWebhookMethod(rawConfig.method)
+            ? { method: rawConfig.method }
+            : {}),
+        },
+      });
+    } else if (item.kind === 'slack') {
+      parsed.push({
+        ...base,
+        kind: 'slack',
+        config: {
+          ...(typeof rawConfig.webhookUrl === 'string' ? { webhookUrl: rawConfig.webhookUrl } : {}),
+          ...(typeof rawConfig.channel === 'string' ? { channel: rawConfig.channel } : {}),
+        },
+      });
+    } else {
+      const to = Array.isArray(rawConfig.to)
+        ? rawConfig.to.filter((entry): entry is string => typeof entry === 'string')
+        : undefined;
+      parsed.push({
+        ...base,
+        kind: 'email',
+        config: {
+          ...(to ? { to } : {}),
+          ...(typeof rawConfig.subject === 'string' ? { subject: rawConfig.subject } : {}),
+        },
+      });
+    }
+  }
+
+  return parsed;
+}
+
+function parseSubscriptionsResponse(payload: unknown): AlertSubscription[] {
+  if (!isRecord(payload) || !Array.isArray(payload.subscriptions)) return [];
+  const parsed: AlertSubscription[] = [];
+
+  for (const item of payload.subscriptions) {
+    if (
+      !isRecord(item) ||
+      typeof item._id !== 'string' ||
+      typeof item.name !== 'string' ||
+      typeof item.channelId !== 'string'
+    ) {
+      continue;
+    }
+
+    parsed.push({
+      _id: item._id,
+      name: item.name,
+      channelId: item.channelId,
+      eventKinds: Array.isArray(item.eventKinds)
+        ? item.eventKinds.filter((entry): entry is string => typeof entry === 'string')
+        : [],
+      minSeverity:
+        typeof item.minSeverity === 'string' && isSeverity(item.minSeverity)
+          ? item.minSeverity
+          : 'warn',
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+    });
+  }
+
+  return parsed;
+}
+
+function buildChannelPayload(form: FormState): AlertChannelPayload {
+  const base = {
+    name: form.name,
+    slug: form.slug,
+    enabled: form.enabled,
+    minSeverity: form.minSeverity,
+    description: form.description || undefined,
+  };
   if (form.kind === 'webhook') {
-    return { url: form.webhookUrl, method: form.webhookMethod };
+    return {
+      ...base,
+      kind: 'webhook',
+      config: { url: form.webhookUrl, method: form.webhookMethod },
+    };
   }
   if (form.kind === 'slack') {
     return {
-      webhookUrl: form.slackWebhookUrl,
-      ...(form.slackChannel ? { channel: form.slackChannel } : {}),
+      ...base,
+      kind: 'slack',
+      config: {
+        webhookUrl: form.slackWebhookUrl,
+        ...(form.slackChannel ? { channel: form.slackChannel } : {}),
+      },
     };
   }
-  // email
   const to = form.emailTo
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   return {
-    to,
-    ...(form.emailSubject ? { subject: form.emailSubject } : {}),
+    ...base,
+    kind: 'email',
+    config: {
+      to,
+      ...(form.emailSubject ? { subject: form.emailSubject } : {}),
+    },
   };
 }
 
@@ -98,16 +285,15 @@ function seedFormFromChannel(c: AlertChannel): FormState {
     minSeverity: c.minSeverity,
     description: c.description ?? '',
   };
-  const cfg = c.config ?? {};
   if (c.kind === 'webhook') {
-    form.webhookUrl = typeof cfg.url === 'string' ? cfg.url : '';
-    form.webhookMethod = cfg.method === 'PUT' ? 'PUT' : 'POST';
+    form.webhookUrl = c.config.url ?? '';
+    form.webhookMethod = c.config.method ?? 'POST';
   } else if (c.kind === 'slack') {
-    form.slackWebhookUrl = typeof cfg.webhookUrl === 'string' ? cfg.webhookUrl : '';
-    form.slackChannel = typeof cfg.channel === 'string' ? cfg.channel : '';
-  } else if (c.kind === 'email') {
-    form.emailTo = Array.isArray(cfg.to) ? (cfg.to as string[]).join(', ') : '';
-    form.emailSubject = typeof cfg.subject === 'string' ? cfg.subject : '';
+    form.slackWebhookUrl = c.config.webhookUrl ?? '';
+    form.slackChannel = c.config.channel ?? '';
+  } else {
+    form.emailTo = c.config.to ? c.config.to.join(', ') : '';
+    form.emailSubject = c.config.subject ?? '';
   }
   return form;
 }
@@ -126,11 +312,11 @@ export function AlertChannelManager() {
     try {
       const res = await fetch('/api/fleet/alerts/channels');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setChannels(data.channels ?? []);
+      const data: unknown = await res.json();
+      setChannels(parseChannelsResponse(data));
       setError(null);
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     }
   }, []);
 
@@ -138,11 +324,11 @@ export function AlertChannelManager() {
     try {
       const res = await fetch('/api/fleet/alerts/subscriptions');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setSubscriptions(data.subscriptions ?? []);
+      const data: unknown = await res.json();
+      setSubscriptions(parseSubscriptionsResponse(data));
       setError(null);
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     }
   }, []);
 
@@ -156,15 +342,7 @@ export function AlertChannelManager() {
     setError(null);
     setInfo(null);
     try {
-      const body = {
-        name: form.name,
-        slug: form.slug,
-        kind: form.kind,
-        enabled: form.enabled,
-        minSeverity: form.minSeverity,
-        description: form.description || undefined,
-        config: buildConfig(form),
-      };
+      const body = buildChannelPayload(form);
       const url = form.id ? `/api/fleet/alerts/channels/${form.id}` : '/api/fleet/alerts/channels';
       const method = form.id ? 'PATCH' : 'POST';
       const res = await fetch(url, {
@@ -173,14 +351,14 @@ export function AlertChannelManager() {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const resp = await res.json().catch(() => ({}));
-        throw new Error(resp.error ?? `HTTP ${res.status}`);
+        const resp: unknown = await res.json().catch(() => null);
+        throw new Error(extractApiError(resp, `HTTP ${res.status}`));
       }
       setShowForm(false);
       setForm(INITIAL_FORM);
       await loadChannels();
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -198,12 +376,12 @@ export function AlertChannelManager() {
     try {
       const res = await fetch(`/api/fleet/alerts/channels/${id}`, { method: 'DELETE' });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        const body: unknown = await res.json().catch(() => null);
+        throw new Error(extractApiError(body, `HTTP ${res.status}`));
       }
       await loadChannels();
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     }
   };
 
@@ -216,14 +394,16 @@ export function AlertChannelManager() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ channelId: id }),
       });
-      const body = await res.json().catch(() => ({}));
+      const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(body.error ?? body.failures?.[0]?.error ?? `HTTP ${res.status}`);
+        throw new Error(extractApiError(body, `HTTP ${res.status}`));
       }
-      setInfo(`Test alert dispatched to ${body.dispatched} target(s).`);
+      const dispatched =
+        isRecord(body) && typeof body.dispatched === 'number' ? body.dispatched : 0;
+      setInfo(`Test alert dispatched to ${dispatched} target(s).`);
       await loadChannels();
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     }
   };
 
@@ -302,7 +482,11 @@ export function AlertChannelManager() {
                     <select
                       id="ac-kind"
                       value={form.kind}
-                      onChange={(e) => setForm({ ...form, kind: e.target.value as ChannelKind })}
+                      onChange={(e) => {
+                        if (isChannelKind(e.target.value)) {
+                          setForm({ ...form, kind: e.target.value });
+                        }
+                      }}
                       className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
                     >
                       <option value="webhook">webhook</option>
@@ -320,12 +504,14 @@ export function AlertChannelManager() {
                     <select
                       id="ac-severity"
                       value={form.minSeverity}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          minSeverity: e.target.value as Severity,
-                        })
-                      }
+                      onChange={(e) => {
+                        if (isSeverity(e.target.value)) {
+                          setForm({
+                            ...form,
+                            minSeverity: e.target.value,
+                          });
+                        }
+                      }}
                       className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
                     >
                       <option value="info">info</option>
@@ -368,12 +554,14 @@ export function AlertChannelManager() {
                       <select
                         id="ac-method"
                         value={form.webhookMethod}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            webhookMethod: e.target.value as 'POST' | 'PUT',
-                          })
-                        }
+                        onChange={(e) => {
+                          if (isWebhookMethod(e.target.value)) {
+                            setForm({
+                              ...form,
+                              webhookMethod: e.target.value,
+                            });
+                          }
+                        }}
                         className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
                       >
                         <option value="POST">POST</option>
