@@ -249,6 +249,22 @@ const appTriggerLabels: Record<string, string> = {
   auto: 'Automatic',
 };
 
+const systemRebootSchema = z
+  .object({
+    status: z.enum(['requested', 'simulated']),
+  })
+  .loose();
+
+const systemRebootStatusLabels: Record<'requested' | 'simulated', string> = {
+  requested: 'Reboot requested',
+  simulated: 'Simulated (development/test mode)',
+};
+
+const systemRebootDetails: Record<'requested' | 'simulated', string> = {
+  requested: 'Host reboot command issued. Check host availability before retrying.',
+  simulated: 'No host reboot was executed because the server is not in production mode.',
+};
+
 export function renderAuthStatusHuman(data: unknown, columns?: number): string {
   const parsed = authStatusSchema.safeParse(data);
   if (!parsed.success) return renderResult(data, columns);
@@ -375,6 +391,19 @@ export function renderAppOperationHuman(data: unknown, columns?: number): string
       ...(op.workerId ? { workerId: op.workerId } : {}),
       ...(op.errorCode ? { errorCode: op.errorCode } : {}),
       ...(op.error ? { error: op.error } : {}),
+    },
+    columns
+  );
+}
+
+export function renderSystemRebootHuman(data: unknown, columns?: number): string {
+  const parsed = systemRebootSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { status } = parsed.data;
+  return renderResult(
+    {
+      status: systemRebootStatusLabels[status],
+      detail: systemRebootDetails[status],
     },
     columns
   );

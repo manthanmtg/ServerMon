@@ -171,6 +171,15 @@ describe('servermon executable', () => {
     expect(reboot.stdout).toBe('');
     expect(reboot.stderr).toContain('Try: servermon run system reboot -y');
 
+    const rebootWithFlag = await cli(['reboot', '-y', '--format=table']);
+    expect(rebootWithFlag.exit).toBe(2);
+    expect(rebootWithFlag.stdout).toBe('');
+    expect(rebootWithFlag.stderr).toContain('Try: servermon run system reboot -y');
+
+    const restart = await cli(['restart', '--format=json']);
+    expect(restart.exit).toBe(2);
+    expect(JSON.parse(restart.stderr).error.fields).toContain('servermon run system reboot -y');
+
     const machine = await cli(['reboot', '--format=json']);
     expect(machine.exit).toBe(2);
     const error = JSON.parse(machine.stderr).error;
@@ -446,19 +455,44 @@ describe('servermon executable', () => {
   it('requires -y for system reboot and rejects confirmation on other commands', async () => {
     const rejected = await cli(['run', 'system', 'reboot', '--format', 'json']);
     expect(rejected.exit).toBe(2);
-    expect(JSON.parse(rejected.stderr).error.message).toMatch(/-y/);
+    const rejectedError = JSON.parse(rejected.stderr).error;
+    expect(rejectedError.message).toMatch(/-y/);
+    expect(rejectedError.fields).toEqual(['servermon run system reboot -y']);
+
+    const rejectedTable = await cli(['run', 'system', 'reboot', '--format', 'table']);
+    expect(rejectedTable.exit).toBe(2);
+    expect(rejectedTable.stderr).toContain('Try: servermon run system reboot -y');
+
+    const extraPositional = await cli(['run', 'system', 'reboot', 'extra', '-y', '--format=json']);
+    expect(extraPositional.exit).toBe(2);
+    const extraError = JSON.parse(extraPositional.stderr).error;
+    expect(extraError.message).toContain('positional identifier');
+    expect(extraError.fields).toEqual(['servermon run system reboot -y']);
+
     const input = await cli(['run', 'system', 'reboot', '--input', '-'], '{"confirm":true}');
     expect(input.exit).toBe(2);
     const other = await cli(['run', 'system', 'health', '-y']);
     expect(other.exit).toBe(2);
 
-    const origin = await instance('reboot-test', token);
+    let receivedInput: unknown;
+    const origin = await instance('reboot-test', token, (url, body) => {
+      receivedInput = body;
+      return url?.endsWith('/resources/system/reboot') ? { status: 'simulated' } : body;
+    });
     const approved = await cli(['run', 'system', 'reboot', '-y'], '', {
       SERVERMON_SERVER: origin,
       SERVERMON_TOKEN: token,
     });
     expect(approved.exit).toBe(0);
-    expect(JSON.parse(approved.stdout).data.input).toEqual({ confirm: true });
+    expect(receivedInput).toEqual({ confirm: true });
+    expect(JSON.parse(approved.stdout).data).toEqual({ status: 'simulated' });
+
+    const approvedTable = await cli(['run', 'system', 'reboot', '-y', '--format=table'], '', {
+      SERVERMON_SERVER: origin,
+      SERVERMON_TOKEN: token,
+    });
+    expect(approvedTable.exit).toBe(0);
+    expect(approvedTable.stdout).toContain('Simulated (development/test mode)');
   });
 
   it('requires -y for app operations and sends typed app input', async () => {

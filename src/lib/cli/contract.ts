@@ -18,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.19';
+export const CLI_CLIENT_VERSION = '0.1.20';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -426,6 +426,7 @@ const resources = [
         key: 'system.reboot',
         scope: 'execute',
         description: 'Request a reboot of the ServerMon host with explicit confirmation',
+        confirmation: true,
         schema: rebootInput,
       },
     ],
@@ -912,6 +913,10 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   { usage: 'servermon modules', terms: ['modules', 'resources'] },
   { usage: 'servermon tui', terms: ['tui', 'dashboard'] },
   { usage: 'servermon describe RESOURCE [ACTION]', terms: ['describe'] },
+  {
+    usage: 'servermon run system reboot -y',
+    terms: ['system reboot', 'reboot', 'restart', 'host reboot', 'reboot host'],
+  },
   {
     usage: 'servermon get script-runner.scripts ID --source',
     terms: ['script source', 'show script', 'view script', 'get scripts source'],

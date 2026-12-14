@@ -474,6 +474,7 @@ Examples:
     `
 Examples:
   servermon --context prod run system health
+  servermon --context prod run system reboot -y
   servermon --context prod run apps deploy web -y
   servermon --context prod run apps rollback web --release "$release_id" -y
   servermon --context prod run script-runner.scripts start "$script_id" -y
@@ -491,6 +492,9 @@ Examples:
     if (error.code === 'commander.unknownCommand') throw unknownCommandError(args);
     if (error.code === 'commander.unknownOption') {
       const [command, resource, ...rest] = extractPositionalTokens(args);
+      if (command && !program.commands.some((candidate) => candidate.name() === command)) {
+        throw unknownCommandError(args);
+      }
       if (
         command &&
         resource &&

@@ -42,6 +42,7 @@ import {
   renderResult,
   renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
+  renderSystemRebootHuman,
 } from './terminal';
 import { runUpdateSelf } from './update';
 import {
@@ -260,8 +261,17 @@ async function execute(args: CliArgs, machine: boolean) {
       findCliAction(resource, action, command, extraTokens);
       if (resource === 'system' && action === 'reboot') {
         checkOptions(args, ['yes']);
+        if (identifier !== undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'This action does not accept a positional identifier.',
+            ['servermon run system reboot -y']
+          );
+        }
         if (!args.values.yes) {
-          throw new CliError('INVALID_INPUT', 'Confirm reboot with -y or --yes.');
+          throw new CliError('INVALID_INPUT', 'Confirm reboot with -y or --yes.', [
+            'servermon run system reboot -y',
+          ]);
         }
       } else if (resource === 'script-runner.scripts' && action === 'update') {
         checkOptions(args, ['input', 'title', 'folder']);
@@ -437,6 +447,12 @@ async function main(argv: string[]) {
       );
     } else if (args.positionals[0] === 'auth' && args.positionals[1] === 'status') {
       process.stdout.write(renderAuthStatusHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'system' &&
+      args.positionals[2] === 'reboot'
+    ) {
+      process.stdout.write(renderSystemRebootHuman(result.data));
     } else if (
       args.positionals[0] === 'run' &&
       args.positionals[1] === 'script-runner' &&

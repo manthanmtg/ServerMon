@@ -7,6 +7,7 @@ import {
   renderResult,
   renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
+  renderSystemRebootHuman,
 } from './terminal';
 
 describe('CLI table rendering', () => {
@@ -332,6 +333,24 @@ describe('CLI table rendering', () => {
     expect(failedNarrow.split('\n').every((line) => line.length <= 36)).toBe(true);
 
     const fallback = renderAppOperationHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('formats system reboot responses cleanly with status and detail', () => {
+    const requested = renderSystemRebootHuman({ status: 'requested' }, 100);
+    expect(requested).toContain('Reboot requested');
+    expect(requested).toContain('Host reboot command issued');
+
+    const simulated = renderSystemRebootHuman({ status: 'simulated' }, 100);
+    expect(simulated).toContain('Simulated (development/test mode)');
+    expect(simulated).toContain('not in production mode');
+
+    const simulatedNarrow = renderSystemRebootHuman({ status: 'simulated' }, 36);
+    expect(simulatedNarrow).toContain('FIELD');
+    expect(simulatedNarrow).toContain('Simulated');
+    expect(simulatedNarrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    const fallback = renderSystemRebootHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');
   });
 });
