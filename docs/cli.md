@@ -134,10 +134,11 @@ Enable, disable, and duplicate require **Write**; delete requires **Execute** an
 
 ### Endpoint execution history
 
-`logs` requires **Read** and returns metadata pages — method, status code, duration, trigger source — with `--limit` and `--cursor` until `meta.nextCursor` is null. Reading the full content of one execution (captured stdout, stderr, bodies, error) requires **Execute** and the log id from the metadata page.
+`logs` requires **Read** and returns metadata pages — method, status code, duration, trigger source — with `--limit`, `--cursor`, and `--filter status success|error` until `meta.nextCursor` is null. Reading the full content of one execution (captured stdout, stderr, bodies, error) requires **Execute** and the log id from the metadata page.
 
 ```sh
 servermon --context prod run endpoints logs billing-hook --limit 20
+servermon --context prod run endpoints logs billing-hook --filter status error
 servermon --context prod run endpoints output billing-hook --execution "$log_id"
 ```
 

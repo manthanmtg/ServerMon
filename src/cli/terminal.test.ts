@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { renderAuthStatusHuman, renderResult, renderScriptRunnerStatusHuman } from './terminal';
+import {
+  renderAuthStatusHuman,
+  renderEndpointLogsHuman,
+  renderResult,
+  renderScriptRunnerStatusHuman,
+} from './terminal';
 
 describe('CLI table rendering', () => {
   it('renders bordered tables and strips control characters from remote data', () => {
@@ -88,5 +93,64 @@ describe('CLI table rendering', () => {
     );
     expect(unavailable).toContain('Unavailable');
     expect(unavailable).toContain('No');
+  });
+
+  it('formats endpoint logs cleanly without raw JSON arrays and handles empty or narrow views', () => {
+    const output = renderEndpointLogsHuman(
+      {
+        slug: 'billing-hook',
+        total: 12,
+        logs: [
+          {
+            id: 'log-1',
+            method: 'POST',
+            statusCode: 200,
+            duration: 18,
+            triggeredBy: 'webhook\u001b[31m',
+            createdAt: '2026-12-14T08:00:00.000Z',
+          },
+          {
+            id: 'log-2',
+            method: 'GET',
+            statusCode: 500,
+            duration: null,
+            triggeredBy: null,
+            createdAt: '2026-12-14T07:55:00.000Z',
+          },
+        ],
+      },
+      120
+    );
+    expect(output).toContain('Endpoint: billing-hook (12 total)');
+    expect(output).toContain('18ms');
+    expect(output).toContain('—');
+    expect(output).not.toContain('\u001b');
+    expect(output).not.toContain('[{"id":');
+
+    const narrow = renderEndpointLogsHuman(
+      {
+        slug: 'hook',
+        total: 1,
+        logs: [
+          {
+            id: 'log-1',
+            method: 'POST',
+            statusCode: 200,
+            duration: 18,
+            triggeredBy: 'manual',
+            createdAt: '2026-12-14T08:00:00.000Z',
+          },
+        ],
+      },
+      36
+    );
+    expect(narrow).toContain('FIELD');
+    expect(narrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    const empty = renderEndpointLogsHuman({ slug: 'billing-hook', total: 0, logs: [] }, 80);
+    expect(empty).toBe('Endpoint: billing-hook (0 total)\n(no executions)\n');
+
+    const fallback = renderEndpointLogsHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
   });
 });
