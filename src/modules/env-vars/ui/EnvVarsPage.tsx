@@ -1,12 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyRound, LoaderCircle, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, KeyRound, LoaderCircle, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
 import ProShell from '@/components/layout/ProShell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
+import { isAbortError } from '@/lib/fetch-utils';
+import { cn } from '@/lib/utils';
 import type { EnvVarRecord, EnvVarsSnapshot } from '../types';
+import { fetchEnvVarsSnapshot, mutateEnvVar } from './envVarsApi';
 import { EnvVarsAddModal, type ScopeChoice } from './EnvVarsAddModal';
 import { EnvVarsTable } from './EnvVarsTable';
 
@@ -22,6 +25,8 @@ export default function EnvVarsPage() {
   const { toast } = useToast();
   const [snapshot, setSnapshot] = useState<EnvVarsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('session');
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [showAdd, setShowAdd] = useState(false);
@@ -29,24 +34,52 @@ export default function EnvVarsPage() {
   const [value, setValue] = useState('');
   const [scope, setScope] = useState<ScopeChoice>('user');
   const [saving, setSaving] = useState(false);
+  const mountedRef = useRef(true);
+  const hasSnapshotRef = useRef(false);
+  const loadControllerRef = useRef<AbortController | null>(null);
+  const deletingKeyRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
+    loadControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadControllerRef.current = controller;
+
+    if (hasSnapshotRef.current) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const response = await fetch('/api/modules/env-vars', { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to load environment variables');
+      const data = await fetchEnvVarsSnapshot(controller.signal);
+      if (controller.signal.aborted || !mountedRef.current) return;
+      hasSnapshotRef.current = true;
       setSnapshot(data);
+      setLoadError(null);
     } catch (error: unknown) {
+      if (isAbortError(error) || controller.signal.aborted || !mountedRef.current) return;
       const message =
         error instanceof Error ? error.message : 'Failed to load environment variables';
+      setLoadError(message);
       toast({ title: 'EnvVars unavailable', description: message, variant: 'destructive' });
     } finally {
-      setLoading(false);
+      if (loadControllerRef.current === controller) {
+        loadControllerRef.current = null;
+        if (mountedRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     }
   }, [toast]);
 
   useEffect(() => {
-    load();
+    mountedRef.current = true;
+    void load();
+    return () => {
+      mountedRef.current = false;
+      loadControllerRef.current?.abort();
+    };
   }, [load]);
 
   const persistentRows = useMemo(() => snapshot?.persistent ?? [], [snapshot]);
@@ -73,15 +106,10 @@ export default function EnvVarsPage() {
   };
 
   const saveVariable = async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      const response = await fetch('/api/modules/env-vars', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, value, scope }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to save variable');
+      const data = await mutateEnvVar('POST', { key, value, scope });
       toast({
         title: data.applied ? 'Variable saved' : 'Admin command generated',
         description: data.message,
@@ -98,20 +126,20 @@ export default function EnvVarsPage() {
   };
 
   const deleteVariable = async (record: EnvVarRecord) => {
+    if (deletingKeyRef.current === record.key) return;
     if (!window.confirm(`Delete ${record.key}?`)) return;
+    deletingKeyRef.current = record.key;
     try {
-      const response = await fetch('/api/modules/env-vars', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: record.key, scope: 'user' }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to delete variable');
+      const data = await mutateEnvVar('DELETE', { key: record.key, scope: 'user' });
       toast({ title: 'Variable deleted', description: data.message, variant: 'success' });
       await load();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to delete variable';
       toast({ title: 'Delete failed', description: message, variant: 'destructive' });
+    } finally {
+      if (deletingKeyRef.current === record.key) {
+        deletingKeyRef.current = null;
+      }
     }
   };
 
@@ -168,8 +196,14 @@ export default function EnvVarsPage() {
                     </Button>
                   ))}
                 </div>
-                <Button type="button" variant="outline" onClick={load} aria-label="Refresh">
-                  <RefreshCw className="h-4 w-4" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void load()}
+                  disabled={loading || refreshing}
+                  aria-label="Refresh"
+                >
+                  <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
                 </Button>
                 <Button type="button" onClick={() => setShowAdd(true)} aria-label="Add variable">
                   <Plus className="h-4 w-4" />
@@ -183,8 +217,48 @@ export default function EnvVarsPage() {
               <div className="flex items-center justify-center py-20">
                 <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
               </div>
+            ) : loadError && !snapshot ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center justify-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-10 text-center"
+              >
+                <AlertTriangle className="h-6 w-6 text-destructive" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-destructive">
+                    Failed to load environment variables
+                  </p>
+                  <p className="text-xs text-muted-foreground">{loadError}</p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </Button>
+              </div>
             ) : (
               <>
+                {loadError && snapshot && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        Refresh failed: {loadError}. Showing last known environment variables.
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void load()}
+                      disabled={refreshing}
+                    >
+                      <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
+                      Retry
+                    </Button>
+                  </div>
+                )}
                 {activeView === 'persistent' && (
                   <EnvVarsTable
                     rows={persistentRows}

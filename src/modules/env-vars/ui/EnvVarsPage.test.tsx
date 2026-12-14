@@ -198,4 +198,140 @@ describe('EnvVarsPage', () => {
       })
     );
   });
+
+  it('retries transient 503 errors when loading the initial snapshot', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        },
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => snapshot,
+      } as Response);
+
+    render(<EnvVarsPage />);
+
+    expect(await screen.findByText('PATH')).toBeTruthy();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it('shows an inline error alert with Retry on initial load failure and recovers on retry', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => {
+          throw new SyntaxError('Unexpected end of JSON input');
+        },
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => snapshot,
+      } as Response);
+
+    render(<EnvVarsPage />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Failed to load environment variables');
+    expect(alert).toHaveTextContent('Failed to load environment variables (HTTP 500)');
+    expect(screen.queryByText('No variables found.')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('PATH')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('rejects malformed snapshot payloads instead of crashing', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ unexpected: true }),
+    } as Response);
+
+    render(<EnvVarsPage />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Received invalid environment variables payload');
+  });
+
+  it('preserves existing variables and surfaces a warning alert when refresh fails', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => snapshot } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Shell inspection failed' }),
+      } as Response);
+
+    render(<EnvVarsPage />);
+    await screen.findByText('PATH');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Refresh failed: Shell inspection failed.');
+    expect(screen.getByText('PATH')).toBeTruthy();
+  });
+
+  it('surfaces non-JSON mutation errors cleanly without closing the add modal', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => snapshot } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        },
+      } as unknown as Response);
+
+    render(<EnvVarsPage />);
+    await screen.findByText('PATH');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    const nameInput = await screen.findByLabelText('Name');
+
+    await act(async () => {
+      fireEvent.change(nameInput, { target: { value: 'BROKEN_KEY' } });
+      fireEvent.change(screen.getByLabelText('Value'), { target: { value: '123' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save variable' }));
+    });
+
+    expect(toastMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Save failed',
+        description: 'Failed to save variable (HTTP 500)',
+        variant: 'destructive',
+      })
+    );
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  });
+
+  it('aborts the in-flight snapshot request on unmount', async () => {
+    let requestSignal: AbortSignal | undefined;
+    global.fetch = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        requestSignal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+
+    const { unmount } = render(<EnvVarsPage />);
+    await waitFor(() => expect(requestSignal).toBeDefined());
+
+    unmount();
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
 });
