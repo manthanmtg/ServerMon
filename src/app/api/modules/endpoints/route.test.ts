@@ -123,6 +123,33 @@ describe('GET /api/modules/endpoints', () => {
     expect(chainable.limit).toHaveBeenCalledWith(200);
   });
 
+  it('escapes regex metacharacters in search filter', async () => {
+    await GET(makeRequest({ search: 'health.*[v1](test)' }));
+    expect(mockFind).toHaveBeenCalledWith(
+      expect.objectContaining({
+        $or: [
+          { name: { $regex: 'health\\.\\*\\[v1\\]\\(test\\)', $options: 'i' } },
+          { slug: { $regex: 'health\\.\\*\\[v1\\]\\(test\\)', $options: 'i' } },
+          { description: { $regex: 'health\\.\\*\\[v1\\]\\(test\\)', $options: 'i' } },
+        ],
+      })
+    );
+  });
+
+  it('clamps negative limit and offset to safe defaults', async () => {
+    const chainable = {
+      select: vi.fn().mockReturnThis(),
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    };
+    mockFind.mockReturnValue(chainable);
+    await GET(makeRequest({ limit: '-10', offset: '-5' }));
+    expect(chainable.limit).toHaveBeenCalledWith(100);
+    expect(chainable.skip).toHaveBeenCalledWith(0);
+  });
+
   it('returns 500 on db error', async () => {
     mockFind.mockReturnValue({
       select: vi.fn().mockReturnThis(),

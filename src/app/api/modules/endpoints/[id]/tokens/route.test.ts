@@ -119,6 +119,38 @@ describe('POST /api/modules/endpoints/[id]/tokens', () => {
     expect(mockGenerateToken).toHaveBeenCalledWith('ep-1', 'Expiring Token', expect.any(Date));
   });
 
+  it('returns 400 for malformed JSON body', async () => {
+    const req = new NextRequest('http://localhost', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid-json',
+    });
+    const res = await POST(req, makeContext('ep-1'));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid JSON request body');
+    expect(mockGenerateToken).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when name is not a string', async () => {
+    const res = await POST(makeRequest({ name: 12345 }), makeContext('ep-1'));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Token name is required');
+    expect(mockGenerateToken).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when expiresAt is an invalid date', async () => {
+    const res = await POST(
+      makeRequest({ name: 'My Token', expiresAt: 'not-a-date' }),
+      makeContext('ep-1')
+    );
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid expiration date');
+    expect(mockGenerateToken).not.toHaveBeenCalled();
+  });
+
   it('returns 500 on error', async () => {
     mockGenerateToken.mockRejectedValue(new Error('crypto error'));
     const res = await POST(makeRequest({ name: 'My Token' }), makeContext('ep-1'));

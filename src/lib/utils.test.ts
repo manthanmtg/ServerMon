@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cn, formatBytes, formatDuration, relativeTime, slugify } from './utils';
+import {
+  cn,
+  escapeRegExp,
+  formatBytes,
+  formatDuration,
+  parsePagination,
+  relativeTime,
+  slugify,
+} from './utils';
 
 describe('utils', () => {
   describe('cn', () => {
@@ -336,6 +344,48 @@ describe('utils', () => {
 
     it('should keep repeated version separators normalized to single hyphens', () => {
       expect(slugify('--release--v3.0---candidate--')).toBe('release-v30-candidate');
+    });
+  });
+
+  describe('escapeRegExp', () => {
+    it('escapes regex metacharacters', () => {
+      expect(escapeRegExp('foo.*[bar]+(baz)?^$\\')).toBe(
+        'foo\\.\\*\\[bar\\]\\+\\(baz\\)\\?\\^\\$\\\\'
+      );
+    });
+
+    it('leaves safe alphanumeric strings unchanged', () => {
+      expect(escapeRegExp('my-endpoint_1')).toBe('my-endpoint_1');
+    });
+  });
+
+  describe('parsePagination', () => {
+    it('returns defaults when params are missing or invalid', () => {
+      expect(parsePagination(new URLSearchParams(), { defaultLimit: 50, maxLimit: 100 })).toEqual({
+        limit: 50,
+        offset: 0,
+      });
+      expect(
+        parsePagination(new URLSearchParams('limit=-5&offset=-10'), {
+          defaultLimit: 50,
+          maxLimit: 100,
+        })
+      ).toEqual({ limit: 50, offset: 0 });
+      expect(
+        parsePagination(new URLSearchParams('limit=abc&offset=xyz'), {
+          defaultLimit: 50,
+          maxLimit: 100,
+        })
+      ).toEqual({ limit: 50, offset: 0 });
+    });
+
+    it('clamps limit to maxLimit and truncates decimals', () => {
+      expect(
+        parsePagination(new URLSearchParams('limit=999&offset=12.9'), {
+          defaultLimit: 50,
+          maxLimit: 100,
+        })
+      ).toEqual({ limit: 100, offset: 12 });
     });
   });
 });
