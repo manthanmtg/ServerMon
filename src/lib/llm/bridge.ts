@@ -6,7 +6,21 @@ import { z } from 'zod';
 import { instance, serviceOps, target } from './contract';
 import { control, observe } from './host';
 import { Fault, failure } from './errors';
-const methods = {
+const methodActions = [
+  'version',
+  'tags',
+  'ps',
+  'show',
+  'pull',
+  'copy',
+  'create',
+  'delete',
+  'chat',
+  'generate',
+  'embed',
+] as const;
+type MethodAction = (typeof methodActions)[number];
+const methods: Record<MethodAction, 'GET' | 'POST' | 'DELETE'> = {
   version: 'GET',
   tags: 'GET',
   ps: 'GET',
@@ -18,19 +32,17 @@ const methods = {
   chat: 'POST',
   generate: 'POST',
   embed: 'POST',
-} as const;
+};
 const operation = z.object({
   port: target.shape.port,
-  action: z.enum([...Object.keys(methods), 'observe', ...serviceOps]),
+  action: z.enum([...methodActions, 'observe', ...serviceOps]),
   payload: z.record(z.string(), z.unknown()).optional(),
   id: z.uuid(),
 });
-export type Operation = {
-  port: number;
-  action: keyof typeof methods | 'observe' | (typeof serviceOps)[number];
-  payload?: Record<string, unknown>;
-  id: string;
-};
+export type Operation = z.infer<typeof operation>;
+function isMethodAction(action: Operation['action']): action is MethodAction {
+  return Object.prototype.hasOwnProperty.call(methods, action);
+}
 export function checkPort(port: number) {
   if (!(process.env.SERVERMON_OLLAMA_PORTS || '11434').split(',').map(Number).includes(port))
     throw new Fault('Add this port to SERVERMON_OLLAMA_PORTS on the target host', 403);
@@ -39,7 +51,7 @@ export async function local(request: Operation, signal: AbortSignal) {
   const { port, action, payload, id } = request;
   checkPort(port);
   if (action === 'observe') return Response.json(await observe(port));
-  if (!(action in methods)) {
+  if (!isMethodAction(action)) {
     const config = instance.parse({ ...payload, port });
     // Management continues to a safe checkpoint if the observer disconnects.
     return new Response(
@@ -49,7 +61,7 @@ export async function local(request: Operation, signal: AbortSignal) {
             if (c.desiredSize != null)
               c.enqueue(new TextEncoder().encode(JSON.stringify(value) + '\n'));
           };
-          void control(action as (typeof serviceOps)[number], config, (status) => send({ status }))
+          void control(action, config, (status) => send({ status }))
             .then(
               () => send({ status: 'success' }),
               (err) => send({ status: failure(err).message })
@@ -63,7 +75,7 @@ export async function local(request: Operation, signal: AbortSignal) {
     );
   }
   return fetch('http://127.0.0.1:' + port + '/api/' + action, {
-    method: methods[action as keyof typeof methods],
+    method: methods[action],
     signal,
     redirect: 'error',
     cache: 'no-store',
@@ -114,7 +126,7 @@ export async function handleBridge(req: IncomingMessage, res: ServerResponse, ke
     if (Math.abs(at - now) > 30000 || recent.has(nonce)) throw new Fault('Expired request', 403);
     recent.set(nonce, at);
     const upstream = await local(
-      op as Operation,
+      op,
       AbortSignal.any([controller.signal, AbortSignal.timeout(3600000)])
     );
     res.writeHead(upstream.status, {
