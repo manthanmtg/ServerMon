@@ -196,4 +196,80 @@ describe('AlertChannelManager', () => {
     });
     expect(screen.getByText('node.reboot')).toBeDefined();
   });
+
+  it('seeds slack and email channels when editing and handles non-Error rejections', async () => {
+    const channels = [
+      {
+        _id: 'c-email',
+        name: 'Ops Email',
+        slug: 'ops-email',
+        kind: 'email',
+        config: { to: ['ops@example.com', 123, 'oncall@example.com'], subject: 'Fleet Alert' },
+        enabled: true,
+        minSeverity: 'error',
+      },
+      {
+        _id: 'c-slack',
+        name: 'Ops Slack',
+        slug: 'ops-slack',
+        kind: 'slack',
+        config: { webhookUrl: 'https://hooks.slack.com/services/T/B/X', channel: '#ops' },
+        enabled: true,
+        minSeverity: 'warn',
+      },
+    ];
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      if (u.includes('/test')) {
+        return {
+          ok: false,
+          status: 502,
+          json: async () => ({ failures: [{ channelId: 'c-email', error: 'SMTP unreachable' }] }),
+        };
+      }
+      if (u.includes('/channels')) {
+        return { ok: true, json: async () => ({ channels }) };
+      }
+      return { ok: true, json: async () => ({ subscriptions: [] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<AlertChannelManager />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Ops Email')).toBeDefined();
+    });
+
+    const editButtons = screen.getAllByText('Edit');
+    await act(async () => {
+      fireEvent.click(editButtons[0]);
+    });
+
+    expect((screen.getByLabelText('To (comma-separated)') as HTMLInputElement).value).toBe(
+      'ops@example.com, oncall@example.com'
+    );
+    expect((screen.getByLabelText('Subject (optional)') as HTMLInputElement).value).toBe(
+      'Fleet Alert'
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getAllByText('Edit')[1]);
+    });
+    expect((screen.getByLabelText('Slack webhook URL') as HTMLInputElement).value).toBe(
+      'https://hooks.slack.com/services/T/B/X'
+    );
+    expect((screen.getByLabelText('Channel override (optional)') as HTMLInputElement).value).toBe(
+      '#ops'
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Send test to Ops Email'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('SMTP unreachable');
+    });
+  });
 });
