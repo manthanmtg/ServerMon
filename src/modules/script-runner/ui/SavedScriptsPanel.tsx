@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Clock3,
@@ -144,18 +144,26 @@ export default function SavedScriptsPanel({
   const [notice, setNotice] = useState('');
   const folderListId = useId();
 
-  const folders = [...new Set(scripts.flatMap(({ folder }) => (folder ? [folder] : [])))].sort(
-    (left, right) => left.localeCompare(right)
+  const folders = useMemo(
+    () =>
+      [...new Set(scripts.flatMap(({ folder }) => (folder ? [folder] : [])))].sort((left, right) =>
+        left.localeCompare(right)
+      ),
+    [scripts]
   );
   const folderOptions = ['', ...folders];
   const selectedFolder = folderFilter.slice('folder:'.length);
   if (folderFilter && !folderOptions.includes(selectedFolder)) folderOptions.push(selectedFolder);
 
   const normalized = query.trim().toLowerCase();
-  const results = scripts.filter(
-    (script) =>
-      (!folderFilter || (script.folder ?? '') === selectedFolder) &&
-      matchesQuery(script, normalized)
+  const results = useMemo(
+    () =>
+      scripts.filter(
+        (script) =>
+          (!folderFilter || (script.folder ?? '') === selectedFolder) &&
+          matchesQuery(script, normalized)
+      ),
+    [scripts, folderFilter, selectedFolder, normalized]
   );
 
   async function duplicate(scriptId: string) {
