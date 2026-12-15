@@ -1,18 +1,14 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, Boxes, ChevronLeft, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/utils';
 import RunnerDialog from '@/modules/script-runner/ui/RunnerDialog';
-import type {
-  PythonEnvironmentDetail,
-  PythonEnvironmentOverview,
-  PythonInterpreter,
-  PythonRevision,
-} from '../types';
+import type { PythonEnvironmentDetail, PythonEnvironmentOverview, PythonRevision } from '../types';
 import PythonInterpretersPanel from './PythonInterpretersPanel';
+import CreateEnvironment from './CreateEnvironment';
 import '@/modules/script-runner/ui/script-runner.css';
 
 const api = '/api/modules/python-environments';
@@ -64,101 +60,6 @@ function label(environment: {
 
 function date(value?: string) {
   return value ? new Date(value).toLocaleString() : '—';
-}
-
-function CreateEnvironment({
-  interpreters,
-  onClose,
-  onCreated,
-}: {
-  interpreters: PythonInterpreter[];
-  onClose: () => void;
-  onCreated: (id: string) => void;
-}) {
-  const [name, setName] = useState('');
-  const [interpreterId, setInterpreterId] = useState(interpreters[0]?.id ?? '');
-  const [requirements, setRequirements] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !name.trim() || !interpreterId) return;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await request<{ id: string }>('', {
-        method: 'POST',
-        body: JSON.stringify({ name, interpreterId, requirements }),
-      });
-      onCreated(result.id);
-    } catch (error) {
-      setError(message(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <RunnerDialog title="New Python environment" onClose={onClose} busy={busy}>
-      <form className="sr-dialog-form" onSubmit={create}>
-        <label className="sr-field">
-          <span>Name</span>
-          <input
-            className="sr-input"
-            required
-            maxLength={80}
-            disabled={busy}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Weather Telegram Bot"
-          />
-        </label>
-        <label className="sr-field">
-          <span>Python interpreter</span>
-          <select
-            className="sr-input"
-            required
-            disabled={busy}
-            value={interpreterId}
-            onChange={(event) => setInterpreterId(event.target.value)}
-          >
-            {interpreters.map((item) => (
-              <option key={item.id} value={item.id}>
-                Python {item.version} ({item.id})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sr-field">
-          <span>Requirements (optional)</span>
-          <textarea
-            className="sr-input sr-mono py-2!"
-            rows={5}
-            maxLength={32768}
-            value={requirements}
-            disabled={busy}
-            placeholder="httpx==0.28.1"
-            onChange={(event) => setRequirements(event.target.value)}
-          />
-        </label>
-        <p className="sr-muted">One named package per line. Version constraints are supported.</p>
-        {error && (
-          <p className="sr-error" role="alert">
-            {error}
-          </p>
-        )}
-        <footer className="sr-dialog-actions">
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={busy} disabled={!name.trim() || !interpreterId}>
-            Create environment
-          </Button>
-        </footer>
-      </form>
-    </RunnerDialog>
-  );
 }
 
 function EnvironmentDetails({
@@ -648,6 +549,8 @@ export default function PythonEnvironmentsPage() {
       )}
       {creating && overview && (
         <CreateEnvironment
+          request={request}
+          message={message}
           interpreters={overview.interpreters}
           onClose={() => setCreating(false)}
           onCreated={(id) => {
