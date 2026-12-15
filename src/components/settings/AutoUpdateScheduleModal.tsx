@@ -94,10 +94,10 @@ export function AutoUpdateScheduleModal({
           />
         </label>
 
-        <div className="space-y-2">
-          <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
             Daily time
-          </span>
+          </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_96px]">
             <select
               aria-label="Daily hour"
@@ -137,7 +137,7 @@ export function AutoUpdateScheduleModal({
               <option value="PM">PM</option>
             </select>
           </div>
-        </div>
+        </fieldset>
 
         <label className="block space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
