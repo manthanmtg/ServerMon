@@ -4,7 +4,7 @@ import { z } from 'zod';
 // `z.string().url()` alone would accept file://, ws://, javascript: and
 // user:pass@host forms, all of which are unsafe to feed into fetch or to
 // render as links. The negative lookahead rejects embedded userinfo.
-export const WAHA_BASE_URL_REGEX = /^https?:\/\/(?!.*@)[^/\s]+/i;
+const WAHA_BASE_URL_REGEX = /^https?:\/\/(?!.*@)[^/\s]+/i;
 
 export const wahaBaseUrlSchema = z.string().regex(WAHA_BASE_URL_REGEX).max(500);
 

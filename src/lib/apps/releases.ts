@@ -8,8 +8,8 @@ import { getReleaseRoot } from './paths';
 const log = createLogger('apps:releases');
 
 export const DEFAULT_APP_RELEASE_RETENTION = 10;
-export const MIN_APP_RELEASE_RETENTION = 1;
-export const MAX_APP_RELEASE_RETENTION = 50;
+const MIN_APP_RELEASE_RETENTION = 1;
+const MAX_APP_RELEASE_RETENTION = 50;
 
 const APPS_SETTINGS_ID = 'apps-settings';
 

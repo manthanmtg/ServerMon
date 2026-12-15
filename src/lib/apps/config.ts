@@ -5,7 +5,7 @@ export const APPS_WORKER_HEARTBEAT_WRITE_TIMEOUT_MS = 5_000;
 export const APPS_WORKER_OFFLINE_MS = 20_000;
 export const APPS_WORKER_POLL_MS = 1_000;
 export const APPS_WORKER_DRAIN_MS = 30_000;
-export const APPS_WORKER_STOP_TIMEOUT_MS = 45_000;
+const APPS_WORKER_STOP_TIMEOUT_MS = 45_000;
 export const APPS_OPERATION_DEADLINE_MS = 60 * 60 * 1_000;
 
 function assertPositive(name: string, value: number): void {
