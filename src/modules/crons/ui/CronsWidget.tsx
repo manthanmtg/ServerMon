@@ -5,23 +5,25 @@ import { Clock, LoaderCircle, Play, Pause, Timer, Calendar } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { resilientFetch } from '@/lib/fetch-utils';
 import type { CronsSnapshot } from '../types';
 import { formatCountdown, useRealtimeNow } from './time';
 
 export default function CronsWidget() {
   const [snapshot, setSnapshot] = useState<CronsSnapshot | null>(null);
   const [initialLoad, setInitialLoad] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const now = useRealtimeNow();
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/modules/crons', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        setSnapshot(data);
-      }
+      const res = await resilientFetch('/api/modules/crons', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed to load cron jobs');
+      const data = await res.json();
+      setSnapshot(data);
+      setLoadError(false);
     } catch {
-      // silently ignore for widget
+      setLoadError(true);
     } finally {
       setInitialLoad(false);
     }
@@ -62,28 +64,37 @@ export default function CronsWidget() {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-          <div className="flex items-center gap-1.5">
-            <Play className="w-3 h-3 text-success" />
-            <span className="text-muted-foreground">Active</span>
-            <span className="ml-auto font-semibold">{s?.active ?? 0}</span>
+        {loadError && (
+          <p role="status" className="mb-3 text-xs text-muted-foreground">
+            {snapshot
+              ? 'Unable to refresh cron jobs. Showing previous data.'
+              : 'Unable to load cron jobs.'}
+          </p>
+        )}
+        {snapshot && (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              <Play className="w-3 h-3 text-success" />
+              <span className="text-muted-foreground">Active</span>
+              <span className="ml-auto font-semibold">{s?.active ?? 0}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Pause className="w-3 h-3 text-warning" />
+              <span className="text-muted-foreground">Disabled</span>
+              <span className="ml-auto font-semibold">{s?.disabled ?? 0}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3 h-3 text-primary" />
+              <span className="text-muted-foreground">User</span>
+              <span className="ml-auto font-semibold">{s?.userCrons ?? 0}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Timer className="w-3 h-3 text-muted-foreground" />
+              <span className="text-muted-foreground">System</span>
+              <span className="ml-auto font-semibold">{s?.systemCrons ?? 0}</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Pause className="w-3 h-3 text-warning" />
-            <span className="text-muted-foreground">Disabled</span>
-            <span className="ml-auto font-semibold">{s?.disabled ?? 0}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-3 h-3 text-primary" />
-            <span className="text-muted-foreground">User</span>
-            <span className="ml-auto font-semibold">{s?.userCrons ?? 0}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Timer className="w-3 h-3 text-muted-foreground" />
-            <span className="text-muted-foreground">System</span>
-            <span className="ml-auto font-semibold">{s?.systemCrons ?? 0}</span>
-          </div>
-        </div>
+        )}
         {s?.nextRunTime && (
           <div className="mt-3 flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 px-3 py-2 text-xs">
             <Clock className={cn('w-3.5 h-3.5 text-primary shrink-0')} />
@@ -95,12 +106,14 @@ export default function CronsWidget() {
             </span>
           </div>
         )}
-        <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground pt-3 border-t border-border/40">
-          <span>{snapshot?.summary.total ?? 0} total</span>
-          <span>
-            {snapshot?.summary.userCrons ?? 0} user · {snapshot?.summary.systemCrons ?? 0} sys
-          </span>
-        </div>
+        {snapshot && (
+          <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground pt-3 border-t border-border/40">
+            <span>{snapshot?.summary.total ?? 0} total</span>
+            <span>
+              {snapshot?.summary.userCrons ?? 0} user · {snapshot?.summary.systemCrons ?? 0} sys
+            </span>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

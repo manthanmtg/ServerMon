@@ -38,6 +38,13 @@ describe('CronsWidget', () => {
     await waitFor(() => expect(screen.getByText('10 total')).toBeDefined());
   });
 
+  it('shows an error instead of zero counts when the request fails', async () => {
+    global.fetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }));
+    render(<CronsWidget />);
+    expect(await screen.findByText('Unable to load cron jobs.')).toBeDefined();
+    expect(screen.queryByText('0 total')).toBeNull();
+  });
+
   it('shows loading state initially', () => {
     global.fetch = vi.fn<typeof fetch>(() => new Promise(() => {}));
     const { container } = render(<CronsWidget />);
