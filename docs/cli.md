@@ -116,11 +116,11 @@ Apps report their stored deployment status, domain, port, TLS setting, and last 
 
 ## Manage endpoints from the CLI
 
-Create sends the complete record as JSON input (`--input FILE` or `--input -`, 128 KiB envelope cap — the model's full 100 KB script content fits). Update merges the patch over the stored record with the slug inside the input; slug renames stay in the web UI.
+Create sends the complete record as JSON input (`--input FILE` or `--input -`, 128 KiB envelope cap — the model's full 100 KB script content fits). Supply `slug` to choose the identifier used by later commands; if omitted, it is generated from `name`. Update merges the patch over the stored record with the slug inside the input; slug renames stay in the web UI.
 
 ```sh
 servermon --context prod create endpoints --input hook.json
-printf '%s\n' '{"name":"Billing hook","method":"POST","endpointType":"webhook","webhookConfig":{"targetUrl":"https://example.com/hook"}}' |
+printf '%s\n' '{"name":"Billing hook","slug":"billing-hook","method":"POST","endpointType":"webhook","webhookConfig":{"targetUrl":"https://example.com/hook"}}' |
   servermon --context prod create endpoints --input -
 printf '%s\n' '{"slug":"billing-hook","timeout":5000,"enabled":false}' |
   servermon --context prod update endpoints --input -
