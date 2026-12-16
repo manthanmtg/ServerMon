@@ -1,46 +1,40 @@
 import { Timer } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
 import type { CronsSnapshot } from '../../types';
 import { LiveCountdown } from './LiveTime';
 
-interface NextScheduledRunCardProps {
-  nextRunJob?: string;
-  nextRunTime: NonNullable<CronsSnapshot['summary']['nextRunTime']>;
-}
+type NextScheduledRunCardProps = Pick<CronsSnapshot['summary'], 'nextRunJob' | 'nextRunTime'>;
 
 export function NextScheduledRunCard({ nextRunJob, nextRunTime }: NextScheduledRunCardProps) {
   return (
-    <Card className="border-border/60 bg-card/80">
-      <CardContent className="flex items-center gap-4 p-4">
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
-          <Timer className="h-6 w-6 text-primary" />
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-            Next Scheduled Run
-          </p>
-          <p className="text-sm font-semibold text-foreground">
+    <div className="flex min-w-0 flex-col justify-center gap-1.5 border-t border-border bg-primary/5 p-3 @lg:px-5 @3xl:border-t-0 @3xl:border-l">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <Timer className="size-4 text-primary" /> Next run
+        </span>
+        {nextRunTime && (
+          <time dateTime={nextRunTime} className="font-mono text-sm font-semibold tabular-nums">
+            <LiveCountdown targetIso={nextRunTime} />
+          </time>
+        )}
+      </div>
+      {nextRunTime ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
+          <code className="min-w-0 truncate text-foreground" title={nextRunJob}>
             {nextRunJob || 'Unknown job'}
-            <span
-              className="text-muted-foreground font-normal ml-2 font-mono whitespace-nowrap cursor-help underline decoration-dashed decoration-border underline-offset-4"
-              title={new Date(nextRunTime).toLocaleString(undefined, {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                timeZoneName: 'short',
-              })}
-            >
-              <LiveCountdown targetIso={nextRunTime} />
-            </span>
-          </p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {new Date(nextRunTime).toLocaleString()}
-          </p>
+          </code>
+          <time dateTime={nextRunTime}>
+            {new Date(nextRunTime).toLocaleString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+              timeZoneName: 'short',
+            })}
+          </time>
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <p className="text-xs text-muted-foreground">No upcoming runs</p>
+      )}
+    </div>
   );
 }

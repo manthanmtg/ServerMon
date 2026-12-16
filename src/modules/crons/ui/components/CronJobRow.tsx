@@ -1,10 +1,10 @@
 'use client';
 
-import { Fragment, memo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { memo } from 'react';
+import { Button } from '@/components/ui/button';
 import {
   Check,
-  ChevronDown,
+  LockKeyhole,
   ChevronRight,
   Copy,
   Edit3,
@@ -48,225 +48,180 @@ export const CronJobRow = memo(function CronJobRow({
   pendingAction,
   onShowOutput,
 }: CronJobRowProps) {
+  const actions = [
+    {
+      label: job.enabled ? 'Disable' : 'Enable',
+      icon: job.enabled ? Pause : Play,
+      handler: onToggle,
+      pending: 'toggle',
+    },
+    { label: 'Edit', icon: Edit3, handler: onEdit },
+    { label: 'Run Now', icon: Zap, handler: onRun, pending: 'run' },
+    { label: 'Delete', icon: Trash2, handler: onDelete, pending: 'delete' },
+  ];
+  const nextRun = job.nextRuns[0];
   return (
-    <Fragment>
+    <tbody
+      className={cn(
+        'block min-w-0 rounded-xl border border-border bg-card shadow-sm @4xl:table-row-group @4xl:border-0 @4xl:shadow-none',
+        isExpanded && 'col-span-full'
+      )}
+    >
       <tr
         data-testid="cron-job-row"
         className={cn(
-          'border-t border-border/60 transition-colors hover:bg-muted/10',
-          isExpanded && 'bg-muted/10'
+          'grid grid-cols-[auto_1fr_auto] items-center gap-x-2 px-3 pb-2 @4xl:table-row @4xl:border-t @4xl:border-border @4xl:hover:bg-muted/25',
+          isExpanded && 'bg-muted/25'
         )}
       >
-        <td className="py-3 px-4">
-          <motion.button
-            type="button"
+        <td className="col-start-3 row-start-1 -mr-2 @4xl:pl-1">
+          <Button
+            size="icon"
+            variant="ghost"
             aria-expanded={isExpanded}
             aria-label={`${isExpanded ? 'Hide' : 'Show'} next runs for ${job.command}`}
             onClick={() => onToggleExpand(job.id)}
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            className="p-1.5 rounded hover:bg-accent transition-colors flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px]"
+            className="h-11 w-11 text-muted-foreground"
           >
-            {isExpanded ? (
-              <ChevronDown className="w-4 h-4 text-muted-foreground" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-muted-foreground" />
-            )}
-          </motion.button>
+            <ChevronRight
+              className={cn('size-4 transition-transform', isExpanded && 'rotate-90')}
+            />
+          </Button>
         </td>
-        <td className="py-3 px-4">
-          <Badge variant={job.enabled ? 'success' : 'secondary'}>
-            {job.enabled ? 'active' : 'disabled'}
-          </Badge>
-        </td>
-        <td className="py-3 px-4">
-          <div className="flex items-center gap-2">
-            <code className="text-xs font-mono bg-muted/50 px-1.5 py-0.5 rounded">
-              {job.expression}
-            </code>
-            <motion.button
-              type="button"
-              onClick={() => onCopy(job)}
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              className="p-1.5 rounded hover:bg-accent transition-colors flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px]"
-              title="Copy expression"
-            >
-              {copiedId === job.id ? (
-                <Check className="w-3 h-3 text-success" />
-              ) : (
-                <Copy className="w-3 h-3 text-muted-foreground" />
-              )}
-            </motion.button>
-          </div>
-          {job.description && (
-            <p className="text-[10px] text-muted-foreground mt-0.5">{job.description}</p>
-          )}
-        </td>
-        <td className="py-3 px-4">
-          <span className="font-mono text-xs max-w-[280px] truncate block" title={job.command}>
-            {job.command}
-          </span>
+        <td className="col-span-full row-start-2 min-w-0 py-1 @4xl:py-3 @4xl:pr-4">
           {job.comment && (
-            <p className="text-[10px] text-muted-foreground mt-0.5 truncate max-w-[280px]">
+            <p className="mb-1 truncate font-medium" title={job.comment}>
               {job.comment}
             </p>
           )}
+          <code
+            className={cn(
+              'line-clamp-2 [overflow-wrap:anywhere] font-mono text-xs leading-5',
+              job.comment && 'text-muted-foreground'
+            )}
+            title={job.command}
+          >
+            {job.command}
+          </code>
         </td>
-        <td className="py-3 px-4 text-xs">{job.user}</td>
-        <td className="py-3 px-4">
-          <Badge variant="outline" className="text-[10px]">
-            {job.source}
+        <td className="col-start-1 row-start-1">
+          <Badge variant={job.enabled ? 'success' : 'secondary'}>
+            {job.enabled ? 'Active' : 'Disabled'}
           </Badge>
         </td>
-        <td className="py-3 px-4 text-xs">
-          {job.nextRuns[0] ? (
-            <span
-              className="text-foreground font-mono whitespace-nowrap cursor-help underline decoration-dashed decoration-border/50 underline-offset-4"
-              title={new Date(job.nextRuns[0]).toLocaleString(undefined, {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                timeZoneName: 'short',
-              })}
-            >
-              <LiveCountdown targetIso={job.nextRuns[0]} />
-            </span>
-          ) : (
-            <span className="text-muted-foreground">-</span>
+        <td className="col-span-full row-start-3 flex min-w-0 flex-wrap items-center gap-x-3 pb-2 @4xl:table-cell @4xl:py-2 @4xl:pr-3">
+          <button
+            type="button"
+            onClick={() => onCopy(job)}
+            title="Copy expression"
+            aria-label={
+              copiedId === job.id ? 'Expression copied' : `Copy expression ${job.expression}`
+            }
+            className="group flex min-h-11 max-w-full items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all group-hover:bg-accent">
+              {job.expression}
+            </code>
+            {copiedId === job.id ? (
+              <Check className="size-3.5 shrink-0 text-success" />
+            ) : (
+              <Copy className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
+            )}
+          </button>
+          {job.description && (
+            <p className="flex-1 min-w-28 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {job.description}
+            </p>
           )}
         </td>
-        <td className="py-3 px-4">
-          <div className="flex items-center gap-1">
-            {job.source === 'user' && (
-              <>
-                <motion.button
-                  type="button"
-                  title={job.enabled ? 'Disable' : 'Enable'}
-                  disabled={pendingAction === `${job.id}:toggle`}
-                  onClick={() => onToggle(job)}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-1.5 rounded-lg hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center"
-                >
-                  {pendingAction === `${job.id}:toggle` ? (
-                    <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
-                  ) : job.enabled ? (
-                    <Pause className="w-3.5 h-3.5 text-warning" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 text-success" />
-                  )}
-                </motion.button>
-                <motion.button
-                  type="button"
-                  title="Edit"
-                  onClick={() => onEdit(job)}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-1.5 rounded-lg hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center"
-                >
-                  <Edit3 className="w-3.5 h-3.5 text-muted-foreground" />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  title="Run Now"
-                  disabled={pendingAction === `${job.id}:run`}
-                  onClick={() => onRun(job)}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-1.5 rounded-lg hover:bg-primary/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center"
-                >
-                  {pendingAction === `${job.id}:run` ? (
-                    <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Zap className="w-3.5 h-3.5 text-primary" />
-                  )}
-                </motion.button>
-                <motion.button
-                  type="button"
-                  title="Delete"
-                  disabled={pendingAction === `${job.id}:delete`}
-                  onClick={() => onDelete(job)}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-1.5 rounded-lg hover:bg-destructive/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center"
-                >
-                  {pendingAction === `${job.id}:delete` ? (
-                    <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                  )}
-                </motion.button>
-              </>
-            )}
-            {job.source !== 'user' && (
-              <span className="text-[10px] text-muted-foreground">read-only</span>
+        <td className="col-start-2 row-start-1 min-w-0 text-xs @4xl:pr-3">
+          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground @4xl:block">
+            <span className="truncate @4xl:block @4xl:text-foreground" title={job.user}>
+              {job.user}
+            </span>
+            <span aria-hidden="true" className="@4xl:hidden">
+              ·
+            </span>
+            <span className="truncate @4xl:mt-1 @4xl:block" title={job.sourceFile}>
+              {job.source}
+            </span>
+          </div>
+        </td>
+        <td className="col-span-full row-start-4 border-t border-border py-2 text-xs @4xl:border-0 @4xl:pr-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 @4xl:block">
+            <span className="text-muted-foreground @4xl:hidden">Next run</span>
+            {nextRun ? (
+              <time
+                dateTime={nextRun}
+                title={new Date(nextRun).toLocaleString()}
+                className="font-mono tabular-nums"
+              >
+                <LiveCountdown targetIso={nextRun} />
+              </time>
+            ) : (
+              <span className="text-muted-foreground">Not scheduled</span>
             )}
           </div>
         </td>
-      </tr>
-      <AnimatePresence initial={false}>
-        {isExpanded && (
-          <tr className="border-t border-border/40 overflow-hidden">
-            <td colSpan={8} className="p-0 bg-muted/5">
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: 'easeInOut' }}
-                className="overflow-hidden"
-              >
-                <div className="p-4 grid gap-4 lg:grid-cols-2">
-                  <div>
-                    <NextRunsPanel job={job} />
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-                      Details
-                    </p>
-                    <div className="text-xs space-y-1">
-                      <div className="flex gap-2">
-                        <span className="text-muted-foreground w-20 shrink-0">Full command:</span>
-                        <code className="font-mono text-foreground break-all">{job.command}</code>
-                      </div>
-                      <div className="flex gap-2">
-                        <span className="text-muted-foreground w-20 shrink-0">Expression:</span>
-                        <code className="font-mono text-foreground">{job.expression}</code>
-                      </div>
-                      <div className="flex gap-2">
-                        <span className="text-muted-foreground w-20 shrink-0">User:</span>
-                        <span className="text-foreground">{job.user}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <span className="text-muted-foreground w-20 shrink-0">Source:</span>
-                        <span className="text-foreground">
-                          {job.source}
-                          {job.sourceFile ? ` (${job.sourceFile})` : ''}
-                        </span>
-                      </div>
-                      {job.comment && (
-                        <div className="flex gap-2">
-                          <span className="text-muted-foreground w-20 shrink-0">Comment:</span>
-                          <span className="text-foreground">{job.comment}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {job.source === 'user' && (
-                    <div className="pt-2">
-                      <PastRunsPanel jobId={job.id} onShowOutput={onShowOutput} />
-                    </div>
+        <td className="col-span-full row-start-5 border-t border-border @4xl:border-0">
+          {job.source === 'user' ? (
+            <div className="grid grid-cols-4 @4xl:px-1">
+              {actions.map(({ label, icon: Icon, handler, pending }) => (
+                <Button
+                  key={label}
+                  variant="ghost"
+                  title={label}
+                  aria-label={label}
+                  disabled={pendingAction?.startsWith(`${job.id}:`)}
+                  onClick={() => handler(job)}
+                  className={cn(
+                    'h-auto flex-col gap-1 px-0 py-2 text-xs sm:min-h-11 @4xl:py-0',
+                    pending === 'delete' &&
+                      'text-destructive hover:bg-destructive/10 hover:text-destructive',
+                    pending === 'run' && 'text-primary hover:bg-primary/10 hover:text-primary'
                   )}
+                >
+                  {pending && pendingAction === `${job.id}:${pending}` ? (
+                    <LoaderCircle className="size-4 animate-spin" />
+                  ) : (
+                    <Icon className="size-4" />
+                  )}
+                  <span className="@4xl:hidden">{pending === 'run' ? 'Run' : label}</span>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span className="flex items-center gap-1.5 pt-2 text-xs text-muted-foreground @4xl:justify-center @4xl:pt-0">
+              <LockKeyhole className="size-3.5" /> Read-only
+            </span>
+          )}
+        </td>
+      </tr>
+      {isExpanded && (
+        <tr className="block border-t border-border bg-muted/25 @4xl:table-row">
+          <td colSpan={7} className="block p-3 @4xl:table-cell @4xl:p-5">
+            <div className="grid gap-5 @2xl:grid-cols-2">
+              <div className="min-w-0 space-y-2 text-xs [overflow-wrap:anywhere]">
+                <h3 className="font-semibold">Full command</h3>
+                <code className="block rounded-lg border border-border bg-background p-3 whitespace-pre-wrap">
+                  {job.command}
+                </code>
+                {job.comment && <p>{job.comment}</p>}
+                <p className="text-muted-foreground">
+                  {job.user} · {job.sourceFile || job.source}
+                </p>
+              </div>
+              <NextRunsPanel job={job} />
+              {job.source === 'user' && (
+                <div className="col-span-full min-w-0">
+                  <PastRunsPanel jobId={job.id} onShowOutput={onShowOutput} />
                 </div>
-              </motion.div>
-            </td>
-          </tr>
-        )}
-      </AnimatePresence>
-    </Fragment>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+    </tbody>
   );
 });
 

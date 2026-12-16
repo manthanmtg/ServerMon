@@ -1,114 +1,70 @@
-import type { LucideIcon } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { Calendar, Clock, Pause, Play, Timer } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { Server, UserRound } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import type { CronsSnapshot } from '../../types';
+import { NextScheduledRunCard } from './NextScheduledRunCard';
 
-interface SummaryCardItem {
-  label: string;
-  value: number;
-  icon: LucideIcon;
-  color: string;
-}
-
-interface CronSummaryCardsProps {
-  summary?: CronsSnapshot['summary'];
-}
-
-const containerVariants = {
-  hidden: { opacity: 0, y: 6 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      staggerChildren: 0.06,
-      duration: 0.2,
-    },
-  },
-};
-
-const cardVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { type: 'spring' as const, stiffness: 260, damping: 22 },
-  },
-};
-
-export function CronSummaryCards({ summary }: CronSummaryCardsProps) {
-  const cards: SummaryCardItem[] = [
-    {
-      label: 'Total Jobs',
-      value: summary?.total ?? 0,
-      icon: Clock,
-      color: 'text-primary',
-    },
-    {
-      label: 'Active',
-      value: summary?.active ?? 0,
-      icon: Play,
-      color: 'text-success',
-    },
-    {
-      label: 'Disabled',
-      value: summary?.disabled ?? 0,
-      icon: Pause,
-      color: 'text-warning',
-    },
-    {
-      label: 'User Crons',
-      value: summary?.userCrons ?? 0,
-      icon: Calendar,
-      color: 'text-primary',
-    },
-    {
-      label: 'System Crons',
-      value: summary?.systemCrons ?? 0,
-      icon: Timer,
-      color: 'text-muted-foreground',
-    },
-  ];
-
+export function CronSummaryCards({ summary }: { summary: CronsSnapshot['summary'] }) {
+  const { total, active, disabled, userCrons, systemCrons, nextRunJob, nextRunTime } = summary;
   return (
-    <motion.div
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-    >
-      {cards.map(({ label, value, icon: Icon, color }) => (
-        <motion.div
-          key={label}
-          variants={cardVariants}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.99 }}
-          transition={{ type: 'spring', stiffness: 280, damping: 20 }}
-          className="rounded-xl"
-        >
-          <Card className="border-border/60 bg-card/80 transition-all duration-300 hover:border-primary/20 hover:shadow-[0_4px_12px_-4px_color-mix(in_oklab,var(--primary)_15%,transparent)] group">
-            <CardContent className="flex items-center justify-between p-4 min-h-[80px]">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground group-hover:text-foreground transition-colors duration-300">
-                  {label}
-                </p>
-                <p className="mt-1 text-2xl font-semibold tracking-tight group-hover:scale-105 origin-left transition-transform duration-300">
-                  {value}
-                </p>
-              </div>
-              <div className="rounded-xl border border-border/60 bg-muted/30 p-2.5 group-hover:border-primary/20 group-hover:bg-primary/5 transition-colors duration-300">
-                <Icon
-                  className={cn(
-                    'h-5 w-5 transition-transform duration-300 group-hover:scale-110',
-                    color
-                  )}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      ))}
-    </motion.div>
+    <Card className="grid overflow-hidden @3xl:grid-cols-[3fr_2fr]">
+      <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-3 p-3 text-xs tabular-nums @lg:gap-6 @lg:px-6 @lg:py-4 @lg:text-sm">
+        <div className="flex items-center gap-4">
+          <svg
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+            className="hidden size-14 -rotate-90 fill-none stroke-4 @lg:block"
+          >
+            <circle cx="20" cy="20" r="17" className={total ? 'stroke-warning' : 'stroke-muted'} />
+            {total > 0 && (
+              <circle
+                cx="20"
+                cy="20"
+                r="17"
+                pathLength="100"
+                strokeDasharray={`${(active / total) * 100} 100`}
+                className="stroke-success"
+              />
+            )}
+          </svg>
+          <dl className="flex flex-col-reverse items-center gap-1">
+            <dt className="text-muted-foreground">Total jobs</dt>
+            <dd className="text-2xl font-semibold leading-none @lg:text-3xl">{total}</dd>
+          </dl>
+        </div>
+        <dl className="space-y-2 border-l border-border pl-3 @lg:pl-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-1">
+            <dt className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-success" />
+              Active
+            </dt>
+            <dd className="font-semibold">{active}</dd>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-1">
+            <dt className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-warning" />
+              Disabled
+            </dt>
+            <dd className="font-semibold">{disabled}</dd>
+          </div>
+        </dl>
+        <dl className="space-y-2 border-l border-border pl-3 @lg:pl-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-1">
+            <dt className="flex items-center gap-1.5">
+              <UserRound className="size-3.5 text-muted-foreground" />
+              User
+            </dt>
+            <dd className="font-semibold">{userCrons}</dd>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-1">
+            <dt className="flex items-center gap-1.5">
+              <Server className="size-3.5 text-muted-foreground" />
+              System
+            </dt>
+            <dd className="font-semibold">{systemCrons}</dd>
+          </div>
+        </dl>
+      </div>
+      <NextScheduledRunCard nextRunJob={nextRunJob} nextRunTime={nextRunTime} />
+    </Card>
   );
 }
