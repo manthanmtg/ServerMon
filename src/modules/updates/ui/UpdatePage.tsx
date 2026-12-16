@@ -1,18 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import {
-  CheckCircle2,
-  Clock,
-  Download,
-  History,
-  Loader2,
-  Package,
-  Play,
-  RefreshCcw,
-  Terminal,
-  XCircle,
-} from 'lucide-react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
+import { CheckCircle2, Download, Loader2, RefreshCcw, XCircle } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -22,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
@@ -260,7 +249,6 @@ export default function UpdatePage() {
     return [...snapshot.history].reverse().map((h) => ({
       timestamp: new Date(h.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }),
       count: h.count,
-      success: h.success ? 1 : 0,
     }));
   }, [snapshot]);
 
@@ -302,7 +290,7 @@ export default function UpdatePage() {
       : (activeRun?.logContent ?? '');
 
   return (
-    <div className="space-y-3 lg:space-y-6 container mx-auto lg:py-6 animate-in fade-in duration-500">
+    <div className="@container min-w-0 space-y-4">
       {/* Confirmation Modal */}
       <ConfirmationModal
         isOpen={phase === 'confirming'}
@@ -320,46 +308,20 @@ export default function UpdatePage() {
         variant="warning"
       />
 
-      {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 bg-card/50 backdrop-blur-sm p-3 lg:p-6 rounded-2xl border border-border/50">
-        <div className="space-y-1">
-          <div className="flex items-center gap-3">
-            <div className="hidden lg:block p-2.5 bg-primary/10 rounded-xl">
-              <Package className="w-6 h-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-lg lg:text-2xl font-bold tracking-tight">System Updates</h1>
-              <div className="flex items-center flex-wrap gap-2 mt-1 wrap-anywhere">
-                <Badge variant="secondary" className="bg-primary/5 text-primary border-primary/10">
-                  {snapshot.osName} {snapshot.osVersion}
-                </Badge>
-                <span className="text-xs text-muted-foreground flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  Last checked: {new Date(snapshot.lastCheck).toLocaleString()}
-                </span>
-              </div>
-            </div>
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">
+            {snapshot.osName} {snapshot.osVersion}
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Last checked {new Date(snapshot.lastCheck).toLocaleString()}
+          </p>
         </div>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap sm:items-center lg:gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2 h-11 lg:h-10 px-2 lg:px-3 rounded-xl text-muted-foreground hover:text-foreground"
-            aria-expanded={showHistory}
-            aria-controls="update-run-history"
-            onClick={() => {
-              setShowHistory(!showHistory);
-              if (!showHistory) loadRunHistory();
-            }}
-          >
-            <History className="w-4 h-4" />
-            History
-          </Button>
+        <div className="flex flex-wrap items-center gap-2 @max-[36rem]:w-full">
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 h-11 lg:h-10 px-2 lg:px-4 rounded-xl hover:bg-primary/5 hover:text-primary transition-all active:scale-95"
+            className="h-11 gap-2 @max-[36rem]:flex-1"
             onClick={handleCheckUpdates}
             disabled={checking || isRunning}
           >
@@ -369,7 +331,7 @@ export default function UpdatePage() {
           {aptUpdates.length > 0 && (
             <Button
               size="sm"
-              className="col-span-full gap-2 h-11 lg:h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25 transition-all active:scale-95"
+              className="h-11 gap-2 @max-[36rem]:flex-1"
               onClick={() => openConfirm('packages')}
               disabled={isRunning || checking || snapshotError}
             >
@@ -387,7 +349,7 @@ export default function UpdatePage() {
             </Button>
           )}
         </div>
-      </div>
+      </header>
 
       {snapshotError && (
         <p role="alert" className="text-sm text-warning">
@@ -508,170 +470,65 @@ export default function UpdatePage() {
         </Card>
       )}
 
-      {/* Run History Panel */}
-      {showHistory && (
-        <UpdateRunHistoryPanel
-          runHistory={runHistory}
-          message={historyMessage}
-          selectedRunId={selectedHistoryRun?.runId}
-          onViewRun={handleViewHistoryRun}
-        />
-      )}
+      <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+        <UpdateStatusGrid snapshot={snapshot} stale={snapshotError} />
+        {updates.length > 0 && (
+          <AvailableUpdatesTable updates={updates} hasOtherManagers={hasOtherManagers} />
+        )}
+      </section>
 
-      {/* Status Grid */}
-      <UpdateStatusGrid
-        counts={counts}
-        pendingRestart={snapshot.pendingRestart}
-        restartRequiredBy={snapshot.restartRequiredBy}
+      <UpdateRunHistoryPanel
+        runHistory={runHistory}
+        message={historyMessage}
+        expanded={showHistory}
+        onToggle={() => {
+          if (!showHistory) void loadRunHistory();
+          setShowHistory(!showHistory);
+        }}
+        onViewRun={handleViewHistoryRun}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Available Updates Table */}
-        <AvailableUpdatesTable
-          updates={updates}
-          actionLabel={aptUpdates.length ? actionLabel : undefined}
-          hasOtherManagers={hasOtherManagers}
-          disabled={checking || snapshotError}
-          isRunning={isRunning}
-          onUpdateAll={() => openConfirm('packages')}
-        />
-
-        <div className="space-y-6">
-          {/* Update History Chart */}
-          <Card className="bg-card/30 backdrop-blur-md border border-border/50">
-            <CardHeader className="px-6 py-4">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-primary" />
-                <CardTitle className="text-base font-bold">Update Trends</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="px-2 pb-4">
-              <div className="h-[180px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={historyData}>
-                    <defs>
-                      <linearGradient id="installedGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="rgba(255,255,255,0.05)"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="timestamp"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: 'gray' }}
-                    />
-                    <YAxis hide />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'hsl(var(--card))',
-                        borderRadius: '12px',
-                        border: '1px solid hsl(var(--border))',
-                      }}
-                      itemStyle={{ fontSize: '10px' }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="count"
-                      stroke="var(--primary)"
-                      fillOpacity={1}
-                      fill="url(#installedGradient)"
-                      name="Packages Updated"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Recent Runs Quick View */}
-          <Card className="bg-card/30 backdrop-blur-md border border-border/50">
-            <CardHeader className="px-6 py-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Play className="w-4 h-4 text-primary" />
-                  <CardTitle className="text-base font-bold">Recent Runs</CardTitle>
-                </div>
-                {runHistory.length > 0 && (
-                  <button
-                    className="max-lg:min-h-11 text-[10px] uppercase font-bold tracking-wider text-primary hover:text-primary/80 transition-colors cursor-pointer"
-                    onClick={() => {
-                      setShowHistory(true);
-                      void loadRunHistory();
-                      requestAnimationFrame(() =>
-                        document
-                          .getElementById('update-run-history')
-                          ?.scrollIntoView({ block: 'start' })
-                      );
-                    }}
-                  >
-                    View All
-                  </button>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="px-6 pb-4">
-              {runHistory.length === 0 ? (
-                <div className="text-center py-6">
-                  <Terminal className="w-6 h-6 text-muted-foreground/30 mx-auto mb-2" />
-                  <p className="text-xs text-muted-foreground">{historyMessage ?? 'No runs yet'}</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {runHistory.slice(0, 5).map((run) => (
-                    <button
-                      key={run.runId}
-                      className="w-full min-h-11 flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted/30 transition-all text-left cursor-pointer"
-                      onClick={() => {
-                        void handleViewHistoryRun(run.runId);
-                      }}
-                    >
-                      {run.status === 'completed' && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                      )}
-                      {run.status === 'failed' && (
-                        <XCircle className="w-3.5 h-3.5 text-destructive shrink-0" />
-                      )}
-                      {run.status === 'running' && (
-                        <Loader2 className="w-3.5 h-3.5 text-primary animate-spin shrink-0" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium truncate">
-                          {new Date(run.startedAt).toLocaleDateString([], {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </p>
-                      </div>
-                      <span
-                        className={cn(
-                          'text-[9px] font-bold uppercase tracking-wider',
-                          run.status === 'completed'
-                            ? 'text-success'
-                            : run.status === 'failed'
-                              ? 'text-destructive'
-                              : 'text-primary'
-                        )}
-                      >
-                        {run.status === 'running'
-                          ? formatElapsed(run.startedAt)
-                          : formatElapsed(run.startedAt, run.finishedAt)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      {historyData.length >= 2 && historyData.some((point) => point.count > 0) && (
+        <section className="rounded-xl border border-border bg-card p-4 text-card-foreground">
+          <h2 className="mb-3 font-semibold">Update trends</h2>
+          <div className="h-40">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={historyData}>
+                <CartesianGrid strokeDasharray="3 4" stroke="var(--border)" vertical={false} />
+                <XAxis
+                  dataKey="timestamp"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  minTickGap={20}
+                />
+                <YAxis
+                  width={36}
+                  allowDecimals={false}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'var(--card)',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                  }}
+                />
+                <Area
+                  dataKey="count"
+                  stroke="var(--primary)"
+                  fillOpacity={0.1}
+                  fill="var(--primary)"
+                  name="Packages updated"
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
 
       {activeRun && (
         <OperationLogDialog

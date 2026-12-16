@@ -116,14 +116,14 @@ describe('UpdatePage', () => {
   it('renders snapshot data correctly', async () => {
     await renderPage();
 
-    expect(screen.getByText('System Updates')).toBeDefined();
+    expect(screen.getByText('2 updates available')).toBeVisible();
     expect(screen.getByText(/Ubuntu 22.04 LTS/i)).toBeDefined();
 
     // Check status cards
     expect(screen.getByText('3')).toBeDefined(); // Security
     expect(screen.getByText('10')).toBeDefined(); // Regular
     expect(screen.getByText('5')).toBeDefined(); // Language
-    expect(screen.getByText('Yes')).toBeDefined(); // Reboot Required
+    expect(screen.getByText('Reboot required')).toBeDefined(); // Reboot Required
 
     // Check updates table
     expect(screen.getByText('linux-image-generic')).toBeDefined();
@@ -158,7 +158,7 @@ describe('UpdatePage', () => {
     await renderPage();
     expect(screen.getByText('Update history unavailable')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'History' }));
-    expect(await screen.findAllByText('Update history unavailable')).toHaveLength(2);
+    expect(await screen.findByText('Update history unavailable')).toBeVisible();
     expect(screen.queryByText('No update runs recorded yet')).toBeNull();
   });
 
@@ -180,7 +180,6 @@ describe('UpdatePage', () => {
   it('opens confirmation modal when "Update All" is clicked', async () => {
     await renderPage();
 
-    // There are multiple "Update All" buttons (header + table). Click the first one.
     const updateButtons = screen.getAllByText('Update All');
     expect(updateButtons.length).toBeGreaterThan(0);
 
@@ -326,7 +325,7 @@ describe('UpdatePage', () => {
     expect(dialog).not.toBeInTheDocument();
   });
 
-  it('locks both update actions while the submission request is pending', async () => {
+  it('locks the update action while the submission request is pending', async () => {
     global.fetch = vi.fn().mockImplementation((url: string, opts?: RequestInit) => {
       if (url === '/api/modules/updates/run' && opts?.method === 'POST') {
         return new Promise<Response>(() => {});
@@ -342,7 +341,7 @@ describe('UpdatePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     const pendingButtons = screen.getAllByRole('button', { name: 'Updating...' });
-    expect(pendingButtons).toHaveLength(2);
+    expect(pendingButtons).toHaveLength(1);
     pendingButtons.forEach((button) => expect(button).toBeDisabled());
   });
 
@@ -368,9 +367,42 @@ describe('UpdatePage', () => {
     await renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText('No updates found')).toBeDefined();
-      expect(screen.getByText('No')).toBeDefined(); // Reboot Required
+      expect(screen.getByText('No updates found')).toBeVisible();
+      expect(screen.queryByText('High Priority')).toBeNull();
+      expect(screen.queryByText('Pending')).toBeNull();
+      expect(screen.queryByText('Update trends')).toBeNull();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.getByText('No reboot required')).toBeDefined(); // Reboot Required
     });
+  });
+
+  it('filters the list without changing the scope of the APT action', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'NGINX' } });
+    expect(screen.getByText('nginx')).toBeVisible();
+    expect(screen.queryByText('linux-image-generic')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Update All' })).toBeEnabled();
+  });
+
+  it('expands recent runs in place and distinguishes skipped updates', async () => {
+    const runs = Array.from({ length: 6 }, (_, i) => ({
+      runId: String(i),
+      type: 'servermon',
+      trigger: 'scheduled',
+      status: 'skipped',
+      startedAt: new Date().toISOString(),
+      pid: 0,
+    }));
+    vi.mocked(global.fetch).mockImplementation(async (url) =>
+      Response.json(String(url).endsWith('/run') ? { runs } : mockSnapshot)
+    );
+    await renderPage();
+    expect(screen.getAllByText('skipped')).toHaveLength(5);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    });
+    expect(screen.getAllByText('skipped')).toHaveLength(6);
+    expect(screen.getAllByText('scheduled')).toHaveLength(6);
   });
 
   it('does not offer an APT upgrade when only language updates are available', async () => {
