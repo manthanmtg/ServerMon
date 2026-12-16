@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { resilientFetch } from '@/lib/fetch-utils';
 
 interface HistoryRecord {
   _id: string;
@@ -32,8 +33,9 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
 
   const fetchHistory = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch('/api/terminal/history');
+      const res = await resilientFetch('/api/terminal/history');
       const data = await res.json();
       if (data.history) {
         setHistory(data.history);
