@@ -279,7 +279,7 @@ export default function UpdatePage() {
       </Card>
     );
   }
-  const { counts, updates } = snapshot;
+  const { updates } = snapshot;
   const hasOtherManagers = aptUpdates.length !== updates.length;
   const actionLabel = hasOtherManagers ? 'Update APT packages' : 'Update All';
   const isRunning = phase === 'running';
