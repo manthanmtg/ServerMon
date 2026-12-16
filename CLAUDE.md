@@ -417,7 +417,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### Browser Module
 
 - `src/modules/browser/` and `src/app/browser/` — temporary administrator-only host Chromium session UI and module registration
-- `src/lib/browser/` — Chromium executable discovery (`runtime.ts`), unprivileged user launch via `runuser` (`root-launch.ts`), and session lifecycle management (`session-manager.ts`)
+- `src/lib/browser/` — Chromium executable discovery and managed installation (`chromium.ts`), launch configuration (`runtime.ts`), unprivileged user launch via `runuser` (`root-launch.ts`), and session lifecycle management (`session-manager.ts`)
 - `src/app/api/modules/browser/` and `docs/browser-module.md` — Browser session API routes and host Chromium/sandbox requirements
 
 ### Crons Module
