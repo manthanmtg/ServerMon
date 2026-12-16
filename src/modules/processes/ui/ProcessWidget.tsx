@@ -169,6 +169,18 @@ export default function ProcessWidget() {
             aria-label="Search processes"
           />
         </div>
+        <select
+          aria-label="Sort processes by"
+          className="h-11 rounded-lg border border-border bg-card px-3 text-sm focus-visible:outline-primary sm:hidden"
+          value={sortField}
+          onChange={(event) => toggleSort(event.target.value as ProcessSortField)}
+        >
+          <option value="cpu">Sort by CPU</option>
+          <option value="mem">Sort by memory</option>
+          <option value="pid">Sort by PID</option>
+          <option value="name">Sort by process</option>
+          <option value="user">Sort by user</option>
+        </select>
         <Button
           variant="outline"
           size="sm"
