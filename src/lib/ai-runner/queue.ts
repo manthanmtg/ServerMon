@@ -43,6 +43,7 @@ async function resolveWorkspace(input: {
   workspaceId?: string;
   workingDirectory?: string;
   blocking: boolean;
+  temporaryCopyEnabled?: boolean;
   gitWorktreesEnabled: boolean;
   gitWorktreeBaseDir?: string;
 }> {
@@ -54,6 +55,7 @@ async function resolveWorkspace(input: {
     return {
       workspaceId: stringifyId(workspace._id),
       workingDirectory: workspace.path,
+      temporaryCopyEnabled: Boolean(workspace.temporaryCopyEnabled),
       blocking: Boolean(workspace.blocking),
       gitWorktreesEnabled: Boolean(workspace.gitWorktreesEnabled),
       gitWorktreeBaseDir: workspace.gitWorktreeBaseDir ?? undefined,
@@ -79,6 +81,7 @@ async function resolveWorkspace(input: {
   return {
     workspaceId: stringifyId(workspace._id),
     workingDirectory: workspace.path,
+    temporaryCopyEnabled: Boolean(workspace.temporaryCopyEnabled),
     blocking: Boolean(workspace.blocking),
     gitWorktreesEnabled: Boolean(workspace.gitWorktreesEnabled),
     gitWorktreeBaseDir: workspace.gitWorktreeBaseDir ?? undefined,
@@ -183,6 +186,9 @@ export async function resolveExecutionRequest(
       (scheduleDoc?.workspaceId ? stringifyId(scheduleDoc.workspaceId) : undefined),
     workingDirectory,
   });
+  if (request.requireTemporaryCopy && (!request.workspaceId || !workspace.temporaryCopyEnabled)) {
+    throw new Error('This run requires a workspace with Temporary Copy enabled');
+  }
   const resolvedWorkingDirectory = workspace.workingDirectory ?? workingDirectory;
   if (!resolvedWorkingDirectory) {
     throw new Error('Working directory is required');
@@ -230,6 +236,7 @@ export async function resolveExecutionRequest(
     profile,
     workspaceId: workspace.workspaceId,
     workspaceBlocking: workspace.blocking,
+    temporaryCopyEnabled: workspace.temporaryCopyEnabled,
     gitWorktreesEnabled: workspace.gitWorktreesEnabled,
     gitWorktreeBaseDir: workspace.gitWorktreeBaseDir,
     promptContent,
@@ -297,6 +304,7 @@ export async function enqueueResolvedRun(
       autoflowItemId: resolved.autoflowItemId,
       agentProfileId: resolved.profile._id,
       workspaceId: resolved.workspaceId,
+      temporaryCopyEnabled: resolved.temporaryCopyEnabled,
       promptContent: resolved.promptContent,
       workingDirectory: resolved.workingDirectory,
       command: resolved.command,
@@ -329,6 +337,7 @@ export async function enqueueResolvedRun(
         profileId: resolved.profile._id,
         lockedUntil: resolved.profile.lockedUntil,
         workspaceId: resolved.workspaceId,
+        temporaryCopyEnabled: resolved.temporaryCopyEnabled,
         triggeredBy: resolved.triggeredBy,
         queuedAt: queuedAt.toISOString(),
         scheduledFor: jobScheduledFor?.toISOString(),
@@ -358,6 +367,7 @@ export async function enqueueResolvedRun(
     autoflowItemId: resolved.autoflowItemId,
     agentProfileId: resolved.profile._id,
     workspaceId: resolved.workspaceId,
+    temporaryCopyEnabled: resolved.temporaryCopyEnabled,
     promptContent: resolved.promptContent,
     workingDirectory: resolved.workingDirectory,
     command: resolved.command,
@@ -383,6 +393,7 @@ export async function enqueueResolvedRun(
       autoflowItemId: resolved.autoflowItemId,
       agentProfileId: resolved.profile._id,
       workspaceId: resolved.workspaceId,
+      temporaryCopyEnabled: resolved.temporaryCopyEnabled,
       workspaceBlocking: resolved.workspaceBlocking,
       gitWorktreesEnabled: resolved.gitWorktreesEnabled,
       gitWorktreeBaseDir: resolved.gitWorktreeBaseDir,
@@ -390,6 +401,9 @@ export async function enqueueResolvedRun(
       promptContent: resolved.promptContent,
       workingDirectory: resolved.workingDirectory,
       command: resolved.command,
+      invocationTemplate: resolved.temporaryCopyEnabled
+        ? resolved.profile.invocationTemplate
+        : undefined,
       shell: resolved.profile.shell,
       requiresTTY: resolved.profile.requiresTTY,
       runAsUser: resolved.profile.runAsUser,
@@ -423,6 +437,7 @@ export async function enqueueResolvedRun(
       promptId: resolved.promptId,
       profileId: resolved.profile._id,
       workspaceId: resolved.workspaceId,
+      temporaryCopyEnabled: resolved.temporaryCopyEnabled,
       workspaceBlocking: resolved.workspaceBlocking,
       triggeredBy: resolved.triggeredBy,
       queuedAt: queuedAt.toISOString(),

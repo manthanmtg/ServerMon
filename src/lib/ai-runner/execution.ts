@@ -196,10 +196,10 @@ export function isAIRunnerExecutionAlive(ref: AIRunnerExecutionRefDTO): boolean 
   const pid = ref.processGroupId ?? ref.pid;
   if (!pid) return false;
   try {
-    process.kill(pid, 0);
+    process.kill(ref.processGroupId ? -pid : pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 

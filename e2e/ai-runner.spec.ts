@@ -478,8 +478,13 @@ test('opens mobile schedule tools, bulk editing, and profile test output', async
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const workspaceEditor = page.getByRole('dialog', { name: 'Edit workspace' });
   await workspaceEditor.getByLabel('Workspace Name').fill('Updated release workspace');
+  await workspaceEditor.getByLabel('Run in', { exact: true }).selectOption('copy');
+  await expect(workspaceEditor.getByLabel('Blocking workspace')).toBeChecked();
   await workspaceEditor.getByRole('button', { name: 'Save Workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Updated release workspace' })).toBeVisible();
+  await expect(page.getByText('Temporary Copy', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(workspaceEditor.getByLabel('Run in', { exact: true })).toHaveValue('copy');
 });
 
 test('reflows every mobile tab at 320 and 430 CSS pixels', async ({ page, isMobile }) => {

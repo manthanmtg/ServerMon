@@ -15,6 +15,13 @@ import {
   writeAIRunnerMetadata,
 } from './artifact-store';
 
+it('separates retry exit markers without changing normal run paths', () => {
+  const paths = (attempt?: number) => resolveAIRunnerArtifactPaths('/logs', 'run', attempt);
+  expect(paths().exitPath).toBe('/logs/runs/run/exit.json');
+  expect(paths(2).exitPath).toBe('/logs/runs/run/exit-2.json');
+  expect(paths(1).stdoutPath).toBe(paths(2).stdoutPath);
+});
+
 function metadata(
   overrides: Partial<AIRunnerExecutionMetadataDTO> = {}
 ): AIRunnerExecutionMetadataDTO {

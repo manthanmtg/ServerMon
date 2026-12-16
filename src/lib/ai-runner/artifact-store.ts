@@ -29,7 +29,8 @@ export function getDefaultAIRunnerArtifactBaseDir(): string {
 
 export function resolveAIRunnerArtifactPaths(
   baseDir: string,
-  runId: string
+  runId: string,
+  attempt?: number
 ): AIRunnerArtifactPathsDTO {
   const artifactDir = path.join(path.resolve(baseDir), RUNS_DIR, sanitizePathSegment(runId));
   return {
@@ -38,7 +39,7 @@ export function resolveAIRunnerArtifactPaths(
     stdoutPath: path.join(artifactDir, 'stdout.log'),
     stderrPath: path.join(artifactDir, 'stderr.log'),
     combinedPath: path.join(artifactDir, 'combined.log'),
-    exitPath: path.join(artifactDir, 'exit.json'),
+    exitPath: path.join(artifactDir, attempt ? `exit-${attempt}.json` : 'exit.json'),
     wrapperLogPath: path.join(artifactDir, 'wrapper.log'),
   };
 }

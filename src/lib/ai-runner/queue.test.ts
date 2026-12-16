@@ -96,6 +96,37 @@ describe('ai-runner queue', () => {
       type: 'inline',
     } as unknown as IAIRunnerPrompt;
 
+    it.each([true, false])(
+      'preserves temporary mode and blocking by ID or path (by ID %s)',
+      async (byId) => {
+        vi.mocked(AIRunnerProfile.findById).mockResolvedValue(mockProfile);
+        vi.mocked(AIRunnerPrompt.findById).mockResolvedValue(mockPrompt);
+        const workspace = {
+          _id: 'workspace-1',
+          enabled: true,
+          temporaryCopyEnabled: true,
+          blocking: true,
+          path: '/source',
+        };
+        vi.mocked(AIRunnerWorkspace.findById).mockResolvedValue(workspace);
+        vi.mocked(AIRunnerWorkspace.findOne).mockResolvedValue(workspace as never);
+        const request = {
+          promptId: 'prompt-1',
+          agentProfileId: 'profile-1',
+          workingDirectory: '/source',
+          workspaceId: byId ? 'workspace-1' : undefined,
+        };
+        expect(await queue.resolveExecutionRequest(request)).toMatchObject({
+          temporaryCopyEnabled: true,
+          workspaceBlocking: true,
+          workingDirectory: '/source',
+        });
+        workspace.temporaryCopyEnabled = false;
+        await expect(
+          queue.resolveExecutionRequest({ ...request, requireTemporaryCopy: true })
+        ).rejects.toThrow('Temporary Copy');
+      }
+    );
     it('resolves a valid manual request', async () => {
       vi.mocked(AIRunnerProfile.findById).mockResolvedValue(mockProfile);
       vi.mocked(AIRunnerPrompt.findById).mockResolvedValue(mockPrompt);
@@ -316,6 +347,23 @@ describe('ai-runner queue', () => {
       expect(result._id).toBe('run1');
     });
 
+    it('freezes the invocation template for copied jobs', async () => {
+      vi.mocked(AIRunnerRun.create).mockResolvedValue({
+        _id: 'run1',
+        save: vi.fn(),
+        createdAt: now,
+        updatedAt: now,
+        ...resolved,
+      } as never);
+      vi.mocked(AIRunnerJob.create).mockResolvedValue({ _id: 'job1' } as never);
+      await queue.enqueueResolvedRun({ ...resolved, temporaryCopyEnabled: true });
+      expect(AIRunnerJob.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          temporaryCopyEnabled: true,
+          invocationTemplate: resolved.profile.invocationTemplate,
+        })
+      );
+    });
     it('copies run-as user settings from the profile into the queued job', async () => {
       const runAsResolved: AIRunnerResolvedExecution = {
         ...resolved,

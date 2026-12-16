@@ -417,6 +417,28 @@ describe('AIRunnerService', () => {
   });
 
   describe('Workspaces', () => {
+    it('preserves copy mode during export and rejects conflicting partial updates', async () => {
+      const workspace = {
+        _id: 'ws',
+        name: 'Project',
+        path: '/src',
+        blocking: true,
+        enabled: true,
+        temporaryCopyEnabled: true,
+        gitWorktreesEnabled: false,
+      };
+      vi.mocked(AIRunnerWorkspace.findById).mockResolvedValue(workspace);
+      await expect(service.updateWorkspace('ws', { gitWorktreesEnabled: true })).rejects.toThrow(
+        'Temporary Copy'
+      );
+      vi.spyOn(service, 'listWorkspaces').mockResolvedValue([
+        { ...workspace, isGitRepo: true, createdAt: 'now', updatedAt: 'now' },
+      ]);
+      expect(await service.exportBundle(['workspaces'])).toMatchObject({
+        version: 2,
+        resources: { workspaces: [{ temporaryCopyEnabled: true, blocking: true }] },
+      });
+    });
     it('pauses linked schedules when force deleting a workspace in use', async () => {
       (AIRunnerSchedule.countDocuments as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(1);
       (AIRunnerRun.countDocuments as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(0);

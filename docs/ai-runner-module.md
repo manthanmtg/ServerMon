@@ -13,7 +13,7 @@ Each workspace has:
 - `Workspace Name` for selectors and history.
 - `Workspace Path` for the actual working directory.
 - `Blocking workspace` to allow only one active AI Runner job in that workspace at a time.
-- `Git Worktrees Enabled` (for Git repositories) to allow parallel execution by automatically creating an ephemeral, detached-HEAD git worktree for each job.
+- **Run in** offers **Original folder**, **Temporary Copy**, and **Git Worktree** (for Git repositories).
 - `Enabled` to hide retired workspaces from new launch forms without deleting history.
 
 Workspaces live in the AI Runner `Settings` tab. Schedule and AutoFlow editors use the same workspace list. Editors still allow a custom path, and the path input uses known directories for autocomplete. If a custom path should become reusable, use `Save workspace` from the editor.
@@ -22,6 +22,16 @@ When a workspace is blocking (and worktrees are disabled):
 
 - Manual schedule launches and AutoFlows can queue work, but the supervisor only dispatches one job for that workspace at a time.
 - Jobs in other workspaces continue dispatching normally.
+
+### Temporary Copy
+
+Choose **Settings → Workspaces → Edit → Run in → Temporary Copy** for disposable jobs. Each attempt copies the current files to a unique directory under `/tmp` before starting the command. With **Blocking workspace** enabled, jobs still run one at a time. Disable blocking to let parallel jobs use separate copies. Each retry and each AutoFlow step starts fresh.
+
+The copy includes ignored and untracked files, dependencies, secrets, and standalone Git history. Use a repository root with its own `.git` directory. Linked worktrees, external Git metadata, unsupported filesystem entries and unsafe symlinks cause preparation to fail. Allow enough free space per concurrent attempt. Large copies count toward the timeout and files may change while being copied.
+
+Use relative paths or `$WORKING_DIR`. AI Runner discards the copy and local commits on completion, failure, cancellation or timeout. It retains logs and retries pending cleanup after worker loss. Explicit paths, Git pushes, network calls and other external effects persist. A temporary directory does not sandbox the process.
+
+### Git Worktree
 
 When a workspace has Git Worktrees enabled:
 

@@ -518,7 +518,7 @@ export function RunDetailDrawer({
               </div>
               <div className="rounded-xl border border-border/60 bg-background p-4">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                  Working directory
+                  {run.temporaryCopyEnabled ? 'Temporary Copy source' : 'Working directory'}
                 </p>
                 <pre className="mt-3 whitespace-pre-wrap break-all text-xs leading-6 font-mono">
                   {run.workingDirectory}

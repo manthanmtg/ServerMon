@@ -53,6 +53,7 @@ export interface AIRunnerResolvedExecution {
   profile: AIRunnerProfileDTO;
   workspaceId?: string;
   workspaceBlocking: boolean;
+  temporaryCopyEnabled?: boolean;
   gitWorktreesEnabled: boolean;
   gitWorktreeBaseDir?: string;
   promptContent: string;
@@ -163,6 +164,7 @@ export function mapWorkspace(
     _id: stringifyId(doc._id),
     name: String(doc.name),
     path: String(doc.path),
+    temporaryCopyEnabled: Boolean(doc.temporaryCopyEnabled),
     blocking: Boolean(doc.blocking),
     isGitRepo: Boolean(doc.isGitRepo),
     gitWorktreesEnabled: Boolean(doc.gitWorktreesEnabled),
@@ -218,6 +220,7 @@ export function mapRun(
     autoflowItemId: doc.autoflowItemId ? stringifyId(doc.autoflowItemId) : undefined,
     agentProfileId: stringifyId(doc.agentProfileId),
     workspaceId: doc.workspaceId ? stringifyId(doc.workspaceId) : undefined,
+    temporaryCopyEnabled: Boolean(doc.temporaryCopyEnabled),
     promptContent: String(doc.promptContent),
     workingDirectory: String(doc.workingDirectory),
     command: String(doc.command),

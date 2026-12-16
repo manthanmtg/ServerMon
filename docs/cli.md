@@ -326,6 +326,8 @@ servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600 --forma
 servermon --context prod run ai-runner.runs output "$run_id" --format json
 ```
 
+To run in a disposable workspace, use `servermon update ai-runner.workspaces WORKSPACE_ID --input workspace.json` with `{"temporaryCopyEnabled":true,"gitWorktreesEnabled":false}`. Set `blocking` separately to control concurrent runs. Each attempt copies the directory, including standalone Git history, into `/tmp` and discards local changes afterward. See [Temporary Copy](ai-runner-module.md#temporary-copy).
+
 In `task.json`, set `agentProfileId` and either `workspaceId` or `workingDirectory`. Send a saved `promptId` or an inline `content` string. Optional fields include `timeout` in minutes and attachment references. Read the returned run ID from `data._id`. Pass `--idempotency-key KEY` on starts or schedule run-now requests and reuse the same key and payload after a transport failure. A different payload with the same key returns `CONFLICT`. Keys are retained with run history.
 
 `wait` returns the last run or AutoFlow status with `data.timedOut`. The timeout is in seconds and does not cancel the job. In scripts, inspect `data.status` and `data.exitCode` to determine whether the task succeeded. Use `run ai-runner.runs cancel ID` to request cancellation. Use `list ai-runner.runs --filter status failed` to find failures.

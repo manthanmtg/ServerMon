@@ -75,6 +75,7 @@ export const workspaceCreateSchema = z.object({
   name: z.string().trim().min(1).max(160),
   path: z.string().trim().min(1).max(2000),
   blocking: z.boolean().default(true),
+  temporaryCopyEnabled: z.boolean().optional(),
   gitWorktreesEnabled: z.boolean().default(false),
   enabled: z.boolean().default(true),
   notes: z.string().trim().max(1000).optional(),
@@ -250,6 +251,7 @@ export const autoflowCreateSchema = z.object({
 export const autoflowUpdateSchema = autoflowCreateSchema.omit({ startImmediately: true }).partial();
 
 export const runExecuteFields = z.object({
+  requireTemporaryCopy: z.boolean().optional(),
   promptId: z.string().trim().min(1).optional(),
   name: z.string().trim().max(160).optional(),
   content: z.string().max(100_000).optional(),
@@ -324,7 +326,14 @@ const portableProfileSchema = profileCreateSchema.omit({ slug: true }).extend({
   slug: z.string().trim().min(1).max(120),
 });
 
-const portableWorkspaceSchema = workspaceCreateSchema;
+const portableWorkspaceSchema = workspaceCreateSchema
+  .extend({
+    gitWorktreesEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (w) => !(w.temporaryCopyEnabled && w.gitWorktreesEnabled),
+    'Choose either Temporary Copy or Git Worktree'
+  );
 const portablePromptSchema = promptCreateSchema;
 const portablePromptTemplateSchema = promptTemplateCreateSchema;
 const portableScheduleSchema = z.object({
@@ -346,7 +355,7 @@ const portableScheduleSchema = z.object({
 export const importBundleSchema = z.object({
   bundle: z.object({
     kind: z.literal('servermon.ai-runner.bundle'),
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     exportedAt: z.string().trim().min(1),
     resources: z.object({
       settings: z

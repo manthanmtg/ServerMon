@@ -20,6 +20,7 @@ interface TestSupervisor {
   instanceId: string;
   acquireLease(): Promise<boolean>;
   reconcileStaleJobs(): Promise<void>;
+  cleanupPendingCopies(): Promise<void>;
   enqueueDueSchedules(): Promise<void>;
   dispatchRunnableJobs(): Promise<void>;
 }
@@ -129,6 +130,16 @@ describe('AIRunnerSupervisor', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('keeps a copy while its execution is still alive', async () => {
+    vi.mocked(AIRunnerJob.find).mockResolvedValueOnce([
+      { temporaryCopyPath: '/tmp/still-live', childPid: 987 },
+    ] as never);
+    vi.mocked(isAIRunnerExecutionAlive).mockReturnValueOnce(true);
+    await (supervisor as unknown as TestSupervisor).cleanupPendingCopies();
+    expect(isAIRunnerExecutionAlive).toHaveBeenCalledWith(expect.objectContaining({ pid: 987 }));
+    expect(AIRunnerJob.updateOne).not.toHaveBeenCalled();
   });
 
   describe('acquireLease', () => {
@@ -524,6 +535,7 @@ describe('AIRunnerSupervisor', () => {
       expect(AIRunnerJob.deleteMany).toHaveBeenCalledWith({
         runId: { $in: ['old-run'] },
         status: { $in: ['completed', 'failed', 'canceled'] },
+        temporaryCopyPath: { $exists: false },
       });
       expect(cleanupAIRunnerArtifacts).toHaveBeenCalledWith({
         baseDir: '/tmp/servermon-ai-runner',

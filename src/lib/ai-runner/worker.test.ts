@@ -1,4 +1,6 @@
 /** @vitest-environment node */
+import { mkdtemp, writeFile, readFile, stat, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +45,7 @@ vi.mock('@/lib/ai-agents/process-utils', () => ({
 
 vi.mock('@/models/AIRunnerJob', () => ({
   default: {
+    updateOne: vi.fn(),
     findOneAndUpdate: vi.fn(),
     findByIdAndUpdate: vi.fn(),
     findById: vi.fn(),
@@ -86,6 +89,7 @@ vi.mock('./artifact-store', () => ({
 }));
 
 vi.mock('./execution', () => ({
+  isAIRunnerExecutionAlive: vi.fn().mockReturnValue(false),
   resolveAIRunnerExecutionPid: vi.fn().mockResolvedValue(null),
   spawnDurableAIRunnerCommand: vi.fn(),
   terminateAIRunnerExecution: vi.fn().mockReturnValue(true),
@@ -329,6 +333,72 @@ describe('AIRunnerWorker', () => {
       })
     );
   });
+
+  it.each(['success', 'failure', 'cancel', 'spawn failure', 'timeout', 'retry'] as const)(
+    'uses a disposable cwd and cleans up after %s',
+    async (outcome) => {
+      vi.useRealTimers();
+      const dir = await mkdtemp('/tmp/servermon-worker-test-');
+      try {
+        await writeFile(dir + '/data', 'original');
+        const job = {
+          ...createJob({
+            workingDirectory: dir,
+            command: 'cd ' + dir,
+            timeoutMinutes: outcome === 'timeout' ? 0 : 5,
+            maxAttempts: outcome === 'retry' ? 2 : 1,
+          }),
+          status: 'running',
+          temporaryCopyEnabled: true,
+          invocationTemplate: 'cd "$WORKING_DIR" && echo changed > data',
+          temporaryCopyPath: undefined as string | undefined,
+        };
+        vi.mocked(AIRunnerJob.findOneAndUpdate).mockResolvedValue(job);
+        vi.mocked(AIRunnerRun.findById).mockResolvedValue(createRun());
+        vi.mocked(AIRunnerJob.findById).mockResolvedValue(
+          outcome === 'cancel' ? { ...job, cancelRequestedAt: new Date() } : job
+        );
+        vi.mocked(spawnDurableAIRunnerCommand).mockImplementationOnce(async (input) => {
+          expect(input.cwd).toMatch(/^[/]tmp[/]servermon-ai-run-1-1-.+[/]workspace$/);
+          expect(input.env.WORKING_DIR).toBe(input.cwd);
+          expect(input.command).toContain(input.cwd);
+          expect(input.command).not.toContain(dir);
+          if (outcome === 'spawn failure') throw new Error('Spawn failed');
+          execFileSync(input.shell, ['-c', input.command], { cwd: input.cwd });
+          expect(await readFile(input.cwd + '/data', 'utf8')).toBe('changed\n');
+          return {
+            child: createChild(outcome === 'success' ? 0 : 1),
+            pid: 4321,
+            launchPath: 'launch',
+          };
+        });
+        const work = new AIRunnerWorker('job-1').run();
+        if (outcome === 'spawn failure') await expect(work).rejects.toThrow('Spawn failed');
+        else await work;
+        expect(spawnDurableAIRunnerCommand).toHaveBeenCalledTimes(
+          ['timeout', 'cancel'].includes(outcome) ? 0 : 1
+        );
+        const status = {
+          success: 'completed',
+          failure: 'failed',
+          cancel: 'killed',
+          'spawn failure': 'failed',
+          timeout: 'timeout',
+          retry: 'retrying',
+        }[outcome];
+        expect(AIRunnerRun.findByIdAndUpdate).toHaveBeenCalledWith(
+          'run-1',
+          expect.objectContaining({ $set: expect.objectContaining({ status }) })
+        );
+        expect(job.temporaryCopyPath).toBeDefined();
+        await expect(stat(job.temporaryCopyPath!)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(await readFile(dir + '/data', 'utf8')).toBe('original');
+      } finally {
+        vi.mocked(spawnDurableAIRunnerCommand).mockReset();
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+  );
 
   it('marks successful child exits as completed', async () => {
     const job = createJob({ scheduleId: 'schedule-1' });

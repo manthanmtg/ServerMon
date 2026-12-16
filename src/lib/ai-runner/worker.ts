@@ -1,3 +1,8 @@
+import {
+  allocateTemporaryCopy,
+  populateTemporaryCopy,
+  cleanupTemporaryCopy,
+} from './temporary-copy';
 import connectDB from '@/lib/db';
 import { createLogger } from '@/lib/logger';
 import { getProcessResourceUsage } from '@/lib/ai-agents/process-utils';
@@ -22,6 +27,7 @@ import {
   DEFAULT_RETRY_DELAY_MS,
   createEmptyBuffers,
   shouldRetryJob,
+  resolveInvocationTemplate,
   stringifyId,
 } from './shared';
 import { writeAIRunnerLogEntry } from './logs';
@@ -149,7 +155,18 @@ export class AIRunnerWorker {
       worktreePath: undefined,
     };
 
-    let terminateChild = () => false;
+    const preparation = new AbortController();
+    let terminateChild = () => {
+      preparation.abort();
+      return true;
+    };
+    const cleanupCopy = async () => {
+      if (!job.temporaryCopyPath) return;
+      job.childPid = state.childPid || undefined;
+      job.executionUnit = state.executionUnit;
+      job.executionRef = { processGroupId: state.processGroupId, unitName: state.executionUnit };
+      await cleanupTemporaryCopy(job);
+    };
     let completeRun: (() => void) | null = null;
     const completionPromise = new Promise<void>((resolve) => {
       completeRun = resolve;
@@ -389,6 +406,7 @@ export class AIRunnerWorker {
         });
       });
 
+      await cleanupCopy();
       if (state.worktreePath) {
         try {
           await removeWorktree({
@@ -407,7 +425,8 @@ export class AIRunnerWorker {
 
       let terminalRunStatus: AIRunnerRunStatus = fallbackStatus;
       if (state.killedBy === 'timeout') terminalRunStatus = 'timeout';
-      if (state.killedBy === 'user') terminalRunStatus = 'killed';
+      if (state.killedBy === 'user' || (job.temporaryCopyEnabled && latestJob?.cancelRequestedAt))
+        terminalRunStatus = 'killed';
 
       if (
         terminalRunStatus !== 'completed' &&
@@ -580,14 +599,64 @@ export class AIRunnerWorker {
 
     try {
       const settings = await getAIRunnerSettings();
-      const paths = resolveAIRunnerArtifactPaths(settings.artifactBaseDir, stringifyId(run._id));
+      const paths = resolveAIRunnerArtifactPaths(
+        settings.artifactBaseDir,
+        stringifyId(run._id),
+        job.temporaryCopyEnabled ? job.attemptCount : undefined
+      );
+      let effectiveCwd = job.workingDirectory;
+      if (job.temporaryCopyEnabled) {
+        if (job.gitWorktreesEnabled || !job.invocationTemplate)
+          throw new Error('Invalid Temporary Copy job configuration');
+        const root = await allocateTemporaryCopy(job);
+        const started = Date.now();
+        effectiveCwd = await populateTemporaryCopy(
+          root,
+          job.workingDirectory,
+          settings.artifactBaseDir,
+          preparation.signal,
+          job.runAsUser
+        );
+        job.command = resolveInvocationTemplate(
+          job.invocationTemplate,
+          job.promptContent,
+          effectiveCwd
+        );
+        runEnv.WORKING_DIR = effectiveCwd;
+        // Inherited Git overrides would bypass the copied repository.
+        for (const key of [
+          'GIT_DIR',
+          'GIT_WORK_TREE',
+          'GIT_COMMON_DIR',
+          'GIT_INDEX_FILE',
+          'GIT_OBJECT_DIRECTORY',
+          'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+        ]) {
+          delete (runEnv as NodeJS.ProcessEnv)[key];
+        }
+        await Promise.all([
+          AIRunnerJob.findByIdAndUpdate(job._id, {
+            $set: { command: job.command, exitPath: paths.exitPath },
+          }),
+          AIRunnerRun.findByIdAndUpdate(run._id, {
+            $set: { command: job.command, exitPath: paths.exitPath },
+          }),
+        ]);
+        await writeAIRunnerLogEntry({
+          level: 'info',
+          component: 'ai-runner:worker',
+          event: 'workspace.copied',
+          message: 'Prepared temporary workspace',
+          data: { jobId: this.jobId, attempt: job.attemptCount, durationMs: Date.now() - started },
+        });
+      }
       state.paths = paths;
       await writeAIRunnerMetadata(paths, {
         jobId: stringifyId(job._id),
         runId: stringifyId(run._id),
         command: job.command,
         shell: job.shell,
-        workingDirectory: job.workingDirectory,
+        workingDirectory: effectiveCwd,
         runAsUser: job.runAsUser,
         runAsUserAuthMode: job.runAsUserAuthMode,
         promptId: job.promptId ? stringifyId(job.promptId) : undefined,
@@ -600,7 +669,6 @@ export class AIRunnerWorker {
         createdAt: new Date().toISOString(),
       });
 
-      let effectiveCwd = job.workingDirectory;
       if (job.gitWorktreesEnabled) {
         const wt = await createWorktree({
           repoPath: job.workingDirectory,
@@ -618,6 +686,16 @@ export class AIRunnerWorker {
         runEnv.WORKING_DIR = effectiveCwd;
       }
 
+      if (job.temporaryCopyEnabled) {
+        const current = await AIRunnerJob.findById(job._id);
+        if (current?.cancelRequestedAt) state.killedBy = 'user';
+        if (state.killedBy) {
+          await finalize(null, 'failed');
+          return;
+        }
+        if (!current || current.status !== 'running' || current.attemptCount !== job.attemptCount)
+          throw new Error('Temporary Copy attempt is no longer active');
+      }
       const childExecution = await spawnDurableAIRunnerCommand({
         jobId: this.jobId,
         runId: stringifyId(run._id),
@@ -644,7 +722,7 @@ export class AIRunnerWorker {
           unitName: state.executionUnit,
         });
 
-      await writeAIRunnerLogEntry({
+      void writeAIRunnerLogEntry({
         level: 'info',
         component: 'ai-runner:worker',
         event: 'worker.child_spawned',
@@ -699,12 +777,23 @@ export class AIRunnerWorker {
         })();
       });
 
+      if (state.killedBy) terminateChild();
       await persistExecutionRef();
       void resolveChildPid();
     } catch (error) {
+      if (job.temporaryCopyEnabled && (state.childPid || state.executionUnit)) {
+        log.warn('Execution reference persistence failed, keeping worker attached', error);
+        await completionPromise;
+        return;
+      }
+      if (job.temporaryCopyEnabled && state.killedBy) {
+        await finalize(null, 'failed');
+        return;
+      }
       clearInterval(heartbeatHandle);
       clearTimeout(timeoutHandle);
 
+      await cleanupCopy();
       if (state.worktreePath) {
         try {
           await removeWorktree({

@@ -41,6 +41,7 @@ export interface AIRunnerWorkspaceDTO {
   name: string;
   path: string;
   blocking: boolean;
+  temporaryCopyEnabled?: boolean;
   isGitRepo: boolean;
   gitWorktreesEnabled: boolean;
   gitWorktreeBaseDir?: string;
@@ -222,6 +223,7 @@ export interface AIRunnerResourceUsage {
 }
 
 export interface AIRunnerRunDTO {
+  temporaryCopyEnabled?: boolean;
   _id: string;
   jobId?: string;
   promptId?: string;
@@ -271,6 +273,7 @@ export interface AIRunnerTemplateValidationResult {
 }
 
 export interface AIRunnerExecuteRequest {
+  requireTemporaryCopy?: boolean;
   promptId?: string;
   name?: string;
   content?: string;
@@ -356,6 +359,7 @@ export interface AIRunnerPortableWorkspace {
   name: string;
   path: string;
   blocking: boolean;
+  temporaryCopyEnabled?: boolean;
   gitWorktreesEnabled?: boolean;
   enabled: boolean;
   notes?: string;
@@ -390,7 +394,7 @@ export interface AIRunnerPortableSchedule {
 
 export interface AIRunnerPortableBundle {
   kind: 'servermon.ai-runner.bundle';
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   resources: {
     settings?: Pick<AIRunnerSettingsDTO, 'schedulesGloballyEnabled' | 'autoflowMode'> &

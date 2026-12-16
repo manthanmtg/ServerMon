@@ -43,6 +43,7 @@ const workspaceItemSchema = z
     name: z.string(),
     path: z.string(),
     blocking: z.boolean(),
+    temporaryCopyEnabled: z.boolean().optional(),
     isGitRepo: z.boolean(),
     gitWorktreesEnabled: z.boolean(),
     gitWorktreeBaseDir: z.string().nullable().optional(),
@@ -397,6 +398,11 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
             ? 'Worktrees (non-Git)'
             : 'No',
         blocking: workspace.blocking ? 'Yes' : 'No',
+        runIn: workspace.temporaryCopyEnabled
+          ? 'Temporary Copy'
+          : workspace.gitWorktreesEnabled
+            ? 'Git Worktree'
+            : 'Original folder',
       })),
       columns
     );
@@ -415,6 +421,11 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
         path: workspace.path,
         status: workspace.enabled ? 'Enabled' : 'Disabled',
         blocking: workspace.blocking ? 'Yes' : 'No',
+        runIn: workspace.temporaryCopyEnabled
+          ? 'Temporary Copy'
+          : workspace.gitWorktreesEnabled
+            ? 'Git Worktree'
+            : 'Original folder',
         gitRepo: workspace.isGitRepo ? 'Yes' : 'No',
         gitWorktrees: workspace.gitWorktreesEnabled ? 'Enabled' : 'Disabled',
         gitWorktreeBaseDir: workspace.gitWorktreeBaseDir || '—',

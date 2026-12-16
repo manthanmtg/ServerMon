@@ -725,6 +725,50 @@ describe('AIRunnerPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('switches from Git Worktree to Temporary Copy and preserves the blocking choice', async () => {
+    mockWorkspaces.push({
+      _id: 'ws',
+      name: 'Example repository',
+      path: '/src/example',
+      isGitRepo: true,
+      gitWorktreesEnabled: true,
+      blocking: false,
+      enabled: true,
+      createdAt: 'now',
+      updatedAt: 'now',
+    });
+    try {
+      await act(async () => {
+        render(<AIRunnerPage />);
+      });
+      fireEvent.click(await screen.findByRole('tab', { name: /Settings/i }));
+      const card = (await screen.findByText('Example repository')).closest('h3')!.parentElement!
+        .parentElement!.parentElement!;
+      fireEvent.click(within(card).getByRole('button', { name: /edit/i }));
+      const mode = await screen.findByLabelText('Run in');
+      expect(mode).toHaveValue('worktree');
+      fireEvent.change(mode, { target: { value: 'copy' } });
+      expect(screen.getByRole('checkbox', { name: /Blocking workspace/i })).not.toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: 'Save Workspace' }));
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith(
+          '/api/modules/ai-runner/workspaces/ws',
+          expect.objectContaining({ method: 'PUT' })
+        )
+      );
+      const body = vi
+        .mocked(global.fetch)
+        .mock.calls.find(([url]) => String(url).endsWith('/workspaces/ws'))?.[1]?.body;
+      expect(JSON.parse(String(body))).toMatchObject({
+        temporaryCopyEnabled: true,
+        gitWorktreesEnabled: false,
+        blocking: false,
+      });
+    } finally {
+      mockWorkspaces.length = 0;
+    }
+  });
+
   it('keeps settings summary cards on one wide row', async () => {
     await act(async () => {
       render(<AIRunnerPage />);

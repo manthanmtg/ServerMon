@@ -14,6 +14,7 @@ export interface IAIRunnerRun extends Document {
   autoflowId?: mongoose.Types.ObjectId;
   autoflowItemId?: mongoose.Types.ObjectId;
   agentProfileId: mongoose.Types.ObjectId;
+  temporaryCopyEnabled?: boolean;
   workspaceId?: mongoose.Types.ObjectId;
   promptContent: string;
   workingDirectory: string;
@@ -69,6 +70,7 @@ const AIRunnerRunSchema = new Schema<IAIRunnerRun>(
     autoflowId: { type: Schema.Types.ObjectId, ref: 'AIRunnerAutoflow' },
     autoflowItemId: { type: Schema.Types.ObjectId },
     agentProfileId: { type: Schema.Types.ObjectId, ref: 'AIRunnerProfile', required: true },
+    temporaryCopyEnabled: { type: Boolean, default: false },
     workspaceId: { type: Schema.Types.ObjectId, ref: 'AIRunnerWorkspace' },
     promptContent: { type: String, required: true, maxlength: 100_000 },
     workingDirectory: { type: String, required: true, trim: true, maxlength: 2000 },

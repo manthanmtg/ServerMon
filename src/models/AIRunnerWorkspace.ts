@@ -3,6 +3,7 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 export interface IAIRunnerWorkspace extends Document {
   name: string;
   path: string;
+  temporaryCopyEnabled?: boolean;
   blocking: boolean;
   isGitRepo: boolean;
   gitWorktreesEnabled: boolean;
@@ -17,6 +18,7 @@ const AIRunnerWorkspaceSchema = new Schema<IAIRunnerWorkspace>(
   {
     name: { type: String, required: true, trim: true, maxlength: 160 },
     path: { type: String, required: true, trim: true, maxlength: 2000, unique: true },
+    temporaryCopyEnabled: { type: Boolean, default: false },
     blocking: { type: Boolean, default: true },
     isGitRepo: { type: Boolean, default: false },
     gitWorktreesEnabled: { type: Boolean, default: false },

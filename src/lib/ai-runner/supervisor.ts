@@ -1,3 +1,4 @@
+import { cleanupTemporaryCopy } from './temporary-copy';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import connectDB from '@/lib/db';
@@ -133,6 +134,7 @@ export class AIRunnerSupervisor {
 
   private async tick(): Promise<void> {
     await this.reconcileStaleJobs();
+    await this.cleanupPendingCopies();
     await this.enqueueDueSchedules();
     await this.advanceAutoflows();
     await this.dispatchRunnableJobs();
@@ -279,6 +281,14 @@ export class AIRunnerSupervisor {
     return Boolean(activeJob);
   }
 
+  private async cleanupPendingCopies() {
+    const jobs = await AIRunnerJob.find({
+      temporaryCopyPath: { $exists: true },
+      status: { $in: ['retrying', 'completed', 'failed', 'canceled'] },
+    });
+    for (const job of jobs) await cleanupTemporaryCopy(job);
+  }
+
   private async reconcileStaleJobs(): Promise<void> {
     const staleBefore = new Date(Date.now() - DEFAULT_HEARTBEAT_STALE_MS);
     const staleJobs = await AIRunnerJob.find({
@@ -308,7 +318,14 @@ export class AIRunnerSupervisor {
                 stringifyId(run._id)
               )
             : null;
-      const exit = paths ? await readAIRunnerExit(paths) : null;
+      // A previous attempt may have left both its run directory and exit marker.
+      const exit = job.temporaryCopyEnabled
+        ? job.exitPath?.endsWith('/exit-' + job.attemptCount + '.json')
+          ? await readAIRunnerExit({ exitPath: job.exitPath })
+          : null
+        : paths
+          ? await readAIRunnerExit(paths)
+          : null;
       if (exit) {
         const exitCode = typeof exit.exitCode === 'number' ? exit.exitCode : 1;
         const terminalStatus: AIRunnerRunStatus = exitCode === 0 ? 'completed' : 'failed';
@@ -767,6 +784,7 @@ export class AIRunnerSupervisor {
       await AIRunnerJob.deleteMany({
         runId: { $in: expiredIds },
         status: { $in: ['completed', 'failed', 'canceled'] },
+        temporaryCopyPath: { $exists: false },
       });
       await AIRunnerRun.deleteMany({ ...historyFilter, _id: { $in: expiredIds } });
     }
@@ -838,6 +856,7 @@ export class AIRunnerSupervisor {
       const now = new Date();
       const candidates = await AIRunnerJob.find({
         status: { $in: ['queued', 'retrying'] },
+        temporaryCopyPath: { $exists: false },
         $or: [{ nextAttemptAt: { $exists: false } }, { nextAttemptAt: { $lte: now } }],
         cancelRequestedAt: { $exists: false },
       })
@@ -861,6 +880,7 @@ export class AIRunnerSupervisor {
         {
           _id: selectedJob._id,
           status: { $in: ['queued', 'retrying'] },
+          temporaryCopyPath: { $exists: false },
           $or: [{ nextAttemptAt: { $exists: false } }, { nextAttemptAt: { $lte: now } }],
           cancelRequestedAt: { $exists: false },
         },
@@ -869,8 +889,13 @@ export class AIRunnerSupervisor {
             status: 'dispatched',
             dispatchedAt: now,
             heartbeatAt: now,
-            workerPid: undefined,
-            executionUnit: undefined,
+          },
+          $unset: {
+            workerPid: 1,
+            executionUnit: 1,
+            ...(selectedJob.temporaryCopyEnabled
+              ? { childPid: 1, executionRef: 1, exitPath: 1, startedAt: 1 }
+              : {}),
           },
         },
         {

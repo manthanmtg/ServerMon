@@ -94,6 +94,17 @@ describe('ai-runner execution', () => {
     }
   });
 
+  it('checks the entire detached process group before cleanup', async () => {
+    const { isAIRunnerExecutionAlive } = await import('./execution');
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+    try {
+      expect(isAIRunnerExecutionAlive({ pid: 123, processGroupId: 456 })).toBe(true);
+      expect(kill).toHaveBeenCalledWith(-456, 0);
+    } finally {
+      kill.mockRestore();
+    }
+  });
+
   it('spawns isolated systemd units on linux by default', async () => {
     setPlatform('linux');
     const { spawnAIRunnerCommand } = await import('./execution');

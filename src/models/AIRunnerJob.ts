@@ -12,6 +12,9 @@ export interface IAIRunnerJob extends Document {
   autoflowId?: mongoose.Types.ObjectId;
   autoflowItemId?: mongoose.Types.ObjectId;
   agentProfileId: mongoose.Types.ObjectId;
+  temporaryCopyEnabled?: boolean;
+  temporaryCopyPath?: string;
+  invocationTemplate?: string;
   workspaceId?: mongoose.Types.ObjectId;
   workspaceBlocking?: boolean;
   gitWorktreesEnabled?: boolean;
@@ -67,6 +70,9 @@ const AIRunnerJobSchema = new Schema<IAIRunnerJob>(
     autoflowId: { type: Schema.Types.ObjectId, ref: 'AIRunnerAutoflow' },
     autoflowItemId: { type: Schema.Types.ObjectId },
     agentProfileId: { type: Schema.Types.ObjectId, ref: 'AIRunnerProfile', required: true },
+    temporaryCopyEnabled: { type: Boolean, default: false },
+    temporaryCopyPath: String,
+    invocationTemplate: { type: String, maxlength: 10000 },
     workspaceId: { type: Schema.Types.ObjectId, ref: 'AIRunnerWorkspace' },
     workspaceBlocking: { type: Boolean, default: false },
     gitWorktreesEnabled: { type: Boolean, default: false },
@@ -126,6 +132,8 @@ const AIRunnerJobSchema = new Schema<IAIRunnerJob>(
 AIRunnerJobSchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 });
 AIRunnerJobSchema.index({ scheduleId: 1, scheduledFor: 1 }, { unique: true, sparse: true });
 AIRunnerJobSchema.index({ workspaceId: 1, status: 1, createdAt: 1 });
+
+AIRunnerJobSchema.index({ temporaryCopyPath: 1 }, { sparse: true });
 
 const AIRunnerJob: Model<IAIRunnerJob> =
   mongoose.models.AIRunnerJob || mongoose.model<IAIRunnerJob>('AIRunnerJob', AIRunnerJobSchema);

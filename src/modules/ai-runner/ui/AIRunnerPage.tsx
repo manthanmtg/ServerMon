@@ -379,6 +379,7 @@ function emptyWorkspaceForm(path = ''): WorkspaceFormState {
     blocking: true,
     isGitRepo: false,
     gitWorktreesEnabled: true,
+    temporaryCopyEnabled: false,
     enabled: true,
     notes: '',
   };
@@ -861,7 +862,7 @@ export default function AIRunnerPage() {
             setWorkspaceForm((prev) => ({
               ...prev,
               isGitRepo: data.isGitRepo,
-              gitWorktreesEnabled: prev.gitWorktreesEnabled ?? data.isGitRepo,
+              gitWorktreesEnabled: !prev.temporaryCopyEnabled && prev.gitWorktreesEnabled,
             }));
           }
         })
@@ -1366,6 +1367,7 @@ export default function AIRunnerPage() {
       blocking: workspace.blocking,
       isGitRepo: workspace.isGitRepo,
       gitWorktreesEnabled: workspace.gitWorktreesEnabled,
+      temporaryCopyEnabled: !!workspace.temporaryCopyEnabled,
       enabled: workspace.enabled,
       notes: workspace.notes ?? '',
     });
@@ -1681,17 +1683,22 @@ export default function AIRunnerPage() {
 
   const rerunHistoryItem = async (run: AIRunnerRunDTO) => {
     try {
+      const copyGuard = run.temporaryCopyEnabled
+        ? { workspaceId: run.workspaceId, requireTemporaryCopy: true }
+        : {};
       const requestBody = run.promptId
         ? {
             promptId: run.promptId,
             agentProfileId: run.agentProfileId,
             workingDirectory: run.workingDirectory,
+            ...copyGuard,
           }
         : {
             content: run.promptContent,
             type: 'inline',
             agentProfileId: run.agentProfileId,
             workingDirectory: run.workingDirectory,
+            ...copyGuard,
           };
       const response = await fetch('/api/modules/ai-runner/run', {
         method: 'POST',
@@ -2075,7 +2082,12 @@ export default function AIRunnerPage() {
         {
           method: editingWorkspaceId ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(workspaceForm),
+          body: JSON.stringify({
+            ...workspaceForm,
+            gitWorktreesEnabled: Boolean(
+              workspaceForm.isGitRepo && workspaceForm.gitWorktreesEnabled
+            ),
+          }),
         }
       );
       const payload = await response.json();
@@ -4036,6 +4048,9 @@ export default function AIRunnerPage() {
                                   <Badge variant={workspace.enabled ? 'success' : 'warning'}>
                                     {workspace.enabled ? 'Enabled' : 'Disabled'}
                                   </Badge>
+                                  {workspace.temporaryCopyEnabled && (
+                                    <Badge variant="success">Temporary Copy</Badge>
+                                  )}
                                   {workspace.gitWorktreesEnabled ? (
                                     <Badge variant="success">Git Worktrees</Badge>
                                   ) : (
@@ -4998,30 +5013,45 @@ export default function AIRunnerPage() {
                         placeholder="/root/repos/ServerMon"
                       />
                     </div>
-                    {workspaceForm.isGitRepo ? (
-                      <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={workspaceForm.gitWorktreesEnabled}
-                          onChange={(event) =>
-                            setWorkspaceForm((current) => ({
-                              ...current,
-                              gitWorktreesEnabled: event.target.checked,
-                            }))
-                          }
-                          className="mt-1"
-                        />
-                        <span>
-                          <span className="block font-medium">
-                            Enable git worktrees for parallel execution
-                          </span>
-                          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                            Each AI Runner job will create a temporary git worktree from the current
-                            commit. Worktrees are automatically removed when the job finishes.
-                          </span>
-                        </span>
+                    <div className="space-y-2">
+                      <label htmlFor="workspace-run-mode" className="block text-sm font-medium">
+                        Run in
                       </label>
-                    ) : null}
+                      <select
+                        id="workspace-run-mode"
+                        aria-describedby="workspace-mode-description"
+                        className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+                        value={
+                          workspaceForm.temporaryCopyEnabled
+                            ? 'copy'
+                            : workspaceForm.isGitRepo && workspaceForm.gitWorktreesEnabled
+                              ? 'worktree'
+                              : 'original'
+                        }
+                        onChange={(event) => {
+                          const mode = event.target.value;
+                          setWorkspaceForm((current) => ({
+                            ...current,
+                            gitWorktreesEnabled: mode === 'worktree',
+                            temporaryCopyEnabled: mode === 'copy',
+                          }));
+                        }}
+                      >
+                        <option value="original">Original folder</option>
+                        <option value="copy">Temporary Copy</option>
+                        {workspaceForm.isGitRepo && <option value="worktree">Git Worktree</option>}
+                      </select>
+                      <p
+                        id="workspace-mode-description"
+                        className="text-xs leading-5 text-muted-foreground"
+                      >
+                        {workspaceForm.temporaryCopyEnabled
+                          ? 'Each attempt copies this folder to /tmp, including hidden files and Git history. Changes and local commits are discarded when it ends.'
+                          : workspaceForm.isGitRepo && workspaceForm.gitWorktreesEnabled
+                            ? 'Each job uses a temporary Git worktree at the current commit. Jobs can run in parallel.'
+                            : 'Changes made here stay in the original folder.'}
+                      </p>
+                    </div>
                     {(!workspaceForm.isGitRepo || !workspaceForm.gitWorktreesEnabled) && (
                       <label className="flex items-start gap-3 rounded-xl border border-border/60 bg-secondary/10 p-4 text-sm">
                         <input

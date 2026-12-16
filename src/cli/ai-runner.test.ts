@@ -289,6 +289,7 @@ describe('AI Runner CLI helpers', () => {
         _id: '507f1f77bcf86cd799439012',
         name: 'Scripts',
         path: '/srv/scripts',
+        temporaryCopyEnabled: true,
         blocking: true,
         isGitRepo: false,
         gitWorktreesEnabled: false,
@@ -307,6 +308,7 @@ describe('AI Runner CLI helpers', () => {
     expect(listOutput).toContain('Enabled');
     expect(listOutput).toContain('Disabled');
     expect(listOutput).toContain('Worktrees');
+    expect(listOutput).toContain('Temporary Copy');
     expect(listOutput).not.toContain('\u001b');
     expect(listOutput).not.toContain('gitWorktreesEnabled');
     expect(listOutput.split('\n').every((line: string) => line.length <= 120)).toBe(true);

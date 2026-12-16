@@ -61,6 +61,10 @@ const RUN_LIST_PROJECTION = {
   rawOutput: 0,
 } as const;
 
+function validateWorkspaceModes(copy?: boolean, worktree?: boolean) {
+  if (copy && worktree) throw new Error('Choose either Temporary Copy or Git Worktree');
+}
+
 type AIRunnerAutoflowInputItem = {
   name: string;
   promptId?: string;
@@ -434,7 +438,10 @@ export class AIRunnerService {
     await connectDB();
     const gitRepo = await isGitRepository(input.path);
     const gitWorktreesEnabled =
-      typeof input.gitWorktreesEnabled === 'boolean' ? input.gitWorktreesEnabled : gitRepo;
+      typeof input.gitWorktreesEnabled === 'boolean'
+        ? input.gitWorktreesEnabled
+        : gitRepo && !input.temporaryCopyEnabled;
+    validateWorkspaceModes(input.temporaryCopyEnabled, gitWorktreesEnabled);
     const blocking = gitWorktreesEnabled ? false : input.blocking;
     const doc = await AIRunnerWorkspace.create({
       ...input,
@@ -464,6 +471,10 @@ export class AIRunnerService {
       typeof input.gitWorktreesEnabled === 'boolean'
         ? input.gitWorktreesEnabled
         : existing.gitWorktreesEnabled;
+    validateWorkspaceModes(
+      input.temporaryCopyEnabled ?? existing.temporaryCopyEnabled,
+      gitWorktreesEnabled
+    );
     const blocking = gitWorktreesEnabled ? false : (input.blocking ?? existing.blocking);
     Object.assign(existing, input, {
       isGitRepo,
@@ -793,13 +804,18 @@ export class AIRunnerService {
 
     if (selected.has('workspaces')) {
       const workspaces = await this.listWorkspaces();
-      bundle.resources.workspaces = workspaces.map(({ name, path, blocking, enabled, notes }) => ({
-        name,
-        path,
-        blocking,
-        enabled,
-        notes,
-      }));
+      if (workspaces.some((w) => w.temporaryCopyEnabled)) bundle.version = 2;
+      bundle.resources.workspaces = workspaces.map(
+        ({ name, path, blocking, enabled, notes, temporaryCopyEnabled, gitWorktreesEnabled }) => ({
+          temporaryCopyEnabled,
+          gitWorktreesEnabled,
+          name,
+          path,
+          blocking,
+          enabled,
+          notes,
+        })
+      );
     }
 
     if (selected.has('prompts')) {
@@ -917,7 +933,11 @@ export class AIRunnerService {
             workspace.path,
             workspace.name,
             existing._id,
-            workspace.blocking ? 'blocking' : 'parallel allowed'
+            workspace.temporaryCopyEnabled
+              ? 'Temporary Copy'
+              : workspace.blocking
+                ? 'blocking'
+                : 'parallel allowed'
           );
         }
       }
@@ -1068,6 +1088,10 @@ export class AIRunnerService {
             imported.workspaces.skipped += 1;
             continue;
           }
+          validateWorkspaceModes(
+            workspace.temporaryCopyEnabled ?? existing.temporaryCopyEnabled,
+            workspace.gitWorktreesEnabled ?? existing.gitWorktreesEnabled
+          );
           Object.assign(existing, workspace);
           await existing.save();
           imported.workspaces.updated += 1;

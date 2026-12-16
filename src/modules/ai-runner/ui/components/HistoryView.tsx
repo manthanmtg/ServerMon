@@ -139,6 +139,7 @@ const HistoryRunRow = memo(function HistoryRunRow({
       </td>
       <td className="px-4 py-3 align-top">
         <span className="block max-w-[220px] truncate text-xs text-muted-foreground">
+          {run.temporaryCopyEnabled && 'Temporary Copy · '}
           {run.workingDirectory}
         </span>
       </td>

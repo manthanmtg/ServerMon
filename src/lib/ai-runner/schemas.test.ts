@@ -283,6 +283,28 @@ describe('ai-runner schemas', () => {
   });
 
   describe('bundle schemas', () => {
+    it('accepts copy bundles and rejects conflicting workspace modes', () => {
+      const workspace = {
+        name: 'Test',
+        path: '/src',
+        temporaryCopyEnabled: true,
+        gitWorktreesEnabled: false,
+      };
+      const input = {
+        bundle: {
+          kind: 'servermon.ai-runner.bundle',
+          version: 2,
+          exportedAt: 'now',
+          resources: { workspaces: [workspace] },
+        },
+        selectedResources: ['workspaces'],
+      };
+      expect(
+        importBundleSchema.parse(input).bundle.resources.workspaces?.[0].temporaryCopyEnabled
+      ).toBe(true);
+      workspace.gitWorktreesEnabled = true;
+      expect(importBundleSchema.safeParse(input).success).toBe(false);
+    });
     it('parses export resource query strings', () => {
       const result = exportBundleQuerySchema.safeParse({
         resources: 'profiles,workspaces,prompts',
