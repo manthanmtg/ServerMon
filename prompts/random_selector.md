@@ -65,7 +65,7 @@ pick_prompt() {
 }
 
 if [ "$((RANDOM % 25))" -eq 0 ]; then
-  node -e 'const fs=require("fs"); const metadata=JSON.parse(fs.readFileSync("prompts/prompts_metadata.json","utf8")); const optimizer=Object.values(metadata.prompts).find((prompt)=>prompt.file==="prompts_optimizer.md"); process.exit(!(optimizer&&optimizer.enabled&&optimizer.autonomousSafe));'
+  node -e 'const fs=require("fs"); const metadata=JSON.parse(fs.readFileSync("prompts/prompts_metadata.json","utf8")); const excluded=new Set((process.env.EXCLUDE_PROMPTS||"").split(",").map((s)=>s.trim()).filter(Boolean)); const optimizer=Object.values(metadata.prompts).find((prompt)=>prompt.file==="prompts_optimizer.md"); process.exit(optimizer&&optimizer.enabled&&optimizer.autonomousSafe&&!excluded.has(optimizer.file)&&fs.existsSync(`prompts/${optimizer.file}`)?0:1);'
   optimizer_exit_code=$?
   if [ $optimizer_exit_code -eq 0 ]; then
     printf '%s\n' prompts/prompts_optimizer.md
