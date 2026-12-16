@@ -63,6 +63,7 @@ export function SpeedtestCard({
   onOpenHistory,
 }: SpeedtestCardProps) {
   const latest = overview?.latest ?? null;
+  const missingCli = latest?.error?.startsWith('speedtest command not found');
   const resultUrl = getSafeHttpUrl(latest?.resultUrl);
 
   return (
@@ -141,7 +142,7 @@ export function SpeedtestCard({
                 color: 'text-primary',
               },
               {
-                name: 'Ping',
+                name: latest.cli === 'cloudflare' ? 'HTTP latency' : 'Ping',
                 value: formatLatency(latest.pingMs),
                 icon: Zap,
                 color: 'text-warning',
@@ -176,9 +177,17 @@ export function SpeedtestCard({
           </div>
         </>
       )}
-      {latest?.status === 'failed' && latest.error && (
-        <p className="mt-2 text-sm text-destructive wrap-anywhere">{latest.error}</p>
-      )}
+      {!running &&
+        latest?.status === 'failed' &&
+        latest.error &&
+        (missingCli ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Run the test again. ServerMon now uses Cloudflare automatically if no speedtest command
+            is available.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-destructive wrap-anywhere">{latest.error}</p>
+        ))}
     </section>
   );
 }

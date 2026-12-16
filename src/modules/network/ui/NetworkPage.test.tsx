@@ -308,6 +308,27 @@ describe('NetworkPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('offers a retry instead of old manual install instructions', async () => {
+    global.fetch = vi.fn(async (input) => ({
+      ok: true,
+      json: async () =>
+        String(input).endsWith('/speedtest')
+          ? {
+              ...mockSpeedtestOverview,
+              latest: {
+                ...mockSpeedtestOverview.latest,
+                status: 'failed',
+                error:
+                  'speedtest command not found. Install the Ookla speedtest CLI or speedtest-cli package.',
+              },
+            }
+          : mockNetworkSnapshot,
+    })) as unknown as typeof fetch;
+    await renderPage();
+    expect(await screen.findByText(/uses Cloudflare automatically/)).toBeVisible();
+    expect(screen.queryByText(/Install the Ookla/)).toBeNull();
+  });
+
   it('does not render unsafe speedtest result links', async () => {
     global.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);

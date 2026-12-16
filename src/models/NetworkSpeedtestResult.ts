@@ -30,7 +30,7 @@ const NetworkSpeedtestResultSchema = new Schema(
   {
     trigger: { type: String, enum: ['manual', 'scheduled'], required: true, index: true },
     status: { type: String, enum: ['completed', 'failed'], required: true, index: true },
-    cli: { type: String, enum: ['ookla', 'python', 'unknown'], required: true },
+    cli: { type: String, enum: ['ookla', 'python', 'cloudflare', 'unknown'], required: true },
     startedAt: { type: Date, required: true, index: true },
     finishedAt: { type: Date, required: true },
     downloadMbps: { type: Number },

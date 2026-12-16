@@ -46,7 +46,7 @@ ServerMon ships with a rich set of modules out of the box:
 | **Memory**              | RAM and swap pressure analysis with top memory consumers                                                |
 | **Metrics**             | Real-time CPU and memory chart widgets backed by the shared metrics stream                              |
 | **Health**              | Core health status widgets for CPU, memory, and disk pressure                                           |
-| **Network**             | Real-time bandwidth, interface stats, and connection monitoring                                         |
+| **Network**             | Real-time bandwidth, interface stats, connections, and manual or scheduled internet speed tests         |
 | **Services**            | Monitor and manage systemd services                                                                     |
 | **Cron Jobs**           | View and manage cron schedules and execution history                                                    |
 | **Updates**             | Track available system and package updates                                                              |
@@ -72,6 +72,10 @@ ServerMon ships with a rich set of modules out of the box:
 | **Users**               | Manage user accounts, roles, and permissions                                                            |
 | **WAHA**                | Manage WAHA (WhatsApp HTTP API) Docker instances, sessions, and dashboards                              |
 | **Guide**               | Built-in interactive onboarding and documentation                                                       |
+
+### Internet speed tests
+
+The Network page checks for `speedtest` and `speedtest-cli` on the host. When neither is available, manual and scheduled tests automatically use [Cloudflare’s measurement endpoints](https://github.com/cloudflare/speedtest) over HTTPS. No package installation is required. Each fallback run transfers up to 11.1 MB in each direction plus protocol overhead. Cloudflare sees the server’s public IP address. Results show HTTP latency and single-connection throughput, which can differ from Ookla results.
 
 ---
 

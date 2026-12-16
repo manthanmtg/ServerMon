@@ -1,6 +1,8 @@
 /** @vitest-environment node */
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runCloudflareSpeedtest } from './cloudflare-speedtest';
+vi.mock('./cloudflare-speedtest', () => ({ runCloudflareSpeedtest: vi.fn() }));
 import NetworkSpeedtestResult from '@/models/NetworkSpeedtestResult';
 import NetworkSpeedtestSettings from '@/models/NetworkSpeedtestSettings';
 import {
@@ -183,32 +185,68 @@ describe('network speedtest service', () => {
     expect(result.resultUrl).toBeUndefined();
   });
 
-  it('persists a failed result when the speedtest command is unavailable', async () => {
-    vi.mocked(execFile).mockImplementation(
-      (
-        _file: string,
-        _args: readonly string[] | null | undefined,
-        _options: unknown,
-        callback: ExecFileCallback
-      ) => {
-        if (typeof callback === 'function') {
-          callback(Object.assign(new Error('spawn speedtest ENOENT'), { code: 'ENOENT' }), '', '');
-        }
+  function mockMissingCommands() {
+    vi.mocked(execFile).mockImplementation((_file, _args, _options, callback: ExecFileCallback) => {
+      callback?.(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), '', '');
+      return null as never;
+    });
+    vi.mocked(NetworkSpeedtestResult.create).mockImplementation(async (doc) => doc as never);
+  }
+
+  it.each(['manual', 'scheduled'] as const)(
+    'automatically measures %s runs when both commands are missing',
+    async (trigger) => {
+      mockMissingCommands();
+      const metrics = {
+        serverName: 'Cloudflare',
+        downloadMbps: 140,
+        uploadMbps: 30,
+        pingMs: 22,
+        bytesReceived: 100000,
+        bytesSent: 100000,
+      };
+      vi.mocked(runCloudflareSpeedtest).mockResolvedValueOnce(metrics);
+      const result = await runNetworkSpeedtest(trigger);
+      expect(vi.mocked(execFile).mock.calls.map((call) => call[0])).toEqual([
+        'speedtest',
+        'speedtest-cli',
+      ]);
+      expect(result).toMatchObject({ trigger, status: 'completed', cli: 'cloudflare', ...metrics });
+      expect(NetworkSpeedtestResult.create).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('uses the speedtest-cli executable when speedtest is missing', async () => {
+    mockExecSequence([
+      'usage --json',
+      JSON.stringify({ download: 10000000, upload: 8000000, ping: 12 }),
+    ]);
+    vi.mocked(execFile).mockImplementationOnce(
+      (_file, _args, _options, callback: ExecFileCallback) => {
+        callback?.(Object.assign(new Error('missing'), { code: 'ENOENT' }), '', '');
         return null as never;
       }
     );
     vi.mocked(NetworkSpeedtestResult.create).mockImplementation(async (doc) => doc as never);
-
     const result = await runNetworkSpeedtest('manual');
-
-    expect(result.status).toBe('failed');
-    expect(result.error).toContain('speedtest command not found');
-    expect(NetworkSpeedtestResult.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        trigger: 'manual',
-        status: 'failed',
-      })
+    expect(result).toMatchObject({ cli: 'python', status: 'completed', downloadMbps: 10 });
+    expect(vi.mocked(execFile).mock.calls[2].slice(0, 2)).toEqual([
+      'speedtest-cli',
+      ['--json', '--secure'],
+    ]);
+    expect(runCloudflareSpeedtest).not.toHaveBeenCalled();
+  });
+  it('records the actual network failure without requesting installation', async () => {
+    mockMissingCommands();
+    vi.mocked(runCloudflareSpeedtest).mockRejectedValueOnce(
+      new Error('Cloudflare speed test timed out.')
     );
+    const result = await runNetworkSpeedtest('manual');
+    expect(result).toMatchObject({
+      status: 'failed',
+      cli: 'cloudflare',
+      error: 'Cloudflare speed test timed out.',
+    });
   });
 
   it('detects Ookla CLI and runs with JSON options', async () => {

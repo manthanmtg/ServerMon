@@ -1,4 +1,5 @@
 import { execFile, type ExecFileOptions } from 'node:child_process';
+import { runCloudflareSpeedtest } from './cloudflare-speedtest';
 import connectDB from '@/lib/db';
 import NetworkSpeedtestResult from '@/models/NetworkSpeedtestResult';
 import NetworkSpeedtestSettings from '@/models/NetworkSpeedtestSettings';
@@ -144,26 +145,22 @@ function getErrorMessage(error: unknown): string {
   return 'Unknown speedtest error';
 }
 
-function getCommandNotFoundMessage(error: unknown): string | null {
-  const maybeCode = (error as { code?: unknown } | null)?.code;
-  const message = getErrorMessage(error);
-  if (maybeCode === 'ENOENT' || message.includes('ENOENT')) {
-    return 'speedtest command not found. Install the Ookla speedtest CLI or speedtest-cli package.';
+async function detectSpeedtestCli() {
+  for (const file of ['speedtest', 'speedtest-cli']) {
+    try {
+      const { stdout, stderr } = await execFileStrict(file, ['--help'], { timeout: 10_000 });
+      const help = stdout + stderr;
+      const cli =
+        help.includes('--format') || help.includes('Speedtest by Ookla') ? 'ookla' : 'python';
+      return { file, cli } as const;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOENT' || code === 'EACCES') continue;
+      // Some Python versions exit nonzero when printing help.
+      return { file, cli: 'python' } as const;
+    }
   }
   return null;
-}
-
-async function detectSpeedtestCli(): Promise<NetworkSpeedtestCli> {
-  try {
-    const { stdout } = await execFileStrict('speedtest', ['--help'], { timeout: 10_000 });
-    if (stdout.includes('--format') || stdout.includes('Speedtest by Ookla')) return 'ookla';
-    if (stdout.includes('--json')) return 'python';
-    return 'python';
-  } catch (error) {
-    const notFound = getCommandNotFoundMessage(error);
-    if (notFound) throw new Error(notFound);
-    return 'python';
-  }
 }
 
 function getSpeedtestArgs(cli: NetworkSpeedtestCli): string[] {
@@ -262,8 +259,21 @@ async function runNetworkSpeedtestInternal(
   let cli: NetworkSpeedtestCli = 'unknown';
 
   try {
-    cli = await detectSpeedtestCli();
-    const { stdout } = await execFileStrict('speedtest', getSpeedtestArgs(cli));
+    const command = await detectSpeedtestCli();
+    if (!command) {
+      cli = 'cloudflare';
+      const metrics = await runCloudflareSpeedtest();
+      return await persistResult({
+        trigger,
+        status: 'completed',
+        cli,
+        startedAt: startedAt.toISOString(),
+        finishedAt: new Date().toISOString(),
+        ...metrics,
+      });
+    }
+    cli = command.cli;
+    const { stdout } = await execFileStrict(command.file, getSpeedtestArgs(cli));
     const finishedAt = new Date();
     const result = normalizeSpeedtestOutput(stdout, cli, trigger, startedAt, finishedAt);
     return await persistResult(result);
@@ -275,7 +285,7 @@ async function runNetworkSpeedtestInternal(
       cli,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
-      error: getCommandNotFoundMessage(error) ?? getErrorMessage(error),
+      error: getErrorMessage(error),
     };
     return await persistResult(result);
   }

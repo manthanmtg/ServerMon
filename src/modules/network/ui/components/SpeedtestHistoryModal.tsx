@@ -79,7 +79,7 @@ export function SpeedtestHistoryModal({
               yAxisId="latency"
               type="monotone"
               dataKey="ping"
-              name="Ping ms"
+              name="Latency (ms)"
               stroke="var(--warning)"
               strokeWidth={2}
               dot={false}
@@ -96,7 +96,7 @@ export function SpeedtestHistoryModal({
               <th className="px-4 py-3">Trigger</th>
               <th className="px-4 py-3">Down</th>
               <th className="px-4 py-3">Up</th>
-              <th className="px-4 py-3">Ping</th>
+              <th className="px-4 py-3">Latency</th>
               <th className="px-4 py-3">Server</th>
               <th className="px-4 py-3">Status</th>
             </tr>
@@ -125,7 +125,7 @@ export function SpeedtestHistoryModal({
                 </td>
                 <td className="px-4 py-3 tabular-nums">
                   <span aria-hidden="true" className="block text-muted-foreground lg:hidden">
-                    Ping
+                    Latency
                   </span>
                   {formatLatency(result.pingMs)}
                 </td>

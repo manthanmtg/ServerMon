@@ -68,7 +68,7 @@ export interface NetworkSnapshot {
 
 export type NetworkSpeedtestTrigger = 'manual' | 'scheduled';
 export type NetworkSpeedtestStatus = 'completed' | 'failed';
-export type NetworkSpeedtestCli = 'ookla' | 'python' | 'unknown';
+export type NetworkSpeedtestCli = 'ookla' | 'python' | 'cloudflare' | 'unknown';
 export type NetworkSpeedtestScheduleInterval = 'off' | '30m' | '1h' | '3h' | '6h' | '24h';
 
 export interface NetworkSpeedtestResult {
