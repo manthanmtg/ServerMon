@@ -184,6 +184,19 @@ describe('MemoryPage', () => {
     });
   });
 
+  it('renders an unnamed process without crashing', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: async () =>
+          url.includes('/stats') ? mockDetailedStats : [{ ...mockTopProcs[0], name: '' }],
+      })
+    );
+    await renderWithToast(<MemoryPage />);
+    expect(screen.getByText('Unknown process')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Terminate process 1234' })).toBeDefined();
+  });
+
   it('shows "System Healthy" when memory is below 85%', async () => {
     await renderWithToast(<MemoryPage />);
     await waitFor(() => {
