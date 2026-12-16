@@ -126,11 +126,11 @@ const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTable({
                   <td className="py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold">
-                        {proc.name[0].toUpperCase()}
+                        {(proc.name[0] || '?').toUpperCase()}
                       </div>
                       <div className="flex flex-col">
                         <span className="text-sm font-bold truncate max-w-[200px]">
-                          {proc.name}
+                          {proc.name || 'Unknown process'}
                         </span>
                       </div>
                     </div>
@@ -174,7 +174,7 @@ const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTable({
                       onClick={() => onKillProcess(proc.pid)}
                       className="min-h-[44px] min-w-[44px] p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
                       title="Terminate Process"
-                      aria-label={`Terminate process ${proc.name}`}
+                      aria-label={`Terminate process ${proc.name || proc.pid}`}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
