@@ -6,4 +6,11 @@ On Linux, when ServerMon runs as root, Chromium runs as the unprivileged `nobody
 
 Ubuntu's Snap Chromium launcher cannot run as `nobody`. Use a non-Snap Chromium executable accessible to the browser user and set `SERVERMON_CHROMIUM_PATH` to it. On Ubuntu systems restricting unprivileged user namespaces, the executable may also need an AppArmor profile permitting `userns`; keep Chromium's sandbox enabled. Maintain and update this browser installation independently of ServerMon.
 
-The initial version provides one browser page per session, basic navigation, clicking, scrolling, and typing. Downloads, pop-up windows, audio, and persistent profiles are not supported. The remote view is refreshed periodically, so it will feel slower than a local browser.
+Enter a starting address or leave it blank. Sessions started on screens narrower than 640 pixels use a 390 × 680 viewport. Other sessions use 1280 × 800. The viewport stays fixed until the session ends.
+
+- Click or tap a field before typing or pasting. On phones, tap the keyboard button, type the text, then tap **Send**. **Enter** sends the Return key.
+- Use the mouse wheel or swipe in the fitted view to scroll the remote page. Switch to **Actual size** to pan around the image on a small screen.
+- Press Escape to release keyboard focus. The remote page also receives Escape.
+- Ordinary HTTP and HTTPS links targeting a new tab open in the same page. Scripted pop-ups, downloads, audio, and persistent profiles are unsupported.
+
+The view uses periodic screenshots and refreshes after input. Background tabs pause polling, so a hidden session can expire after ten minutes.

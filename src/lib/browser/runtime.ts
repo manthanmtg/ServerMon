@@ -27,6 +27,36 @@ async function executablePath(): Promise<string> {
   throw new Error('Chromium was not found. Install Chromium or set SERVERMON_CHROMIUM_PATH.');
 }
 
+async function configurePage(page: Page) {
+  page.on('crash', () => void page.close().catch(() => {}));
+  page.context().on('page', (popup) => {
+    if (popup !== page) void popup.close().catch(() => {});
+  });
+  // A new tab would be immediately closed in this single-page session.
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'click',
+      (event) => {
+        const link = event
+          .composedPath()
+          .find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement);
+        if (!link || !['http:', 'https:'].includes(link.protocol)) return;
+        const target = link.getAttribute('target') ?? document.querySelector('base')?.target;
+        if (target?.toLowerCase() === '_blank') {
+          const previous = link.getAttribute('target');
+          link.target = '_self';
+          setTimeout(() => {
+            if (link.target !== '_self') return;
+            if (previous === null) link.removeAttribute('target');
+            else link.target = previous;
+          }, 0);
+        }
+      },
+      true
+    );
+  });
+}
+
 async function launchBrowser(): Promise<BrowserResource> {
   const executable = await executablePath();
   if (process.platform === 'linux' && process.getuid?.() === 0) {
@@ -41,9 +71,12 @@ async function launchBrowser(): Promise<BrowserResource> {
         env: { PATH: '/usr/bin:/bin', HOME: prepared.profile, LANG: 'C.UTF-8' },
       });
       const page = context.pages()[0] ?? (await context.newPage());
-      context.on('page', (popup) => {
-        if (popup !== page) void popup.close();
-      });
+      try {
+        await configurePage(page);
+      } catch (error) {
+        await context.close();
+        throw error;
+      }
       return {
         page,
         close: async () => {
@@ -75,9 +108,7 @@ async function launchBrowser(): Promise<BrowserResource> {
       acceptDownloads: false,
     });
     const page = await context.newPage();
-    context.on('page', (popup) => {
-      if (popup !== page) void popup.close();
-    });
+    await configurePage(page);
     return { page, close: () => browser.close() };
   } catch (error) {
     await browser.close();

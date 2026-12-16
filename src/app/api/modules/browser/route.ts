@@ -5,22 +5,37 @@ import { browserManager } from '@/lib/browser/runtime';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const point = {
+  x: z.number().min(0).lt(1280),
+  y: z.number().min(0).lt(800),
+};
+
+async function getPage(id: string, username: string) {
+  const session = browserManager.get(id, username);
+  if (!session || session.page.isClosed()) {
+    if (session) await browserManager.stop(id, username);
+    throw new RequestError('Browser session has expired.', 404);
+  }
+  return session.page;
+}
+
 const schema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('start') }),
+  z.object({ action: z.literal('start'), compact: z.boolean().optional() }),
   z.object({ action: z.literal('stop'), id: z.string().uuid() }),
   z.object({ action: z.literal('navigate'), id: z.string().uuid(), url: z.string().max(2048) }),
   z.object({ action: z.enum(['back', 'forward', 'reload']), id: z.string().uuid() }),
   z.object({
     action: z.literal('click'),
+    clickCount: z.number().int().min(1).max(3).default(1),
     id: z.string().uuid(),
-    x: z.number().min(0).max(1280),
-    y: z.number().min(0).max(800),
+    ...point,
   }),
+  z.object({ action: z.literal('move'), id: z.string().uuid(), ...point }),
+  z.object({ action: z.literal('drag'), id: z.string().uuid(), ...point, from: z.object(point) }),
   z.object({
     action: z.literal('scroll'),
     id: z.string().uuid(),
-    x: z.number().min(0).max(1280),
-    y: z.number().min(0).max(800),
+    ...point,
     deltaX: z.number().min(-1000).max(1000),
     deltaY: z.number().min(-1000).max(1000),
   }),
@@ -33,7 +48,17 @@ export function POST(request: Request) {
     const input = await body(request, schema);
     if (input.action === 'start') {
       try {
-        return data({ id: await browserManager.start(username) }, 201);
+        const id = await browserManager.start(username);
+        if (input.compact) {
+          try {
+            const page = await getPage(id, username);
+            await page.setViewportSize({ width: 390, height: 680 });
+          } catch {
+            await browserManager.stop(id, username);
+            throw new Error('Could not prepare the mobile viewport.');
+          }
+        }
+        return data({ id }, 201);
       } catch (error) {
         throw new RequestError(
           error instanceof Error ? error.message : 'Could not start Chromium.',
@@ -45,9 +70,7 @@ export function POST(request: Request) {
       await browserManager.stop(input.id, username);
       return data({ ok: true });
     }
-    const session = browserManager.get(input.id, username);
-    if (!session) throw new RequestError('Browser session has expired.', 404);
-    const page = session.page;
+    const page = await getPage(input.id, username);
     switch (input.action) {
       case 'navigate': {
         let url: URL;
@@ -58,7 +81,14 @@ export function POST(request: Request) {
         }
         if (!['http:', 'https:'].includes(url.protocol))
           throw new RequestError('Only HTTP and HTTPS addresses are supported.');
-        await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        try {
+          await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        } catch {
+          throw new RequestError(
+            'Could not load the page. Check the address and the server’s network connection.',
+            502
+          );
+        }
         break;
       }
       case 'back':
@@ -71,7 +101,22 @@ export function POST(request: Request) {
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
         break;
       case 'click':
-        await page.mouse.click(input.x, input.y);
+        // Each DOM click is sent separately. mouse.click({ clickCount: 2 }) would replay the first.
+        await page.mouse.move(input.x, input.y);
+        await page.mouse.down({ clickCount: input.clickCount });
+        await page.mouse.up({ clickCount: input.clickCount });
+        break;
+      case 'move':
+        await page.mouse.move(input.x, input.y);
+        break;
+      case 'drag':
+        await page.mouse.move(input.from.x, input.from.y);
+        await page.mouse.down();
+        try {
+          await page.mouse.move(input.x, input.y, { steps: 12 });
+        } finally {
+          await page.mouse.up();
+        }
         break;
       case 'scroll':
         await page.mouse.move(input.x, input.y);
@@ -91,9 +136,17 @@ export function POST(request: Request) {
 export function GET(request: Request) {
   return authorized(request, async ({ username }) => {
     const id = new URL(request.url).searchParams.get('id') ?? '';
-    const session = browserManager.get(id, username);
-    if (!session) throw new RequestError('Browser session has expired.', 404);
-    const image = await session.page.screenshot({ type: 'jpeg', quality: 65, timeout: 5000 });
-    return data({ image: image.toString('base64'), url: session.page.url() });
+    const page = await getPage(id, username);
+    const image = await page
+      .screenshot({ type: 'jpeg', quality: 65, timeout: 5000, scale: 'css' })
+      .catch(() => {
+        if (page.isClosed()) throw new RequestError('Browser session has expired.', 404);
+        throw new RequestError('Could not capture the browser view.', 503);
+      });
+    return data({
+      image: image.toString('base64'),
+      url: page.url(),
+      viewport: page.viewportSize(),
+    });
   });
 }

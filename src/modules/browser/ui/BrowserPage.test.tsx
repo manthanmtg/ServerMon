@@ -47,7 +47,7 @@ describe('BrowserPage', () => {
 
     render(<BrowserPage />);
 
-    expect(screen.getByText('Start a session to open Chromium on this server.')).toBeTruthy();
+    expect(screen.getByText('Server browser')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start browser' }));
 
@@ -123,5 +123,95 @@ describe('BrowserPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [1280, 800],
+    [390, 680],
+  ])('maps scaled clicks into a %ipx viewport and keeps input ordered', async (width, height) => {
+    const actions: unknown[] = [];
+    global.fetch = vi.fn(async (_url, init?: RequestInit) => {
+      if (!init?.body)
+        return mockResponse(200, {
+          image: 'ZmFrZQ==',
+          url: 'https://example.org/',
+          viewport: { width, height },
+        });
+      const action = JSON.parse(String(init.body));
+      actions.push(action);
+      return action.action === 'start'
+        ? mockResponse(201, { id: 's' })
+        : mockResponse(200, { ok: true });
+    });
+    render(<BrowserPage />);
+    fireEvent.change(screen.getByLabelText('Starting address'), {
+      target: { value: 'example.org' },
+    });
+    fireEvent.click(screen.getByText('Start browser'));
+    const image = await screen.findByAltText('Remote Chromium page');
+    await screen.findByText('Connected');
+    vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(-20, 70, 300, 200));
+    fireEvent.click(image, { clientX: 130, clientY: 170, detail: 2 });
+    const view = screen.getByRole('application');
+    expect(document.activeElement).toBe(view);
+    fireEvent.keyDown(view, { key: 'a' });
+    fireEvent.paste(view, { clipboardData: { getData: () => 'bc' } });
+    fireEvent.keyDown(view, { key: 'Enter' });
+    fireEvent.click(image, { clientX: 280, clientY: 270 });
+    await waitFor(() =>
+      expect(actions.slice(1)).toEqual([
+        { action: 'navigate', url: 'example.org', id: 's' },
+        { action: 'click', clickCount: 2, x: width / 2, y: height / 2, id: 's' },
+        { action: 'text', text: 'abc', id: 's' },
+        { action: 'key', key: 'Enter', id: 's' },
+        { action: 'click', clickCount: 1, x: width - 1, y: height - 1, id: 's' },
+      ])
+    );
+    fireEvent.keyDown(view, { key: 'Escape' });
+    expect(document.activeElement).toBe(screen.getByLabelText('Web address'));
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: 'key', key: 'Escape', id: 's' }));
+  });
+
+  it('closes a session that finishes starting after leaving', async () => {
+    let finish!: (response: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      )
+      .mockResolvedValue(mockResponse(200, { ok: true }));
+    global.fetch = fetchMock;
+    const { unmount } = render(<BrowserPage />);
+    fireEvent.click(screen.getByText('Start browser'));
+    unmount();
+    finish(mockResponse(201, { id: 'late' }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/modules/browser',
+        expect.objectContaining({
+          keepalive: true,
+          body: JSON.stringify({ action: 'stop', id: 'late' }),
+        })
+      )
+    );
+  });
+
+  it('recovers from a failed frame and ends immediately when input reports expiration', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(mockResponse(201, { id: 's' }))
+      .mockResolvedValueOnce(mockResponse(503, {}))
+      .mockResolvedValueOnce(mockResponse(200, { image: 'ZmFrZQ==', url: 'about:blank' }))
+      .mockResolvedValueOnce(mockResponse(404, { error: 'Session expired.' }));
+    render(<BrowserPage />);
+    fireEvent.click(screen.getByText('Start browser'));
+    await screen.findByText('Reconnecting…');
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText('Connected');
+    fireEvent.keyDown(screen.getByRole('application'), { key: 'Enter' });
+    await screen.findByText('Session expired.');
+    expect(screen.queryByRole('application')).toBeNull();
   });
 });
