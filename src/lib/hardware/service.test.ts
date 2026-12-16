@@ -4,6 +4,25 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { hardwareService } from './service';
 
+const sysfs = vi.hoisted(() => new Map<string, string>());
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs/promises')>()),
+  readdir: async (path: string) => {
+    const prefix = path + '/';
+    return [
+      ...new Set(
+        [...sysfs.keys()]
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length).split('/')[0])
+      ),
+    ];
+  },
+  readFile: async (path: string) => {
+    if (!sysfs.has(path)) throw new Error('Unavailable');
+    return sysfs.get(path);
+  },
+}));
+
 // Mock child_process
 vi.mock('node:child_process', () => ({
   execFile: vi.fn(),
@@ -33,6 +52,7 @@ vi.mock('node:os', () => ({
 describe('HardwareService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sysfs.clear();
     vi.stubGlobal('process', { ...process, platform: 'linux' });
 
     // Default OS mocks
@@ -75,8 +95,9 @@ describe('HardwareService', () => {
     });
 
     it('should return live snapshot with correctly parsed hardware data', async () => {
+      sysfs.set('/sys/class/thermal/thermal_zone0/type', 'x86_pkg_temp');
+      sysfs.set('/sys/class/thermal/thermal_zone0/temp', '45000');
       mockExec({
-        'thermal_zone0/temp': '45000\n',
         'dmidecode -t memory':
           'Memory Device\nSize: 8 GB\nType: DDR4\nSpeed: 3200\nManufacturer: Crucial\n',
         'lsblk -Jb': JSON.stringify({
@@ -100,6 +121,7 @@ describe('HardwareService', () => {
       expect(snapshot.source).toBe('live');
       expect(snapshot.cpu.manufacturer).toBe('Intel');
       expect(snapshot.cpuTemperature.main).toBe(45);
+      expect(snapshot.cpuTemperature.cores).toEqual([]);
       expect(snapshot.memoryLayout).toHaveLength(1);
       expect(snapshot.memoryLayout[0].size).toBe(8192 * 1024 * 1024);
       expect(snapshot.disks).toHaveLength(1);
@@ -107,6 +129,54 @@ describe('HardwareService', () => {
       expect(snapshot.gpus).toHaveLength(1);
       expect(snapshot.usb).toHaveLength(1);
       expect(snapshot.usb[0].name).toContain('Generic Keyboard');
+    });
+
+    it('reports every temperature input and keeps device temperatures out of CPU stats', async () => {
+      mockExec({});
+      const add = (device: number, name: string, files: Record<string, string>) => {
+        const path = `/sys/class/hwmon/hwmon${device}`;
+        sysfs.set(path + '/name', name);
+        for (const [key, value] of Object.entries(files)) sysfs.set(path + '/' + key, value);
+      };
+      add(0, 'pch_cannonlake', { temp1_input: '55000' });
+      add(1, 'coretemp', { temp1_label: 'Package id 0', temp1_input: '45000' });
+      const cores = [44, 44, 44, 43, 45, 42];
+      cores.forEach((temp, i) =>
+        add(1, 'coretemp', {
+          [`temp${i + 2}_label`]: `Core ${i}`,
+          [`temp${i + 2}_input`]: String(temp * 1000),
+        })
+      );
+      add(2, 'nvme', {
+        temp1_input: '37850',
+        temp1_label: 'Composite',
+        temp1_crit: '84800',
+        temp2_input: '37850',
+        temp2_label: 'Sensor 1',
+        temp3_input: '35850',
+        temp3_label: 'Sensor 2',
+        temp4_input: 'invalid',
+      });
+      add(3, 'BAT0', { in0_input: '12700', power1_input: '0' });
+      const snapshot = await hardwareService.getSnapshot();
+      expect(snapshot.cpuTemperature).toEqual({ main: 45, cores, max: 45, socket: [45] });
+      expect(snapshot.temperatureSensors).toHaveLength(11);
+      expect(snapshot.temperatureSensors).toContainEqual({ label: 'Core 5', value: 42 });
+      expect(snapshot.temperatureSensors).toContainEqual({
+        label: 'nvme · Sensor 2',
+        value: 35.85,
+      });
+    });
+
+    it('does not treat a chipset zone as a CPU', async () => {
+      mockExec({});
+      sysfs.set('/sys/class/thermal/thermal_zone0/type', 'pch_cannonlake');
+      sysfs.set('/sys/class/thermal/thermal_zone0/temp', '55000');
+      const snapshot = await hardwareService.getSnapshot();
+      expect(snapshot.cpuTemperature.main).toBe(0);
+      expect(snapshot.temperatureSensors).toEqual([
+        { label: 'pch_cannonlake · Temperature', value: 55 },
+      ]);
     });
 
     it('should fallback to mock data if hardware detection fails completely', async () => {

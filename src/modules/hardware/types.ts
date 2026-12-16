@@ -20,6 +20,11 @@ export interface CpuInfo {
   };
 }
 
+export interface TemperatureSensor {
+  label: string;
+  value: number;
+}
+
 export interface CpuTemperature {
   main: number;
   cores: number[];
@@ -149,6 +154,7 @@ export interface HardwareSnapshot {
   os: OsInfo;
   cpu: CpuInfo;
   cpuTemperature: CpuTemperature;
+  temperatureSensors?: TemperatureSensor[];
   memory: MemoryInfo;
   memoryLayout: MemoryLayout[];
   disks: DiskDevice[];

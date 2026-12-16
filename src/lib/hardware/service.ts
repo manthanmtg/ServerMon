@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
+import { getTemperatures } from './temperatures';
 import si from 'systeminformation';
 import { createLogger } from '@/lib/logger';
 import type {
   BatteryInfo,
   CpuInfo,
-  CpuTemperature,
   MemoryInfo,
   MemoryLayout,
   DiskDevice,
@@ -61,29 +61,6 @@ async function getCpuInfo(): Promise<CpuInfo> {
     stepping: '',
     cache: { l1d: 0, l1i: 0, l2: 0, l3: 0 },
   };
-}
-
-async function getCpuTemperature(): Promise<CpuTemperature> {
-  const result: CpuTemperature = { main: 0, cores: [], max: 0, socket: [] };
-
-  try {
-    if (process.platform === 'linux') {
-      const raw = await execCmd('cat', ['/sys/class/thermal/thermal_zone0/temp']);
-      const temp = parseInt(raw.trim(), 10) / 1000;
-      if (!isNaN(temp)) {
-        result.main = temp;
-        result.max = temp;
-        result.cores = [temp];
-      }
-    } else if (process.platform === 'darwin') {
-      // macOS doesn't expose temps easily without sudo/SMC tools
-      // Return 0 gracefully
-    }
-  } catch {
-    // Temperature reading not available
-  }
-
-  return result;
 }
 
 function getMemoryInfo(): MemoryInfo {
@@ -461,9 +438,9 @@ async function getBatteryInfo(): Promise<BatteryInfo | null> {
 
 async function getSnapshot(): Promise<HardwareSnapshot> {
   try {
-    const [cpu, cpuTemperature, memoryLayout, disks, gpus, usb, battery] = await Promise.all([
+    const [cpu, temperatures, memoryLayout, disks, gpus, usb, battery] = await Promise.all([
       getCpuInfo(),
-      getCpuTemperature(),
+      getTemperatures(),
       getMemoryLayout(),
       getDiskDevices(),
       getGpuInfo(),
@@ -495,7 +472,7 @@ async function getSnapshot(): Promise<HardwareSnapshot> {
       },
       os: osInfo,
       cpu,
-      cpuTemperature,
+      ...temperatures,
       memory,
       memoryLayout,
       disks,

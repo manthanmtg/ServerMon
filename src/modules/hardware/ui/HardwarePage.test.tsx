@@ -121,6 +121,21 @@ describe('HardwarePage', () => {
     expect(screen.getAllByText(/45°C/).length).toBeGreaterThan(0);
   });
 
+  it('shows labeled devices without a CPU reading', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...mockHardwareSnapshot,
+        cpuTemperature: { main: 0, cores: [], max: 0 },
+        temperatureSensors: [{ label: 'nvme · Composite', value: 37.85 }],
+      }),
+    });
+    await renderPage();
+    expect(await screen.findByText('nvme · Composite')).toBeDefined();
+    expect(screen.getByText('37.9°C')).toBeDefined();
+    expect(screen.queryByText('CPU Main')).toBeNull();
+  });
+
   it('renders hardware tables', async () => {
     await renderPage();
     await waitFor(() => expect(screen.getByText('Memory Modules')).toBeDefined());

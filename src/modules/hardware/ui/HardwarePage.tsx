@@ -38,7 +38,7 @@ function formatBatteryTime(minutes: number): string {
 }
 
 function TempGauge({ value, label }: { value: number; label: string }) {
-  const pct = Math.min(100, (value / 100) * 100);
+  const pct = Math.max(0, Math.min(100, value));
   const color = value > 80 ? 'bg-destructive' : value > 60 ? 'bg-warning' : 'bg-success';
   return (
     <div className="space-y-1">
@@ -50,7 +50,7 @@ function TempGauge({ value, label }: { value: number; label: string }) {
             value > 80 ? 'text-destructive' : value > 60 ? 'text-warning' : 'text-success'
           )}
         >
-          {value > 0 ? `${value.toFixed(0)}°C` : 'N/A'}
+          {Number(value.toFixed(1))}°C
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
@@ -84,6 +84,13 @@ export default function HardwarePage() {
   }
 
   if (!snapshot) return null;
+
+  const { main, cores, max } = snapshot.cpuTemperature;
+  const sensors = snapshot.temperatureSensors ?? [
+    ...(main > 0 ? [{ label: 'CPU Main', value: main }] : []),
+    ...cores.map((value, i) => ({ label: `Core ${i}`, value })),
+    ...(max > 0 && max !== main ? [{ label: 'CPU Max', value: max }] : []),
+  ];
 
   const memPct =
     snapshot.memory.total > 0
@@ -279,16 +286,11 @@ export default function HardwarePage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {snapshot.cpuTemperature.main > 0 ? (
+          {sensors.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <TempGauge value={snapshot.cpuTemperature.main} label="CPU Main" />
-              {snapshot.cpuTemperature.cores.map((temp, i) => (
-                <TempGauge key={i} value={temp} label={`Core ${i}`} />
+              {sensors.map(({ label, value }, i) => (
+                <TempGauge key={`${label}-${i}`} value={value} label={label} />
               ))}
-              {snapshot.cpuTemperature.max > 0 &&
-                snapshot.cpuTemperature.max !== snapshot.cpuTemperature.main && (
-                  <TempGauge value={snapshot.cpuTemperature.max} label="CPU Max" />
-                )}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground text-center py-4">
