@@ -1,18 +1,7 @@
 'use client';
 
-import {
-  ArrowDown,
-  ArrowUp,
-  CalendarClock,
-  ExternalLink,
-  Gauge,
-  History,
-  Loader2,
-  Zap,
-} from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ArrowDown, ArrowUp, ExternalLink, Gauge, History, Loader2, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import type { NetworkSpeedtestOverview, NetworkSpeedtestScheduleInterval } from '../../types';
 
 export function formatMbps(value: number | undefined) {
@@ -77,84 +66,37 @@ export function SpeedtestCard({
   const resultUrl = getSafeHttpUrl(latest?.resultUrl);
 
   return (
-    <Card className="overflow-hidden border-border/60">
-      <CardHeader className="max-lg:p-3">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Gauge className="h-5 w-5 text-primary" />
-              Internet Speedtest
-            </CardTitle>
-            <p className="hidden lg:block text-sm text-muted-foreground">
-              Manual and scheduled WAN throughput checks using the host speedtest CLI.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className="max-lg:h-11 max-sm:flex-1 max-sm:px-2"
-              variant="outline"
-              onClick={onOpenHistory}
-              disabled={historyCount === 0}
-            >
-              <History className="h-4 w-4" />
-              History
-            </Button>
-            <Button
-              className="max-lg:h-11 max-sm:flex-1 max-sm:px-2"
-              onClick={onRun}
-              disabled={running || loading}
-            >
-              {running ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Gauge className="h-4 w-4" />
-              )}
-              {running ? 'Running' : 'Run test'}
-            </Button>
-          </div>
+    <section className="rounded-xl border border-border bg-card p-4 text-card-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold">
+            <Gauge className="size-4 text-primary" />
+            Internet Speedtest
+          </h2>
+          <p role="status" className="mt-1 text-xs text-muted-foreground">
+            {running
+              ? 'Testing internet speed…'
+              : loading
+                ? 'Loading results…'
+                : !overview
+                  ? 'Results unavailable'
+                  : latest
+                    ? `${latest.status === 'failed' ? 'Failed' : 'Completed'} · ${formatSpeedtestDate(latest.finishedAt)} · ${latest.trigger}`
+                    : 'No tests run yet'}
+            {overview?.settings.nextRunAt &&
+              ` · Next test ${formatSpeedtestDate(overview.settings.nextRunAt)}`}
+          </p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3 lg:space-y-5 max-lg:px-3">
-        <div className="grid grid-cols-2 gap-2 lg:gap-3 md:grid-cols-4">
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
-              <ArrowDown className="h-3.5 w-3.5 text-success" />
-              Download
-            </div>
-            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
-              {loading ? '-' : formatMbps(latest?.downloadMbps)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
-              <ArrowUp className="h-3.5 w-3.5 text-primary" />
-              Upload
-            </div>
-            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
-              {loading ? '-' : formatMbps(latest?.uploadMbps)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
-              <Zap className="h-3.5 w-3.5 text-warning" />
-              Ping
-            </div>
-            <p className="mt-2 text-base wrap-anywhere lg:text-2xl font-bold tabular-nums">
-              {loading ? '-' : formatLatency(latest?.pingMs)}
-            </p>
-          </div>
-          <label className="min-w-0 rounded-xl border border-border/50 bg-muted/20 p-2 lg:p-4">
-            <span className="flex items-center gap-2 text-xs font-semibold uppercase lg:tracking-[0.16em] text-muted-foreground">
-              <CalendarClock className="h-3.5 w-3.5 text-muted-foreground" />
-              Schedule
-            </span>
+        <div className="flex flex-wrap items-center gap-2 @max-[42rem]:w-full">
+          <label className="flex items-center justify-between gap-2 text-sm text-muted-foreground @max-[30rem]:w-full">
+            Schedule
             <select
-              className="max-lg:min-h-11 lg:mt-2 w-full bg-transparent text-sm font-semibold text-foreground focus-visible:outline-primary"
+              className="h-11 rounded-lg border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-primary"
               value={overview?.settings.scheduleInterval ?? 'off'}
+              disabled={loading || scheduleSaving || !overview}
               onChange={(event) =>
                 onScheduleChange(event.target.value as NetworkSpeedtestScheduleInterval)
               }
-              disabled={loading || scheduleSaving}
             >
               {scheduleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -163,55 +105,80 @@ export function SpeedtestCard({
               ))}
             </select>
           </label>
+          <Button
+            className="min-h-11 @max-[30rem]:flex-1"
+            variant="outline"
+            onClick={onOpenHistory}
+            disabled={!historyCount}
+          >
+            <History className="size-4" />
+            History
+          </Button>
+          <Button
+            className="min-h-11 @max-[30rem]:flex-1"
+            onClick={onRun}
+            disabled={running || loading}
+          >
+            {running && <Loader2 className="size-4 animate-spin" />}
+            {running ? 'Running' : 'Run test'}
+          </Button>
         </div>
-
-        <div className="grid gap-3 text-sm lg:grid-cols-[1fr_auto] lg:items-center">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-            <Badge
-              variant={
-                latest?.status === 'failed' ? 'destructive' : running ? 'secondary' : 'outline'
-              }
-            >
-              {running ? 'RUNNING' : latest?.status ? latest.status.toUpperCase() : 'NO RUNS'}
-            </Badge>
-            <span>
-              Last run {formatSpeedtestDate(latest?.finishedAt)}
-              {latest?.trigger ? ` by ${latest.trigger}` : ''}
-            </span>
-            {overview?.settings.nextRunAt && (
-              <span>Next scheduled {formatSpeedtestDate(overview.settings.nextRunAt)}</span>
-            )}
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span className="wrap-anywhere lg:truncate">
-              {latest?.serverName || 'Server unavailable'}
-              {latest?.serverLocation ? ` - ${latest.serverLocation}` : ''}
-            </span>
-            {latest?.isp && (
-              <Badge variant="outline" className="max-w-[180px] truncate">
-                {latest.isp}
-              </Badge>
-            )}
+      </div>
+      {latest?.status === 'completed' && (
+        <>
+          <dl className="mt-4 grid gap-3 border-t border-border pt-3 @min-[26rem]:grid-cols-3">
+            {[
+              {
+                name: 'Download',
+                value: formatMbps(latest.downloadMbps),
+                icon: ArrowDown,
+                color: 'text-success',
+              },
+              {
+                name: 'Upload',
+                value: formatMbps(latest.uploadMbps),
+                icon: ArrowUp,
+                color: 'text-primary',
+              },
+              {
+                name: 'Ping',
+                value: formatLatency(latest.pingMs),
+                icon: Zap,
+                color: 'text-warning',
+              },
+            ].map(({ name, value, icon: Icon, color }) => (
+              <div
+                className="flex items-center justify-between gap-1 @min-[26rem]:block"
+                key={name}
+              >
+                <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Icon className={`size-3.5 ${color}`} />
+                  {name}
+                </dt>
+                <dd className="font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground wrap-anywhere">
+            <span>{[latest.serverName, latest.serverLocation].filter(Boolean).join(' - ')}</span>
+            {latest.isp && <span>{latest.isp}</span>}
             {resultUrl && (
               <a
-                className="inline-flex max-lg:min-h-11 items-center gap-1 text-primary hover:underline"
                 href={resultUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1 text-primary hover:underline"
               >
                 Result
-                <ExternalLink className="h-3.5 w-3.5" />
+                <ExternalLink className="size-3.5" />
               </a>
             )}
           </div>
-        </div>
-
-        {latest?.status === 'failed' && latest.error && (
-          <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 wrap-anywhere text-sm text-destructive">
-            {latest.error}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+      {latest?.status === 'failed' && latest.error && (
+        <p className="mt-2 text-sm text-destructive wrap-anywhere">{latest.error}</p>
+      )}
+    </section>
   );
 }

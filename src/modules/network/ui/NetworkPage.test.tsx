@@ -168,7 +168,7 @@ describe('NetworkPage', () => {
     await waitFor(() => expect(screen.getAllByText('nginx').length).toBeGreaterThan(0));
   });
 
-  it('limits the active connections table to the first 50 sockets', async () => {
+  it('shows the first 50 sockets and lets users load and search the rest', async () => {
     const manyConnections = Array.from({ length: 55 }, (_, index) => ({
       protocol: 'tcp',
       localAddress: '127.0.0.1',
@@ -193,7 +193,11 @@ describe('NetworkPage', () => {
 
     await waitFor(() => expect(screen.getByText('process-49')).toBeDefined());
     expect(screen.queryByText('process-50')).toBeNull();
-    expect(screen.getByText('Showing first 50 of 55 connections.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (50 of 55)' }));
+    expect(screen.getByText('process-54')).toBeVisible();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'PROCESS-54' } });
+    expect(screen.queryByText('process-49')).toBeNull();
+    expect(screen.getByText('process-54')).toBeVisible();
   });
 
   it('keeps current data and reports a failed manual refresh', async () => {
@@ -218,10 +222,18 @@ describe('NetworkPage', () => {
     ).toHaveLength(2);
   });
 
-  it('renders diagnostics', async () => {
+  it('starts diagnostics on demand and keeps the session when collapsed', async () => {
     await renderPage();
+    const toggle = screen.getByRole('button', { name: 'Network diagnostics' });
+    expect(screen.queryByTestId('mock-terminal')).toBeNull();
+    fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByText('Network Diagnostics Terminal')).toBeDefined());
     expect(screen.getByText('ip addr')).toBeDefined();
+    const terminal = screen.getByTestId('mock-terminal');
+    fireEvent.click(toggle);
+    expect(terminal).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('mock-terminal')).toBe(terminal);
   });
 
   it('does not refetch the snapshot when only the selected interface changes', async () => {
@@ -241,6 +253,44 @@ describe('NetworkPage', () => {
       .mock.calls.filter(([input]) => String(input) === '/api/modules/network').length;
 
     expect(networkFetchesAfterChange).toBe(networkFetchesBeforeChange);
+  });
+
+  it('shows an untested host without placeholder measurements or a server error', async () => {
+    vi.mocked(global.fetch).mockImplementation(async (input) =>
+      Response.json(
+        String(input).endsWith('/speedtest')
+          ? { settings: { scheduleInterval: 'off' }, running: false, history: [], latest: null }
+          : mockNetworkSnapshot
+      )
+    );
+    await renderPage();
+    expect(await screen.findByText('No tests run yet')).toBeVisible();
+    expect(screen.queryByText('Server unavailable')).toBeNull();
+    expect(screen.queryByText('Download')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'History' })).toBeDisabled();
+  });
+
+  it('combines process and socket state filters', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Connection state'), { target: { value: 'LISTEN' } });
+    expect(screen.getAllByText('nginx')).toHaveLength(1);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: ':443' } });
+    expect(screen.getByText('No matching connections')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Connection state'), {
+      target: { value: 'ESTABLISHED' },
+    });
+    expect(screen.getByText('nginx')).toBeVisible();
+  });
+
+  it('updates the combined rates and interface details when filtered', async () => {
+    await renderPage();
+    expect(screen.getAllByText('1 KiB/s')).toHaveLength(2);
+    fireEvent.click(screen.getByText('eth0'));
+    expect(screen.getByText('1 Gbps')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Interface'), { target: { value: 'lo' } });
+    expect(screen.queryByText('1 KiB/s')).toBeNull();
+    expect(screen.getAllByText('0 B/s')).toHaveLength(4);
   });
 
   it('renders speedtest summary and opens history modal', async () => {
