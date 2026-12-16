@@ -18,7 +18,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.22';
+export const CLI_CLIENT_VERSION = '0.1.23';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -409,7 +409,103 @@ export const servermonUpdatesResources = [
   },
 ] as const;
 
+const cronId = z.string().min(1).max(256);
+const cronField = z
+  .string()
+  .trim()
+  .min(1)
+  .max(256)
+  .regex(/^[^\s]+$/);
+const cronCommand = z
+  .string()
+  .trim()
+  .min(1)
+  .max(8192)
+  .regex(/^[^\r\n]+$/);
+const cronFields = {
+  minute: cronField,
+  hour: cronField,
+  dayOfMonth: cronField,
+  month: cronField,
+  dayOfWeek: cronField,
+  command: cronCommand,
+};
+const cronCreateInput = z.strictObject(cronFields);
+const cronUpdateInput = z
+  .strictObject({
+    id: cronId,
+    ...(Object.fromEntries(
+      Object.entries(cronFields).map(([key, schema]) => [key, schema.optional()])
+    ) as { [K in keyof typeof cronFields]: z.ZodOptional<(typeof cronFields)[K]> }),
+    enabled: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 1, 'Provide a field to update.');
+const cronItemInput = z.strictObject({ id: cronId });
+const cronConfirmInput = z.strictObject({ id: cronId, confirm: z.literal(true) });
+
 const resources = [
+  {
+    name: 'crons',
+    description: 'Host cron jobs and manual run history (commands and output are sensitive)',
+    actions: [
+      {
+        name: 'list',
+        key: 'crons.list',
+        scope: 'execute',
+        description: 'Read the cron snapshot',
+        schema: healthInput,
+      },
+      {
+        name: 'get',
+        key: 'crons.get',
+        scope: 'execute',
+        description: 'Read a cron job',
+        schema: cronItemInput,
+        idField: 'id',
+      },
+      {
+        name: 'create',
+        key: 'crons.create',
+        scope: 'execute',
+        description: 'Create a job in the current user crontab',
+        schema: cronCreateInput,
+      },
+      {
+        name: 'update',
+        key: 'crons.update',
+        scope: 'execute',
+        description: 'Update a current user cron job',
+        schema: cronUpdateInput,
+        idField: 'id',
+      },
+      {
+        name: 'delete',
+        key: 'crons.delete',
+        scope: 'execute',
+        description: 'Delete a current user cron job',
+        schema: cronConfirmInput,
+        idField: 'id',
+        confirmation: true,
+      },
+      {
+        name: 'start',
+        key: 'crons.start',
+        scope: 'execute',
+        description: 'Run a user cron job now',
+        schema: cronConfirmInput,
+        idField: 'id',
+        confirmation: true,
+      },
+      {
+        name: 'runs',
+        key: 'crons.runs',
+        scope: 'execute',
+        description: 'Read manual runs and captured output for a job',
+        schema: cronItemInput,
+        idField: 'id',
+      },
+    ],
+  },
   {
     name: 'system',
     description: 'ServerMon instance health',
@@ -898,6 +994,7 @@ interface StaticCliCommand {
 }
 
 export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
+  { usage: 'servermon list crons', terms: ['cron', 'crons', 'cron jobs', 'scheduled jobs'] },
   { usage: 'servermon auth login', terms: ['auth login', 'login'] },
   {
     usage: 'servermon auth login --browser --server URL',
@@ -1100,6 +1197,7 @@ export function getCliCommandSuggestions(tokens: readonly string[]) {
     for (const term of cmd.terms) {
       best = Math.max(best, fuzzyScore(phrase, term), fuzzyScore(first, term));
     }
+    if (clean.length > 1 && cmd.terms.includes(phrase)) best += 0.05;
     if (best >= 0.5) {
       scored.push({ usage: cmd.usage, score: best });
     }

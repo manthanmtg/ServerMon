@@ -1,3 +1,4 @@
+import { cronsService } from '@/lib/crons/service';
 import { canUseCliScope, CliError, findCliAction, parseCliInput } from '@/lib/cli/contract';
 import { handleAiRunnerCliAction } from '@/lib/cli/ai-runner';
 import { handleCliRequest, readCliRequestBody } from '@/lib/cli/http';
@@ -82,6 +83,62 @@ export function POST(
       'inputLimit' in descriptor ? descriptor.inputLimit : undefined
     );
     switch (descriptor.key) {
+      case 'crons.list':
+        parseCliInput(descriptor.schema, body);
+        return { data: await cronsService.getSnapshot() };
+      case 'crons.get': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        return recordResult(
+          (await cronsService.getSnapshot()).jobs.find((job) => job.id === id),
+          'Cron job'
+        );
+      }
+      case 'crons.create': {
+        if (!(await cronsService.getSnapshot()).crontabAvailable)
+          throw new CliError('CONFLICT', 'Crontab is unavailable; no job was created.');
+        const result = await cronsService.createJob(parseCliInput(descriptor.schema, body));
+        if (!result.success) throw new CliError('INVALID_INPUT', result.message);
+        return { data: result, status: 201 };
+      }
+      case 'crons.update': {
+        const { id, ...changes } = parseCliInput(descriptor.schema, body);
+        if (!(await cronsService.getSnapshot()).crontabAvailable)
+          throw new CliError('CONFLICT', 'Crontab is unavailable; no job was updated.');
+        const result = await cronsService.updateJob(id, changes);
+        if (!result.success)
+          throw new CliError(
+            result.message === 'Cron job not found' ? 'RECORD_NOT_FOUND' : 'INVALID_INPUT',
+            result.message
+          );
+        return { data: result };
+      }
+      case 'crons.delete': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        if (!(await cronsService.getSnapshot()).crontabAvailable)
+          throw new CliError('CONFLICT', 'Crontab is unavailable; no job was deleted.');
+        const result = await cronsService.deleteJob(id);
+        if (!result.success)
+          throw new CliError(
+            result.message === 'Cron job not found' ? 'RECORD_NOT_FOUND' : 'INVALID_INPUT',
+            result.message
+          );
+        return { data: result };
+      }
+      case 'crons.start': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        const snapshot = await cronsService.getSnapshot();
+        if (!snapshot.crontabAvailable)
+          throw new CliError('CONFLICT', 'Crontab is unavailable; no job was started.');
+        const job = snapshot.jobs.find((entry) => entry.id === id);
+        if (!job) throw new CliError('RECORD_NOT_FOUND', 'Cron job not found.');
+        if (job.source !== 'user')
+          throw new CliError('INVALID_INPUT', 'Only user cron jobs can be run manually.');
+        return { data: cronsService.runJobNow(id, job.command) };
+      }
+      case 'crons.runs': {
+        const { id } = parseCliInput(descriptor.schema, body);
+        return { data: await cronsService.listRuns(id) };
+      }
       case 'system.health':
         parseCliInput(descriptor.schema, body);
         return { data: readCliHealth() };

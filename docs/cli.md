@@ -394,3 +394,16 @@ If a token is invalid, expired, or revoked, the CLI returns `INVALID_TOKEN` and 
 | 9    | Request or transport failure                         |
 
 The HTTP interface lives under `/api/cli/v1`. Send `Authorization: Bearer <token>` and `X-ServerMon-CLI-Version: 1`. `GET /session` reports the token's permissions and expiry. `GET /capabilities` describes actions allowed by the token. Each action declares a scope, which the server checks before dispatch. `POST /resources/<resource>/<action>` accepts the action arguments as a JSON object. For example, send `{"slug":"web-1"}` to `/api/cli/v1/resources/fleet.nodes/metrics`.
+
+### Cron jobs
+
+Cron inventory, commands, and captured output require an execute-scoped token. Use
+`servermon list crons` to inspect the snapshot (including whether crontab is available),
+`servermon get crons ID` for a job, and `servermon run crons runs ID` for manual run history.
+Create a current-user job with `servermon create crons --input job.json`; the JSON fields are
+`minute`, `hour`, `dayOfMonth`, `month`, `dayOfWeek`, and `command`. Update those fields or
+`enabled` using `servermon update crons ID --input changes.json`. Job IDs can change when
+the schedule or command changes, so list jobs again after editing. Run or delete a user job
+with `servermon run crons start ID -y` or `servermon run crons delete ID -y`. System jobs
+are visible but cannot be edited or run through these actions. Mutations fail when the host
+crontab is unavailable, even if the snapshot contains demonstration data.

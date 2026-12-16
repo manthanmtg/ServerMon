@@ -746,12 +746,7 @@ async function updateJob(
         const command = req.command ?? job.command;
         const newLine = `${minute} ${hour} ${dom} ${month} ${dow} ${command}`;
 
-        if (req.enabled === false) {
-          return `# ${newLine}`;
-        } else if (req.enabled === true && line.trim().startsWith('#')) {
-          return newLine;
-        }
-        return newLine;
+        return (req.enabled ?? job.enabled) ? newLine : `# ${newLine}`;
       }
       return line;
     });
