@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 import { Button } from './button';
 import { AlertDialog } from './AlertDialog';
@@ -39,6 +39,7 @@ function ConfirmationModalContent({
   isLoading = false,
 }: ConfirmationModalProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const instructionId = useId();
   const [inputValue, setInputValue] = useState('');
   const canConfirm = !isLoading && (!verificationText || inputValue === verificationText);
 
@@ -151,7 +152,7 @@ function ConfirmationModalContent({
             {verificationText && (
               <div className="space-y-2">
                 <p
-                  id="verification-instruction"
+                  id={instructionId}
                   className="text-[11px] font-medium tracking-wider text-muted-foreground"
                 >
                   Type{' '}
@@ -163,7 +164,7 @@ function ConfirmationModalContent({
                 <input
                   ref={inputRef}
                   type="text"
-                  aria-labelledby="verification-instruction"
+                  aria-labelledby={instructionId}
                   value={inputValue}
                   onChange={(event) => setInputValue(event.target.value)}
                   placeholder={verificationText}
