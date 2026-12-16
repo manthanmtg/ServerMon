@@ -207,7 +207,7 @@ Concise map of major directories, commands, and key files. Update this section w
 ## Top-level Layout
 
 - `src/` — application source (see sub-index below)
-- `e2e/` — Playwright end-to-end specs
+- `e2e/` — Playwright end-to-end specs. `e2e/fixtures.ts` gives the Apps, AI Runner, and LLM navigation specs a test session and mock APIs on a dedicated loopback server. The live LLM smoke test is opt-in (see `docs/llm.md`).
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules

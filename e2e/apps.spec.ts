@@ -1,8 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { config as loadEnv } from 'dotenv';
-import { encrypt } from '../src/lib/session-core';
-
-loadEnv({ path: '.env.local' });
+import { expect, test } from './fixtures';
 
 const appFixture = {
   id: 'app-1',
@@ -50,22 +46,7 @@ const appFixture = {
   ],
 };
 
-test.beforeEach(async ({ context, page }) => {
-  const session = await encrypt({
-    user: { id: 'admin', username: 'admin', role: 'admin' },
-    expires: new Date(Date.now() + 60 * 60 * 1000),
-  });
-
-  await context.addCookies([
-    {
-      name: 'session',
-      value: session,
-      url: 'http://localhost:8912',
-      httpOnly: true,
-      sameSite: 'Lax',
-    },
-  ]);
-
+test.beforeEach(async ({ context }) => {
   await context.route('**/api/settings/branding/icon', async (route) => {
     await route.fulfill({
       status: 200,
@@ -195,6 +176,7 @@ test('explains overdue automatic checks and opens linked logs on a narrow screen
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/apps');
+  await page.getByRole('button', { name: 'Open Inventory Portal workspace' }).click();
   const status = page.getByRole('region', { name: 'Automatic updates' });
   await expect(status.getByText('Overdue', { exact: true })).toBeVisible();
   await expect(status.getByText('Failed', { exact: true })).toBeVisible();

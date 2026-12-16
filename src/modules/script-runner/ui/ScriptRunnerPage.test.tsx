@@ -5,6 +5,7 @@ import {
   SCRIPT_RUNNER_DEFAULTS,
   type RunnerOverview,
   type SavedScript,
+  type ScriptAttachment,
   type ScriptRun,
   type ScriptSchedule,
 } from '../types';
@@ -159,6 +160,7 @@ const completed: ScriptRun = {
 let overview: RunnerOverview;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   mockUseIsMobile.mockReturnValue(false);
   window.history.replaceState(null, '', '/scripts');
   overview = {
@@ -175,7 +177,9 @@ beforeEach(() => {
     environmentSupport: true,
     logRetentionDays: 3,
   };
-  vi.stubGlobal('fetch', async () => Response.json(overview));
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url.endsWith('/storage') ? [] : overview)
+  );
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal(
     'EventSource',
@@ -267,19 +271,15 @@ it('runs a saved script by ID and opens its console', async () => {
   expect(screen.queryByRole('dialog', { name: 'Configure run' })).not.toBeInTheDocument();
 });
 
-it('runs a saved script with a temporary attachment from its configuration dialog', async () => {
+async function configureSavedScript(attachments: ScriptAttachment[]) {
   const scriptId = '27ac89d0-0704-4662-9770-e143d2a47d3c';
-  const photo = { name: 'solar_report_art.jpg', content: '/9j/2Q==' };
-  const clip = { name: 'reset_demo.mp4', content: 'AAAAIGZ0' };
-  const script = { name: 'run.sh', content: 'ZWNobyBoaQ==' };
-  const report = { name: 'report.pdf', content: 'JVBERi0xLjQ=' };
   const saved: SavedScript = {
     ...completed,
     id: scriptId,
     updatedAt: completed.createdAt,
     source: 'cat "daily notes.txt"',
     env: [],
-    attachments: [{ name: 'old.txt', content: 'b2xk' }, photo, clip, script, report],
+    attachments,
   };
   overview.scripts = [saved];
   overview.attachmentSupport = true;
@@ -295,6 +295,12 @@ it('runs a saved script with a temporary attachment from its configuration dialo
   fireEvent.click(screen.getByRole('button', { name: 'Saved Scripts' }));
   fireEvent.click(screen.getByRole('button', { name: `Configure run: ${saved.title}` }));
   const dialog = within(await screen.findByRole('dialog', { name: 'Configure run' }));
+  return { dialog, scriptId, fetchRunner };
+}
+
+it('falls back to downloads for broken images and switches to a text preview', async () => {
+  const photo = { name: 'solar_report_art.jpg', content: '/9j/2Q==' };
+  const { dialog } = await configureSavedScript([photo, { name: 'old.txt', content: 'b2xk' }]);
   const viewImage = dialog.getByRole('button', { name: `View ${photo.name}` });
   fireEvent.click(viewImage);
   expect(viewImage).toHaveAttribute('aria-expanded', 'true');
@@ -317,24 +323,21 @@ it('runs a saved script with a temporary attachment from its configuration dialo
   ).toBeVisible();
   fireEvent.click(viewText);
   expect(dialog.queryByRole('region', { name: 'Preview of old.txt' })).toBeNull();
+});
 
+it('previews video and PDF attachments', async () => {
+  const clip = { name: 'reset_demo.mp4', content: 'AAAAIGZ0' };
+  const report = { name: 'report.pdf', content: 'JVBERi0xLjQ=' };
+  const { dialog } = await configureSavedScript([clip, report]);
   const viewVideo = dialog.getByRole('button', { name: `View ${clip.name}` });
   fireEvent.click(viewVideo);
-  const videoPreview = dialog.getByRole('region', { name: `Preview of ${clip.name}` });
+  const videoPreview = await dialog.findByRole('region', { name: `Preview of ${clip.name}` });
   expect(videoPreview.querySelector('video')).toHaveAttribute(
     'src',
     `data:video/mp4;base64,${clip.content}`
   );
   fireEvent.click(viewVideo);
   expect(dialog.queryByRole('region', { name: `Preview of ${clip.name}` })).toBeNull();
-
-  const viewCode = dialog.getByRole('button', { name: `View ${script.name}` });
-  fireEvent.click(viewCode);
-  expect(dialog.getByRole('region', { name: `Preview of ${script.name}` })).toBeVisible();
-  expect(MockEditorView).toHaveBeenCalled();
-  expect(mockEditorStateCreate).toHaveBeenCalledWith(expect.objectContaining({ doc: 'echo hi' }));
-  fireEvent.click(viewCode);
-  expect(dialog.queryByRole('region', { name: `Preview of ${script.name}` })).toBeNull();
 
   const viewPdf = dialog.getByRole('button', { name: `View ${report.name}` });
   fireEvent.click(viewPdf);
@@ -345,13 +348,25 @@ it('runs a saved script with a temporary attachment from its configuration dialo
   expect(within(pdfPreview).getByTestId('pdf-page-2')).toBeVisible();
   fireEvent.click(viewPdf);
   expect(dialog.queryByRole('region', { name: `Preview of ${report.name}` })).toBeNull();
+});
+
+it('runs a saved script with a temporary attachment from its configuration dialog', async () => {
+  const script = { name: 'run.sh', content: 'ZWNobyBoaQ==' };
+  const { dialog, scriptId, fetchRunner } = await configureSavedScript([
+    { name: 'old.txt', content: 'b2xk' },
+    script,
+  ]);
+  const viewCode = dialog.getByRole('button', { name: `View ${script.name}` });
+  fireEvent.click(viewCode);
+  expect(await dialog.findByRole('region', { name: `Preview of ${script.name}` })).toBeVisible();
+  expect(MockEditorView).toHaveBeenCalled();
+  expect(mockEditorStateCreate).toHaveBeenCalledWith(expect.objectContaining({ doc: 'echo hi' }));
+  fireEvent.click(viewCode);
+  expect(dialog.queryByRole('region', { name: `Preview of ${script.name}` })).toBeNull();
 
   fireEvent.click(viewCode);
   fireEvent.click(dialog.getByRole('button', { name: `Remove ${script.name}` }));
   expect(dialog.queryByRole('region', { name: `Preview of ${script.name}` })).toBeNull();
-  fireEvent.click(dialog.getByRole('button', { name: `Remove ${clip.name}` }));
-  fireEvent.click(dialog.getByRole('button', { name: `Remove ${report.name}` }));
-  fireEvent.click(dialog.getByRole('button', { name: `Remove ${photo.name}` }));
   fireEvent.click(dialog.getByRole('button', { name: 'Remove old.txt' }));
   fireEvent.change(dialog.getByLabelText('Add files'), {
     target: { files: [new File(['hello'], 'daily notes.txt')] },
@@ -861,5 +876,11 @@ it('uses mobile bottom navigation, URL view sync, and a full-height run console 
   fireEvent.click(within(mobileNav).getByRole('button', { name: 'More' }));
   const moreSheet = screen.getByRole('dialog', { name: 'More in Script Runner' });
   fireEvent.click(within(moreSheet).getByRole('button', { name: 'Settings' }));
+  await waitFor(() =>
+    expect(screen.getByRole('region', { name: 'Storage by script' })).toHaveAttribute(
+      'aria-busy',
+      'false'
+    )
+  );
   expect(window.location.search).toContain('view=settings');
 });

@@ -1,20 +1,31 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockGetSession, mockFrpFindOne, mockNginxFindOne, mockCreateDefaultExecutors } = vi.hoisted(
-  () => ({
-    mockGetSession: vi.fn(),
-    mockFrpFindOne: vi.fn(),
-    mockNginxFindOne: vi.fn(),
-    mockCreateDefaultExecutors: vi.fn(() => ({})),
-  })
-);
+const {
+  mockGetAgentStatus,
+  mockGetSession,
+  mockFrpFindOne,
+  mockNginxFindOne,
+  mockCreateDefaultExecutors,
+} = vi.hoisted(() => ({
+  mockGetAgentStatus: vi.fn(),
+  mockGetSession: vi.fn(),
+  mockFrpFindOne: vi.fn(),
+  mockNginxFindOne: vi.fn(),
+  mockCreateDefaultExecutors: vi.fn(() => ({})),
+}));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
+vi.mock('@/lib/updates/system-service', () => ({
+  systemUpdateService: { getServermonAgentStatus: mockGetAgentStatus },
+}));
+vi.mock('@/lib/fleet/orchestrators', () => ({
+  getFrpOrchestrator: () => ({ currentState: () => ({ runtimeState: 'stopped' }) }),
+}));
 vi.mock('@/lib/fleet/preflightExecutors', () => ({
   createDefaultExecutors: mockCreateDefaultExecutors,
 }));
@@ -31,6 +42,7 @@ import { POST } from './route';
 describe('POST /api/fleet/server/preflight', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetAgentStatus.mockResolvedValue({ installed: false });
     mockCreateDefaultExecutors.mockReturnValue({});
     mockGetSession.mockResolvedValue({ user: { username: 'admin', role: 'admin' } });
     mockFrpFindOne.mockReturnValue({
@@ -60,6 +72,16 @@ describe('POST /api/fleet/server/preflight', () => {
       const res = await POST();
       expect(res.status).toBe(403);
     }
+  });
+
+  it('blocks hub setup before checking host resources when an agent is installed', async () => {
+    mockGetAgentStatus.mockResolvedValueOnce({ installed: true });
+    const res = await POST();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'AGENT_INSTALLED' });
+    expect(mockFrpFindOne).not.toHaveBeenCalled();
+    expect(mockNginxFindOne).not.toHaveBeenCalled();
+    expect(mockCreateDefaultExecutors).not.toHaveBeenCalled();
   });
 
   it('runs preflight with empty executors; all results are skip', async () => {
