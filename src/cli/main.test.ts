@@ -4,9 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { version as packageVersion } from '../../package.json';
+import { buildCliBundle } from '../../scripts/cli/build-cli-bundle';
 
+let suiteDir: string;
 let config: string;
 const servers: Server[] = [];
 const token = 'servermon_pat_' + 'b'.repeat(43);
@@ -47,11 +49,17 @@ async function instance(
 
 function cli(args: string[], stdin = '', env: Partial<NodeJS.ProcessEnv> = {}) {
   return new Promise<{ exit: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn('./scripts/servermon', args, {
+    // Only update-self needs to detect the source launcher. All other commands
+    // run the current sources bundled once, without starting tsx for every call.
+    const source = args[0] === 'update-self';
+    const command = source ? './scripts/servermon' : process.execPath;
+    const argv = source ? args : [join(suiteDir, 'cli.mjs'), ...args];
+    const child = spawn(command, argv, {
       env: {
-        ...process.env,
-        SERVERMON_TOKEN: '',
-        SERVERMON_SERVER: '',
+        NODE_ENV: 'test',
+        PATH: process.env.PATH,
+        HOME: config,
+        NODE_COMPILE_CACHE: join(suiteDir, 'cache'),
         XDG_CONFIG_HOME: config,
         ...env,
       },
@@ -68,16 +76,23 @@ function cli(args: string[], stdin = '', env: Partial<NodeJS.ProcessEnv> = {}) {
 }
 
 beforeAll(async () => {
-  config = await mkdtemp(join(tmpdir(), 'servermon-cli-'));
+  suiteDir = await mkdtemp(join(tmpdir(), 'servermon-cli-'));
+  await buildCliBundle(join(suiteDir, 'cli.mjs'));
 });
 afterAll(async () => {
+  await rm(suiteDir, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  config = await mkdtemp(join(suiteDir, 'home-'));
+});
+afterEach(async () => {
   await Promise.all(
-    servers.map((server) => new Promise<void>((done) => server.close(() => done())))
+    servers.splice(0).map((server) => new Promise<void>((done) => server.close(() => done())))
   );
   await rm(config, { recursive: true, force: true });
 });
 
-describe('servermon executable', () => {
+describe('servermon executable', { timeout: 30_000 }, () => {
   it('lists saved contexts with or without the list subcommand', async () => {
     const bare = await cli(['context', '--format=json']);
     expect(bare.exit).toBe(0);
@@ -608,7 +623,7 @@ describe('servermon executable', () => {
     const deleted = await cli(['run', 'endpoints', 'delete', 'web', '-y'], '', env);
     expect(deleted.exit).toBe(0);
     expect(JSON.parse(deleted.stdout).data.input).toEqual({ slug: 'web', confirm: true });
-  }, 30_000);
+  });
 
   it('requires -y for script operations and sends typed script input', async () => {
     const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';

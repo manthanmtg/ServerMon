@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Leave CPU for the CLI subprocesses and jsdom on busy hosts.
+    maxWorkers: '50%',
     testTimeout: 10000,
     setupFiles: ['./src/test/setup.ts'],
     exclude: ['**/node_modules/**', '**/.git/**', '**/.worktrees/**', 'e2e/**'],

@@ -1,8 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { config as loadEnv } from 'dotenv';
-import { encrypt } from '../src/lib/session-core';
-
-loadEnv({ path: '.env.local' });
+import { expect, test } from './fixtures';
 
 const now = new Date().toISOString();
 const dates = { createdAt: now, updatedAt: now };
@@ -114,12 +110,7 @@ function logEntry(id: number, message: string) {
   };
 }
 
-test.beforeEach(async ({ context, page, baseURL }) => {
-  const session = await encrypt({
-    user: { id: 'admin', username: 'admin', role: 'admin' },
-    expires: new Date(Date.now() + 3600_000),
-  });
-  await context.addCookies([{ name: 'session', value: session, url: baseURL!, httpOnly: true }]);
+test.beforeEach(async ({ context, page }) => {
   await page.addInitScript(() => {
     document.addEventListener(
       'DOMContentLoaded',
@@ -367,12 +358,16 @@ test('builds an AutoFlow from a saved prompt and inspects a completed step in pl
 test('holds the system log reading position while new events arrive', async ({ page }) => {
   await page.goto('/ai-runner?tab=logs');
   const viewport = page.getByRole('region', { name: 'System log entries' });
-  await expect(viewport.getByText('Worker event 44', { exact: true })).toBeAttached();
+  await expect(page.getByRole('status').filter({ hasText: /^Live$/ })).toBeVisible();
+  await expect(viewport.getByText('Worker event 44', { exact: true })).toBeVisible();
+  await viewport.scrollIntoViewIfNeeded();
   await expect
     .poll(() => viewport.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
     .toBeLessThan(4);
   await viewport.evaluate((node) => {
     node.scrollTop = 90;
+    // Notify the reader before another tail refresh can coalesce the scroll.
+    node.dispatchEvent(new Event('scroll'));
   });
   await expect(page.getByText('Reading earlier entries')).toBeVisible();
   const previous = await viewport.evaluate((node) => node.scrollTop);
@@ -560,29 +555,30 @@ test('opens mobile schedule tools, bulk editing, and profile test output', async
   await expect(workspaceEditor.getByLabel('Run in', { exact: true })).toHaveValue('copy');
 });
 
-test('reflows every mobile tab at 320 and 430 CSS pixels', async ({ page, isMobile }) => {
-  test.skip(!isMobile);
-  const widths = [320, 430];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 664 });
-    for (const tab of [
-      'autoflows',
-      'history',
-      'autoflow-runs',
-      'prompts',
-      'schedules',
-      'logs',
-      'settings',
-    ]) {
-      await page.goto(`/ai-runner?tab=${tab}`);
+for (const tab of [
+  'autoflows',
+  'history',
+  'autoflow-runs',
+  'prompts',
+  'schedules',
+  'logs',
+  'settings',
+]) {
+  test(`reflows the mobile ${tab} tab at 320 and 430 CSS pixels`, async ({ page, isMobile }) => {
+    test.skip(!isMobile);
+    await page.setViewportSize({ width: 320, height: 664 });
+    await page.goto(`/ai-runner?tab=${tab}`);
+    for (const width of [320, 430]) {
+      await page.setViewportSize({ width, height: 664 });
       await expect(page.getByRole('navigation', { name: 'AI Runner', exact: true })).toBeVisible();
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth
-      );
-      expect(overflow, `${tab} at ${width}px`).toBeLessThanOrEqual(0);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+          message: `${tab} at ${width}px`,
+        })
+        .toBeLessThanOrEqual(0);
     }
-  }
-});
+  });
+}
 
 test('reviews a configuration conflict before applying a mobile import', async ({
   page,

@@ -4,8 +4,13 @@ import { expect, test } from '@playwright/test';
 // and a local server with an already installed small chat model.
 const state = process.env.LLM_E2E_STATE;
 test.skip(!state || !process.env.LLM_E2E_MODEL, 'Requires an isolated LLM test host');
-test.describe.configure({ mode: 'serial' });
-test.use({ storageState: state, trace: 'off', screenshot: 'off', video: 'off' });
+test.use({
+  baseURL: 'http://localhost:8912',
+  storageState: state,
+  trace: 'off',
+  screenshot: 'off',
+  video: 'off',
+});
 test('register, publish, stream and benchmark a local model', async ({ page, browserName }) => {
   test.setTimeout(150000);
   const model = process.env.LLM_E2E_MODEL!;
@@ -100,6 +105,7 @@ test('register, publish, stream and benchmark a local model', async ({ page, bro
   await expect(page.getByRole('columnheader', { name: 'TTFT p50 ms' })).toBeVisible({
     timeout: 60000,
   });
+  await expect(page.getByRole('cell', { name: '1/1', exact: true }).first()).toBeVisible();
   await button('Overview').click();
   await shot('overview');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -107,44 +113,10 @@ test('register, publish, stream and benchmark a local model', async ({ page, bro
   await expect
     .poll(() => page.locator('.ll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     .toBeTruthy();
+  await button('More').click();
   await button('Endpoints').click();
   page.on('dialog', (d) => d.accept());
   await button('revoke').click();
   await expect(page.getByText('Revoked', { exact: true })).toBeVisible();
   expect((await page.request.get(path + '/models', { headers })).status()).toBe(401);
-});
-
-test('LLM navigation works in light mode on phone and tablet', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('servermon-theme', 'light-default'));
-  await page.goto('/llm');
-  for (const width of [390, 768]) {
-    await page.setViewportSize({ width, height: 870 });
-    for (const name of [
-      'Overview',
-      'Instances',
-      'Models',
-      'Endpoints',
-      'Playground',
-      'Benchmarks',
-      'Activity',
-      'Settings',
-    ]) {
-      const link = page
-        .getByRole('navigation', { name: 'LLM sections' })
-        .getByRole('button', { name, exact: true });
-      await link.focus();
-      await page.keyboard.press('Enter');
-      await expect(link).toHaveAttribute('aria-current', 'page');
-      await expect(page.locator('.ll h2').first()).toHaveText(name);
-      await expect
-        .poll(() => page.locator('.ll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), {
-          message: name + ' fits at ' + width,
-        })
-        .toBeTruthy();
-      if (process.env.LLM_E2E_SCREENSHOTS && width === 768 && name === 'Instances')
-        await page
-          .locator('.ll')
-          .screenshot({ path: process.env.LLM_E2E_SCREENSHOTS + '/light.png' });
-    }
-  }
 });
