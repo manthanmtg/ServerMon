@@ -294,14 +294,17 @@ export function AutoFlowComposer(props: ComposerProps) {
           />
         </label>
         <div className="grid min-w-0 flex-1 basis-full grid-cols-2 gap-2 max-sm:order-2 sm:flex sm:basis-auto">
-          <label className="relative min-w-0 sm:max-w-64">
+          <label className="relative block min-w-0 sm:max-w-64">
             <Bot
               aria-hidden="true"
-              className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <select
               aria-label="Profile"
-              className={cn(selectStyle, 'w-full truncate pl-9')}
+              className={cn(
+                selectStyle,
+                'h-11 w-full appearance-none truncate pr-9 pl-9 text-base sm:text-sm'
+              )}
               value={step.agentProfileId}
               onChange={(e) =>
                 update({
@@ -318,15 +321,22 @@ export function AutoFlowComposer(props: ComposerProps) {
                 </option>
               ))}
             </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
           </label>
-          <label className="relative min-w-0 sm:max-w-72">
+          <label className="relative block min-w-0 sm:max-w-72">
             <Folder
               aria-hidden="true"
-              className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <select
               aria-label="Workspace"
-              className={cn(selectStyle, 'w-full truncate pl-9')}
+              className={cn(
+                selectStyle,
+                'h-11 w-full appearance-none truncate pr-9 pl-9 text-base sm:text-sm'
+              )}
               value={step.workspaceId ?? ''}
               onChange={(e) =>
                 update({
@@ -348,6 +358,10 @@ export function AutoFlowComposer(props: ComposerProps) {
                 </option>
               ))}
             </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
           </label>
         </div>
         <Button
