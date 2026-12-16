@@ -1,55 +1,22 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { DockerStats } from './DockerStats';
-import type { DockerSnapshot } from '../../types';
-
-const snapshot: DockerSnapshot = {
-  source: 'docker',
-  daemonReachable: true,
-  daemon: {
-    name: 'local-engine',
-    serverVersion: '26.0.0',
-    apiVersion: '1.45',
-    operatingSystem: 'Linux',
-    architecture: 'x86_64',
-    containersRunning: 3,
-    containersStopped: 2,
-    containersPaused: 1,
-    storageDriver: 'overlay2',
-  },
-  diskUsage: {
-    imagesBytes: 0,
-    containersBytes: 0,
-    volumesBytes: 0,
-    buildCacheBytes: 0,
-    totalBytes: 0,
-    usedPercent: 0,
-  },
-  containers: [],
-  images: [],
-  volumes: [],
-  networks: [],
-  events: [],
-  alerts: [],
-  history: [],
-  timestamp: '2026-04-30T09:30:00.000Z',
-};
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { DockerStats, matchesState } from './DockerStats';
 
 describe('DockerStats', () => {
-  it('uses semantic tone surfaces for each container state', () => {
-    render(<DockerStats snapshot={snapshot} />);
-
-    expect(screen.getByText('Running').closest('[data-testid="docker-stat-card"]')).toHaveClass(
-      'bg-success/5',
-      'border-success/20'
+  it('groups stopped states without hiding transient states from All', () => {
+    for (const state of ['dead', 'created', 'exited', 'stopped'])
+      expect(matchesState(state, 'Stopped')).toBe(true);
+    expect(matchesState('restarting', 'All')).toBe(true);
+    expect(matchesState('paused', 'Stopped')).toBe(false);
+  });
+  it('announces the selected state and switches filters', () => {
+    const onChange = vi.fn();
+    render(<DockerStats containers={[]} active="Running" onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Running 0' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
     );
-    expect(screen.getByText('Stopped').closest('[data-testid="docker-stat-card"]')).toHaveClass(
-      'bg-destructive/5',
-      'border-destructive/20'
-    );
-    expect(screen.getByText('Paused').closest('[data-testid="docker-stat-card"]')).toHaveClass(
-      'bg-warning/5',
-      'border-warning/20'
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Paused 0' }));
+    expect(onChange).toHaveBeenCalledWith('Paused');
   });
 });

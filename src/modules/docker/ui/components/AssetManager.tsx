@@ -32,7 +32,7 @@ function DatasetTabs({
           aria-pressed={activeTab === tab}
           onClick={() => onChange(tab)}
           className={cn(
-            'min-h-[44px] rounded-lg px-2 text-[10px] font-bold uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-[36px] sm:px-4',
+            'min-h-[44px] rounded-lg px-1 text-xs sm:text-sm capitalize font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:px-4',
             activeTab === tab
               ? 'bg-card text-foreground shadow-sm ring-1 ring-border/20'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/30'
@@ -53,6 +53,7 @@ export const AssetManager = memo(function AssetManager({
 }: AssetManagerProps) {
   const [activeTab, setActiveTab] = useState<DataTab>('images');
 
+  const assets = { images, volumes, networks }[activeTab];
   return (
     <Card
       className="border-border/60 bg-card/50 backdrop-blur-md shadow-sm overflow-hidden"
@@ -60,19 +61,15 @@ export const AssetManager = memo(function AssetManager({
     >
       <CardHeader className="border-b border-border/20">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-lg font-semibold tracking-tight">
-              Images, volumes, and networks
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Inventory views for registries, attached storage, and bridge topology.
-            </p>
-          </div>
+          <CardTitle className="text-base font-semibold">Docker assets</CardTitle>
           <DatasetTabs activeTab={activeTab} onChange={setActiveTab} />
         </div>
       </CardHeader>
-      <CardContent className="p-0 overflow-x-auto min-h-[320px]">
-        {activeTab === 'images' && (
+      <CardContent className="p-0 overflow-x-auto">
+        {!assets.length && (
+          <p className="py-8 text-center text-sm text-muted-foreground">No {activeTab} found.</p>
+        )}
+        {activeTab === 'images' && images.length > 0 && (
           <table className="min-w-full text-sm" data-testid="docker-images-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>
@@ -126,7 +123,7 @@ export const AssetManager = memo(function AssetManager({
             </tbody>
           </table>
         )}
-        {activeTab === 'volumes' && (
+        {activeTab === 'volumes' && volumes.length > 0 && (
           <table className="min-w-full text-sm" data-testid="docker-volumes-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>
@@ -174,7 +171,7 @@ export const AssetManager = memo(function AssetManager({
             </tbody>
           </table>
         )}
-        {activeTab === 'networks' && (
+        {activeTab === 'networks' && networks.length > 0 && (
           <table className="min-w-full text-sm" data-testid="docker-networks-table">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted-foreground font-bold bg-muted/10">
               <tr>

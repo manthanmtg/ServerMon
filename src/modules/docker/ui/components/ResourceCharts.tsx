@@ -1,193 +1,78 @@
-'use client';
-
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { motion } from 'framer-motion';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { formatBytes } from '@/lib/utils';
 import type { DockerSnapshot } from '../../types';
 
-interface ResourceChartsProps {
-  snapshot: DockerSnapshot | null;
-  topContainers: {
-    id: string;
-    name: string;
-    cpuPercent: number;
-    memoryPercent: number;
-  }[];
-}
-
-const chartColors = [
-  'var(--primary)',
-  'var(--accent)',
-  'var(--success)',
-  'var(--warning)',
-  'var(--destructive)',
-];
-const MotionCard = motion.create(Card);
-
-function tooltipPercent(value: string | number | readonly (string | number)[] | undefined) {
-  const rawValue = Array.isArray(value) ? value[0] : value;
-  return [`${Number(rawValue || 0).toFixed(1)}%`, 'Usage'];
-}
-
-function tooltipBytes(value: string | number | readonly (string | number)[] | undefined) {
-  const val = Array.isArray(value) ? value[0] : value;
-  return formatBytes(typeof val === 'number' ? val : Number(val) || 0);
-}
-
-export function ResourceCharts({ snapshot, topContainers }: ResourceChartsProps) {
-  const diskChart = snapshot
-    ? [
-        { name: 'Images', value: snapshot.diskUsage.imagesBytes },
-        { name: 'Containers', value: snapshot.diskUsage.containersBytes },
-        { name: 'Volumes', value: snapshot.diskUsage.volumesBytes },
-        { name: 'Build Cache', value: snapshot.diskUsage.buildCacheBytes },
-      ]
-    : [];
-
+export function DiskUsage({ disk }: { disk: DockerSnapshot['diskUsage'] }) {
+  const items = [
+    { label: 'Images', bytes: disk.imagesBytes, color: 'bg-primary' },
+    { label: 'Containers', bytes: disk.containersBytes, color: 'bg-success' },
+    { label: 'Volumes', bytes: disk.volumesBytes, color: 'bg-warning' },
+    { label: 'Build cache', bytes: disk.buildCacheBytes, color: 'bg-muted-foreground' },
+  ];
   return (
-    <section className="grid gap-6 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-      <MotionCard
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        whileHover={{ scale: 1.01, y: -2, transition: { duration: 0.2, ease: 'easeOut' } }}
-        whileTap={{ scale: 0.995, y: 0, transition: { duration: 0.12, ease: 'easeOut' } }}
-        className="overflow-hidden border-border/60 bg-card/50 backdrop-blur-md shadow-sm transition duration-300 hover:shadow-lg hover:border-primary/35"
-        data-testid="docker-resource-chart"
-      >
-        <CardHeader>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-lg font-semibold tracking-tight">
-                Container resource usage
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                CPU and memory percentages for the busiest containers.
-              </p>
-            </div>
-            <Badge variant="outline" className="bg-background/40">
-              Top 5
-            </Badge>
+    <section
+      className="min-w-0 rounded-xl border border-border bg-card p-4"
+      data-testid="docker-disk-chart"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-semibold">Docker disk usage</h3>
+        <span className="text-sm font-medium tabular-nums">{formatBytes(disk.totalBytes)}</span>
+      </div>
+      <div aria-hidden="true" className="my-4 flex h-2 overflow-hidden rounded-full bg-muted">
+        {items.map((item) => (
+          <div
+            key={item.label}
+            className={item.color}
+            style={{ width: disk.totalBytes ? (item.bytes / disk.totalBytes) * 100 + '%' : 0 }}
+          />
+        ))}
+      </div>
+      <dl className="space-y-2 text-sm">
+        {items.map((item) => (
+          <div className="flex items-center justify-between" key={item.label}>
+            <dt className="flex items-center gap-2 text-muted-foreground">
+              <span className={`size-2 rounded-sm ${item.color}`} />
+              {item.label}
+            </dt>
+            <dd className="tabular-nums">{formatBytes(item.bytes)}</dd>
           </div>
-        </CardHeader>
-        <CardContent className="h-[320px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={topContainers}>
-              <CartesianGrid
-                stroke="var(--border)"
-                strokeDasharray="3 3"
-                vertical={false}
-                opacity={0.4}
-              />
-              <XAxis
-                dataKey="name"
-                tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                cursor={{ fill: 'var(--muted)', opacity: 0.2 }}
-                formatter={tooltipPercent}
-                contentStyle={{
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '12px',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                  backdropFilter: 'blur(8px)',
-                }}
-              />
-              <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
-              <Bar
-                dataKey="cpuPercent"
-                stackId="usage"
-                fill="var(--primary)"
-                radius={[6, 6, 0, 0]}
-                name="CPU %"
-                animationDuration={1500}
-              />
-              <Bar
-                dataKey="memoryPercent"
-                stackId="usage"
-                fill="var(--accent)"
-                radius={[6, 6, 0, 0]}
-                name="Memory %"
-                animationDuration={1500}
-                animationBegin={300}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </MotionCard>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
-      <MotionCard
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.08, ease: 'easeOut' }}
-        whileHover={{ scale: 1.01, y: -2, transition: { duration: 0.2, ease: 'easeOut' } }}
-        whileTap={{ scale: 0.995, y: 0, transition: { duration: 0.12, ease: 'easeOut' } }}
-        className="overflow-hidden border-border/60 bg-card/50 backdrop-blur-md shadow-sm transition duration-300 hover:shadow-lg hover:border-primary/35"
-        data-testid="docker-disk-chart"
-      >
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold tracking-tight">Docker disk usage</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Images, containers, volumes, and build cache footprint.
-          </p>
-        </CardHeader>
-        <CardContent className="h-[320px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={diskChart}
-                dataKey="value"
-                nameKey="name"
-                innerRadius={70}
-                outerRadius={100}
-                paddingAngle={4}
-                animationDuration={1200}
-              >
-                {diskChart.map((entry, index) => (
-                  <Cell
-                    key={entry.name}
-                    fill={chartColors[index % chartColors.length]}
-                    stroke="none"
+export function ResourceCharts({ topContainers }: { topContainers: DockerSnapshot['containers'] }) {
+  const cpuMax = Math.max(100, ...topContainers.map((c) => c.cpuPercent));
+  return (
+    <section
+      data-testid="docker-resource-chart"
+      className="rounded-xl border border-border bg-card p-4"
+    >
+      <h3 className="mb-3 font-semibold">Top containers by CPU</h3>
+      <div className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr] items-center gap-x-3 gap-y-3 text-sm tabular-nums">
+        <span className="text-xs text-muted-foreground">Container</span>
+        <span className="text-right text-xs text-muted-foreground">CPU</span>
+        <span className="text-right text-xs text-muted-foreground">Memory</span>
+        {topContainers.map((c) => (
+          <div key={c.id} className="contents">
+            <span className="[overflow-wrap:anywhere]">{c.name}</span>
+            {[
+              { value: c.cpuPercent, max: cpuMax, color: 'bg-primary' },
+              { value: c.memoryPercent, max: 100, color: 'bg-success' },
+            ].map(({ value, max, color }) => (
+              <div key={color} className="flex items-center justify-end gap-2">
+                <div className="hidden h-1.5 flex-1 overflow-hidden rounded-full bg-muted sm:block">
+                  <div
+                    className={`h-full ${color}`}
+                    style={{ width: Math.min(100, (value / max) * 100) + '%' }}
                   />
-                ))}
-              </Pie>
-              <Tooltip
-                formatter={tooltipBytes}
-                contentStyle={{
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '12px',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                  backdropFilter: 'blur(8px)',
-                }}
-              />
-              <Legend iconType="circle" wrapperStyle={{ paddingTop: '10px' }} />
-            </PieChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </MotionCard>
+                </div>
+                <span className="w-16 text-right">{value.toFixed(1)}%</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

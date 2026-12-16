@@ -215,31 +215,45 @@ describe('DockerPage', () => {
 
   it('renders daemon status and source', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
     expect(screen.getByText('Daemon connected')).toBeDefined();
     expect(screen.getByText('Source: docker')).toBeDefined();
   });
 
-  it('renders state summary cards', async () => {
+  const switchView = (name: string) =>
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Docker views' })).getByRole('button', { name })
+    );
+
+  it('filters the inventory by status and search, then clears both', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Running'));
+    const table = within(screen.getByTestId('docker-containers-table'));
+    fireEvent.click(table.getByRole('button', { name: /Stopped/ }));
+    expect(table.getByText('db-server')).toBeVisible();
+    expect(table.queryByText('web-server')).toBeNull();
+    fireEvent.change(table.getByRole('searchbox'), { target: { value: 'nginx' } });
+    expect(table.getByText('No matching containers')).toBeVisible();
+    fireEvent.click(table.getByText('Clear filters'));
+    expect(table.getByText('web-server')).toBeVisible();
+    expect(table.getByText('db-server')).toBeVisible();
+  });
 
-    const runningCard = screen
-      .getAllByText('Running')
-      .find((el) => el.tagName === 'P' && el.closest('.rounded-xl')) as HTMLElement;
-    const stoppedCard = screen.getByText('Stopped').closest('.rounded-xl') as HTMLElement;
-    const pausedCard = screen.getByText('Paused').closest('.rounded-xl') as HTMLElement;
-
-    expect(
-      within(runningCard!.closest('.rounded-xl') as HTMLElement).getAllByText('2').length
-    ).toBeGreaterThan(0);
-    expect(within(stoppedCard).getAllByText('1').length).toBeGreaterThan(0);
-    expect(within(pausedCard).getAllByText('0').length).toBeGreaterThan(0);
+  it('keeps disk usage visible without drawing empty graphs or opening a terminal', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...mockSnapshot, containers: [], history: [] }))
+    );
+    await renderPage();
+    expect(screen.getByText('No containers on this host')).toBeVisible();
+    expect(screen.getByTestId('docker-disk-chart')).toBeVisible();
+    expect(screen.queryByTestId('docker-terminal')).toBeNull();
+    switchView('Metrics');
+    expect(screen.getByText(/Metrics will appear/)).toBeVisible();
+    expect(screen.queryByTestId('docker-io-chart')).toBeNull();
   });
 
   it('renders containers table with correct data', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
     expect(within(tableContainer).getByText('web-server')).toBeDefined();
@@ -250,7 +264,7 @@ describe('DockerPage', () => {
 
   it('expands container row to show details', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
     const expandButton = within(tableContainer).getByRole('button', {
@@ -270,6 +284,7 @@ describe('DockerPage', () => {
 
   it('switches between Image/Volumes/Networks tabs', async () => {
     await renderPage();
+    switchView('Assets');
     const assets = await waitFor(() => screen.getByTestId('docker-assets'));
 
     // Default is images
@@ -306,13 +321,17 @@ describe('DockerPage', () => {
 
   it('triggers container action: stop', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
-    const stopButton = within(tableContainer).getAllByRole('button', { name: /Stop/i })[0];
+    const stopButton = within(tableContainer).getAllByRole('button', { name: 'Stop' })[0];
     await act(async () => {
       fireEvent.click(stopButton);
     });
+
+    switchView('Terminal');
+    expect(await screen.findByText('docker ps -a')).toBeVisible();
+    expect(screen.queryByText('docker stop web-server')).toBeNull();
 
     expect(global.fetch).toHaveBeenCalledWith(
       '/api/modules/docker/container-1/action',
@@ -325,7 +344,7 @@ describe('DockerPage', () => {
 
   it('triggers container action: restart', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
     const restartButton = within(tableContainer).getAllByRole('button', { name: /Restart/i })[0];
@@ -344,7 +363,7 @@ describe('DockerPage', () => {
 
   it('requires an in-app confirmation before removing a container', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
     const removeButton = within(tableContainer).getByRole('button', {
@@ -373,7 +392,7 @@ describe('DockerPage', () => {
 
   it('leaves a container untouched when its removal is cancelled', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const tableContainer = screen.getByTestId('docker-containers-table');
     await act(async () => {
@@ -392,7 +411,7 @@ describe('DockerPage', () => {
 
   it('triggers container logs and exec commands', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const containersTable = screen.getByTestId('docker-containers-table');
     const logsButton = within(containersTable).getAllByRole('button', { name: 'Logs' })[0];
@@ -401,7 +420,8 @@ describe('DockerPage', () => {
     await act(async () => {
       fireEvent.click(logsButton);
     });
-    expect(screen.getByText('docker logs -f web-server')).toBeDefined();
+    expect(await screen.findByText('docker logs -f web-server')).toBeVisible();
+    switchView('Containers');
 
     await act(async () => {
       fireEvent.click(execButton);
@@ -411,7 +431,7 @@ describe('DockerPage', () => {
 
   it('triggers container action: start', async () => {
     await renderPage();
-    await waitFor(() => screen.getByText('Docker operations center'));
+    await waitFor(() => screen.getByText('test-daemon'));
 
     const containersTable = await waitFor(() => screen.getByTestId('docker-containers-table'));
     const container2Row = within(containersTable).getByText('db-server').closest('tr')!;
@@ -431,6 +451,7 @@ describe('DockerPage', () => {
 
   it('does not remove an asset until its confirmation is accepted', async () => {
     await renderPage();
+    switchView('Assets');
     await waitFor(() => screen.getByTestId('docker-images-table'));
 
     const imageTable = screen.getByTestId('docker-images-table');
@@ -454,9 +475,10 @@ describe('DockerPage', () => {
 
   it('renders charts containers', async () => {
     await renderPage();
+    switchView('Metrics');
     await waitFor(() => screen.getByTestId('docker-resource-chart'));
     expect(screen.getByTestId('docker-disk-chart')).toBeDefined();
-    expect(screen.getByTestId('docker-io-chart')).toBeDefined();
+    expect(await screen.findByTestId('docker-io-chart')).toBeDefined();
     expect(screen.getByTestId('docker-network-chart')).toBeDefined();
   });
 
@@ -523,6 +545,7 @@ describe('DockerPage', () => {
 
   it('terminal presets change command', async () => {
     await renderPage();
+    switchView('Terminal');
     await waitFor(() => screen.getByText('Embedded Docker terminal'));
     const terminalCard = screen.getByTestId('docker-terminal');
 
@@ -541,6 +564,7 @@ describe('DockerPage', () => {
 
   it('keeps terminal preset buttons large enough on mobile', async () => {
     await renderPage();
+    switchView('Terminal');
     await waitFor(() => screen.getByText('Embedded Docker terminal'));
     const terminalCard = screen.getByTestId('docker-terminal');
 
@@ -603,6 +627,7 @@ describe('DockerPage', () => {
 
   it('changes container for IO chart', async () => {
     await renderPage();
+    switchView('Metrics');
     await waitFor(() => screen.getByTestId('docker-io-chart'));
 
     const chartCard = screen.getByTestId('docker-io-chart');
@@ -623,12 +648,16 @@ describe('DockerPage', () => {
       );
 
       // Initial fetch and loading finish
-      await vi.advanceTimersByTimeAsync(5000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
 
       vi.mocked(global.fetch).mockClear();
 
       // Advance 5 seconds for polling
-      await vi.advanceTimersByTimeAsync(5010);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5010);
+      });
       expect(global.fetch).toHaveBeenCalled();
     });
 
@@ -641,7 +670,9 @@ describe('DockerPage', () => {
       );
 
       // Initial fetch and loading finish
-      await vi.advanceTimersByTimeAsync(5000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
 
       vi.mocked(global.fetch).mockClear();
 
@@ -649,7 +680,9 @@ describe('DockerPage', () => {
       fireEvent.change(refreshSelect, { target: { value: '2000' } });
 
       // Advance 2 seconds for new polling interval
-      await vi.advanceTimersByTimeAsync(2010);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2010);
+      });
       expect(global.fetch).toHaveBeenCalled();
     });
   });

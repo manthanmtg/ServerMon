@@ -36,7 +36,7 @@ interface IOChartsProps {
 
 const chartColors = [
   'var(--primary)',
-  'var(--accent)',
+  'var(--muted-foreground)',
   'var(--success)',
   'var(--warning)',
   'var(--destructive)',
@@ -55,7 +55,7 @@ export function IOCharts({
   onContainerChange,
 }: IOChartsProps) {
   return (
-    <section className="grid gap-6 2xl:grid-cols-2">
+    <section className="grid gap-4 @min-[60rem]:grid-cols-2">
       <Card
         className="border-border/60 bg-card/50 backdrop-blur-md shadow-sm overflow-hidden"
         data-testid="docker-io-chart"
@@ -69,9 +69,10 @@ export function IOCharts({
               </p>
             </div>
             <select
+              aria-label="Container for I/O"
               value={selectedContainer?.id || ''}
               onChange={(event) => onContainerChange(event.target.value)}
-              className="min-h-[40px] rounded-xl border border-border/40 bg-background/50 px-3 text-sm font-medium outline-none transition-shadow focus:ring-1 focus:ring-primary/40 backdrop-blur-sm"
+              className="min-h-11 min-w-0 max-w-full rounded-xl border border-border/40 bg-background/50 px-3 text-sm font-medium outline-none transition-shadow focus:ring-1 focus:ring-primary/40 backdrop-blur-sm"
             >
               {snapshot?.containers.map((container) => (
                 <option key={container.id} value={container.id}>
@@ -81,7 +82,7 @@ export function IOCharts({
             </select>
           </div>
         </CardHeader>
-        <CardContent className="h-[300px]">
+        <CardContent className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={ioHistory}>
               <CartesianGrid
@@ -150,7 +151,7 @@ export function IOCharts({
             Top traffic containers across the recent polling window.
           </p>
         </CardHeader>
-        <CardContent className="h-[300px]">
+        <CardContent className="h-56">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={networkHistory}>
               <CartesianGrid
@@ -183,21 +184,23 @@ export function IOCharts({
                 }}
               />
               <Legend iconType="circle" />
-              {[0, 1, 2, 3].map((index) => (
-                <Area
-                  key={index}
-                  type="monotone"
-                  dataKey={`c${index}`}
-                  stackId="1"
-                  stroke={chartColors[index]}
-                  fill={chartColors[index]}
-                  fillOpacity={0.15}
-                  strokeWidth={2}
-                  name={String(networkHistory.at(-1)?.[`n${index}`] || `Container ${index + 1}`)}
-                  animationDuration={1200}
-                  animationBegin={index * 100}
-                />
-              ))}
+              {[0, 1, 2, 3]
+                .filter((index) => networkHistory.some((row) => row[`n${index}`]))
+                .map((index) => (
+                  <Area
+                    key={index}
+                    type="monotone"
+                    dataKey={`c${index}`}
+                    stackId="1"
+                    stroke={chartColors[index]}
+                    fill={chartColors[index]}
+                    fillOpacity={0.15}
+                    strokeWidth={2}
+                    name={String(networkHistory.at(-1)?.[`n${index}`] || `Container ${index + 1}`)}
+                    animationDuration={1200}
+                    animationBegin={index * 100}
+                  />
+                ))}
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>

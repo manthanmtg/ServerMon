@@ -28,7 +28,7 @@ export function DockerTerminal({
               Embedded Docker terminal
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Run `docker`, `docker-compose`, and `crictl` commands without leaving the module.
+              Select a preset to run it in this session.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5 p-1 bg-muted/20 rounded-lg border border-border/20">
@@ -72,9 +72,9 @@ export function DockerTerminal({
           <div className="flex flex-wrap items-center gap-2 border-b border-border/20 px-4 py-2.5">
             <TerminalSquare className="h-3.5 w-3.5 text-primary opacity-80" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-              Preset command
+              Command
             </span>
-            <code className="rounded bg-primary/10 border border-primary/20 px-2 py-0.5 text-[10px] font-mono text-primary shadow-sm">
+            <code className="rounded bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs font-mono text-primary [overflow-wrap:anywhere]">
               {terminalCommand.trim()}
             </code>
           </div>

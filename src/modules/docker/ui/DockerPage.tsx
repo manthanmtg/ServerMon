@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Database } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Boxes, Layers, ChartNoAxesCombined, Terminal } from 'lucide-react';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
@@ -10,15 +9,19 @@ import dynamic from 'next/dynamic';
 
 import type { DockerSnapshot } from '../types';
 import { DockerHeader } from './components/DockerHeader';
-import { DockerStats } from './components/DockerStats';
+import { ResourceCharts } from './components/ResourceCharts';
 import { ContainerTable } from './components/ContainerTable';
 import { AssetManager } from './components/AssetManager';
 import { DockerSidebar } from './components/DockerSidebar';
 
-const ResourceCharts = dynamic(
-  () => import('./components/ResourceCharts').then((m) => m.ResourceCharts),
-  { ssr: false }
-);
+const views = [
+  { name: 'Containers', icon: Boxes },
+  { name: 'Assets', icon: Layers },
+  { name: 'Metrics', icon: ChartNoAxesCombined },
+  { name: 'Terminal', icon: Terminal },
+] as const;
+type DockerView = (typeof views)[number]['name'];
+
 const IOCharts = dynamic(() => import('./components/IOCharts').then((m) => m.IOCharts), {
   ssr: false,
 });
@@ -57,6 +60,12 @@ export function selectDockerContainer(
 
 export default function DockerPage() {
   const { toast } = useToast();
+  const [view, setView] = useState<DockerView>('Containers');
+  const [terminalOpened, setTerminalOpened] = useState(false);
+  const openView = useCallback((next: DockerView) => {
+    if (next === 'Terminal') setTerminalOpened(true);
+    setView(next);
+  }, []);
   const [snapshot, setSnapshot] = useState<DockerSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshMs, setRefreshMs] = useState(5000);
@@ -107,7 +116,7 @@ export default function DockerPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+
     loadSnapshot().finally(() => {
       if (active) {
         setLoading(false);
@@ -127,7 +136,11 @@ export default function DockerPage() {
   }, [loadSnapshot, refreshMs]);
 
   const topContainers = useMemo(
-    () => [...(snapshot?.containers || [])].sort((a, b) => b.cpuPercent - a.cpuPercent).slice(0, 5),
+    () =>
+      (snapshot?.containers ?? [])
+        .filter((c) => c.state === 'running')
+        .sort((a, b) => b.cpuPercent - a.cpuPercent)
+        .slice(0, 5),
     [snapshot]
   );
 
@@ -137,7 +150,7 @@ export default function DockerPage() {
   );
 
   const ioHistory = useMemo(() => {
-    if (!snapshot || !selectedContainer) return [];
+    if (view !== 'Metrics' || !snapshot || !selectedContainer) return [];
     return snapshot.history.map((entry) => {
       const point = entry.containers.find((container) => container.id === selectedContainer.id);
       return {
@@ -150,16 +163,15 @@ export default function DockerPage() {
         write: point?.blockWriteBytes || 0,
       };
     });
-  }, [selectedContainer, snapshot]);
+  }, [selectedContainer, snapshot, view]);
 
   const networkHistory = useMemo(() => {
-    if (!snapshot) return [];
+    if (view !== 'Metrics' || !snapshot) return [];
+    // Use the same container for each series even when traffic rankings change.
+    const top = [...snapshot.containers]
+      .sort((a, b) => b.networkInBytes + b.networkOutBytes - (a.networkInBytes + a.networkOutBytes))
+      .slice(0, 4);
     return snapshot.history.map((entry) => {
-      const top = [...entry.containers]
-        .sort(
-          (a, b) => b.networkInBytes + b.networkOutBytes - (a.networkInBytes + a.networkOutBytes)
-        )
-        .slice(0, 4);
       const row: Record<string, number | string> & { timestamp: string } = {
         timestamp: new Date(entry.timestamp).toLocaleTimeString([], {
           hour: '2-digit',
@@ -167,12 +179,13 @@ export default function DockerPage() {
         }),
       };
       top.forEach((container, index) => {
-        row[`c${index}`] = container.networkInBytes + container.networkOutBytes;
+        const point = entry.containers.find((item) => item.id === container.id);
+        if (point) row[`c${index}`] = point.networkInBytes + point.networkOutBytes;
         row[`n${index}`] = container.name;
       });
       return row;
     });
-  }, [snapshot]);
+  }, [snapshot, view]);
 
   const runAction = useCallback(
     async (containerId: string, action: 'start' | 'stop' | 'restart' | 'remove') => {
@@ -187,7 +200,6 @@ export default function DockerPage() {
         if (!response.ok) {
           throw new Error(data.error || 'Failed to execute action');
         }
-        setTerminalCommand(`docker ${action} ${data.container?.name || containerId}\n`);
         toast({ title: `${action} complete`, description: data.message, variant: 'success' });
         await loadSnapshot();
       } catch (error: unknown) {
@@ -294,15 +306,23 @@ export default function DockerPage() {
     }
   }, [deleteAsset, removalTarget, removing, runAction]);
 
-  const handleLogs = useCallback((id: string, name: string) => {
-    setSelectedContainerId(id);
-    setTerminalCommand(`docker logs -f ${name}\n`);
-  }, []);
+  const handleLogs = useCallback(
+    (id: string, name: string) => {
+      openView('Terminal');
+      setSelectedContainerId(id);
+      setTerminalCommand(`docker logs -f ${name}\n`);
+    },
+    [openView]
+  );
 
-  const handleExec = useCallback((id: string, name: string) => {
-    setSelectedContainerId(id);
-    setTerminalCommand(`docker exec -it ${name} sh\n`);
-  }, []);
+  const handleExec = useCallback(
+    (id: string, name: string) => {
+      openView('Terminal');
+      setSelectedContainerId(id);
+      setTerminalCommand(`docker exec -it ${name} sh\n`);
+    },
+    [openView]
+  );
 
   const handleContainerAction = useCallback(
     (id: string, action: 'start' | 'stop' | 'restart' | 'remove') => {
@@ -319,12 +339,15 @@ export default function DockerPage() {
     void loadSnapshot();
   }, [loadSnapshot]);
 
+  const hasHistory =
+    snapshot?.containers.length && snapshot.history.some((entry) => entry.containers.length > 0);
+
   if (loading) {
     return <PageSkeleton statCards={3} />;
   }
 
   return (
-    <div className="space-y-6 pb-20" data-testid="docker-page">
+    <div className="@container min-w-0 space-y-4 pb-8" data-testid="docker-page">
       <DockerHeader
         snapshot={snapshot}
         refreshMs={refreshMs}
@@ -332,19 +355,31 @@ export default function DockerPage() {
         onRefreshNow={handleRefreshNow}
       />
 
-      <div className="flex flex-col gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-        <DockerStats snapshot={snapshot} />
-
-        <ResourceCharts snapshot={snapshot} topContainers={topContainers} />
-
-        <IOCharts
-          snapshot={snapshot}
-          selectedContainer={selectedContainer}
-          ioHistory={ioHistory}
-          networkHistory={networkHistory}
-          onContainerChange={setSelectedContainerId}
-        />
-
+      {!snapshot?.daemonReachable && (
+        <p
+          role="status"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+        >
+          {snapshot
+            ? 'Docker socket access required. Check permissions for /var/run/docker.sock. Live actions are unavailable.'
+            : 'Could not load the Docker host. Refresh to retry.'}
+        </p>
+      )}
+      <nav aria-label="Docker views" className="flex border-b border-border">
+        {views.map(({ name, icon: Icon }) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={view === name}
+            onClick={() => openView(name)}
+            className={`flex flex-1 items-center justify-center gap-2 border-b-2 min-h-11 py-3 text-xs font-medium focus-visible:outline-primary @min-[30rem]:flex-none @min-[30rem]:px-4 @min-[30rem]:text-sm ${view === name ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          >
+            <Icon className="hidden size-4 @min-[30rem]:block" />
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div hidden={view !== 'Containers'} className="space-y-4">
         <ContainerTable
           snapshot={snapshot}
           expandedId={expandedId}
@@ -355,45 +390,48 @@ export default function DockerPage() {
           onExec={handleExec}
         />
 
+        {snapshot && <DockerSidebar snapshot={snapshot} />}
+      </div>
+      {view === 'Assets' && (
         <AssetManager
           images={snapshot?.images || []}
           volumes={snapshot?.volumes || []}
           networks={snapshot?.networks || []}
           onDelete={requestAssetRemoval}
         />
-
-        <DockerTerminal
-          terminalCommand={terminalCommand}
-          sessionId={sessionId}
-          onCommandChange={setTerminalCommand}
-        />
-
-        <DockerSidebar snapshot={snapshot} />
-
-        {!snapshot?.daemonReachable && (
-          <Card className="border-destructive/40 bg-destructive/5 shadow-lg shadow-destructive/10 overflow-hidden relative">
-            <div className="absolute inset-x-0 top-0 h-1 bg-destructive/20" />
-            <CardContent className="p-6">
-              <div className="flex items-start gap-4">
-                <div className="p-2 rounded-full bg-destructive/10">
-                  <Database className="h-6 w-6 text-destructive" />
-                </div>
-                <div>
-                  <p className="font-bold text-lg text-destructive">
-                    Docker socket access required
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground opacity-90 leading-relaxed">
-                    This module expects `/var/run/docker.sock` access or membership in the Docker
-                    group. The UI remains available with cached or mock data, but live actions need
-                    daemon permissions.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
+      )}
+      {view === 'Metrics' &&
+        (topContainers.length || hasHistory ? (
+          <>
+            {topContainers.length > 0 && <ResourceCharts topContainers={topContainers} />}
+            {hasHistory ? (
+              <IOCharts
+                snapshot={snapshot}
+                selectedContainer={selectedContainer}
+                ioHistory={ioHistory}
+                networkHistory={networkHistory}
+                onContainerChange={setSelectedContainerId}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">Waiting for the first I/O sample…</p>
+            )}
+          </>
+        ) : (
+          <p className="rounded-xl border border-border py-10 text-center text-sm text-muted-foreground">
+            {snapshot?.daemonReachable
+              ? 'Metrics will appear when a container is running.'
+              : 'Metrics unavailable.'}
+          </p>
+        ))}
+      {terminalOpened && (
+        <div hidden={view !== 'Terminal'}>
+          <DockerTerminal
+            terminalCommand={terminalCommand}
+            sessionId={sessionId}
+            onCommandChange={setTerminalCommand}
+          />
+        </div>
+      )}
       <ConfirmationModal
         isOpen={removalTarget !== null}
         title={

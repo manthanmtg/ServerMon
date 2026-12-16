@@ -1,90 +1,57 @@
 'use client';
 
-import { Card, CardContent } from '@/components/ui/card';
-import { PlayCircle, Square, PauseCircle } from 'lucide-react';
-import type { DockerSnapshot } from '../../types';
+import { cn } from '@/lib/utils';
+import type { DockerContainerSummary } from '../../types';
 
-interface DockerStatsProps {
-  snapshot: DockerSnapshot | null;
+const filters = [
+  { name: 'All', dot: '' },
+  { name: 'Running', dot: 'bg-success' },
+  { name: 'Stopped', dot: 'bg-muted-foreground' },
+  { name: 'Paused', dot: 'bg-warning' },
+] as const;
+export type ContainerFilter = (typeof filters)[number]['name'];
+
+export function matchesState(state: string, filter: ContainerFilter) {
+  if (filter === 'All') return true;
+  if (filter === 'Stopped') return ['exited', 'dead', 'created', 'stopped'].includes(state);
+  return state === filter.toLowerCase();
 }
 
-const stateTones = {
-  Running: {
-    color: 'text-success',
-    surface: 'bg-success/5 border-success/20 hover:border-success/30 shadow-success/5',
-    accent: 'bg-success',
-    iconSurface: 'bg-success/10 border-success/20',
-  },
-  Stopped: {
-    color: 'text-destructive',
-    surface:
-      'bg-destructive/5 border-destructive/20 hover:border-destructive/30 shadow-destructive/5',
-    accent: 'bg-destructive',
-    iconSurface: 'bg-destructive/10 border-destructive/20',
-  },
-  Paused: {
-    color: 'text-warning',
-    surface: 'bg-warning/5 border-warning/20 hover:border-warning/30 shadow-warning/5',
-    accent: 'bg-warning',
-    iconSurface: 'bg-warning/10 border-warning/20',
-  },
-} as const;
-
-function stateSummary(snapshot: DockerSnapshot | null) {
-  const summaries = [
-    {
-      label: 'Running',
-      value: snapshot?.daemon.containersRunning ?? 0,
-      icon: PlayCircle,
-    },
-    {
-      label: 'Stopped',
-      value: snapshot?.daemon.containersStopped ?? 0,
-      icon: Square,
-    },
-    {
-      label: 'Paused',
-      value: snapshot?.daemon.containersPaused ?? 0,
-      icon: PauseCircle,
-    },
-  ] as const;
-
-  return summaries.map((summary) => ({
-    ...summary,
-    ...stateTones[summary.label],
-  }));
-}
-
-export function DockerStats({ snapshot }: DockerStatsProps) {
+export function DockerStats({
+  containers,
+  active,
+  onChange,
+}: {
+  containers: DockerContainerSummary[];
+  active: ContainerFilter;
+  onChange: (value: ContainerFilter) => void;
+}) {
   return (
-    <section className="grid gap-4 sm:grid-cols-3">
-      {stateSummary(snapshot).map(
-        ({ label, value, icon: Icon, color, surface, accent, iconSurface }) => (
-          <Card
-            key={label}
-            data-testid="docker-stat-card"
-            className={`group relative overflow-hidden backdrop-blur-md transition-all hover:bg-card/80 hover:shadow-md ${surface}`}
-          >
-            <div className={`absolute inset-x-0 top-0 h-1 ${accent}`} />
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardContent className="flex min-h-[132px] items-center justify-between p-5 relative z-10">
-              <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground font-medium">
-                  {label}
-                </p>
-                <p className="mt-2 text-4xl font-bold tracking-tight text-foreground transition-transform group-hover:scale-105">
-                  {value}
-                </p>
-              </div>
-              <div
-                className={`rounded-2xl border p-4 transition-all group-hover:bg-muted/50 group-hover:rotate-6 ${iconSurface}`}
-              >
-                <Icon className={`h-7 w-7 ${color}`} />
-              </div>
-            </CardContent>
-          </Card>
-        )
-      )}
-    </section>
+    <div
+      role="group"
+      aria-label="Container status"
+      className="grid w-full grid-cols-4 items-center gap-1 @min-[26rem]:flex @min-[26rem]:w-auto"
+    >
+      {filters.map(({ name, dot }) => (
+        <button
+          key={name}
+          type="button"
+          aria-pressed={active === name}
+          onClick={() => onChange(name)}
+          className={cn(
+            'inline-flex min-h-11 items-center justify-center rounded-md text-xs @max-[26rem]:flex-col-reverse @min-[26rem]:gap-1.5 @min-[26rem]:px-2.5 @min-[26rem]:text-sm focus-visible:outline-primary',
+            active === name
+              ? 'bg-primary/10 font-medium text-primary'
+              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          )}
+        >
+          {dot && <span className={cn('hidden size-2 rounded-full @min-[26rem]:block', dot)} />}
+          {name}{' '}
+          <span className="tabular-nums text-base font-semibold @min-[26rem]:text-xs">
+            {containers.filter((c) => matchesState(c.state, name)).length}
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
