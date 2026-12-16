@@ -91,7 +91,7 @@ export default function HardwarePage() {
       : '0';
 
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
       {/* System Overview */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -116,15 +116,16 @@ export default function HardwarePage() {
       </div>
 
       {/* System / OS Info */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-4 @min-[30rem]:grid-cols-2',
+          snapshot.battery ? '@min-[60rem]:grid-cols-4' : '@min-[45rem]:grid-cols-3'
+        )}
+      >
         <HardwareInfoCard icon={<Monitor className="w-4 h-4 text-primary" />} title="System">
           <HardwareInfoRow label="Hostname" value={snapshot.os.hostname} />
           <HardwareInfoRow label="Platform" value={snapshot.os.platform} />
-          <HardwareInfoRow
-            label="Kernel"
-            valueClassName="font-medium truncate ml-2 max-w-[60%] text-right"
-            value={snapshot.os.kernel}
-          />
+          <HardwareInfoRow label="Kernel" value={snapshot.os.kernel} />
           <HardwareInfoRow label="Arch" value={snapshot.os.arch} />
           {snapshot.os.distro && (
             <HardwareInfoRow
@@ -144,11 +145,7 @@ export default function HardwarePage() {
 
         {/* CPU */}
         <HardwareInfoCard icon={<Cpu className="w-4 h-4 text-primary" />} title="CPU">
-          <HardwareInfoRow
-            label="Model"
-            value={snapshot.cpu.brand}
-            valueClassName="font-medium truncate ml-2 max-w-[65%] text-right"
-          />
+          <HardwareInfoRow label="Model" value={snapshot.cpu.brand} />
           <HardwareInfoRow label="Manufacturer" value={snapshot.cpu.manufacturer} />
           <HardwareInfoRow
             label="Cores"

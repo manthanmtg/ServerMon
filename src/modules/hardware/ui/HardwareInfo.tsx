@@ -5,18 +5,13 @@ import { cn } from '@/lib/utils';
 type HardwareInfoRowProps = {
   label: string;
   value: ReactNode;
-  valueClassName?: string;
 };
 
-export function HardwareInfoRow({
-  label,
-  value,
-  valueClassName = 'font-medium',
-}: HardwareInfoRowProps) {
+export function HardwareInfoRow({ label, value }: HardwareInfoRowProps) {
   return (
-    <div className="flex justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={cn(valueClassName)}>{value}</span>
+    <div className="flex justify-between gap-2">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 }
