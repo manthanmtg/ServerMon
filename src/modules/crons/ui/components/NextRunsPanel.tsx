@@ -14,15 +14,13 @@ export function NextRunsPanel({ job }: { job: CronJob }) {
 
   return (
     <div className="space-y-1">
-      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">
-        Next 5 runs
-      </p>
+      <p className="text-xs font-semibold mb-2">Next 5 runs</p>
       {job.nextRuns.map((run, i) => (
         <div key={i} className="flex items-center gap-2 text-xs py-0.5">
           <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">
             {i + 1}
           </span>
-          <span className="text-foreground font-mono">
+          <span className="text-foreground tabular-nums">
             {new Date(run).toLocaleString([], {
               weekday: 'short',
               month: 'short',

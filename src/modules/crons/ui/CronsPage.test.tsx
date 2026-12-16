@@ -109,6 +109,80 @@ describe('CronsPage', () => {
     expect(screen.queryByText('echo "hello"')).toBeNull();
   });
 
+  it('clears search, source, and status together without changing the sort order', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter & sort' }));
+    fireEvent.change(screen.getByLabelText('Sort jobs by'), { target: { value: 'nextRun' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }));
+    fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'system' } });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'disabled' } });
+    fireEvent.change(screen.getByLabelText('Search jobs'), { target: { value: 'artisan' } });
+    expect(screen.getByText('No matching jobs')).toBeVisible();
+    expect(screen.getByText('0 of 2 jobs')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const rows = screen.getAllByTestId('cron-job-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('php artisan schedule:run');
+    expect(screen.getByRole('button', { name: 'Next run, sorted descending' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Next run, sorted descending' }));
+    expect(screen.getAllByTestId('cron-job-row')[0]).toHaveTextContent('echo "hello"');
+  });
+
+  it('keeps system jobs inspectable and read-only', async () => {
+    const job = {
+      ...mockCronsSnapshot.jobs[0],
+      source: 'etc-cron.d',
+      sourceFile: '/etc/cron.d/test',
+    };
+    vi.mocked(global.fetch).mockResolvedValueOnce(
+      Response.json({
+        ...mockCronsSnapshot,
+        jobs: [job],
+        summary: {
+          total: 1,
+          active: 1,
+          disabled: 0,
+          userCrons: 0,
+          systemCrons: 1,
+          nextRunJob: 'echo',
+          nextRunTime: job.nextRuns[0],
+        },
+      })
+    );
+    await renderPage();
+    const row = within(screen.getByTestId('cron-job-row'));
+    expect(row.getByText('Read-only')).toBeVisible();
+    expect(row.queryByRole('button', { name: /Run Now|Edit|Disable|Delete/ })).toBeNull();
+    fireEvent.click(row.getByRole('button', { name: /Show next runs/ }));
+    expect(screen.getByText(/\/etc\/cron.d\/test/)).toBeVisible();
+    expect(screen.getByText('Next 5 runs')).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus and selection together when navigating tabs with the keyboard', async () => {
+    await renderPage();
+    const jobs = screen.getByRole('tab', { name: 'jobs' });
+    fireEvent.keyDown(jobs, { key: 'ArrowLeft' });
+    const logs = screen.getByRole('tab', { name: 'system logs' });
+    expect(logs).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: 'system logs' })).toBeVisible();
+    fireEvent.keyDown(logs, { key: 'Home' });
+    expect(jobs).toHaveFocus();
+    expect(jobs).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('preserves the current view when changing the refresh interval', async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText('Search jobs'), { target: { value: 'artisan' } });
+    fireEvent.change(screen.getByLabelText('Auto-refresh interval'), {
+      target: { value: '60000' },
+    });
+    expect(screen.getByLabelText('Search jobs')).toHaveValue('artisan');
+    expect(screen.getAllByTestId('cron-job-row')).toHaveLength(1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('opens add modal', async () => {
     await renderPage();
     const addBtn = screen.getByText('New Job');
