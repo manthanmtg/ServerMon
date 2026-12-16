@@ -1,3 +1,4 @@
+import { isCurrentDomain, appHealthPath } from '@/modules/apps/routing';
 import { z } from 'zod';
 import { isIP } from 'node:net';
 import { access, readFile, readlink, rename, rm, symlink } from 'node:fs/promises';
@@ -115,7 +116,16 @@ export const CreateManagedAppSchema = z
           intervalMinutes: z.number().int().min(5).max(10080).default(60),
         })
         .default({ enabled: false, intervalMinutes: 60 }),
-      domain: z.string().trim().toLowerCase().regex(DOMAIN_PATTERN, 'Invalid domain'),
+      // Store either the hostname or the canonical path in the existing unique routing key.
+      domain: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .refine(
+          (value) => DOMAIN_PATTERN.test(value) || isCurrentDomain(value),
+          'Invalid domain or deployment slug'
+        ),
+      visibility: z.enum(['public', 'private']).optional(),
       port: z.number().int().min(1).max(65535),
       commands: z.object({
         install: z.string().trim().min(1),
@@ -133,6 +143,13 @@ export const CreateManagedAppSchema = z
     })
   )
   .superRefine((value, ctx) => {
+    if (!isCurrentDomain(value.domain) && value.visibility === 'private') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['visibility'],
+        message: 'Private access requires the current domain',
+      });
+    }
     if (value.sourceType === 'local' && !value.sourcePath) {
       ctx.addIssue({
         code: 'custom',
@@ -182,11 +199,12 @@ export function normalizeCreateManagedAppInput(input: CreateManagedAppData) {
     gitUrl: input.sourceType === 'git' ? input.gitUrl : undefined,
     gitBranch: input.sourceType === 'git' ? input.gitBranch : undefined,
     domain: input.domain,
+    visibility: isCurrentDomain(input.domain) ? (input.visibility ?? 'private') : undefined,
     port: input.port,
     commands: input.commands,
     envVars: input.envVars,
     healthCheckPath: input.healthCheckPath,
-    tlsEnabled: input.tlsEnabled,
+    tlsEnabled: !isCurrentDomain(input.domain) && input.tlsEnabled,
     status: 'draft' as ManagedAppStatus,
     releases: [],
     operations: [],
@@ -208,11 +226,12 @@ function normalizeUpdateManagedAppInput(input: UpdateManagedAppData) {
     gitUrl: input.sourceType === 'git' ? input.gitUrl : undefined,
     gitBranch: input.sourceType === 'git' ? input.gitBranch : undefined,
     domain: input.domain,
+    visibility: isCurrentDomain(input.domain) ? (input.visibility ?? 'private') : undefined,
     port: input.port,
     commands: input.commands,
     envVars: input.envVars,
     healthCheckPath: input.healthCheckPath,
-    tlsEnabled: input.tlsEnabled,
+    tlsEnabled: !isCurrentDomain(input.domain) && input.tlsEnabled,
     autoUpdate: {
       enabled: input.sourceType === 'git' ? input.autoUpdate.enabled : false,
       intervalMinutes: input.autoUpdate.intervalMinutes,
@@ -266,6 +285,7 @@ interface ManagedAppDTORecord {
     lastError?: string;
   };
   domain: string;
+  visibility?: 'public' | 'private';
   port: number;
   commands: IManagedApp['commands'];
   envVars: Map<string, string> | Record<string, string>;
@@ -423,6 +443,7 @@ export function mapManagedAppToDTO(
           }
         : undefined,
     domain: app.domain,
+    visibility: app.visibility,
     port: app.port,
     commands: app.commands,
     envVars: mapEnv(app.envVars),
@@ -440,7 +461,10 @@ export function mapManagedAppToDTO(
       logs: release.logs,
     })),
     operations: [...mapOperations(app.operations), ...activeOperations.map(mapActiveV2Operation)],
-    dns: publicIp ? buildDnsInstructions(app.domain, publicIp) : undefined,
+    dns:
+      publicIp && !isCurrentDomain(app.domain)
+        ? buildDnsInstructions(app.domain, publicIp)
+        : undefined,
     createdAt: toIsoDate(app.createdAt),
     updatedAt: toIsoDate(app.updatedAt),
     lastDeployedAt: toIsoDate(app.lastDeployedAt),
@@ -583,10 +607,14 @@ export async function updateManagedApp(
   if (!app) throw new Error('App not found');
 
   const previousGitUrl = app.gitUrl;
+  const previousDomain = app.domain;
   const previousGitSubfolder = app.gitSubfolder;
   const previousGitBranch = app.gitBranch;
   const previousSourceType = app.sourceType ?? 'local';
   const next = normalizeUpdateManagedAppInput(parsed);
+  if (app.currentReleaseId && isCurrentDomain(app.domain) !== isCurrentDomain(next.domain)) {
+    throw new Error('Create a new app to change the domain type after deployment');
+  }
   if (app.currentReleaseId && app.templateId !== next.templateId) {
     throw new Error('Create a new app to change the template after deployment');
   }
@@ -599,12 +627,16 @@ export async function updateManagedApp(
   app.gitSubfolder = next.gitSubfolder;
   app.gitBranch = next.gitBranch;
   app.domain = next.domain;
+  app.visibility = next.visibility;
   app.port = next.port;
   app.commands = next.commands;
   app.envVars = new Map(Object.entries(next.envVars)) as IManagedApp['envVars'];
   app.healthCheckPath = next.healthCheckPath;
   app.tlsEnabled = next.tlsEnabled;
+  const basePathChanged =
+    next.templateId === 'nextjs' && isCurrentDomain(next.domain) && previousDomain !== next.domain;
   const sourceChanged =
+    basePathChanged ||
     previousSourceType !== next.sourceType ||
     previousGitUrl !== next.gitUrl ||
     previousGitSubfolder !== next.gitSubfolder ||
@@ -633,7 +665,7 @@ export async function updateManagedApp(
   }
   app.configVersion = (app.configVersion ?? 1) + 1;
 
-  if (previousGitSubfolder !== next.gitSubfolder) app.gitDeployedSha = undefined;
+  if (basePathChanged || previousGitSubfolder !== next.gitSubfolder) app.gitDeployedSha = undefined;
   if (next.sourceType !== 'git' || sourceChanged) {
     app.gitCurrentSha = undefined;
     app.gitLastCheckedAt = undefined;
@@ -689,6 +721,11 @@ export async function deleteManagedAppResources({
 
   await rm(path.join(systemdDir, serviceName), { force: true });
   logs.push('Removed systemd unit');
+
+  if (isCurrentDomain(app.domain)) {
+    await runBestEffort('systemctl daemon-reload');
+    return { logs };
+  }
 
   await rm(path.join(nginxEnabledDir, app.domain), { force: true });
   await rm(path.join(nginxAvailableDir, app.domain), { force: true });
@@ -1179,6 +1216,12 @@ export async function reconcileActiveAppRelease(appId: string): Promise<void> {
     typeof manifest.commitSha !== 'string'
   )
     return;
+  if (
+    app.templateId === 'nextjs' &&
+    isCurrentDomain(app.domain) &&
+    (!('basePath' in manifest) || manifest.basePath !== app.domain)
+  )
+    return;
   if (('gitSubfolder' in manifest ? manifest.gitSubfolder : undefined) !== app.gitSubfolder) return;
   if (app.currentReleaseId === manifest.releaseId && app.gitDeployedSha === manifest.commitSha)
     return;
@@ -1288,7 +1331,7 @@ export async function rollbackManagedApp(
     await stage({ phase: 'activate', state: 'completed', message: 'Release activated' });
 
     await stage({ phase: 'health', state: 'started', message: 'Checking rolled-back release' });
-    const checked = await healthCheck(rollbackHealthUrl(app.port, app.healthCheckPath));
+    const checked = await healthCheck(rollbackHealthUrl(app.port, appHealthPath(app)));
     if (!checked.ok) {
       throw new Error(
         checked.error || `Health check failed${checked.status ? ` with ${checked.status}` : ''}`

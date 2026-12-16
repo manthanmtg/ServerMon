@@ -37,6 +37,12 @@ import type {
   ManagedAppDTO,
 } from '../types';
 import type { AppsSettings } from '../types';
+import {
+  DEPLOYED_PREFIX,
+  DEPLOYMENT_SLUG,
+  isCurrentDomain,
+  suggestedDeploymentSlug,
+} from '../routing';
 import { readManagedAppsList } from './appPayload';
 import { readAutomationHealth } from './automationHealth';
 import { AppsRuntimeLogsDialog } from './AppsRuntimeLogsDialog';
@@ -67,6 +73,9 @@ interface FormState {
   gitBranch: string;
   autoUpdateEnabled: boolean;
   autoUpdateInterval: string;
+  currentDomain: boolean;
+  deploymentSlug: string;
+  visibility: 'public' | 'private';
   domain: string;
   port: string;
   install: string;
@@ -237,6 +246,9 @@ const initialForm: FormState = {
   gitBranch: 'main',
   autoUpdateEnabled: false,
   autoUpdateInterval: '60',
+  currentDomain: false,
+  deploymentSlug: '',
+  visibility: 'private',
   domain: '',
   port: '3010',
   install: 'pnpm install --frozen-lockfile',
@@ -287,6 +299,10 @@ function buildEnvVars(rows: EnvVarRow[]): Record<string, string> {
   );
 }
 
+function deploymentPath(form: FormState) {
+  return DEPLOYED_PREFIX + (form.deploymentSlug.trim() || suggestedDeploymentSlug(form.name));
+}
+
 function formToPayload(form: FormState) {
   return {
     templateId: form.templateId,
@@ -303,7 +319,8 @@ function formToPayload(form: FormState) {
             intervalMinutes: Number(form.autoUpdateInterval),
           }
         : undefined,
-    domain: form.domain,
+    domain: form.currentDomain ? deploymentPath(form) : form.domain,
+    visibility: form.currentDomain ? form.visibility : undefined,
     port: Number(form.port),
     commands:
       form.templateId === 'static'
@@ -314,7 +331,7 @@ function formToPayload(form: FormState) {
             start: form.start,
           },
     healthCheckPath: form.healthCheckPath || '/',
-    tlsEnabled: form.tlsEnabled,
+    tlsEnabled: !form.currentDomain && form.tlsEnabled,
     envVars: form.templateId === 'static' ? undefined : buildEnvVars(form.envVars),
   };
 }
@@ -330,7 +347,10 @@ function appToForm(app: ManagedAppDTO): FormState {
     gitBranch: app.git?.branch ?? 'main',
     autoUpdateEnabled: Boolean(app.git?.autoUpdate.enabled),
     autoUpdateInterval: String(app.git?.autoUpdate.intervalMinutes ?? 60),
-    domain: app.domain,
+    currentDomain: isCurrentDomain(app.domain),
+    deploymentSlug: isCurrentDomain(app.domain) ? app.domain.slice(DEPLOYED_PREFIX.length) : '',
+    visibility: app.visibility ?? 'private',
+    domain: isCurrentDomain(app.domain) ? '' : app.domain,
     port: String(app.port),
     install: app.templateId === 'static' ? initialForm.install : app.commands.install,
     build: app.templateId === 'static' ? initialForm.build : app.commands.build,
@@ -902,6 +922,20 @@ export default function AppsPage() {
     setForm((current) => ({ ...current, [key]: value }));
   };
 
+  const changeDeploymentTarget = (currentDomain: boolean) => {
+    const localStart = 'pnpm start --hostname 127.0.0.1';
+    setForm((current) => ({
+      ...current,
+      currentDomain,
+      start:
+        current.start === (currentDomain ? initialForm.start : localStart)
+          ? currentDomain
+            ? localStart
+            : initialForm.start
+          : current.start,
+    }));
+  };
+
   const updateEnvRow = (id: string, key: keyof Omit<EnvVarRow, 'id'>, value: string) => {
     setForm((current) => ({
       ...current,
@@ -961,6 +995,22 @@ export default function AppsPage() {
     setNotice(null);
     try {
       const payload = formToPayload(form);
+      if (
+        form.currentDomain &&
+        apps.some((app) => app.id !== editingApp?.id && app.domain === payload.domain)
+      ) {
+        throw new Error('This URL slug is already in use. Choose a different slug.');
+      }
+      if (
+        apps.some(
+          (app) =>
+            app.id !== editingApp?.id &&
+            app.port === payload.port &&
+            (form.currentDomain || isCurrentDomain(app.domain))
+        )
+      ) {
+        throw new Error('This local port belongs to another app. Choose a different port.');
+      }
       const url = editingApp ? `/api/modules/apps/${editingApp.id}` : '/api/modules/apps';
 
       const response = await resilientFetch(url, {
@@ -986,7 +1036,10 @@ export default function AppsPage() {
   };
 
   const openCreateForm = () => {
-    setForm(initialForm);
+    const used = new Set(apps.map((app) => app.port));
+    let port = Number(initialForm.port);
+    while (used.has(port)) port++;
+    setForm({ ...initialForm, port: String(port) });
     setEditingApp(null);
     setFormMode('create');
     setError(null);
@@ -1355,7 +1408,9 @@ export default function AppsPage() {
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {editingApp
-                    ? `Update ${editingApp.name}. Saved changes apply on the next deploy or update.`
+                    ? form.currentDomain
+                      ? 'Access changes take effect on save. Deploy again after changing the app configuration.'
+                      : `Update ${editingApp.name}. Saved changes apply on the next deploy or update.`
                     : 'Pick a template, point ServerMon at the source repo, and configure how it should run.'}
                 </p>
               </div>
@@ -1542,17 +1597,50 @@ export default function AppsPage() {
                   </div>
                 )}
 
+                <Field id="deployment-target" label="Deploy to">
+                  <select
+                    id="deployment-target"
+                    className={fieldClassName()}
+                    disabled={Boolean(editingApp?.currentReleaseId)}
+                    value={form.currentDomain ? 'current' : 'custom'}
+                    onChange={(event) => changeDeploymentTarget(event.target.value === 'current')}
+                  >
+                    <option value="custom">Custom domain</option>
+                    <option value="current">Current domain</option>
+                  </select>
+                </Field>
                 <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-                  <Field id="app-domain" label="Domain">
-                    <input
-                      id="app-domain"
-                      className={fieldClassName()}
-                      placeholder="app.example.com"
-                      value={form.domain}
-                      onChange={(event) => updateForm('domain', event.target.value)}
-                      required
-                    />
-                  </Field>
+                  {form.currentDomain ? (
+                    <Field
+                      id="deployment-slug"
+                      label="URL slug"
+                      hint="Leave blank to use the app name. Use lowercase letters, numbers and hyphens."
+                    >
+                      <input
+                        id="deployment-slug"
+                        className={fieldClassName()}
+                        maxLength={63}
+                        pattern={DEPLOYMENT_SLUG.source}
+                        placeholder={suggestedDeploymentSlug(form.name) || 'my-app'}
+                        required={!suggestedDeploymentSlug(form.name)}
+                        value={form.deploymentSlug}
+                        onChange={(event) =>
+                          updateForm('deploymentSlug', event.target.value.toLowerCase())
+                        }
+                      />
+                    </Field>
+                  ) : (
+                    <Field id="app-domain" label="Domain">
+                      <input
+                        id="app-domain"
+                        className={fieldClassName()}
+                        placeholder="app.example.com"
+                        value={form.domain}
+                        onChange={(event) => updateForm('domain', event.target.value)}
+                        required
+                      />
+                    </Field>
+                  )}
                   <Field id="local-port" label="Local port">
                     <input
                       id="local-port"
@@ -1568,6 +1656,50 @@ export default function AppsPage() {
                   </Field>
                 </div>
 
+                {form.currentDomain && (
+                  <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3 text-xs text-muted-foreground">
+                    <p className="break-all font-mono text-foreground">
+                      {typeof window !== 'undefined' ? window.location.origin : ''}
+                      {deploymentPath(form)}
+                    </p>
+                    <Field
+                      id="deployment-access"
+                      label="Access"
+                      hint={
+                        form.visibility === 'public'
+                          ? 'Anyone with the link can open this app.'
+                          : 'Only signed-in ServerMon users can open this app.'
+                      }
+                    >
+                      <select
+                        id="deployment-access"
+                        className={fieldClassName()}
+                        value={form.visibility}
+                        onChange={(event) =>
+                          updateForm(
+                            'visibility',
+                            event.target.value === 'public' ? 'public' : 'private'
+                          )
+                        }
+                      >
+                        <option value="private">Private</option>
+                        <option value="public">Public</option>
+                      </select>
+                    </Field>
+                    <p>
+                      Only deploy trusted code here. This app shares ServerMon’s browser origin.
+                    </p>
+                    {form.templateId === 'nextjs' ? (
+                      <p>
+                        Set <code>basePath</code> in your Next.js config to{' '}
+                        <code>{deploymentPath(form)}</code> and bind the server to 127.0.0.1. The
+                        service can only connect to localhost.
+                      </p>
+                    ) : (
+                      <p>Use relative links for assets so they load under this path.</p>
+                    )}
+                  </div>
+                )}
                 {form.templateId === 'nextjs' && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field id="install-command" label="Install command">
@@ -1617,29 +1749,31 @@ export default function AppsPage() {
                   </Field>
                 </div>
 
-                <label
-                  htmlFor="enable-ssl"
-                  className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm"
-                >
-                  <input
-                    id="enable-ssl"
-                    type="checkbox"
-                    aria-label="Enable SSL"
-                    className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                    checked={form.tlsEnabled}
-                    onChange={(event) => updateForm('tlsEnabled', event.target.checked)}
-                  />
-                  <span className="space-y-1">
-                    <span className="flex items-center gap-2 font-medium text-foreground">
-                      <Lock className="h-4 w-4 text-primary" />
-                      Enable SSL
+                {!form.currentDomain && (
+                  <label
+                    htmlFor="enable-ssl"
+                    className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm"
+                  >
+                    <input
+                      id="enable-ssl"
+                      type="checkbox"
+                      aria-label="Enable SSL"
+                      className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                      checked={form.tlsEnabled}
+                      onChange={(event) => updateForm('tlsEnabled', event.target.checked)}
+                    />
+                    <span className="space-y-1">
+                      <span className="flex items-center gap-2 font-medium text-foreground">
+                        <Lock className="h-4 w-4 text-primary" />
+                        Enable SSL
+                      </span>
+                      <span className="block text-xs leading-5 text-muted-foreground">
+                        Uses Certbot to issue a Let&apos;s Encrypt certificate and redirect HTTP to
+                        HTTPS during deployment.
+                      </span>
                     </span>
-                    <span className="block text-xs leading-5 text-muted-foreground">
-                      Uses Certbot to issue a Let&apos;s Encrypt certificate and redirect HTTP to
-                      HTTPS during deployment.
-                    </span>
-                  </span>
-                </label>
+                  </label>
+                )}
 
                 {form.templateId === 'nextjs' && (
                   <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">

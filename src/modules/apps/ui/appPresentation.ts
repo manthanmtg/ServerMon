@@ -1,3 +1,4 @@
+import { isCurrentDomain } from '../routing';
 import type { AppOperation, ManagedAppDTO } from '../types';
 
 export function isWorkerQueueOperation(operation: Pick<AppOperation, 'id'>): boolean {
@@ -81,6 +82,7 @@ export function getAppMonogram(app: Pick<ManagedAppDTO, 'name' | 'slug'>): strin
 }
 
 export function getAppPublicUrl(app: Pick<ManagedAppDTO, 'domain' | 'tlsEnabled'>): string {
+  if (isCurrentDomain(app.domain)) return app.domain;
   return `${app.tlsEnabled ? 'https' : 'http'}://${app.domain}`;
 }
 

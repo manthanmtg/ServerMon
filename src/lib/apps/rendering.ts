@@ -66,12 +66,14 @@ export function buildSystemdUnit({
   appRoot,
   command,
   runAsUser,
+  localOnly,
   port,
 }: {
   appSlug: string;
   appRoot: string;
   command: string;
   runAsUser?: string;
+  localOnly?: boolean;
   port: number;
 }): string {
   const userLine = runAsUser ? `User=${runAsUser}\n` : '';
@@ -82,7 +84,7 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=${appRoot}/current/source
+${localOnly ? 'IPAddressDeny=any\nIPAddressAllow=localhost\n' : ''}WorkingDirectory=${appRoot}/current/source
 EnvironmentFile=${appRoot}/current/env
 Environment=PORT=${port}
 ${userLine}ExecStart=/bin/sh -lc ${shellSingleQuote(command)}

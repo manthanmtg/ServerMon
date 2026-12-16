@@ -1,3 +1,4 @@
+import { isCurrentDomain, appHealthPath } from '@/modules/apps/routing';
 import { spawn } from 'node:child_process';
 import {
   access,
@@ -5,6 +6,7 @@ import {
   lstat,
   mkdir,
   readlink,
+  readFile,
   rename,
   rm,
   symlink,
@@ -496,7 +498,11 @@ export async function deployNextJsApp({
       ) {
         throw new Error('Static WebApp requires index.html in the selected folder');
       }
-      await writeFile(path.join(releaseRoot, 'static.conf'), renderStaticConfig(app.port), 'utf8');
+      await writeFile(
+        path.join(releaseRoot, 'static.conf'),
+        renderStaticConfig(app.port, isCurrentDomain(app.domain) ? releaseId : undefined),
+        'utf8'
+      );
     }
 
     await writeFile(
@@ -535,6 +541,18 @@ export async function deployNextJsApp({
       await stage({ phase: 'install', state: 'completed', message: 'Dependencies installed' });
       await stage({ phase: 'build', state: 'started', message: 'Building application' });
       await runOrThrow(commandRunner, app.commands.build, logs, sourceRoot, onProgress, signal);
+      if (isCurrentDomain(app.domain)) {
+        const routes = await readFile(
+          path.join(sourceRoot, '.next', 'routes-manifest.json'),
+          'utf8'
+        )
+          .then((raw) => JSON.parse(raw))
+          .catch(() => null);
+        if (routes?.basePath !== app.domain)
+          throw new Error(
+            'Set Next.js basePath to ' + app.domain + ' in next.config before deploying'
+          );
+      }
       await stage({ phase: 'build', state: 'completed', message: 'Application built' });
     }
 
@@ -542,14 +560,18 @@ export async function deployNextJsApp({
     await mkdir(systemdDir, { recursive: true });
     signal?.throwIfAborted();
     await assertOwnership?.();
-    await mkdir(nginxAvailableDir, { recursive: true });
-    await mkdir(nginxEnabledDir, { recursive: true });
+    const currentDomain = isCurrentDomain(app.domain);
+    if (!currentDomain) {
+      await mkdir(nginxAvailableDir, { recursive: true });
+      await mkdir(nginxEnabledDir, { recursive: true });
+    }
 
     await writeFile(
       path.join(systemdDir, serviceName),
       buildSystemdUnit({
         appSlug: app.slug,
         appRoot,
+        localOnly: currentDomain && !isStatic,
         command: isStatic ? staticCommands.start : app.commands.start,
         runAsUser,
         port: app.port,
@@ -580,7 +602,7 @@ export async function deployNextJsApp({
 
     await stage({ phase: 'health', state: 'started', message: 'Checking application health' });
     await waitForHealthy({
-      url: healthUrl(app.port, app.healthCheckPath),
+      url: healthUrl(app.port, appHealthPath(app)),
       healthCheck,
       logs,
       attempts: healthCheckAttempts,
@@ -591,53 +613,57 @@ export async function deployNextJsApp({
     await stage({ phase: 'health', state: 'completed', message: 'Health check passed' });
 
     await stage({ phase: 'routing', state: 'started', message: 'Updating routing' });
-    const nginxAvailablePath = path.join(nginxAvailableDir, app.domain);
-    signal?.throwIfAborted();
-    await assertOwnership?.();
-    const nginxEnabledPath = path.join(nginxEnabledDir, app.domain);
-    const existingTlsCertificate = app.tlsEnabled
-      ? await hasLetsEncryptCertificate(app.domain, letsencryptLiveDir)
-      : false;
-    const tls = existingTlsCertificate
-      ? letsEncryptCertificatePaths(app.domain, letsencryptLiveDir)
-      : undefined;
-
-    await writeFile(
-      nginxAvailablePath,
-      buildNginxConfig({ domain: app.domain, port: app.port, tls }),
-      'utf8'
-    );
-    await ensureNginxEnabled(nginxAvailablePath, nginxEnabledPath);
-    await runOrThrow(commandRunner, 'nginx -t', logs, undefined, onProgress, signal);
-    await runOrThrow(commandRunner, 'nginx -s reload', logs, undefined, onProgress, signal);
-    await stage({ phase: 'routing', state: 'completed', message: 'Routing updated' });
-
-    if (app.tlsEnabled) {
-      await stage({ phase: 'tls', state: 'started', message: 'Configuring TLS' });
-      if (existingTlsCertificate) {
-        await pushLog(
-          logs,
-          `Existing TLS certificate found for ${app.domain}; skipping certbot`,
-          onProgress
-        );
-      } else {
-        await runCertbotOrThrow({
-          commandRunner,
-          command: buildCertbotCommand(app.domain),
-          logs,
-          retryAttempts: certbotRetryAttempts,
-          retryIntervalMs: certbotRetryIntervalMs,
-          onProgress,
-          signal,
-        });
-        await runOrThrow(commandRunner, 'nginx -t', logs, undefined, onProgress, signal);
-        await runOrThrow(commandRunner, 'nginx -s reload', logs, undefined, onProgress, signal);
-      }
-      await stage({ phase: 'tls', state: 'completed', message: 'TLS configured' });
+    if (currentDomain) {
+      await stage({ phase: 'routing', state: 'completed', message: 'Serving at ' + app.domain });
+      await stage({ phase: 'tls', state: 'skipped', message: 'Using ServerMon TLS settings' });
     } else {
-      await stage({ phase: 'tls', state: 'skipped', message: 'TLS is disabled' });
-    }
+      const nginxAvailablePath = path.join(nginxAvailableDir, app.domain);
+      signal?.throwIfAborted();
+      await assertOwnership?.();
+      const nginxEnabledPath = path.join(nginxEnabledDir, app.domain);
+      const existingTlsCertificate = app.tlsEnabled
+        ? await hasLetsEncryptCertificate(app.domain, letsencryptLiveDir)
+        : false;
+      const tls = existingTlsCertificate
+        ? letsEncryptCertificatePaths(app.domain, letsencryptLiveDir)
+        : undefined;
 
+      await writeFile(
+        nginxAvailablePath,
+        buildNginxConfig({ domain: app.domain, port: app.port, tls }),
+        'utf8'
+      );
+      await ensureNginxEnabled(nginxAvailablePath, nginxEnabledPath);
+      await runOrThrow(commandRunner, 'nginx -t', logs, undefined, onProgress, signal);
+      await runOrThrow(commandRunner, 'nginx -s reload', logs, undefined, onProgress, signal);
+      await stage({ phase: 'routing', state: 'completed', message: 'Routing updated' });
+
+      if (app.tlsEnabled) {
+        await stage({ phase: 'tls', state: 'started', message: 'Configuring TLS' });
+        if (existingTlsCertificate) {
+          await pushLog(
+            logs,
+            `Existing TLS certificate found for ${app.domain}; skipping certbot`,
+            onProgress
+          );
+        } else {
+          await runCertbotOrThrow({
+            commandRunner,
+            command: buildCertbotCommand(app.domain),
+            logs,
+            retryAttempts: certbotRetryAttempts,
+            retryIntervalMs: certbotRetryIntervalMs,
+            onProgress,
+            signal,
+          });
+          await runOrThrow(commandRunner, 'nginx -t', logs, undefined, onProgress, signal);
+          await runOrThrow(commandRunner, 'nginx -s reload', logs, undefined, onProgress, signal);
+        }
+        await stage({ phase: 'tls', state: 'completed', message: 'TLS configured' });
+      } else {
+        await stage({ phase: 'tls', state: 'skipped', message: 'TLS is disabled' });
+      }
+    }
     await stage({ phase: 'finalize', state: 'started', message: 'Finalizing deployment' });
     signal?.throwIfAborted();
     await assertOwnership?.();
@@ -646,6 +672,7 @@ export async function deployNextJsApp({
       JSON.stringify({
         releaseId,
         commitSha,
+        basePath: currentDomain && !isStatic ? app.domain : undefined,
         gitSubfolder: app.gitSubfolder,
         completedAt: new Date().toISOString(),
       }),

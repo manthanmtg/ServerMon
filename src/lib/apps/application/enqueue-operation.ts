@@ -58,6 +58,7 @@ interface ManagedAppQueueRecord {
   gitSubfolder?: string;
   gitBranch?: string;
   domain: string;
+  visibility?: 'public' | 'private';
   port: number;
   commands: AppCommands;
   healthCheckPath: string;
@@ -98,6 +99,7 @@ function snapshotAppConfig(app: ManagedAppQueueRecord): Record<string, unknown> 
     gitSubfolder: app.gitSubfolder,
     gitBranch: app.gitBranch,
     domain: app.domain,
+    visibility: app.visibility,
     port: app.port,
     commands: app.commands,
     healthCheckPath: app.healthCheckPath,

@@ -158,6 +158,7 @@ export interface ManagedAppDTO {
     autoUpdate: AppAutoUpdate;
   };
   domain: string;
+  visibility?: 'public' | 'private';
   port: number;
   commands: AppCommands;
   envVars: Record<string, string>;
@@ -255,6 +256,7 @@ export interface CreateManagedAppInput {
     intervalMinutes?: number;
   };
   domain: string;
+  visibility?: 'public' | 'private';
   port: number;
   commands: AppCommands;
   envVars?: Record<string, string>;

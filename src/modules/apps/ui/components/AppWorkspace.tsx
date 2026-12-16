@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/Drawer';
 import type { AppOperation, AppsAutomationHealth, ManagedAppDTO } from '../../types';
+import { isCurrentDomain } from '../../routing';
 import { formatAppBytes, getAppPublicUrl, isWorkerQueueOperation } from '../appPresentation';
 import { AppsDeploymentHistory } from './AppsDeploymentHistory';
 import { AutoUpdateStatus } from './AutoUpdateStatus';
@@ -378,8 +379,18 @@ export function AppWorkspace({
                   <dd className="mt-1 font-mono">{app.healthCheckPath}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">TLS</dt>
-                  <dd className="mt-1">{app.tlsEnabled ? 'HTTPS requested' : 'HTTP only'}</dd>
+                  <dt className="text-muted-foreground">
+                    {isCurrentDomain(app.domain) ? 'Access' : 'TLS'}
+                  </dt>
+                  <dd className="mt-1">
+                    {isCurrentDomain(app.domain)
+                      ? app.visibility === 'public'
+                        ? 'Public'
+                        : 'Private'
+                      : app.tlsEnabled
+                        ? 'HTTPS requested'
+                        : 'HTTP only'}
+                  </dd>
                 </div>
               </dl>
               <Button type="button" size="sm" variant="outline" className="mt-4" onClick={onEdit}>

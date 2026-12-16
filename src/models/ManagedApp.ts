@@ -45,6 +45,7 @@ export interface IManagedApp extends Document {
     lastError?: string;
   };
   domain: string;
+  visibility?: 'public' | 'private';
   port: number;
   commands: AppCommands;
   envVars: Map<string, string>;
@@ -165,6 +166,7 @@ const ManagedAppSchema = new Schema<IManagedApp>(
       type: AutoUpdateSchema,
       default: () => ({ enabled: false, intervalMinutes: 60 }),
     },
+    visibility: { type: String, enum: ['public', 'private'] },
     domain: { type: String, required: true, unique: true, index: true, trim: true },
     port: { type: Number, required: true, min: 1, max: 65535 },
     commands: {

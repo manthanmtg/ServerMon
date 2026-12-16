@@ -84,6 +84,66 @@ describe('deployNextJsApp', () => {
     }
   );
 
+  it('uses only the local service for a current-domain deployment', async () => {
+    const sourcePath = await createSourceRepo();
+    await writeFile(path.join(sourcePath, 'index.html'), 'hello');
+    const dirs = await createDeployDirs();
+    const commands: string[] = [];
+    const result = await deployNextJsApp({
+      ...dirs,
+      appsRoot: dirs.root,
+      app: { ...staticApp, sourcePath, domain: '/apps/deployed/docs', tlsEnabled: true },
+      commandRunner: async ({ command }) => {
+        commands.push(command);
+        return { code: 0, output: '' };
+      },
+      healthCheck: async () => ({ ok: true }),
+    });
+    expect(result.status).toBe('active');
+    expect(commands.join(' ')).not.toMatch(/certbot|nginx/);
+    expect(fs.existsSync(dirs.nginxAvailableDir)).toBe(false);
+    expect(await readFile(path.join(dirs.root, 'docs/current/static.conf'), 'utf8')).toContain(
+      'X-ServerMon-Release ' + result.releaseId
+    );
+  });
+
+  it('checks the Next.js base path before activation and probes the mounted URL', async () => {
+    const sourcePath = await createSourceRepo();
+    const dirs = await createDeployDirs();
+    const domain = '/apps/deployed/portal';
+    let basePath = '';
+    const healthCheck = vi.fn(async () => ({ ok: true }));
+    const deploy = (releaseId: string) =>
+      deployNextJsApp({
+        ...dirs,
+        appsRoot: dirs.root,
+        releaseId,
+        app: {
+          ...staticApp,
+          templateId: 'nextjs',
+          domain,
+          sourcePath,
+          commands: { install: 'install', build: 'build', start: 'start' },
+        },
+        commandRunner: async ({ command, cwd }) => {
+          if (command === 'build' && cwd) {
+            await mkdir(path.join(cwd, '.next'));
+            await writeFile(
+              path.join(cwd, '.next/routes-manifest.json'),
+              JSON.stringify({ basePath })
+            );
+          }
+          return { code: 0, output: '' };
+        },
+        healthCheck,
+      });
+    expect((await deploy('wrong')).error).toContain('basePath');
+    expect(healthCheck).not.toHaveBeenCalled();
+    basePath = domain;
+    expect((await deploy('right')).status).toBe('active');
+    expect(healthCheck).toHaveBeenCalledWith('http://127.0.0.1:3100' + domain, expect.anything());
+  });
+
   it('rejects symlinked Git subfolders and missing index files before activation', async () => {
     const repo = await createSourceRepo();
     const dirs = await createDeployDirs();

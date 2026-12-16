@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { isCurrentDomain } from '../../routing';
 import type { AppsAutomationHealth, ManagedAppDTO } from '../../types';
 import {
   formatAppBytes,
@@ -138,6 +139,11 @@ export function AppCard({
                   </button>
                 </h3>
                 <Badge variant={status.variant}>{status.label}</Badge>
+                {isCurrentDomain(app.domain) && (
+                  <Badge variant="outline">
+                    {app.visibility === 'public' ? 'Public' : 'Private'}
+                  </Badge>
+                )}
               </div>
               <a
                 href={getAppPublicUrl(app)}

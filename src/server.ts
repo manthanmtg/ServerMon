@@ -13,6 +13,8 @@ import { resetAIRunnerLogSession, writeAIRunnerLogEntry } from './lib/ai-runner/
 import { ensureAIRunnerSupervisor } from './lib/ai-runner/processes';
 import { startAIRunnerSupervisorWatchdog } from './lib/ai-runner/supervisor-watchdog';
 import { getRuntimeDiagnostics } from './lib/runtime-diagnostics';
+import { serveDeployedApp } from './lib/apps/current-domain';
+import { DEPLOYED_PREFIX } from './modules/apps/routing';
 import { handleRequestWithDiagnostics } from './lib/server-request-diagnostics';
 import { startLocalAutoUpdateScheduler } from './lib/updates/auto-update-scheduler';
 import { startNetworkSpeedtestScheduler } from './lib/network/speedtest-scheduler';
@@ -190,7 +192,7 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
         req,
         res,
         parsedUrl,
-        handle,
+        handle: parsedUrl.pathname?.startsWith(DEPLOYED_PREFIX) ? serveDeployedApp : handle,
         diagnostics,
         log,
       });

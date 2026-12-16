@@ -32,6 +32,12 @@ export default function LoginPage() {
   const [totpToken, setTotpToken] = useState('');
   const router = useRouter();
 
+  const finishLogin = () => {
+    const destination = getPostLoginDestination();
+    if (destination.startsWith('/apps/deployed/')) window.location.assign(destination);
+    else router.push(destination);
+  };
+
   // Update document title for login page
   useEffect(() => {
     document.title = `Login | ${settings.pageTitle}`;
@@ -73,7 +79,7 @@ export default function LoginPage() {
         const data = await res.json();
         throw new Error(data.error);
       }
-      router.push(getPostLoginDestination());
+      finishLogin();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Verification failed');
     } finally {
@@ -110,7 +116,7 @@ export default function LoginPage() {
         throw new Error(data.error || 'Passkey verification failed');
       }
 
-      router.push(getPostLoginDestination());
+      finishLogin();
     } catch (err: unknown) {
       logger.error('Passkey authentication failed', err);
       if (err instanceof Error && err.name !== 'NotAllowedError') {

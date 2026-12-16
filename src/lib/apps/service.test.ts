@@ -27,6 +27,29 @@ describe('apps service helpers', () => {
     port: 3011,
   };
 
+  it('reserves single-segment deployment paths, defaults to private and skips custom TLS', () => {
+    const data = CreateManagedAppSchema.parse({
+      ...staticApp,
+      domain: '/apps/deployed/guide',
+      tlsEnabled: true,
+    });
+    expect(normalizeCreateManagedAppInput(data)).toMatchObject({
+      visibility: 'private',
+      tlsEnabled: false,
+    });
+    for (const domain of [
+      '/apps/deployed/',
+      '/apps/deployed/../x',
+      '/apps/deployed/team/docs',
+      '/apps/deployed/-abc',
+    ]) {
+      expect(CreateManagedAppSchema.safeParse({ ...staticApp, domain }).success).toBe(false);
+    }
+    expect(CreateManagedAppSchema.safeParse({ ...staticApp, visibility: 'private' }).success).toBe(
+      false
+    );
+  });
+
   it('defaults static commands and normalizes the optional Git folder', () => {
     expect(getAppTemplate('static')?.requiredCommands).toEqual([]);
     const data = CreateManagedAppSchema.parse({ ...staticApp, gitSubfolder: ' docs/dist/ ' });

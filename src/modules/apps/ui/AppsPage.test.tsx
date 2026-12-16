@@ -33,6 +33,41 @@ afterEach(() => {
 });
 
 describe('AppsPage', () => {
+  it('previews the current domain and submits a custom slug with explicit public access', async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ apps: [localApp] })
+    );
+    global.fetch = fetchMock;
+    render(<AppsPage />);
+    await screen.findByText('Inventory Portal');
+    fireEvent.click(screen.getByRole('button', { name: 'New App' }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change('Template', 'static');
+    change('App name', 'Team Docs');
+    change('Source path', '/srv/docs');
+    change('Deploy to', 'current');
+    expect(screen.getByText(window.location.origin + '/apps/deployed/team-docs')).toBeVisible();
+    expect(screen.getByLabelText('Access')).toHaveValue('private');
+    expect(screen.queryByLabelText('Enable SSL')).toBeNull();
+    expect(screen.queryByLabelText('Domain')).toBeNull();
+    change('URL slug', 'guide');
+    change('Access', 'public');
+    fireEvent.click(screen.getByRole('button', { name: 'Create App' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true)
+    );
+    const payload = JSON.parse(
+      String(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body)
+    );
+    expect(payload).toMatchObject({
+      domain: '/apps/deployed/guide',
+      visibility: 'public',
+      tlsEnabled: false,
+      port: 3011,
+    });
+  });
+
   it('submits a static Git subfolder and hides commands and local-only fields', async () => {
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
       Response.json({ apps: [] })
