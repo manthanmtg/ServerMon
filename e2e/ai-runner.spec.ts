@@ -464,6 +464,48 @@ test('edits and reorders steps before saving a draft', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Multi-step draft' })).toBeVisible();
 });
 
+test('duplicates a profile into an editable create dialog and saves it separately', async ({
+  page,
+}) => {
+  const profiles = [profile];
+  await page.route('**/api/modules/ai-runner/profiles', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const created = { ...request.postDataJSON(), ...dates, _id: 'copied-profile', locked: false };
+      profiles.push(created);
+      return route.fulfill({ status: 201, json: created });
+    }
+    return route.fulfill({ json: profiles });
+  });
+  await page.goto('/ai-runner?tab=settings&settings=profiles');
+  const duplicate = page.getByRole('button', {
+    name: `Duplicate profile ${profile.name}`,
+    exact: true,
+  });
+  await duplicate.click();
+  const dialog = page.getByRole('dialog', { name: 'Create profile' });
+  await expect(dialog.getByRole('textbox', { name: /^Invocation Template/i })).toHaveValue(
+    profile.invocationTemplate
+  );
+  const name = dialog.getByRole('textbox', { name: /^Name/i });
+  await expect(name).toHaveValue('Release reviewer Copy');
+  await expect(dialog.getByRole('textbox', { name: /^Slug/i })).toHaveValue(
+    'release-reviewer-copy'
+  );
+  await name.fill('Discarded draft');
+  await dialog.getByRole('button', { name: 'Close profile modal' }).click();
+  await expect(dialog).toBeHidden();
+  expect(profiles).toHaveLength(1);
+  await duplicate.click();
+  await expect(name).toHaveValue('Release reviewer Copy');
+  await name.fill('Review on staging');
+  await dialog.getByRole('button', { name: 'Create profile' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Review on staging' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: profile.name, exact: true })).toBeVisible();
+  expect(profiles).toHaveLength(2);
+});
+
 test('opens mobile schedule tools, bulk editing, and profile test output', async ({
   page,
   isMobile,

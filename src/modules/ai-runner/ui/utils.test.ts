@@ -15,6 +15,7 @@ import {
   humanizeCron,
   summarizeRunsPerDay,
   parseScheduleBuilder,
+  profileCopyIdentity,
   mergeLogEntries,
 } from './utils';
 import type { AIRunnerLogEntry } from '../types';
@@ -32,6 +33,16 @@ function createLogEntry(
 }
 
 describe('ai-runner ui utils', () => {
+  it('keeps profile copy suffixes within both limits and skips conflicting names and slugs', () => {
+    const source = { name: 'A'.repeat(120), slug: 'a'.repeat(120) };
+    const copy = profileCopyIdentity(source, [
+      source,
+      { name: 'A'.repeat(115) + ' Copy', slug: 'other' },
+      { name: 'Another', slug: 'a'.repeat(113) + '-copy-2' },
+    ]);
+    expect(copy).toEqual({ name: 'A'.repeat(113) + ' Copy 3', slug: 'a'.repeat(113) + '-copy-3' });
+  });
+
   describe('emptyScheduleForm', () => {
     it('prefers explicit values over defaults', () => {
       expect(emptyScheduleForm('profile-1', '/tmp/work')).toMatchObject({

@@ -769,6 +769,61 @@ describe('AIRunnerPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('prefills a separate create form and posts only the editable profile settings', async () => {
+    const original = mockProfiles[0];
+    const settings = {
+      agentType: 'custom' as const,
+      invocationTemplate: 'review "$PROMPT"',
+      shell: '/bin/zsh',
+      defaultTimeout: 15,
+      maxTimeout: 90,
+      requiresTTY: true,
+      enabled: false,
+      runAsUser: 'reviewer',
+      runAsUserAuthMode: 'passwordless-sudo' as const,
+      icon: 'zap',
+      env: { MODE: 'review' },
+    };
+    mockProfiles[0] = { ...original, ...settings, locked: true, lockedAt: original.createdAt };
+    mockProfiles.push({ ...original, _id: 'other', name: 'Other', slug: 'codex-copy' });
+    try {
+      await act(async () => {
+        render(<AIRunnerPage />);
+      });
+      fireEvent.click(screen.getByRole('tab', { name: /Settings/i }));
+      const duplicate = screen.getByRole('button', { name: 'Duplicate profile Codex' });
+      const writes = () =>
+        vi
+          .mocked(global.fetch)
+          .mock.calls.filter(
+            ([url, init]) =>
+              String(url).includes('/ai-runner/profiles') &&
+              ['POST', 'PUT'].includes(init?.method ?? '')
+          );
+      fireEvent.click(duplicate);
+      const dialog = within(screen.getByRole('dialog', { name: 'Create profile' }));
+      expect(dialog.getByDisplayValue('codex-copy-2')).toBeVisible();
+      expect(dialog.getByDisplayValue(settings.invocationTemplate)).toBeVisible();
+      fireEvent.change(dialog.getByDisplayValue('Codex Copy 2'), { target: { value: 'Reviewer' } });
+      expect(writes()).toHaveLength(0);
+      await act(async () => {
+        fireEvent.click(dialog.getByRole('button', { name: 'Create profile' }));
+      });
+      expect(writes()).toHaveLength(1);
+      const [url, request] = writes()[0];
+      expect(url).toBe('/api/modules/ai-runner/profiles');
+      expect(request?.method).toBe('POST');
+      expect(JSON.parse(String(request?.body))).toEqual({
+        ...settings,
+        name: 'Reviewer',
+        slug: 'codex-copy-2',
+      });
+      expect(screen.getByRole('heading', { name: 'Codex' })).toBeVisible();
+    } finally {
+      mockProfiles.splice(0, mockProfiles.length, original);
+    }
+  });
+
   it('switches from Git Worktree to Temporary Copy and preserves the blocking choice', async () => {
     mockWorkspaces.push({
       _id: 'ws',

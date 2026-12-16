@@ -1,7 +1,12 @@
 import { formatBytes, relativeTime, slugify } from '@/lib/utils';
 import cronstrue from 'cronstrue';
 import type { DragEvent } from 'react';
-import type { AIRunnerLogEntry, AIRunnerRunDTO, AIRunnerScheduleDTO } from '../types';
+import type {
+  AIRunnerLogEntry,
+  AIRunnerProfileDTO,
+  AIRunnerRunDTO,
+  AIRunnerScheduleDTO,
+} from '../types';
 import { ICON_PRESETS } from './constants';
 import type { PromptFormState, ScheduleBuilderMode, ScheduleFormState } from './types';
 
@@ -27,6 +32,26 @@ export function acceptAttachmentDrag(event: DragEvent<HTMLElement>): void {
 export function getDroppedAttachmentFiles(event: DragEvent<HTMLElement>): FileList {
   acceptAttachmentDrag(event);
   return event.dataTransfer.files;
+}
+
+type ProfileIdentity = Pick<AIRunnerProfileDTO, 'name' | 'slug'>;
+
+export function profileCopyIdentity(
+  profile: ProfileIdentity,
+  profiles: ProfileIdentity[]
+): ProfileIdentity {
+  const names = new Set(profiles.map(({ name }) => name));
+  const slugs = new Set(profiles.map(({ slug }) => slug));
+  const base = slugify(profile.slug) || 'profile';
+  // Reserve space for the suffix even when the original is at the API limit.
+  const limit = 120;
+  for (let index = 1; ; index++) {
+    const suffix = index === 1 ? ' Copy' : ` Copy ${index}`;
+    const slugSuffix = index === 1 ? '-copy' : `-copy-${index}`;
+    const name = profile.name.slice(0, limit - suffix.length).trimEnd() + suffix;
+    const slug = base.slice(0, limit - slugSuffix.length).replace(/-$/, '') + slugSuffix;
+    if (!names.has(name) && !slugs.has(slug)) return { name, slug };
+  }
 }
 
 export function emptyPromptForm(): PromptFormState {

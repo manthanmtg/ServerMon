@@ -103,6 +103,7 @@ import {
   getScheduleStatusVariant,
   humanizeCron,
   mergeLogEntries,
+  profileCopyIdentity,
   slugifyValue,
   summarizeRunsPerDay,
 } from './utils';
@@ -1301,11 +1302,12 @@ export default function AIRunnerPage() {
     );
   }, [profiles, schedules]);
 
-  const selectProfileForEdit = (profile: AIRunnerProfileDTO) => {
-    setEditingProfileId(profile._id);
+  const openProfileForm = (profile: AIRunnerProfileDTO, mode: 'edit' | 'duplicate') => {
+    const { name, slug } = mode === 'duplicate' ? profileCopyIdentity(profile, profiles) : profile;
+    setEditingProfileId(mode === 'edit' ? profile._id : null);
     setProfileForm({
-      name: profile.name,
-      slug: profile.slug,
+      name,
+      slug,
       agentType: profile.agentType,
       invocationTemplate: profile.invocationTemplate,
       defaultTimeout: profile.defaultTimeout,
@@ -1314,7 +1316,7 @@ export default function AIRunnerPage() {
       requiresTTY: profile.requiresTTY,
       runAsUser: profile.runAsUser ?? '',
       runAsUserAuthMode: profile.runAsUserAuthMode ?? 'passwordless-sudo',
-      env: profile.env,
+      env: { ...profile.env },
       enabled: profile.enabled,
       icon: profile.icon ?? '',
     });
@@ -4156,7 +4158,7 @@ export default function AIRunnerPage() {
                                 {profile.invocationTemplate}
                               </pre>
                             </details>
-                            <div className="flex flex-wrap gap-1.5 [&>button]:min-h-11 lg:[&>button]:min-h-8 xl:justify-end">
+                            <div className="flex flex-wrap gap-1.5 [&>button]:min-h-11 lg:[&>button]:min-h-8 xl:max-w-md xl:justify-end 2xl:max-w-none">
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -4216,9 +4218,19 @@ export default function AIRunnerPage() {
                                 size="sm"
                                 variant="outline"
                                 className="order-first lg:order-none"
-                                onClick={() => selectProfileForEdit(profile)}
+                                onClick={() => openProfileForm(profile, 'edit')}
                               >
                                 Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="order-first lg:order-none"
+                                aria-label={`Duplicate profile ${profile.name}`}
+                                onClick={() => openProfileForm(profile, 'duplicate')}
+                              >
+                                <Copy className="size-4" aria-hidden="true" />
+                                Duplicate
                               </Button>
                               <Button
                                 size="sm"
