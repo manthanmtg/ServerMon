@@ -341,7 +341,7 @@ describe('AIRunnerPage', () => {
 
     await waitFor(() => expect(screen.getByText('AI Agent Runner')).toBeInTheDocument());
 
-    expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Flow name')).toBeInTheDocument();
     expect(screen.queryByText('AutoFlow Builder')).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^AutoFlow Runs$/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^Run$/i })).not.toBeInTheDocument();
@@ -383,10 +383,10 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Flow name')).toBeInTheDocument());
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
+      fireEvent.change(screen.getByLabelText('Flow name'), {
         target: { value: 'One shot' },
       });
       fireEvent.change(screen.getByLabelText(/^Prompt$/i), {
@@ -395,7 +395,7 @@ describe('AIRunnerPage', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Start AutoFlow/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Run now/i }));
     });
 
     await waitFor(() =>
@@ -422,24 +422,17 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Flow name')).toBeInTheDocument());
 
-    await act(async () => {
-      fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
-        target: { value: 'Saved prompt flow' },
-      });
-      fireEvent.change(screen.getByLabelText('Load saved prompt into AutoFlow step'), {
-        target: { value: 'prompt-1' },
-      });
+    fireEvent.click(screen.getByRole('button', { name: 'Saved prompt' }));
+    fireEvent.change(screen.getByLabelText('Select saved prompt'), {
+      target: { value: 'prompt-1' },
     });
-
-    expect(screen.getByLabelText('Step Name')).toHaveValue('Fix tests');
-    expect(screen.getByLabelText(/^Prompt$/i)).toHaveValue(
-      'Audit failing tests and patch the root cause.'
-    );
+    expect(screen.queryByLabelText(/^Prompt$/i)).toBeNull();
+    expect(screen.queryByDisplayValue(mockPrompts[0].content)).toBeNull();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Start AutoFlow/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Run now/i }));
     });
 
     await waitFor(() => {
@@ -452,9 +445,60 @@ describe('AIRunnerPage', () => {
       expect(body.items[0]).toMatchObject({
         name: 'Fix tests',
         promptId: 'prompt-1',
-        promptContent: 'Audit failing tests and patch the root cause.',
       });
+      expect(body.items[0]).not.toHaveProperty('promptContent');
     });
+  });
+
+  it('keeps drafts per mode, validates variables and includes the final step on keyboard submit', async () => {
+    mockPromptTemplates.push({
+      ...mockPrompts[0],
+      _id: 'report',
+      name: 'Report',
+      content: '<YOUR_PROMPT> on <DATE> and <DATE>',
+    });
+    try {
+      await act(async () => {
+        render(<AIRunnerPage />);
+      });
+      const prompt = screen.getByLabelText('Prompt');
+      fireEvent.change(prompt, { target: { value: 'First' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
+      const mode = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+      mode('Prompt template');
+      fireEvent.change(screen.getByLabelText('Select template'), { target: { value: 'report' } });
+      fireEvent.change(screen.getByLabelText('<YOUR_PROMPT>'), {
+        target: { value: '$& <DATE>\nline' },
+      });
+      expect(screen.getByRole('button', { name: 'Run 2 steps' })).toBeDisabled();
+      mode('Custom prompt');
+      expect(screen.getByLabelText('Prompt')).toHaveValue('');
+      mode('Prompt template');
+      const date = screen.getByLabelText('<DATE>');
+      fireEvent.change(date, { target: { value: 'today' } });
+      await act(async () => {
+        fireEvent.keyDown(date, { ctrlKey: true, key: 'Enter' });
+      });
+      const call = vi
+        .mocked(global.fetch)
+        .mock.calls.find(
+          ([url, init]) => String(url).endsWith('/autoflows') && init?.method === 'POST'
+        );
+      expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+        name: 'First + 1 more',
+        startImmediately: true,
+        items: [
+          { promptContent: 'First' },
+          {
+            name: 'Report',
+            promptContent: '$& <DATE>\nline on today and today',
+            template: { id: 'report', variables: { DATE: 'today' } },
+          },
+        ],
+      });
+    } finally {
+      mockPromptTemplates.length = 0;
+    }
   });
 
   it('expands sequential AutoFlow loop times into named step runs', async () => {
@@ -464,13 +508,13 @@ describe('AIRunnerPage', () => {
       render(<AIRunnerPage />);
     });
 
-    await waitFor(() => expect(screen.getByLabelText('AutoFlow Name')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Flow name')).toBeInTheDocument());
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('AutoFlow Name'), {
+      fireEvent.change(screen.getByLabelText('Flow name'), {
         target: { value: 'Looped flow' },
       });
-      fireEvent.change(screen.getByLabelText('Step Name'), {
+      fireEvent.change(screen.getByLabelText('Step name'), {
         target: { value: 'Patch tests' },
       });
       fireEvent.change(screen.getByLabelText(/^Prompt$/i), {
@@ -482,7 +526,7 @@ describe('AIRunnerPage', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Start AutoFlow/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Run 3 steps/i }));
     });
 
     await waitFor(() => {

@@ -265,6 +265,19 @@ describe('AIRunnerSupervisor', () => {
     });
   });
 
+  it('dispatches AutoFlow step attachments with the resolved content', async () => {
+    const attachments = [{ name: 'x', size: 2, path: '/tmp/x', contentType: 'text/plain' }];
+    const item = { status: 'pending', promptContent: 'Review', promptType: 'inline', attachments };
+    (AIRunnerAutoflow.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      sort: vi.fn().mockResolvedValue([{ mode: 'sequential', items: [item], save: vi.fn() }]),
+    });
+    await supervisor['advanceAutoflows']();
+    expect(enqueueRunRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'Review', attachments }),
+      expect.anything()
+    );
+  });
+
   describe('enqueueDueSchedules', () => {
     it('enqueues due schedules', async () => {
       const mockSchedule = {

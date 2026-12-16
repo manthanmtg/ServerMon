@@ -1,10 +1,12 @@
 /** @vitest-environment node */
+import AIRunnerAutoflow from '@/models/AIRunnerAutoflow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_MAX_CONCURRENT_RUNS,
   MAX_CONCURRENT_RUNS_CAP,
   getMaxConcurrentRuns,
   mapRun,
+  mapAutoflow,
   stringifyId,
   toIso,
   mapProfile,
@@ -443,4 +445,36 @@ describe('ai-runner shared utilities', () => {
       expect(result).toContain('servermon');
     });
   });
+});
+
+it('round-trips AutoFlow snapshots through the database model and response mapping', async () => {
+  const template = {
+    id: 'tpl',
+    name: 'Daily',
+    content: 'Review <TASK>',
+    variables: { TASK: 'tests' },
+  };
+  const item = {
+    name: 'Review',
+    promptContent: 'Review tests',
+    agentProfileId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    workingDirectory: '/tmp',
+    timeout: 30,
+  };
+  const doc = new AIRunnerAutoflow({
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    name: 'Review',
+    items: [
+      { ...item, template },
+      item,
+      { ...item, template: { ...template, content: 'Review tests', variables: {} } },
+    ],
+  });
+  await doc.validate();
+  const stored = AIRunnerAutoflow.hydrate(doc.toObject());
+  const items = mapAutoflow(stored).items;
+  expect(items[0].template).toEqual(template);
+  expect(items[1].template).toBeUndefined();
+  expect(items[2].template?.variables).toEqual({});
 });

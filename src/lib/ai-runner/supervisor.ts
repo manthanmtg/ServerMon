@@ -221,7 +221,8 @@ export class AIRunnerSupervisor {
             {
               promptId: item.promptId ? stringifyId(item.promptId) : undefined,
               content: item.promptId ? undefined : item.promptContent,
-              type: item.promptType,
+              type: item.promptId ? undefined : item.promptType,
+              attachments: item.attachments,
               agentProfileId: stringifyId(item.agentProfileId),
               workspaceId: item.workspaceId ? stringifyId(item.workspaceId) : undefined,
               workingDirectory: item.workingDirectory,

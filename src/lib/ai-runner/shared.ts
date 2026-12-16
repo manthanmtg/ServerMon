@@ -297,6 +297,14 @@ export function mapAutoflow(
       name: String(item.name),
       promptId: item.promptId ? stringifyId(item.promptId) : undefined,
       promptContent: item.promptContent ? String(item.promptContent) : undefined,
+      template: item.template
+        ? {
+            id: item.template.id,
+            name: item.template.name,
+            content: item.template.content,
+            variables: item.template.variables ?? {},
+          }
+        : undefined,
       promptType: item.promptType as AIRunnerAutoflowDTO['items'][number]['promptType'],
       attachments: normalizeAttachmentRefs(item.attachments),
       agentProfileId: stringifyId(item.agentProfileId),

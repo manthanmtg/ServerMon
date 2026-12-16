@@ -200,7 +200,15 @@ test.beforeEach(async ({ context, page, baseURL }) => {
       profiles: [profile],
       workspaces: [workspaceRecord],
       prompts: [prompt],
-      'prompt-templates': [],
+      'prompt-templates': [
+        {
+          ...dates,
+          _id: 'report',
+          name: 'Daily report',
+          content: 'Summarize <YOUR_PROMPT> for <DATE> and archive under <DATE>',
+          tags: [],
+        },
+      ],
       directories: { directories: [workspace.path] },
       autoflows: flows,
       schedules,
@@ -330,14 +338,15 @@ test('builds an AutoFlow from a saved prompt and inspects a completed step in pl
   const preview = page.getByRole('dialog', { name: 'Release checklist' });
   await expect(preview.getByText('Report every failed check', { exact: false })).toBeVisible();
   await preview.getByRole('button', { name: 'Use in AutoFlow' }).click();
-  await expect(page.getByLabel('Prompt', { exact: true })).toHaveValue(prompt.content);
-  await expect(page.getByLabel('Prompt', { exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Start AutoFlow' })).toBeInViewport();
+  await expect(page.getByLabel('Select saved prompt')).toHaveValue(prompt._id);
+  await expect(page.getByLabel('Prompt', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Run now' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
   await page.getByLabel('Flow name').fill('Mobile release review');
   const request = page.waitForRequest(
     (value) => value.url().endsWith('/autoflows') && value.method() === 'POST'
   );
-  await page.getByRole('button', { name: 'Start AutoFlow' }).click();
+  await page.getByRole('button', { name: 'Run now' }).click();
   expect((await request).postDataJSON()).toMatchObject({
     name: 'Mobile release review',
     startImmediately: true,
@@ -401,23 +410,45 @@ test('keeps the new system log session when a late tail response carries the old
   await expect(page.getByText('Worker event 44', { exact: true })).toHaveCount(0);
 });
 
-test('edits and reorders mobile steps before saving a draft', async ({ page, isMobile }) => {
-  test.skip(!isMobile);
+test('saves a template and restores the individual variables when editing the draft', async ({
+  page,
+}) => {
   await page.goto('/ai-runner');
+  await expect(page.getByLabel('Flow name')).toBeHidden();
+  await expect(page.getByLabel('Prompt', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run now' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Prompt template' }).click();
+  await page.getByLabel('Select template').selectOption('report');
+  await page.getByLabel('<YOUR_PROMPT>').fill('release notes');
+  await expect(page.getByRole('button', { name: 'Run now' })).toBeDisabled();
+  await page.getByLabel('<DATE>').fill('today');
+  await page.getByText('Preview resolved prompt').click();
+  await expect(
+    page.getByText('Summarize release notes for today and archive under today')
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  );
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('heading', { name: 'Daily report' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await expect(page.getByLabel('<YOUR_PROMPT>')).toHaveValue('release notes');
+  await expect(page.getByLabel('<DATE>')).toHaveValue('today');
+});
+
+test('edits and reorders steps before saving a draft', async ({ page }) => {
+  await page.goto('/ai-runner');
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
   await page.getByLabel('Flow name').fill('Multi-step draft');
   await page.getByLabel('Prompt', { exact: true }).fill('First mobile step');
-  await page.getByRole('button', { name: 'Add Step', exact: true }).click();
   await page.getByRole('button', { name: 'Add step', exact: true }).click();
-  const stepEditor = page.getByRole('dialog', { name: 'Add step', exact: true });
-  await stepEditor.getByLabel('Prompt', { exact: true }).fill('Second mobile step');
-  await stepEditor.getByRole('button', { name: 'Add step', exact: true }).click();
-  await expect(stepEditor).toBeHidden();
+  await page.getByLabel('Prompt', { exact: true }).fill('Second mobile step');
   await page.getByRole('button', { name: 'Move step 2 up' }).click();
-  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
-  const edit = page.getByRole('dialog', { name: 'Edit step 1' });
-  await expect(edit.getByLabel('Prompt', { exact: true })).toHaveValue('Second mobile step');
-  await edit.getByLabel('Prompt', { exact: true }).fill('Revised second mobile step');
-  await edit.getByRole('button', { name: 'Save step' }).click();
+  await page.getByRole('button', { name: 'Duplicate step 1' }).click();
+  await page.getByRole('button', { name: 'Remove step 2' }).click();
+  await page.getByRole('button', { name: 'Edit step 1' }).click();
+  await expect(page.getByLabel('Prompt', { exact: true })).toHaveValue('Second mobile step');
+  await page.getByLabel('Prompt', { exact: true }).fill('Revised second mobile step');
   const request = page.waitForRequest(
     (value) => value.url().endsWith('/autoflows') && value.method() === 'POST'
   );

@@ -1,11 +1,16 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
-import type { AIRunnerAutoflowStatus, AIRunnerAutoflowItemStatus } from '@/modules/ai-runner/types';
+import type {
+  AutoflowTemplate,
+  AIRunnerAutoflowStatus,
+  AIRunnerAutoflowItemStatus,
+} from '@/modules/ai-runner/types';
 
 interface IAIRunnerAutoflowItem {
   _id?: mongoose.Types.ObjectId;
   name: string;
   promptId?: mongoose.Types.ObjectId;
   promptContent?: string;
+  template?: AutoflowTemplate;
   promptType: 'inline' | 'file-reference';
   attachments?: {
     name: string;
@@ -43,6 +48,18 @@ const AIRunnerAutoflowItemSchema = new Schema<IAIRunnerAutoflowItem>(
     name: { type: String, required: true, trim: true, maxlength: 160 },
     promptId: { type: Schema.Types.ObjectId, ref: 'AIRunnerPrompt' },
     promptContent: { type: String, maxlength: 100_000 },
+    template: {
+      type: new Schema<AutoflowTemplate>(
+        {
+          id: { type: String, required: true },
+          name: { type: String, required: true, maxlength: 160 },
+          content: { type: String, required: true, maxlength: 100_000 },
+          variables: { type: Schema.Types.Mixed, default: () => ({}) },
+        },
+        { _id: false, minimize: false, id: false }
+      ),
+      default: undefined,
+    },
     promptType: {
       type: String,
       required: true,

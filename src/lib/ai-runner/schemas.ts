@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_PROMPT_LENGTH, resolveTemplate } from '@/modules/ai-runner/promptTemplate';
 import {
   MAX_PROMPT_ATTACHMENT_BYTES,
   MAX_PROMPT_ATTACHMENTS,
@@ -216,7 +217,17 @@ const autoflowItemCreateSchema = z
   .object({
     name: z.string().trim().min(1).max(160),
     promptId: z.string().trim().min(1).optional(),
-    promptContent: z.string().max(100_000).optional(),
+    promptContent: z.string().max(MAX_PROMPT_LENGTH).optional(),
+    template: promptTemplateCreateSchema
+      .pick({ name: true, content: true })
+      .extend({
+        id: z.string().min(1).max(160),
+        variables: z.record(
+          z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+          z.string().max(MAX_PROMPT_LENGTH)
+        ),
+      })
+      .optional(),
     promptType: promptTypeSchema.default('inline'),
     attachments: z.array(promptAttachmentRefSchema).max(MAX_PROMPT_ATTACHMENTS).default([]),
     agentProfileId: z.string().trim().min(1),
@@ -229,6 +240,23 @@ const autoflowItemCreateSchema = z
       .max(24 * 60),
   })
   .superRefine((value, ctx) => {
+    if (value.template) {
+      const { fields, missing, text } = resolveTemplate(value.template);
+      if (
+        value.promptId ||
+        value.promptType !== 'inline' ||
+        !text?.trim() ||
+        missing.length ||
+        fields.length !== Object.keys(value.template.variables).length ||
+        text !== value.promptContent
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['template'],
+          message: 'Template fields must match the submitted prompt',
+        });
+      }
+    }
     if (!value.promptId && !value.promptContent) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

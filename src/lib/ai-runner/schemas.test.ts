@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
 import {
+  autoflowCreateSchema,
   exportBundleQuerySchema,
   importBundleSchema,
   profileCreateSchema,
@@ -376,4 +377,28 @@ describe('ai-runner schemas', () => {
       expect(result.success).toBe(true);
     });
   });
+});
+
+it('preserves matching template snapshots and rejects inconsistent or incomplete ones', () => {
+  const template = {
+    id: 't',
+    name: 'Example',
+    content: 'Run <TASK>',
+    variables: { TASK: 'tests' },
+  };
+  const item = {
+    name: 'Test',
+    agentProfileId: 'p',
+    workingDirectory: '/tmp',
+    timeout: 30,
+    promptContent: 'Run tests',
+    template,
+  };
+  const parse = (changes: object) =>
+    autoflowCreateSchema.safeParse({ name: 'test', items: [{ ...item, ...changes }] });
+  expect(parse({}).data?.items[0]).toMatchObject({ template });
+  expect(parse({ promptId: 'other' }).success).toBe(false);
+  expect(parse({ promptContent: 'stale' }).success).toBe(false);
+  expect(parse({ template: { ...template, variables: {} } }).success).toBe(false);
+  expect(parse({ template: undefined }).success).toBe(true);
 });

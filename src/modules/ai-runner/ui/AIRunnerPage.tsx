@@ -64,6 +64,13 @@ import { MultiScheduleEditorModal } from './components/MultiScheduleEditorModal'
 import { PromptModal } from './components/PromptModal';
 import { PromptLibrary } from './components/PromptLibrary';
 import { CompactStat, LabelWithHint, ProfileIconPreview } from './components/AIRunnerShared';
+import {
+  newStep,
+  restoreStep,
+  preferredTarget,
+  rememberTarget,
+  type ComposerStep,
+} from './autoflow';
 import { AutoFlowView } from './components/AutoFlowView';
 import { AutoFlowRunsView } from './components/AutoFlowRunsView';
 import { HistoryView } from './components/HistoryView';
@@ -83,8 +90,6 @@ import { useRealtimeNow } from './useRealtimeNow';
 import { useRunnerNavigation } from './useRunnerNavigation';
 import { useRunnerMobile } from './useRunnerMobile';
 import {
-  acceptAttachmentDrag,
-  applyPromptTemplate,
   emptyPromptForm,
   emptyScheduleForm,
   deriveRunnerInventoryCounts,
@@ -94,7 +99,6 @@ import {
   formatRelative,
   formatRunsPerDayLabel,
   formatScheduleDate,
-  getDroppedAttachmentFiles,
   getScheduleModeLabel,
   getScheduleStatusVariant,
   humanizeCron,
@@ -148,8 +152,7 @@ const DEFAULT_PORTABLE_RESOURCES = PORTABLE_RESOURCE_OPTIONS.map((item) => item.
 const MAX_PROMPT_ATTACHMENTS = 8;
 const MAX_PROMPT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES = 10 * 1024 * 1024;
-const MAX_AUTOFLOW_ITEMS = 100;
-const MAX_AUTOFLOW_ITEM_NAME_LENGTH = 160;
+
 const DEFAULT_HISTORY_RETENTION_DAYS = 90;
 const DEFAULT_MONGO_RETENTION_DAYS = 30;
 const DEFAULT_ARTIFACT_RETENTION_DAYS = 90;
@@ -500,24 +503,12 @@ export default function AIRunnerPage() {
   const [bundlePending, setBundlePending] = useState(false);
   const [scheduleForm, setScheduleForm] = useState<ScheduleFormState>(emptyScheduleForm());
   const [autoflowName, setAutoflowName] = useState('');
-  const [editingAutoflowStep, setEditingAutoflowStep] = useState<number | null>(null);
+  const [editingAutoflowStep, setEditingAutoflowStep] = useState(0);
   const [autoflowMode, setAutoflowMode] = useState<'sequential' | 'parallel'>('sequential');
   const autoflowModeOverridden = useRef(false);
   const [autoflowContinueOnFailure, setAutoflowContinueOnFailure] = useState(false);
-  const [autoflowItems, setAutoflowItems] = useState<AutoflowItemDraft[]>([]);
-  const [autoflowDraftLoopCount, setAutoflowDraftLoopCount] = useState(1);
+  const [autoflowItems, setAutoflowItems] = useState<ComposerStep[]>(() => [newStep()]);
   const [editingAutoflowId, setEditingAutoflowId] = useState<string | null>(null);
-  const [autoflowShouldStart, setAutoflowShouldStart] = useState(true);
-  const [autoflowDraft, setAutoflowDraft] = useState<AutoflowItemDraft>({
-    name: '',
-    promptContent: '',
-    promptType: 'inline',
-    attachments: [],
-    agentProfileId: '',
-    workspaceId: undefined,
-    workingDirectory: '',
-    timeout: 30,
-  });
   const selectedRunPromptDoc =
     prompts.find((prompt) => prompt._id === selectedRun?.promptId) ?? null;
   const selectedRunSchedule =
@@ -645,6 +636,7 @@ export default function AIRunnerPage() {
 
       if (controller.signal.aborted) return;
 
+      const preferred = preferredTarget();
       if (profilesRes.ok) {
         const profilePayload: AIRunnerProfileDTO[] = await profilesRes.json();
         setProfiles(profilePayload);
@@ -661,15 +653,17 @@ export default function AIRunnerPage() {
                   timeout: profilePayload[0].defaultTimeout,
                 }
           );
-          setAutoflowDraft((current) =>
-            current.agentProfileId
-              ? current
-              : {
-                  ...current,
-                  agentProfileId: profilePayload[0]._id,
-                  timeout: profilePayload[0].defaultTimeout,
-                }
-          );
+          const profile =
+            profilePayload.find((p) => p.enabled && p._id === preferred.profile) ??
+            profilePayload.find((p) => p.enabled);
+          if (profile)
+            setAutoflowItems((steps) =>
+              steps.map((step) =>
+                step.agentProfileId
+                  ? step
+                  : { ...step, agentProfileId: profile._id, timeout: profile.defaultTimeout }
+              )
+            );
         }
       }
 
@@ -691,11 +685,16 @@ export default function AIRunnerPage() {
             workspaceId: current.workspaceId || firstWorkspace._id,
             workingDirectory: current.workingDirectory || firstWorkspace.path,
           }));
-          setAutoflowDraft((current) => ({
-            ...current,
-            workspaceId: current.workspaceId || firstWorkspace._id,
-            workingDirectory: current.workingDirectory || firstWorkspace.path,
-          }));
+          const workspace =
+            workspacePayload.find((w) => w.enabled && w._id === preferred.workspace) ??
+            firstWorkspace;
+          setAutoflowItems((steps) =>
+            steps.map((step) =>
+              step.workingDirectory || step.workspaceId
+                ? step
+                : { ...step, workspaceId: workspace._id, workingDirectory: workspace.path }
+            )
+          );
         }
       }
 
@@ -711,10 +710,13 @@ export default function AIRunnerPage() {
           ...current,
           workingDirectory: current.workingDirectory || payload.directories?.[0] || '',
         }));
-        setAutoflowDraft((current) => ({
-          ...current,
-          workingDirectory: current.workingDirectory || payload.directories?.[0] || '',
-        }));
+        setAutoflowItems((steps) =>
+          steps.map((step) =>
+            step.workingDirectory
+              ? step
+              : { ...step, workingDirectory: payload.directories?.[0] ?? '' }
+          )
+        );
       }
 
       if (diagnosticsRes.ok) {
@@ -889,12 +891,6 @@ export default function AIRunnerPage() {
       schedulesAbortRef.current?.abort();
     };
   }, [loadMetadata]);
-
-  useEffect(() => {
-    if (autoflowMode === 'parallel' && autoflowDraftLoopCount !== 1) {
-      setAutoflowDraftLoopCount(1);
-    }
-  }, [autoflowDraftLoopCount, autoflowMode]);
 
   // Debounced refetch of runs when the history search input changes. We
   // deliberately don't re-run metadata loads here — typing in the search
@@ -1304,10 +1300,6 @@ export default function AIRunnerPage() {
       })
     );
   }, [profiles, schedules]);
-
-  const hasAutoflowDraftPrompt = Boolean(
-    autoflowDraft.promptId || autoflowDraft.promptContent?.trim()
-  );
 
   const selectProfileForEdit = (profile: AIRunnerProfileDTO) => {
     setEditingProfileId(profile._id);
@@ -1986,7 +1978,8 @@ export default function AIRunnerPage() {
   const uploadAutoflowAttachments = async (fileList: FileList | null) => {
     const files = Array.from(fileList ?? []);
     if (files.length === 0) return;
-    const currentAttachments = autoflowDraft.attachments ?? [];
+    const target = autoflowItems[editingAutoflowStep];
+    const currentAttachments = target.attachments ?? [];
     const validationError = validateAttachmentFiles(
       files,
       currentAttachments.reduce((sum, attachment) => sum + attachment.size, 0),
@@ -2007,10 +2000,11 @@ export default function AIRunnerPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Unable to upload attachments');
       const attachments = (payload.attachments ?? []) as AIRunnerPromptAttachmentRefDTO[];
-      setAutoflowDraft((current) => ({
-        ...current,
-        attachments: [...(current.attachments ?? []), ...attachments],
-      }));
+      setAutoflowItems((steps) =>
+        steps.map((step) =>
+          step === target ? { ...step, attachments: [...currentAttachments, ...attachments] } : step
+        )
+      );
     } catch (error) {
       toast({
         title: 'Attachment upload failed',
@@ -2018,13 +2012,6 @@ export default function AIRunnerPage() {
         variant: 'destructive',
       });
     }
-  };
-
-  const removeAutoflowAttachment = (index: number) => {
-    setAutoflowDraft((current) => ({
-      ...current,
-      attachments: (current.attachments ?? []).filter((_, itemIndex) => itemIndex !== index),
-    }));
   };
 
   const submitPromptTemplate = async () => {
@@ -2231,28 +2218,15 @@ export default function AIRunnerPage() {
     }
   };
 
-  const clearAutoflowDraft = useCallback(() => {
-    setEditingAutoflowStep(null);
-    setAutoflowDraft((current) => ({
-      ...current,
-      promptId: undefined,
-      name: '',
-      promptContent: '',
-      attachments: [],
-    }));
-    setAutoflowDraftLoopCount(1);
-  }, []);
-
   const clearAutoflowEdit = useCallback(() => {
     autoflowModeOverridden.current = false;
     setAutoflowMode(runnerSettings?.autoflowMode ?? 'sequential');
     setEditingAutoflowId(null);
     setAutoflowName('');
-    setAutoflowShouldStart(true);
     setAutoflowContinueOnFailure(false);
-    setAutoflowItems([]);
-    clearAutoflowDraft();
-  }, [clearAutoflowDraft, runnerSettings?.autoflowMode]);
+    setEditingAutoflowStep(0);
+    setAutoflowItems((steps) => [newStep(steps[0])]);
+  }, [runnerSettings?.autoflowMode]);
 
   const openPromptInAutoflow = useCallback(
     (promptId: string) => {
@@ -2260,15 +2234,7 @@ export default function AIRunnerPage() {
       if (!prompt) return;
       clearAutoflowEdit();
       setSelectedPromptId(promptId);
-      setAutoflowDraft((current) => ({
-        ...current,
-        name: prompt.name,
-        promptId,
-        promptContent: prompt.content,
-        promptType: prompt.type,
-        attachments: [],
-      }));
-      setAutoflowDraftLoopCount(1);
+      setAutoflowItems((steps) => [{ ...steps[0], source: 'saved', promptId }]);
       setActiveTab('autoflows');
     },
     [promptMap, clearAutoflowEdit, setActiveTab]
@@ -2635,102 +2601,15 @@ export default function AIRunnerPage() {
     }
   };
 
-  const buildAutoflowDraftItem = (): AutoflowItemDraft | null => {
-    const savedPromptName = autoflowDraft.promptId
-      ? promptMap[autoflowDraft.promptId]?.name
-      : undefined;
-    const name =
-      autoflowDraft.name.trim() ||
-      savedPromptName ||
-      autoflowDraft.promptContent?.split('\n')[0]?.trim().slice(0, 64) ||
-      `Step ${autoflowItems.length + 1}`;
-    if (!autoflowDraft.promptId && !autoflowDraft.promptContent?.trim()) {
-      toast({
-        title: 'Prompt required',
-        description: 'Add prompt content before adding this AutoFlow step.',
-        variant: 'warning',
-      });
-      return null;
-    }
-    if (!autoflowDraft.agentProfileId) {
-      toast({
-        title: 'Profile required',
-        description: 'Choose an agent profile before adding this AutoFlow step.',
-        variant: 'warning',
-      });
-      return null;
-    }
-    if (!autoflowDraft.workingDirectory.trim()) {
-      toast({
-        title: 'Workspace required',
-        description: 'Choose a workspace or enter a workspace path before adding this step.',
-        variant: 'warning',
-      });
-      return null;
-    }
-    return { ...autoflowDraft, name };
-  };
-
-  const getEffectiveAutoflowLoopCount = () => {
-    if (autoflowMode !== 'sequential') return 1;
-    return Math.min(Math.max(Math.floor(autoflowDraftLoopCount), 1), MAX_AUTOFLOW_ITEMS);
-  };
-
-  const expandAutoflowDraftItemForLoop = (item: AutoflowItemDraft) => {
-    const loopCount = getEffectiveAutoflowLoopCount();
-    if (loopCount === 1) return [item];
-
-    return Array.from({ length: loopCount }, (_, index) => {
-      const suffix = ` - Loop ${index + 1}`;
-      const baseName = item.name.slice(0, MAX_AUTOFLOW_ITEM_NAME_LENGTH - suffix.length);
-      return {
-        ...item,
-        name: `${baseName}${suffix}`,
-      };
-    });
-  };
-
-  const buildAutoflowDraftItems = (): AutoflowItemDraft[] | null => {
-    const item = buildAutoflowDraftItem();
-    return item ? expandAutoflowDraftItemForLoop(item) : null;
-  };
-
-  const addAutoflowItem = (replaceStepIndex: number | null = null) => {
-    const items = buildAutoflowDraftItems();
-    if (!items) return false;
-    const nextItemCount = autoflowItems.length + items.length - (replaceStepIndex === null ? 0 : 1);
-    if (nextItemCount > MAX_AUTOFLOW_ITEMS) {
-      toast({
-        title: 'Too many AutoFlow steps',
-        description: `AutoFlows support up to ${MAX_AUTOFLOW_ITEMS} steps.`,
-        variant: 'warning',
-      });
-      return false;
-    }
-    setAutoflowItems((current) => {
-      if (replaceStepIndex === null) {
-        return [...current, ...items];
-      }
-      if (replaceStepIndex < 0 || replaceStepIndex >= current.length) return current;
-      const next = [...current];
-      next.splice(replaceStepIndex, 1, ...items);
-      return next;
-    });
-    clearAutoflowDraft();
-    return true;
-  };
-
-  const submitAutoflow = async (startImmediately = autoflowShouldStart) => {
+  const submitAutoflow = async (startImmediately: boolean, items: AutoflowItemDraft[]) => {
     try {
       const isEditingFlow = Boolean(editingAutoflowId);
+      const suffix = items.length > 1 ? ` + ${items.length - 1} more` : '';
       const payload = {
-        name: autoflowName.trim() || 'Untitled AutoFlow',
+        name: autoflowName.trim() || items[0].name.slice(0, 160 - suffix.length) + suffix,
         mode: autoflowMode,
-        continueOnFailure: autoflowContinueOnFailure,
+        continueOnFailure: items.length > 1 && autoflowContinueOnFailure,
       };
-      const draftItems = autoflowItems.length === 0 ? buildAutoflowDraftItems() : null;
-      const items = autoflowItems.length > 0 ? autoflowItems : draftItems ? draftItems : [];
-      if (items.length === 0) return;
 
       if (editingAutoflowId) {
         const response = await fetch(`/api/modules/ai-runner/autoflows/${editingAutoflowId}`, {
@@ -2762,6 +2641,7 @@ export default function AIRunnerPage() {
         }
       }
 
+      if (startImmediately) rememberTarget(items[0]);
       clearAutoflowEdit();
       toast({
         title: isEditingFlow
@@ -2813,21 +2693,8 @@ export default function AIRunnerPage() {
     autoflowModeOverridden.current = true;
     setAutoflowMode(autoflow.mode);
     setAutoflowContinueOnFailure(autoflow.continueOnFailure);
-    setAutoflowItems(
-      autoflow.items.map((item) => ({
-        name: item.name,
-        promptId: item.promptId,
-        promptContent: item.promptContent ?? '',
-        promptType: item.promptType,
-        attachments: item.attachments ?? [],
-        agentProfileId: item.agentProfileId,
-        workspaceId: item.workspaceId,
-        workingDirectory: item.workingDirectory,
-        timeout: item.timeout,
-      }))
-    );
-    clearAutoflowDraft();
-    setAutoflowShouldStart(false);
+    setAutoflowItems(autoflow.items.length ? autoflow.items.map(restoreStep) : [newStep()]);
+    setEditingAutoflowStep(0);
     setActiveTab('autoflows');
   };
 
@@ -3664,43 +3531,33 @@ export default function AIRunnerPage() {
 
           {activeTab === 'autoflows' && (
             <AutoFlowView
-              editingStepIndex={editingAutoflowStep}
-              setEditingStepIndex={setEditingAutoflowStep}
-              autoflowName={autoflowName}
-              setAutoflowName={setAutoflowName}
-              autoflowMode={autoflowMode}
-              setAutoflowMode={(mode) => {
+              active={editingAutoflowStep}
+              setActive={setEditingAutoflowStep}
+              flowName={autoflowName}
+              setFlowName={setAutoflowName}
+              mode={autoflowMode}
+              setMode={(mode) => {
                 autoflowModeOverridden.current = true;
                 setAutoflowMode(mode);
               }}
-              autoflowDraft={autoflowDraft}
-              setAutoflowDraft={setAutoflowDraft}
               profiles={profiles}
-              profileMap={profileMap}
               workspaces={workspaces}
-              workspaceMap={workspaceMap}
               prompts={prompts}
-              promptTemplates={promptTemplates}
-              autoflowDraftLoopCount={autoflowDraftLoopCount}
-              setAutoflowDraftLoopCount={setAutoflowDraftLoopCount}
-              autoflowContinueOnFailure={autoflowContinueOnFailure}
-              setAutoflowContinueOnFailure={setAutoflowContinueOnFailure}
-              autoflowItems={autoflowItems}
-              setAutoflowItems={setAutoflowItems}
-              uploadAutoflowAttachments={uploadAutoflowAttachments}
-              removeAutoflowAttachment={removeAutoflowAttachment}
-              addAutoflowItem={addAutoflowItem}
-              submitAutoflow={submitAutoflow}
-              isActionPending={isActionPending}
-              runExclusiveAction={runExclusiveAction}
-              hasAutoflowDraftPrompt={hasAutoflowDraftPrompt}
-              editingAutoflowId={editingAutoflowId}
-              autoflowShouldStart={autoflowShouldStart}
-              setAutoflowShouldStart={setAutoflowShouldStart}
-              clearAutoflowEdit={clearAutoflowEdit}
-              applyPromptTemplate={applyPromptTemplate}
-              acceptAttachmentDrag={acceptAttachmentDrag}
-              getDroppedAttachmentFiles={getDroppedAttachmentFiles}
+              templates={promptTemplates}
+              continueOnFailure={autoflowContinueOnFailure}
+              setContinueOnFailure={setAutoflowContinueOnFailure}
+              steps={autoflowItems}
+              setSteps={setAutoflowItems}
+              upload={(files) =>
+                runExclusiveAction('autoflow:upload', () => uploadAutoflowAttachments(files))
+              }
+              submit={(start, items) =>
+                runExclusiveAction('autoflow:submit', () => submitAutoflow(start, items))
+              }
+              uploading={isActionPending('autoflow:upload')}
+              pending={isActionPending('autoflow:submit')}
+              editing={Boolean(editingAutoflowId)}
+              cancel={clearAutoflowEdit}
             />
           )}
 
@@ -4106,8 +3963,8 @@ export default function AIRunnerPage() {
                               Prompt Templates
                             </CardTitle>
                             <CardDescription className="mt-1">
-                              Wrappers loaded into prompt editors with {PROMPT_TEMPLATE_PLACEHOLDER}
-                              .
+                              AutoFlow creates a field for each variable, such as{' '}
+                              {PROMPT_TEMPLATE_PLACEHOLDER} or {'<DATE>'}.
                             </CardDescription>
                           </div>
                           <Button size="sm" onClick={openCreatePromptTemplateModal}>
@@ -5147,6 +5004,10 @@ export default function AIRunnerPage() {
                     />
                     <label className="space-y-1.5">
                       <span className="block text-sm font-medium">Template Content</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Use uppercase placeholders like {'<YOUR_PROMPT>'} and {'<DATE>'}. Repeated
+                        names share a single AutoFlow field.
+                      </span>
                       <textarea
                         value={promptTemplateForm.content}
                         onChange={(event) =>

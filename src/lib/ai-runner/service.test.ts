@@ -90,6 +90,46 @@ describe('AIRunnerService', () => {
     service = new AIRunnerService({ autoStartSupervisor: false });
   });
 
+  it('preserves the saved template and resolved prompt through draft start and cancellation', async () => {
+    const { default: Model } = await vi.importActual<typeof import('@/models/AIRunnerAutoflow')>(
+      '@/models/AIRunnerAutoflow'
+    );
+    const template = {
+      id: 'tpl',
+      name: 'Daily',
+      content: 'Review <TASK>',
+      variables: { TASK: 'tests' },
+    };
+    const item = {
+      name: 'Review',
+      promptContent: 'Review tests',
+      template,
+      agentProfileId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      workingDirectory: '/tmp',
+      timeout: 30,
+    };
+    const doc = new Model({
+      name: 'Review',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      items: [item],
+    });
+    vi.spyOn(doc, 'save').mockImplementation(async () => {
+      await doc.validate();
+      return doc;
+    });
+    (AIRunnerAutoflow.findById as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(doc);
+    (AIRunnerRun.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    });
+    const id = doc._id.toString();
+    const started = await service.startAutoflow(id);
+    expect(started?.items[0]).toMatchObject({ ...item, status: 'pending' });
+    const canceled = await service.cancelAutoflow(id);
+    expect(canceled?.items[0]).toMatchObject({ ...item, status: 'canceled' });
+  });
+
   describe('Profiles', () => {
     it('lists profiles sorted by status and update time', async () => {
       const mockDocs = [

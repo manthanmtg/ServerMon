@@ -298,7 +298,15 @@ export interface AIRunnerDirectoriesResponse {
   directories: string[];
 }
 
+export interface AutoflowTemplate {
+  id: string;
+  name: string;
+  content: string;
+  variables: Record<string, string>;
+}
+
 export interface AIRunnerAutoflowItemDTO {
+  template?: AutoflowTemplate;
   _id?: string;
   name: string;
   promptId?: string;

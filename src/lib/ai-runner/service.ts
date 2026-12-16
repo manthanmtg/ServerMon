@@ -11,6 +11,7 @@ import AIRunnerRun from '@/models/AIRunnerRun';
 import AIRunnerSchedule from '@/models/AIRunnerSchedule';
 import AIRunnerWorkspace from '@/models/AIRunnerWorkspace';
 import type {
+  AutoflowTemplate,
   AIRunnerAutoflowDTO,
   AIRunnerDirectoriesResponse,
   AIRunnerExecuteRequest,
@@ -69,6 +70,7 @@ type AIRunnerAutoflowInputItem = {
   name: string;
   promptId?: string;
   promptContent?: string;
+  template?: AutoflowTemplate;
   promptType: 'inline' | 'file-reference';
   attachments?: AIRunnerExecuteRequest['attachments'];
   agentProfileId: string;
