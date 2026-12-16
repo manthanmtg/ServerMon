@@ -43,7 +43,7 @@ PREBUILT="false"
 SERVERMON_INSTALL_MODE="${SERVERMON_INSTALL_MODE:-source}"
 SERVERMON_VERSION_TARGET="${SERVERMON_VERSION_TARGET:-latest}"
 SERVERMON_RELEASE_BASE_URL="${SERVERMON_RELEASE_BASE_URL:-}"
-SERVERMON_SOURCE_REF="${SERVERMON_SOURCE_REF:-main}"
+EXISTING_SOURCE_REF=""
 
 # Fleet Hub Defaults
 HUB_MODE="false"
@@ -280,6 +280,7 @@ if [ "$USE_EXISTING" = "true" ]; then
         exit 1
     fi
     log_info "Loading existing configuration from ${CONFIG_DIR}/env"
+    EXISTING_SOURCE_REF=$(grep "^SERVERMON_SOURCE_REF=" "${CONFIG_DIR}/env" | cut -d'=' -f2- | head -1 | xargs || true)
     EXISTING_PORT=$(grep "^PORT=" "${CONFIG_DIR}/env" 2>/dev/null | cut -d'=' -f2- | head -1)
     EXISTING_MONGO=$(grep "^MONGO_URI=" "${CONFIG_DIR}/env" 2>/dev/null | cut -d'=' -f2- | head -1)
     if [[ "$EXISTING_MONGO" == *"MONGO_URI="* ]]; then
@@ -337,6 +338,8 @@ if [ "$USE_EXISTING" = "true" ]; then
     log "Loaded existing values (port=${APP_PORT}, mongo=${MONGO_URI}, domain=${DOMAIN:-none})"
 fi
 
+SERVERMON_SOURCE_REF="${SERVERMON_SOURCE_REF:-${EXISTING_SOURCE_REF:-main}}"
+
 # ── Interactive Configuration ────────────────────────────
 if [ "$UNATTENDED" != "true" ]; then
     echo ""
@@ -346,7 +349,8 @@ if [ "$UNATTENDED" != "true" ]; then
     if [ "$EXISTING_INSTALL" = "true" ]; then
         # Load existing config as defaults
         if [ -f "${CONFIG_DIR}/env" ]; then
-            EXISTING_PORT=$(grep "^PORT=" "${CONFIG_DIR}/env" 2>/dev/null | cut -d'=' -f2- | head -1)
+            EXISTING_SOURCE_REF=$(grep "^SERVERMON_SOURCE_REF=" "${CONFIG_DIR}/env" | cut -d'=' -f2- | head -1 | xargs || true)
+    EXISTING_PORT=$(grep "^PORT=" "${CONFIG_DIR}/env" 2>/dev/null | cut -d'=' -f2- | head -1)
             EXISTING_MONGO=$(grep "^MONGO_URI=" "${CONFIG_DIR}/env" 2>/dev/null | cut -d'=' -f2- | head -1)
             # Cleanup if previously corrupted by sed bug
             if [[ "$EXISTING_MONGO" == *"MONGO_URI="* ]]; then
@@ -614,6 +618,11 @@ if [ "$PREBUILT" = "true" ]; then
         rm -rf "${NEW_RELEASE_DIR}/.git" "${NEW_RELEASE_DIR}/.pnpm-store"
     }
 else
+    # Keep the revision with the release so a failed build cannot advance the running version.
+    SOURCE_COMMIT=""
+    if [ -e "${SOURCE_DIR}/.git" ]; then
+        SOURCE_COMMIT=$(git -C "$SOURCE_DIR" rev-parse --verify HEAD) || log_warn "Unable to identify source commit"
+    fi
     # Copy source excluding git, node_modules, .pnpm-store, .next, env files
     log_info "Syncing source files to ${NEW_RELEASE_DIR}..."
     rsync -a --exclude='.git' --exclude='node_modules' --exclude='.pnpm-store' \
@@ -679,6 +688,9 @@ else
         exit 1;
     }
     unset SERVERMON_BUILDING
+    if [ -n "$SOURCE_COMMIT" ]; then
+        printf '%s\n' "$SOURCE_COMMIT" > .next/servermon-source-commit
+    fi
     log "Application built successfully"
 fi
 

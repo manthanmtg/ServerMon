@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
@@ -83,13 +83,14 @@ export type AutoUpdateDecision =
     };
 
 export type RepoUpdateCheck =
-  | { status: 'changed'; localRef: string; upstreamRef: string }
-  | { status: 'unchanged'; localRef: string; upstreamRef: string }
+  | { status: 'changed'; localRef: string; upstreamRef: string; subject: string }
+  | { status: 'unchanged'; localRef: string; upstreamRef: string; subject: string }
   | { status: 'failed'; message: string };
 
 interface RepoUpdateCheckOptions {
   remote?: string;
   branch?: string;
+  installedRef?: string;
 }
 
 interface ServerMonInstallMetadata {
@@ -262,6 +263,25 @@ export function shouldLaunchAutoUpdate(
   return { shouldLaunch: true, kind: 'catch-up', scheduledDate: local.date };
 }
 
+async function readInstalledCommit(): Promise<string | undefined> {
+  try {
+    const commit = (
+      await readFile(join(process.cwd(), '.next', 'servermon-source-commit'), 'utf8')
+    ).trim();
+    if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) return commit;
+    log.warn('Invalid installed source commit, falling back to checkout HEAD');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log.warn('Cannot read installed source commit, falling back to checkout HEAD', error);
+    }
+  }
+  return undefined;
+}
+
+function describeCommit(check: Exclude<RepoUpdateCheck, { status: 'failed' }>): string {
+  return `${check.upstreamRef.slice(0, 12)} ${check.subject || '(no subject)'}`;
+}
+
 export async function checkRepoForUpdates(
   repoDir: string,
   options: RepoUpdateCheckOptions = {}
@@ -272,18 +292,28 @@ export async function checkRepoForUpdates(
     const fetchArgs = ['-C', repoDir, 'fetch', '--quiet'];
     if (branch) fetchArgs.push(remote, branch);
     await execFileAsync('git', fetchArgs, { timeout: 30000 });
-    const local = await execFileAsync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], {
-      timeout: 10000,
-    });
+    const localRef =
+      options.installedRef ??
+      (
+        await execFileAsync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], { timeout: 10000 })
+      ).stdout.trim();
     const upstreamRevision = branch ? 'FETCH_HEAD' : '@{u}';
-    const upstream = await execFileAsync('git', ['-C', repoDir, 'rev-parse', upstreamRevision], {
-      timeout: 10000,
-    });
-    const localRef = String(local.stdout).trim();
-    const upstreamRef = String(upstream.stdout).trim();
-    return localRef === upstreamRef
-      ? { status: 'unchanged', localRef, upstreamRef }
-      : { status: 'changed', localRef, upstreamRef };
+    const upstream = await execFileAsync(
+      'git',
+      ['-C', repoDir, 'log', '-1', '--format=%H %s', upstreamRevision],
+      {
+        timeout: 10000,
+      }
+    );
+    const [upstreamRef, ...title] = upstream.stdout.trim().split(' ');
+    if (!upstreamRef) throw new Error('Missing upstream commit');
+    const subject = title.join(' ').replace(/\s+/g, ' ').slice(0, 300);
+    return {
+      status: localRef === upstreamRef ? 'unchanged' : 'changed',
+      localRef,
+      upstreamRef,
+      subject,
+    };
   } catch (error) {
     return {
       status: 'failed',
@@ -352,12 +382,13 @@ async function runServerMonAutoUpdate(
   const servermonRepo = metadata.repoDir || '/opt/servermon/repo';
   const servermonCheck =
     metadata.installMode === 'release'
-      ? ({ status: 'changed', localRef: 'release', upstreamRef: 'latest' } as const)
+      ? null
       : await checkRepoForUpdates(servermonRepo, {
           remote: DEFAULT_SOURCE_REMOTE,
           branch: metadata.sourceRef,
+          installedRef: await readInstalledCommit(),
         });
-  if (servermonCheck.status === 'failed') {
+  if (servermonCheck?.status === 'failed') {
     await saveAutoUpdateSettings(
       {
         lastRunStatus: 'failed',
@@ -373,10 +404,12 @@ async function runServerMonAutoUpdate(
     };
   }
 
-  const servermonNeedsUpdate = servermonCheck.status === 'changed';
-  if (!servermonNeedsUpdate) {
+  const latest = servermonCheck
+    ? `. Latest upstream ${DEFAULT_SOURCE_REMOTE}/${metadata.sourceRef} ${describeCommit(servermonCheck)}`
+    : '';
+  if (servermonCheck?.status === 'unchanged') {
     const run = await systemUpdateService.recordSkippedUpdateRun(
-      'ServerMon app auto-update skipped: no upstream changes detected',
+      `ServerMon app auto-update skipped: no upstream changes detected${latest}`,
       'servermon',
       'scheduled'
     );
@@ -385,7 +418,7 @@ async function runServerMonAutoUpdate(
         lastSkippedDate: decision.scheduledDate,
         lastRunStatus: 'skipped',
         lastRunAt: now.toISOString(),
-        lastRunMessage: 'No upstream changes detected',
+        lastRunMessage: `No upstream changes detected${latest}`,
       },
       target
     );
@@ -432,7 +465,7 @@ async function runServerMonAutoUpdate(
       lastScheduledDateLaunched: decision.scheduledDate,
       lastRunStatus: 'running',
       lastRunAt: now.toISOString(),
-      lastRunMessage: 'ServerMon app auto-update launched',
+      lastRunMessage: `ServerMon app auto-update launched${latest}`,
     },
     target
   );
@@ -493,8 +526,9 @@ async function runAgentAutoUpdate(
     }
 
     if (agentCheck.status !== 'changed') {
+      const latest = `. Latest upstream ${describeCommit(agentCheck)}`;
       const run = await systemUpdateService.recordSkippedUpdateRun(
-        'Agent auto-update skipped: no upstream changes detected',
+        `Agent auto-update skipped: no upstream changes detected${latest}`,
         'agent',
         'scheduled'
       );
@@ -503,7 +537,7 @@ async function runAgentAutoUpdate(
           lastSkippedDate: decision.scheduledDate,
           lastRunStatus: 'skipped',
           lastRunAt: now.toISOString(),
-          lastRunMessage: 'No upstream changes detected',
+          lastRunMessage: `No upstream changes detected${latest}`,
         },
         target
       );

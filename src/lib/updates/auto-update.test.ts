@@ -197,7 +197,7 @@ describe('local auto-update service', () => {
       const argList = args;
       if (argList.includes('fetch')) return cb(null, { stdout: '', stderr: '' });
       if (argList.includes('HEAD')) return cb(null, { stdout: 'local\n', stderr: '' });
-      if (argList.includes('@{u}')) return cb(null, { stdout: 'remote\n', stderr: '' });
+      if (argList.includes('@{u}')) return cb(null, { stdout: 'remote New feature\n', stderr: '' });
       return cb(new Error('unexpected'), { stdout: '', stderr: '' });
     });
 
@@ -205,6 +205,7 @@ describe('local auto-update service', () => {
       status: 'changed',
       localRef: 'local',
       upstreamRef: 'remote',
+      subject: 'New feature',
     });
     expect(JSON.stringify(mockedExecFile.mock.calls)).not.toContain('reset');
     expect(JSON.stringify(mockedExecFile.mock.calls)).not.toContain('pull');
@@ -213,7 +214,10 @@ describe('local auto-update service', () => {
       const argList = args;
       if (argList.includes('fetch')) return cb(null, { stdout: '', stderr: '' });
       if (argList.includes('HEAD') || argList.includes('FETCH_HEAD') || argList.includes('@{u}')) {
-        return cb(null, { stdout: 'same\n', stderr: '' });
+        return cb(null, {
+          stdout: argList.includes('HEAD') ? 'same\n' : 'same Fix checks\n',
+          stderr: '',
+        });
       }
       return cb(new Error('unexpected'), { stdout: '', stderr: '' });
     });
@@ -241,7 +245,8 @@ describe('local auto-update service', () => {
         return cb(null, { stdout: '', stderr: '' });
       }
       if (argList.includes('HEAD')) return cb(null, { stdout: 'local\n', stderr: '' });
-      if (argList.includes('FETCH_HEAD')) return cb(null, { stdout: 'remote\n', stderr: '' });
+      if (argList.includes('FETCH_HEAD'))
+        return cb(null, { stdout: 'remote New feature\n', stderr: '' });
       if (argList.includes('@{u}')) return cb(null, { stdout: 'local\n', stderr: '' });
       return cb(new Error(`unexpected ${argList.join(' ')}`), { stdout: '', stderr: '' });
     });
@@ -252,6 +257,7 @@ describe('local auto-update service', () => {
       status: 'changed',
       localRef: 'local',
       upstreamRef: 'remote',
+      subject: 'New feature',
     });
     expect(JSON.stringify(mockedExecFile.mock.calls)).not.toContain('@{u}');
   });
@@ -273,7 +279,10 @@ describe('local auto-update service', () => {
       const argList = args;
       if (argList.includes('fetch')) return cb(null, { stdout: '', stderr: '' });
       if (argList.includes('HEAD') || argList.includes('FETCH_HEAD') || argList.includes('@{u}')) {
-        return cb(null, { stdout: 'same\n', stderr: '' });
+        return cb(null, {
+          stdout: argList.includes('HEAD') ? 'same\n' : 'same Fix checks\n',
+          stderr: '',
+        });
       }
       return cb(new Error('unexpected'), { stdout: '', stderr: '' });
     });
@@ -282,7 +291,7 @@ describe('local auto-update service', () => {
 
     expect(result).toMatchObject({ launched: false, reason: 'no-updates' });
     expect(mockRecordSkippedUpdateRun).toHaveBeenCalledWith(
-      'ServerMon app auto-update skipped: no upstream changes detected',
+      'ServerMon app auto-update skipped: no upstream changes detected. Latest upstream origin/main same Fix checks',
       'servermon',
       'scheduled'
     );
@@ -309,7 +318,7 @@ describe('local auto-update service', () => {
       if (argList.includes('fetch')) return cb(null, { stdout: '', stderr: '' });
       if (argList.includes('HEAD')) return cb(null, { stdout: 'local\n', stderr: '' });
       if (argList.includes('FETCH_HEAD') || argList.includes('@{u}')) {
-        return cb(null, { stdout: 'remote\n', stderr: '' });
+        return cb(null, { stdout: 'remote New feature\n', stderr: '' });
       }
       return cb(new Error('unexpected'), { stdout: '', stderr: '' });
     });
@@ -341,7 +350,8 @@ describe('local auto-update service', () => {
         return cb(null, { stdout: '', stderr: '' });
       }
       if (argList.includes('HEAD')) return cb(null, { stdout: 'local\n', stderr: '' });
-      if (argList.includes('FETCH_HEAD')) return cb(null, { stdout: 'remote\n', stderr: '' });
+      if (argList.includes('FETCH_HEAD'))
+        return cb(null, { stdout: 'remote New feature\n', stderr: '' });
       return cb(new Error(`unexpected ${argList.join(' ')}`), { stdout: '', stderr: '' });
     });
 
@@ -388,7 +398,10 @@ describe('local auto-update service', () => {
       const argList = args;
       if (argList.includes('fetch')) return cb(null, { stdout: '', stderr: '' });
       if (argList.includes('HEAD') || argList.includes('@{u}')) {
-        return cb(null, { stdout: 'same\n', stderr: '' });
+        return cb(null, {
+          stdout: argList.includes('HEAD') ? 'same\n' : 'same Fix checks\n',
+          stderr: '',
+        });
       }
       return cb(new Error(`unexpected ${String(cmd)}`), { stdout: '', stderr: '' });
     });

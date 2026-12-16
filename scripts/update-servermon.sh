@@ -267,6 +267,8 @@ if ! git pull --rebase "$GIT_REMOTE" "$GIT_BRANCH" 2>&1 | tee -a "$LOG_FILE"; th
   exit 1
 fi
 
+log_info "Latest upstream $GIT_REMOTE/$GIT_BRANCH: $(git log -1 --format='%h %s' FETCH_HEAD)"
+
 # ── Run installer in upgrade mode ──────────────────────────────
 
 log_info "Running ServerMon installer with --use-existing-values."
