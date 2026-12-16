@@ -18,6 +18,37 @@ afterEach(async () => {
 });
 
 describe('apps service helpers', () => {
+  const staticApp = {
+    name: 'Docs',
+    templateId: 'static',
+    sourceType: 'git',
+    gitUrl: 'https://github.com/acme/docs.git',
+    domain: 'docs.example.com',
+    port: 3011,
+  };
+
+  it('defaults static commands and normalizes the optional Git folder', () => {
+    expect(getAppTemplate('static')?.requiredCommands).toEqual([]);
+    const data = CreateManagedAppSchema.parse({ ...staticApp, gitSubfolder: ' docs/dist/ ' });
+    expect(normalizeCreateManagedAppInput(data)).toMatchObject({
+      gitSubfolder: 'docs/dist',
+      commands: { start: expect.stringContaining('nginx') },
+    });
+    expect(
+      CreateManagedAppSchema.parse({ ...staticApp, gitSubfolder: '' }).gitSubfolder
+    ).toBeUndefined();
+    expect(CreateManagedAppSchema.safeParse({ ...staticApp, templateId: 'nextjs' }).success).toBe(
+      false
+    );
+  });
+
+  it.each(['../other', '/etc', 'docs/../app', 'docs/.git', 'a\\b', 'C:/docs'])(
+    'rejects unsafe Git subfolder %s',
+    (gitSubfolder) => {
+      expect(CreateManagedAppSchema.safeParse({ ...staticApp, gitSubfolder }).success).toBe(false);
+    }
+  );
+
   it('normalizes create input into a nextjs managed app config', () => {
     const parsed = CreateManagedAppSchema.parse({
       name: 'LifeOS',

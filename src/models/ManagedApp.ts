@@ -19,6 +19,7 @@ export interface IManagedApp extends Document {
   sourceType: AppSourceType;
   sourcePath?: string;
   gitUrl?: string;
+  gitSubfolder?: string;
   gitBranch?: string;
   gitCurrentSha?: string;
   gitDeployedSha?: string;
@@ -150,9 +151,10 @@ const ManagedAppSchema = new Schema<IManagedApp>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, index: true, trim: true },
-    templateId: { type: String, enum: ['nextjs'], required: true, default: 'nextjs' },
+    templateId: { type: String, enum: ['nextjs', 'static'], required: true, default: 'nextjs' },
     sourceType: { type: String, enum: ['local', 'git'], required: true, default: 'local' },
     sourcePath: { type: String, trim: true },
+    gitSubfolder: { type: String, trim: true },
     gitUrl: { type: String, trim: true },
     gitBranch: { type: String, trim: true },
     gitCurrentSha: { type: String, trim: true },

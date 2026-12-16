@@ -20,7 +20,15 @@ function normalized(value: string | undefined): string {
 
 function hasSearchMatch(app: ManagedAppDTO, query: string): boolean {
   if (!query) return true;
-  return [app.name, app.domain, app.slug, app.git?.url, app.git?.branch, app.sourcePath]
+  return [
+    app.name,
+    app.domain,
+    app.slug,
+    app.git?.url,
+    app.git?.branch,
+    app.git?.subfolder,
+    app.sourcePath,
+  ]
     .map(normalized)
     .some((value) => value.includes(query));
 }

@@ -33,6 +33,39 @@ afterEach(() => {
 });
 
 describe('AppsPage', () => {
+  it('submits a static Git subfolder and hides commands and local-only fields', async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ apps: [] })
+    );
+    global.fetch = fetchMock;
+    render(<AppsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New App' }));
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change('Template', 'static');
+    expect(screen.getByLabelText('Source path')).toBeVisible();
+    expect(screen.queryByLabelText('Install command')).toBeNull();
+    expect(screen.queryByLabelText('Git subfolder (optional)')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Git repository'));
+    change('App name', 'Docs');
+    change('Domain', 'docs.example.com');
+    change('Git HTTPS URL', 'https://github.com/acme/docs.git');
+    change('Git subfolder (optional)', 'site/dist');
+    fireEvent.click(screen.getByRole('button', { name: 'Create App' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true)
+    );
+    const body = JSON.parse(
+      String(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body)
+    );
+    expect(body).toMatchObject({
+      templateId: 'static',
+      sourceType: 'git',
+      gitSubfolder: 'site/dist',
+    });
+    expect(body.commands).toBeUndefined();
+  });
+
   it('derives app summary counts and logical active operations without mutation', () => {
     expect(deriveAppsPageSummary([localApp])).toMatchObject({ total: 1, running: 1 });
     expect(

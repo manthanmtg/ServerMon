@@ -4,7 +4,7 @@ export const appsModule: Module = {
   id: 'apps',
   name: 'Apps',
   version: '0.1.0',
-  description: 'Deploy and operate local Next.js applications from managed release copies.',
+  description: 'Deploy and operate Next.js and static web apps from managed release copies.',
 
   widgets: [
     {

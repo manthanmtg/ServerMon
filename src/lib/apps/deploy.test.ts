@@ -35,6 +35,72 @@ afterEach(async () => {
 });
 
 describe('deployNextJsApp', () => {
+  const staticApp = {
+    name: 'Docs',
+    slug: 'docs',
+    templateId: 'static' as const,
+    domain: 'docs.example.com',
+    port: 3100,
+    commands: { install: 'unexpected', build: 'unexpected', start: 'unexpected' },
+  };
+
+  it.each(['git', 'local'] as const)(
+    'publishes prebuilt %s files without install or build',
+    async (sourceType) => {
+      const repo = await createSourceRepo();
+      const folder = path.join(repo, 'site/dist');
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, 'index.html'), 'hello');
+      await writeFile(path.join(folder, '.env.staging'), 'private');
+      await symlink(path.join(repo, 'package.json'), path.join(folder, 'link'));
+      const dirs = await createDeployDirs();
+      const stages: string[] = [];
+      const result = await deployNextJsApp({
+        ...dirs,
+        appsRoot: dirs.root,
+        app: {
+          ...staticApp,
+          sourceType,
+          sourcePath: sourceType === 'git' ? repo : folder,
+          gitSubfolder: sourceType === 'git' ? 'site/dist' : undefined,
+        },
+        commandRunner: async () => ({ code: 0, output: '' }),
+        healthCheck: async () => ({ ok: true }),
+        reportStage: async ({ phase, state }) => {
+          if (state === 'skipped') stages.push(phase);
+        },
+      });
+      expect(result.status).toBe('active');
+      expect(stages).toEqual(['install', 'build', 'tls']);
+      expect(result.logs.join(' ')).not.toContain('unexpected');
+      const release = path.join(dirs.root, 'docs/current');
+      expect(fs.readdirSync(path.join(release, 'source'))).toEqual(['index.html']);
+      expect(await readFile(path.join(release, 'static.conf'), 'utf8')).toContain(
+        'listen 127.0.0.1:3100'
+      );
+      expect(
+        await readFile(path.join(dirs.systemdDir, 'servermon-app-docs.service'), 'utf8')
+      ).toContain('exec nginx');
+    }
+  );
+
+  it('rejects symlinked Git subfolders and missing index files before activation', async () => {
+    const repo = await createSourceRepo();
+    const dirs = await createDeployDirs();
+    await symlink(dirs.root, path.join(repo, 'outside'));
+    const commandRunner = vi.fn();
+    for (const gitSubfolder of ['outside', undefined]) {
+      const result = await deployNextJsApp({
+        ...dirs,
+        appsRoot: dirs.root,
+        commandRunner,
+        app: { ...staticApp, sourcePath: repo, sourceType: 'git', gitSubfolder },
+      });
+      expect(result.error).toContain(gitSubfolder ? 'symbolic links' : 'index.html');
+    }
+    expect(commandRunner).not.toHaveBeenCalled();
+  });
+
   it('resolves an instantly-exiting command even when onSpawn completes after the exit', async () => {
     // Regression: attaching the close/error listeners only after awaiting
     // onSpawn lost the close event of fast commands, hanging the operation.

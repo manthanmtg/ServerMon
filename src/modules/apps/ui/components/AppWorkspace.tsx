@@ -364,7 +364,9 @@ export function AppWorkspace({
                 <div>
                   <dt className="text-muted-foreground">Source</dt>
                   <dd className="mt-1 break-all">
-                    {app.sourceType === 'git' ? app.git?.url : app.sourcePath}
+                    {app.sourceType === 'git'
+                      ? [app.git?.url, app.git?.subfolder].filter(Boolean).join(' · ')
+                      : app.sourcePath}
                   </dd>
                 </div>
                 <div>

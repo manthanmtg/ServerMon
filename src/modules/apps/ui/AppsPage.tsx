@@ -63,6 +63,7 @@ interface FormState {
   name: string;
   sourcePath: string;
   gitUrl: string;
+  gitSubfolder: string;
   gitBranch: string;
   autoUpdateEnabled: boolean;
   autoUpdateInterval: string;
@@ -232,6 +233,7 @@ const initialForm: FormState = {
   name: '',
   sourcePath: '',
   gitUrl: '',
+  gitSubfolder: '',
   gitBranch: 'main',
   autoUpdateEnabled: false,
   autoUpdateInterval: '60',
@@ -250,6 +252,12 @@ const templates: Array<{ id: AppTemplateId; label: string; description: string }
     id: 'nextjs',
     label: 'Next.js App',
     description: 'Pure Next.js app deployed with managed releases, systemd, and Nginx.',
+  },
+  {
+    id: 'static',
+    label: 'Static WebApp',
+    description:
+      'Nginx serves the selected folder without a build step. Choose a folder with index.html and only public files.',
   },
 ];
 
@@ -285,6 +293,7 @@ function formToPayload(form: FormState) {
     sourceType: form.sourceType,
     name: form.name,
     sourcePath: form.sourceType === 'local' ? form.sourcePath : undefined,
+    gitSubfolder: form.sourceType === 'git' ? form.gitSubfolder.trim() || undefined : undefined,
     gitUrl: form.sourceType === 'git' ? form.gitUrl : undefined,
     gitBranch: form.sourceType === 'git' ? form.gitBranch || 'main' : undefined,
     autoUpdate:
@@ -296,14 +305,17 @@ function formToPayload(form: FormState) {
         : undefined,
     domain: form.domain,
     port: Number(form.port),
-    commands: {
-      install: form.install,
-      build: form.build,
-      start: form.start,
-    },
+    commands:
+      form.templateId === 'static'
+        ? undefined
+        : {
+            install: form.install,
+            build: form.build,
+            start: form.start,
+          },
     healthCheckPath: form.healthCheckPath || '/',
     tlsEnabled: form.tlsEnabled,
-    envVars: buildEnvVars(form.envVars),
+    envVars: form.templateId === 'static' ? undefined : buildEnvVars(form.envVars),
   };
 }
 
@@ -313,15 +325,16 @@ function appToForm(app: ManagedAppDTO): FormState {
     sourceType: app.sourceType,
     name: app.name,
     sourcePath: app.sourcePath ?? '',
+    gitSubfolder: app.git?.subfolder ?? '',
     gitUrl: app.git?.url ?? '',
     gitBranch: app.git?.branch ?? 'main',
     autoUpdateEnabled: Boolean(app.git?.autoUpdate.enabled),
     autoUpdateInterval: String(app.git?.autoUpdate.intervalMinutes ?? 60),
     domain: app.domain,
     port: String(app.port),
-    install: app.commands.install,
-    build: app.commands.build,
-    start: app.commands.start,
+    install: app.templateId === 'static' ? initialForm.install : app.commands.install,
+    build: app.templateId === 'static' ? initialForm.build : app.commands.build,
+    start: app.templateId === 'static' ? initialForm.start : app.commands.start,
     healthCheckPath: app.healthCheckPath || '/',
     tlsEnabled: app.tlsEnabled,
     envVars: Object.entries(app.envVars).map(([key, value], index) => ({
@@ -1366,6 +1379,7 @@ export default function AppsPage() {
                   <select
                     id="app-template"
                     className={fieldClassName()}
+                    disabled={Boolean(editingApp?.currentReleaseId)}
                     value={form.templateId}
                     onChange={(event) =>
                       updateForm('templateId', event.target.value as AppTemplateId)
@@ -1462,6 +1476,19 @@ export default function AppsPage() {
 
                 {form.sourceType === 'git' && (
                   <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
+                    <Field
+                      id="git-subfolder"
+                      label="Git subfolder (optional)"
+                      hint="Enter a path relative to the repository root, or leave blank to use the root."
+                    >
+                      <input
+                        id="git-subfolder"
+                        className={fieldClassName()}
+                        placeholder={form.templateId === 'static' ? 'docs/dist' : 'apps/web'}
+                        value={form.gitSubfolder}
+                        onChange={(event) => updateForm('gitSubfolder', event.target.value)}
+                      />
+                    </Field>
                     <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
                       <Field id="git-branch" label="Git branch">
                         <input
@@ -1541,40 +1568,44 @@ export default function AppsPage() {
                   </Field>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field id="install-command" label="Install command">
-                    <input
-                      id="install-command"
-                      className={fieldClassName()}
-                      placeholder="pnpm install --frozen-lockfile"
-                      value={form.install}
-                      onChange={(event) => updateForm('install', event.target.value)}
-                      required
-                    />
-                  </Field>
-                  <Field id="build-command" label="Build command">
-                    <input
-                      id="build-command"
-                      className={fieldClassName()}
-                      placeholder="pnpm build"
-                      value={form.build}
-                      onChange={(event) => updateForm('build', event.target.value)}
-                      required
-                    />
-                  </Field>
-                </div>
+                {form.templateId === 'nextjs' && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field id="install-command" label="Install command">
+                      <input
+                        id="install-command"
+                        className={fieldClassName()}
+                        placeholder="pnpm install --frozen-lockfile"
+                        value={form.install}
+                        onChange={(event) => updateForm('install', event.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field id="build-command" label="Build command">
+                      <input
+                        id="build-command"
+                        className={fieldClassName()}
+                        placeholder="pnpm build"
+                        value={form.build}
+                        onChange={(event) => updateForm('build', event.target.value)}
+                        required
+                      />
+                    </Field>
+                  </div>
+                )}
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field id="start-command" label="Start command">
-                    <input
-                      id="start-command"
-                      className={fieldClassName()}
-                      placeholder="pnpm start"
-                      value={form.start}
-                      onChange={(event) => updateForm('start', event.target.value)}
-                      required
-                    />
-                  </Field>
+                  {form.templateId === 'nextjs' && (
+                    <Field id="start-command" label="Start command">
+                      <input
+                        id="start-command"
+                        className={fieldClassName()}
+                        placeholder="pnpm start"
+                        value={form.start}
+                        onChange={(event) => updateForm('start', event.target.value)}
+                        required
+                      />
+                    </Field>
+                  )}
                   <Field id="health-check-path" label="Health check path">
                     <input
                       id="health-check-path"
@@ -1610,60 +1641,64 @@ export default function AppsPage() {
                   </span>
                 </label>
 
-                <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-medium text-foreground">
-                        Environment variables
-                      </div>
-                      <div className="mt-1 text-xs leading-5 text-muted-foreground">
-                        Add one variable per row. Values are hidden by default after saving.
-                      </div>
-                    </div>
-                    <Button type="button" size="sm" variant="outline" onClick={addEnvRow}>
-                      <Plus className="h-3.5 w-3.5" />
-                      Add
-                    </Button>
-                  </div>
-
-                  {form.envVars.length > 0 && (
-                    <div className="space-y-2">
-                      {form.envVars.map((row, index) => (
-                        <div key={row.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_44px]">
-                          <input
-                            className={fieldClassName()}
-                            aria-label={`Environment variable ${index + 1} key`}
-                            placeholder="NEXT_PUBLIC_APP_URL"
-                            value={row.key}
-                            onChange={(event) => updateEnvRow(row.id, 'key', event.target.value)}
-                          />
-                          <input
-                            className={fieldClassName()}
-                            aria-label={`Environment variable ${index + 1} value`}
-                            placeholder="https://app.example.com"
-                            value={row.value}
-                            onChange={(event) => updateEnvRow(row.id, 'value', event.target.value)}
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove environment variable ${index + 1}`}
-                            onClick={() => removeEnvRow(row.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                {form.templateId === 'nextjs' && (
+                  <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-medium text-foreground">
+                          Environment variables
                         </div>
-                      ))}
+                        <div className="mt-1 text-xs leading-5 text-muted-foreground">
+                          Add one variable per row. Values are hidden by default after saving.
+                        </div>
+                      </div>
+                      <Button type="button" size="sm" variant="outline" onClick={addEnvRow}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Add
+                      </Button>
                     </div>
-                  )}
 
-                  {form.envVars.length === 0 && (
-                    <div className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                      No environment variables added.
-                    </div>
-                  )}
-                </div>
+                    {form.envVars.length > 0 && (
+                      <div className="space-y-2">
+                        {form.envVars.map((row, index) => (
+                          <div key={row.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_44px]">
+                            <input
+                              className={fieldClassName()}
+                              aria-label={`Environment variable ${index + 1} key`}
+                              placeholder="NEXT_PUBLIC_APP_URL"
+                              value={row.key}
+                              onChange={(event) => updateEnvRow(row.id, 'key', event.target.value)}
+                            />
+                            <input
+                              className={fieldClassName()}
+                              aria-label={`Environment variable ${index + 1} value`}
+                              placeholder="https://app.example.com"
+                              value={row.value}
+                              onChange={(event) =>
+                                updateEnvRow(row.id, 'value', event.target.value)
+                              }
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove environment variable ${index + 1}`}
+                              onClick={() => removeEnvRow(row.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {form.envVars.length === 0 && (
+                      <div className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                        No environment variables added.
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button

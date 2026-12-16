@@ -1,4 +1,4 @@
-export type AppTemplateId = 'nextjs';
+export type AppTemplateId = 'nextjs' | 'static';
 
 export const MANAGED_APP_STATUSES = [
   'draft',
@@ -150,6 +150,7 @@ export interface ManagedAppDTO {
   git?: {
     url: string;
     branch: string;
+    subfolder?: string;
     currentSha?: string;
     deployedSha?: string;
     lastCheckedAt?: string;
@@ -247,6 +248,7 @@ export interface CreateManagedAppInput {
   sourceType?: AppSourceType;
   sourcePath?: string;
   gitUrl?: string;
+  gitSubfolder?: string;
   gitBranch?: string;
   autoUpdate?: {
     enabled?: boolean;

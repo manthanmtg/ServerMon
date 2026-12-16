@@ -55,6 +55,7 @@ interface ManagedAppQueueRecord {
   sourceType?: AppSourceType;
   sourcePath?: string;
   gitUrl?: string;
+  gitSubfolder?: string;
   gitBranch?: string;
   domain: string;
   port: number;
@@ -94,6 +95,7 @@ function snapshotAppConfig(app: ManagedAppQueueRecord): Record<string, unknown> 
     sourceType: app.sourceType ?? 'local',
     sourcePath: app.sourcePath,
     gitUrl: app.gitUrl,
+    gitSubfolder: app.gitSubfolder,
     gitBranch: app.gitBranch,
     domain: app.domain,
     port: app.port,

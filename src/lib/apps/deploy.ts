@@ -21,7 +21,8 @@ import {
   renderEnvFile,
   toSystemdServiceName,
 } from './rendering';
-import { getAppRoot, getReleaseRoot } from './paths';
+import { renderStaticConfig, staticCommands } from './static';
+import { resolveGitSubfolder, getAppRoot, getReleaseRoot } from './paths';
 import { readProcessStartTime } from './process-evidence';
 import { wrapCommandRunnerWithProcessTracking } from './process-tracking';
 import { buildCertbotShellPrefix, isCertbotPythonConflict } from '@/lib/certbot-env';
@@ -208,6 +209,13 @@ const defaultHealthCheck: HealthCheck = async (url, options) => {
     return { ok: false, error: error instanceof Error ? error.message : 'Health check failed' };
   }
 };
+
+async function shouldCopyStaticFile(src: string): Promise<boolean> {
+  const name = path.basename(src);
+  if ((name.startsWith('.') && name !== '.well-known') || name === 'node_modules') return false;
+  const stats = await lstat(src);
+  return stats.isFile() || stats.isDirectory();
+}
 
 function shouldCopySource(src: string): boolean {
   return !EXCLUDED_SOURCE_NAMES.has(path.basename(src));
@@ -471,10 +479,25 @@ export async function deployNextJsApp({
     await stage({ phase: 'stage', state: 'started', message: 'Preparing release' });
     await pushLog(logs, `Creating release ${releaseId}`, onProgress);
     await mkdir(sourceRoot, { recursive: true });
-    await cp(app.sourcePath, sourceRoot, {
+    const isStatic = app.templateId === 'static';
+    const source =
+      app.sourceType === 'git' && app.gitSubfolder
+        ? await resolveGitSubfolder(app.sourcePath, app.gitSubfolder)
+        : app.sourcePath;
+    await cp(source, sourceRoot, {
       recursive: true,
-      filter: shouldCopySource,
+      filter: (file) =>
+        file === source || (isStatic ? shouldCopyStaticFile(file) : shouldCopySource(file)),
     });
+    if (isStatic) {
+      if (
+        !(await pathExists(path.join(sourceRoot, 'index.html'))) ||
+        !(await lstat(path.join(sourceRoot, 'index.html'))).isFile()
+      ) {
+        throw new Error('Static WebApp requires index.html in the selected folder');
+      }
+      await writeFile(path.join(releaseRoot, 'static.conf'), renderStaticConfig(app.port), 'utf8');
+    }
 
     await writeFile(
       path.join(releaseRoot, 'env'),
@@ -499,12 +522,21 @@ export async function deployNextJsApp({
     );
     await stage({ phase: 'stage', state: 'completed', message: 'Release prepared' });
 
-    await stage({ phase: 'install', state: 'started', message: 'Installing dependencies' });
-    await runOrThrow(commandRunner, app.commands.install, logs, sourceRoot, onProgress, signal);
-    await stage({ phase: 'install', state: 'completed', message: 'Dependencies installed' });
-    await stage({ phase: 'build', state: 'started', message: 'Building application' });
-    await runOrThrow(commandRunner, app.commands.build, logs, sourceRoot, onProgress, signal);
-    await stage({ phase: 'build', state: 'completed', message: 'Application built' });
+    if (isStatic) {
+      await stage({
+        phase: 'install',
+        state: 'skipped',
+        message: 'Static files need no dependencies',
+      });
+      await stage({ phase: 'build', state: 'skipped', message: 'Using prebuilt static files' });
+    } else {
+      await stage({ phase: 'install', state: 'started', message: 'Installing dependencies' });
+      await runOrThrow(commandRunner, app.commands.install, logs, sourceRoot, onProgress, signal);
+      await stage({ phase: 'install', state: 'completed', message: 'Dependencies installed' });
+      await stage({ phase: 'build', state: 'started', message: 'Building application' });
+      await runOrThrow(commandRunner, app.commands.build, logs, sourceRoot, onProgress, signal);
+      await stage({ phase: 'build', state: 'completed', message: 'Application built' });
+    }
 
     await stage({ phase: 'activate', state: 'started', message: 'Activating release' });
     await mkdir(systemdDir, { recursive: true });
@@ -518,7 +550,7 @@ export async function deployNextJsApp({
       buildSystemdUnit({
         appSlug: app.slug,
         appRoot,
-        command: app.commands.start,
+        command: isStatic ? staticCommands.start : app.commands.start,
         runAsUser,
         port: app.port,
       }),
@@ -611,7 +643,12 @@ export async function deployNextJsApp({
     await assertOwnership?.();
     await writeFile(
       path.join(releaseRoot, 'success.json'),
-      JSON.stringify({ releaseId, commitSha, completedAt: new Date().toISOString() }),
+      JSON.stringify({
+        releaseId,
+        commitSha,
+        gitSubfolder: app.gitSubfolder,
+        completedAt: new Date().toISOString(),
+      }),
       'utf8'
     );
     await stage({ phase: 'finalize', state: 'completed', message: 'Deployment finalized' });

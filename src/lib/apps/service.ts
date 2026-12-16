@@ -27,7 +27,8 @@ import {
   type DeployNextJsAppResult,
   type HealthCheck,
 } from './deploy';
-import { getAppRepositoryRoot, getAppRoot, getReleaseRoot } from './paths';
+import { staticCommands } from './static';
+import { isGitSubfolder, getAppRepositoryRoot, getAppRoot, getReleaseRoot } from './paths';
 import { isHttpsGitUrl, prepareGitSourceForDeploy } from './git';
 import { getManagedAppLogs, getManagedAppRuntime } from './runtime';
 import { shouldDeployCommit } from './domain/auto-update-policy';
@@ -65,41 +66,72 @@ const NextJsAppTemplate: AppTemplate = {
 
 const templates: Record<string, AppTemplate> = {
   [NextJsAppTemplate.id]: NextJsAppTemplate,
+  static: {
+    id: 'static',
+    name: 'Static WebApp',
+    description: 'Serve a folder of static files with Nginx.',
+    defaultHealthCheckPath: '/',
+    requiredCommands: [],
+    todos: [],
+  },
 };
 
 export const CreateManagedAppSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80),
-    sourceType: z.enum(['local', 'git']).default('local'),
-    sourcePath: z.string().trim().min(1).optional(),
-    gitUrl: z.string().trim().optional(),
-    gitBranch: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9._/-]+$/, 'Invalid git branch')
-      .default('main'),
-    autoUpdate: z
-      .object({
-        enabled: z.boolean().default(false),
-        intervalMinutes: z.number().int().min(5).max(10080).default(60),
-      })
-      .default({ enabled: false, intervalMinutes: 60 }),
-    domain: z.string().trim().toLowerCase().regex(DOMAIN_PATTERN, 'Invalid domain'),
-    port: z.number().int().min(1).max(65535),
-    commands: z.object({
-      install: z.string().trim().min(1),
-      build: z.string().trim().min(1),
-      start: z.string().trim().min(1),
-    }),
-    envVars: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string()).default({}),
-    healthCheckPath: z
-      .string()
-      .trim()
-      .regex(/^\/[^\s]*$/, 'Health check path must start with /')
-      .default('/'),
-    tlsEnabled: z.boolean().default(false),
-    templateId: z.enum(['nextjs']).default('nextjs'),
-  })
+  .preprocess(
+    (input) => {
+      if (
+        input &&
+        typeof input === 'object' &&
+        'templateId' in input &&
+        input.templateId === 'static'
+      ) {
+        return { ...input, commands: staticCommands, envVars: {} };
+      }
+      return input;
+    },
+    z.object({
+      name: z.string().trim().min(1).max(80),
+      sourceType: z.enum(['local', 'git']).default('local'),
+      sourcePath: z.string().trim().min(1).optional(),
+      gitSubfolder: z
+        .string()
+        .trim()
+        .max(1024)
+        .transform((value) => value.replace(/\/+$/, '') || (value ? '/' : undefined))
+        .refine(
+          (value) => !value || isGitSubfolder(value),
+          'Enter a relative Git subfolder without . or .. segments'
+        )
+        .optional(),
+      gitUrl: z.string().trim().optional(),
+      gitBranch: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9._/-]+$/, 'Invalid git branch')
+        .default('main'),
+      autoUpdate: z
+        .object({
+          enabled: z.boolean().default(false),
+          intervalMinutes: z.number().int().min(5).max(10080).default(60),
+        })
+        .default({ enabled: false, intervalMinutes: 60 }),
+      domain: z.string().trim().toLowerCase().regex(DOMAIN_PATTERN, 'Invalid domain'),
+      port: z.number().int().min(1).max(65535),
+      commands: z.object({
+        install: z.string().trim().min(1),
+        build: z.string().trim().min(1),
+        start: z.string().trim().min(1),
+      }),
+      envVars: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string()).default({}),
+      healthCheckPath: z
+        .string()
+        .trim()
+        .regex(/^\/[^\s]*$/, 'Health check path must start with /')
+        .default('/'),
+      tlsEnabled: z.boolean().default(false),
+      templateId: z.enum(['nextjs', 'static']).default('nextjs'),
+    })
+  )
   .superRefine((value, ctx) => {
     if (value.sourceType === 'local' && !value.sourcePath) {
       ctx.addIssue({
@@ -146,6 +178,7 @@ export function normalizeCreateManagedAppInput(input: CreateManagedAppData) {
     templateId: input.templateId,
     sourceType: input.sourceType,
     sourcePath: input.sourceType === 'local' ? input.sourcePath : undefined,
+    gitSubfolder: input.sourceType === 'git' ? input.gitSubfolder : undefined,
     gitUrl: input.sourceType === 'git' ? input.gitUrl : undefined,
     gitBranch: input.sourceType === 'git' ? input.gitBranch : undefined,
     domain: input.domain,
@@ -171,6 +204,7 @@ function normalizeUpdateManagedAppInput(input: UpdateManagedAppData) {
     templateId: input.templateId,
     sourceType: input.sourceType,
     sourcePath: input.sourceType === 'local' ? input.sourcePath : undefined,
+    gitSubfolder: input.sourceType === 'git' ? input.gitSubfolder : undefined,
     gitUrl: input.sourceType === 'git' ? input.gitUrl : undefined,
     gitBranch: input.sourceType === 'git' ? input.gitBranch : undefined,
     domain: input.domain,
@@ -203,10 +237,11 @@ interface ManagedAppDTORecord {
   _id: { toString: () => string };
   name: string;
   slug: string;
-  templateId: 'nextjs';
+  templateId: IManagedApp['templateId'];
   sourceType?: 'local' | 'git';
   sourcePath?: string;
   gitUrl?: string;
+  gitSubfolder?: string;
   gitBranch?: string;
   gitCurrentSha?: string;
   gitDeployedSha?: string;
@@ -369,6 +404,7 @@ export function mapManagedAppToDTO(
       sourceType === 'git' && app.gitUrl
         ? {
             url: app.gitUrl,
+            subfolder: app.gitSubfolder,
             branch: app.gitBranch ?? 'main',
             currentSha: app.gitCurrentSha,
             deployedSha: app.gitDeployedSha,
@@ -463,6 +499,7 @@ async function deployPreparedApp(
       sourceType: app.sourceType,
       sourcePath,
       gitUrl: app.gitUrl,
+      gitSubfolder: app.gitSubfolder,
       gitBranch: app.gitBranch,
       autoUpdate: {
         enabled: app.autoUpdate?.enabled,
@@ -546,15 +583,20 @@ export async function updateManagedApp(
   if (!app) throw new Error('App not found');
 
   const previousGitUrl = app.gitUrl;
+  const previousGitSubfolder = app.gitSubfolder;
   const previousGitBranch = app.gitBranch;
   const previousSourceType = app.sourceType ?? 'local';
   const next = normalizeUpdateManagedAppInput(parsed);
+  if (app.currentReleaseId && app.templateId !== next.templateId) {
+    throw new Error('Create a new app to change the template after deployment');
+  }
 
   app.name = next.name;
   app.templateId = next.templateId;
   app.sourceType = next.sourceType;
   app.sourcePath = next.sourcePath;
   app.gitUrl = next.gitUrl;
+  app.gitSubfolder = next.gitSubfolder;
   app.gitBranch = next.gitBranch;
   app.domain = next.domain;
   app.port = next.port;
@@ -565,6 +607,7 @@ export async function updateManagedApp(
   const sourceChanged =
     previousSourceType !== next.sourceType ||
     previousGitUrl !== next.gitUrl ||
+    previousGitSubfolder !== next.gitSubfolder ||
     previousGitBranch !== next.gitBranch;
   const scheduleChanged =
     sourceChanged ||
@@ -590,12 +633,8 @@ export async function updateManagedApp(
   }
   app.configVersion = (app.configVersion ?? 1) + 1;
 
-  if (
-    next.sourceType !== 'git' ||
-    previousSourceType !== 'git' ||
-    previousGitUrl !== next.gitUrl ||
-    previousGitBranch !== next.gitBranch
-  ) {
+  if (previousGitSubfolder !== next.gitSubfolder) app.gitDeployedSha = undefined;
+  if (next.sourceType !== 'git' || sourceChanged) {
     app.gitCurrentSha = undefined;
     app.gitLastCheckedAt = undefined;
     app.gitLastUpdatedAt = undefined;
@@ -1140,6 +1179,7 @@ export async function reconcileActiveAppRelease(appId: string): Promise<void> {
     typeof manifest.commitSha !== 'string'
   )
     return;
+  if (('gitSubfolder' in manifest ? manifest.gitSubfolder : undefined) !== app.gitSubfolder) return;
   if (app.currentReleaseId === manifest.releaseId && app.gitDeployedSha === manifest.commitSha)
     return;
   const now = new Date();
@@ -1367,6 +1407,7 @@ export async function deployManagedApp(
       sourceType: app.sourceType,
       sourcePath: source.sourcePath,
       gitUrl: app.gitUrl,
+      gitSubfolder: app.gitSubfolder,
       gitBranch: app.gitBranch,
       autoUpdate: {
         enabled: app.autoUpdate?.enabled,
