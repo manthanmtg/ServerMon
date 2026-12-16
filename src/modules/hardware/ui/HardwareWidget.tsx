@@ -1,5 +1,7 @@
 'use client';
 
+import { getBatteryStatus } from '@/lib/battery';
+
 import {
   Battery,
   BatteryCharging,
@@ -96,8 +98,7 @@ export default function HardwareWidget() {
                 Battery
               </span>
               <span className="font-medium">
-                {Math.round(snapshot.battery.percent)}% ·{' '}
-                {snapshot.battery.isCharging ? 'Charging' : 'Discharging'}
+                {Math.round(snapshot.battery.percent)}% · {getBatteryStatus(snapshot.battery)}
               </span>
             </div>
           )}

@@ -212,4 +212,27 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Discharging')).toBeDefined();
     expect(screen.getByText('2h 15m left')).toBeDefined();
   });
+
+  it.each([
+    [100, true, -1, 'Fully charged'],
+    [99.97, true, 135, 'Fully charged'],
+    [100, false, -1, 'Fully charged'],
+    [80, true, 135, 'Not charging'],
+    [100, false, 135, 'Discharging'],
+  ] as const)(
+    'shows %s%% with AC=%s and runtime=%s as %s',
+    async (percent, acConnected, timeRemaining, status) => {
+      currentMetrics = {
+        ...mockMetrics,
+        latest: {
+          ...mockMetrics.latest,
+          battery: { hasBattery: true, percent, isCharging: false, acConnected, timeRemaining },
+        },
+      } as typeof mockMetrics;
+      await renderPage();
+      expect(await screen.findByText(status)).toBeDefined();
+      expect(Boolean(screen.queryByText('AC Connected'))).toBe(acConnected);
+      expect(Boolean(screen.queryByText('2h 15m left'))).toBe(status === 'Discharging');
+    }
+  );
 });

@@ -1,5 +1,7 @@
 'use client';
 
+import { getBatteryStatus } from '@/lib/battery';
+
 import React from 'react';
 import {
   Cpu,
@@ -232,6 +234,8 @@ function DashboardContent() {
     return <DashboardSkeleton />;
   }
 
+  const batteryStatus = battery ? getBatteryStatus(battery) : undefined;
+  const lowBattery = battery && batteryStatus === 'Discharging' && battery.percent < 20;
   const batteryIcon = battery ? (
     battery.isCharging ? (
       <BatteryCharging className="w-4 h-4" />
@@ -312,22 +316,18 @@ function DashboardContent() {
             <StatCard
               label="Battery"
               value={`${Math.round(battery.percent)}%`}
-              chargeLabel={battery.isCharging ? 'Charging' : 'Discharging'}
+              chargeLabel={batteryStatus}
               subLabel={
-                battery.isCharging
-                  ? battery.acConnected
-                    ? 'AC Connected'
-                    : undefined
-                  : battery.timeRemaining > 0
+                battery.acConnected
+                  ? 'AC Connected'
+                  : batteryStatus === 'Discharging' && battery.timeRemaining > 0
                     ? `${formatBatteryTime(battery.timeRemaining)} left`
                     : undefined
               }
               icon={batteryIcon}
-              status={!battery.isCharging && battery.percent < 20 ? 'warning' : 'normal'}
+              status={lowBattery ? 'warning' : 'normal'}
               historyData={batteryHistory}
-              color={
-                !battery.isCharging && battery.percent < 20 ? 'var(--warning)' : 'var(--success)'
-              }
+              color={lowBattery ? 'var(--warning)' : 'var(--success)'}
               charging={battery.isCharging}
               fillPercent={battery.percent}
             />

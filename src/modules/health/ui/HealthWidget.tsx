@@ -1,5 +1,7 @@
 'use client';
 
+import { getBatteryStatus } from '@/lib/battery';
+
 import React from 'react';
 import { Cpu, MemoryStick, HardDrive, Battery, BatteryCharging } from 'lucide-react';
 import { useMetrics, type SystemMetric } from '@/lib/MetricsContext';
@@ -65,6 +67,8 @@ export default function HealthWidget({ metric }: HealthWidgetProps) {
   const labelClass = hasStreamData ? 'text-muted-foreground' : 'text-muted-foreground/70';
 
   const battery = resolvedMetric?.battery ?? null;
+  const batteryStatus = battery ? getBatteryStatus(battery) : undefined;
+  const lowBattery = battery && batteryStatus === 'Discharging' && battery.percent < 20;
 
   const items: {
     label: string;
@@ -82,8 +86,8 @@ export default function HealthWidget({ metric }: HealthWidgetProps) {
             label: 'Battery',
             value: battery.percent,
             icon: battery.isCharging ? BatteryCharging : Battery,
-            color: !battery.isCharging && battery.percent < 20 ? 'bg-warning' : 'bg-success',
-            subText: battery.isCharging ? 'Charging' : 'Discharging',
+            color: lowBattery ? 'bg-warning' : 'bg-success',
+            subText: batteryStatus,
           },
         ]
       : []),

@@ -1,5 +1,7 @@
 'use client';
 
+import { getBatteryStatus } from '@/lib/battery';
+
 import {
   Battery,
   BatteryCharging,
@@ -245,19 +247,20 @@ export default function HardwarePage() {
                       : 'text-muted-foreground'
                   )}
                 >
-                  {snapshot.battery.isCharging ? 'Charging' : 'Discharging'}
+                  {getBatteryStatus(snapshot.battery)}
                 </div>
               </div>
               <HardwareInfoRow
                 label="AC Power"
                 value={snapshot.battery.acConnected ? 'Connected' : 'Disconnected'}
               />
-              {!snapshot.battery.isCharging && snapshot.battery.timeRemaining > 0 && (
-                <HardwareInfoRow
-                  label="Remaining"
-                  value={formatBatteryTime(snapshot.battery.timeRemaining)}
-                />
-              )}
+              {getBatteryStatus(snapshot.battery) === 'Discharging' &&
+                snapshot.battery.timeRemaining > 0 && (
+                  <HardwareInfoRow
+                    label="Remaining"
+                    value={formatBatteryTime(snapshot.battery.timeRemaining)}
+                  />
+                )}
               {snapshot.battery.cycleCount > 0 && (
                 <HardwareInfoRow label="Cycle Count" value={snapshot.battery.cycleCount} />
               )}
