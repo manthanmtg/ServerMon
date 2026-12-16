@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { authorized, body, data, RequestError } from '@/app/api/modules/script-runner/_shared';
-import { ChromiumMissing, installChromium } from '@/lib/browser/chromium';
+import { ChromiumMissing, installationMessage, installChromium } from '@/lib/browser/chromium';
 import { browserManager } from '@/lib/browser/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -52,11 +52,8 @@ export function POST(request: Request) {
       try {
         await installChromium();
         return data({ ok: true });
-      } catch {
-        throw new RequestError(
-          'Installation failed. Check outbound access, available disk space and cache permissions, or configure Chromium manually.',
-          503
-        );
+      } catch (error) {
+        throw new RequestError(`Installation failed. ${installationMessage(error)}`, 503);
       }
     }
     if (input.action === 'start') {

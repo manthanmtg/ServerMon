@@ -41,3 +41,29 @@ describe('Chromium setup', () => {
     expect(execFile).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Linux service setup', () => {
+  it('uses the provisioned directory when the service user has no home', async () => {
+    const { browserCache } = await import('./chromium');
+    expect(browserCache('linux', 995, true, undefined)).toBe('/var/lib/servermon/bin/chromium');
+    expect(browserCache('linux', 0, true, undefined)).toBe('/var/lib/servermon-browser');
+    expect(browserCache('linux', 995, true, '/custom')).toBeUndefined();
+    expect(browserCache('linux', 995, false, undefined)).toBeUndefined();
+  });
+  it.each([
+    ['EACCES: permission denied, mkdir', 'permission'],
+    ['ENOSPC', 'disk space'],
+    ['getaddrinfo ENOTFOUND', 'DNS'],
+    ['Download failed: server returned code 403', 'HTTP 403'],
+    ['ETIMEDOUT', 'timed out'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'certificate'],
+    ['MODULE_NOT_FOUND', 'playwright-core'],
+  ])('diagnoses %s without exposing installer output', async (reason, expected) => {
+    const { installationMessage } = await import('./chromium');
+    const result = installationMessage(
+      Object.assign(new Error('secret header'), { stdout: reason, stderr: 'private path' })
+    );
+    expect(result).toContain(expected);
+    expect(result).not.toMatch(/secret|private/);
+  });
+});

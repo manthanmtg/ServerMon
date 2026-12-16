@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChromiumMissing, installChromium } from '@/lib/browser/chromium';
-vi.mock('@/lib/browser/chromium', () => ({
-  ChromiumMissing: class extends Error {},
+vi.mock(import('@/lib/browser/chromium'), async (original) => ({
+  ...(await original()),
   installChromium: vi.fn(),
 }));
 import { GET, POST } from './route';
