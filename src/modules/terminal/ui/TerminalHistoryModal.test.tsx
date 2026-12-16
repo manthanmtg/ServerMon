@@ -159,8 +159,8 @@ describe('TerminalHistoryModal', () => {
       fireEvent.click(screen.getByText('Try Again'));
     });
 
-    // Verify a second fetch was triggered on retry
     expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('No history yet')).toBeDefined();
   });
 
   it('calls onClose when close button clicked', async () => {
