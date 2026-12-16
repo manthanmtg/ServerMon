@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises';
+import { executablePath } from './chromium';
 import { chromium, type Page } from 'playwright-core';
 import { prepareRootBrowser } from './root-launch';
 import { BrowserSessionManager } from './session-manager';
@@ -6,25 +6,6 @@ import { BrowserSessionManager } from './session-manager';
 export interface BrowserResource {
   page: Page;
   close(): Promise<void>;
-}
-
-async function executablePath(): Promise<string> {
-  const candidates = [
-    process.env.SERVERMON_CHROMIUM_PATH,
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    '/usr/bin/google-chrome',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].filter((path): path is string => Boolean(path));
-  for (const path of candidates) {
-    try {
-      await access(path);
-      return path;
-    } catch {
-      /* Try the next location. */
-    }
-  }
-  throw new Error('Chromium was not found. Install Chromium or set SERVERMON_CHROMIUM_PATH.');
 }
 
 async function configurePage(page: Page) {

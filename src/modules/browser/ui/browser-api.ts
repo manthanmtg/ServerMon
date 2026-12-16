@@ -11,6 +11,7 @@ export type BrowserAction =
   | { action: 'text'; text: string };
 
 type Payload =
+  | { action: 'install' }
   | { action: 'start'; compact?: boolean }
   | { action: 'stop'; id: string }
   | (BrowserAction & { id: string });
@@ -20,13 +21,15 @@ type Result = {
   viewport?: { width: number; height: number };
   url?: string;
   error?: string;
+  code?: string;
   ok?: boolean;
 };
 
 export class BrowserError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    readonly code?: string
   ) {
     super(message);
   }
@@ -46,7 +49,7 @@ async function parse(response: Response): Promise<Result> {
           : result?.error?.includes('Script Runner')
             ? 'Chromium could not complete the request.'
             : result?.error;
-    throw new BrowserError(message || 'Browser request failed.', response.status);
+    throw new BrowserError(message || 'Browser request failed.', response.status, result?.code);
   }
   if (!result || typeof result !== 'object') throw new Error('Invalid browser response.');
   return result;
@@ -58,7 +61,9 @@ export async function request(payload: Payload) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     keepalive: payload.action === 'stop',
-    signal: AbortSignal.timeout(payload.action === 'start' ? 45000 : 20000),
+    signal: AbortSignal.timeout(
+      payload.action === 'install' ? 315000 : payload.action === 'start' ? 45000 : 20000
+    ),
   });
   const result = await parse(response);
   if (payload.action !== 'start' && !result.ok)

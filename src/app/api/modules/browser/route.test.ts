@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChromiumMissing, installChromium } from '@/lib/browser/chromium';
+vi.mock('@/lib/browser/chromium', () => ({
+  ChromiumMissing: class extends Error {},
+  installChromium: vi.fn(),
+}));
 import { GET, POST } from './route';
 
 const id = '13a5dfb8-c645-4524-9d35-9d5c232907dd';
@@ -65,5 +70,22 @@ describe('Browser input', () => {
     page.isClosed.mockReturnValue(true);
     await expect(GET(new Request(endpoint + '?id=' + id))).rejects.toMatchObject({ status: 404 });
     expect(manager.stop).toHaveBeenCalledWith(id, 'admin');
+  });
+
+  it('signals a missing executable without installing automatically', async () => {
+    manager.start.mockRejectedValueOnce(new ChromiumMissing());
+    const res = await post({ action: 'start' });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'CHROMIUM_MISSING' });
+    expect(installChromium).not.toHaveBeenCalled();
+  });
+  it('accepts only the fixed installer action and hides internal download errors', async () => {
+    const install = () =>
+      POST(new Request(endpoint, { method: 'POST', body: JSON.stringify({ action: 'install' }) }));
+    await expect(post({ action: 'install', path: '/tmp/test' })).rejects.toThrow();
+    expect(installChromium).not.toHaveBeenCalled();
+    vi.mocked(installChromium).mockRejectedValueOnce(new Error('private logs'));
+    await expect(install()).rejects.toThrow(/^Installation failed/);
+    expect(await (await install()).json()).toEqual({ ok: true });
   });
 });

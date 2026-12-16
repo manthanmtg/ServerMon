@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Globe, Monitor, X } from 'lucide-react';
+import { ArrowRight, Download, Globe, Monitor, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BrowserError, request } from './browser-api';
 import { BrowserSession } from './BrowserSession';
@@ -10,6 +10,8 @@ export default function BrowserPage() {
   const [id, setId] = useState('');
   const [address, setAddress] = useState('');
   const [error, setError] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef('');
   const generation = useRef(0);
@@ -18,6 +20,8 @@ export default function BrowserPage() {
     generation.current++;
     active.current = '';
     setId('');
+    setMissing(false);
+    setInstalling(false);
     setBusy(false);
     setAddress('');
     setError(message);
@@ -44,12 +48,19 @@ export default function BrowserPage() {
     };
   }, [reset]);
 
-  async function start() {
+  async function start(install = false) {
     if (busy || active.current) return;
     const token = ++generation.current;
     setBusy(true);
     setError('');
     try {
+      if (install) {
+        setInstalling(true);
+        await request({ action: 'install' });
+        if (token !== generation.current) return;
+        setInstalling(false);
+      }
+      setMissing(false);
       const result = await request({ action: 'start', compact: window.innerWidth < 640 });
       if (!result.id) throw new Error('Browser session did not return an ID.');
       if (token !== generation.current) {
@@ -59,10 +70,14 @@ export default function BrowserPage() {
       active.current = result.id;
       setId(result.id);
     } catch (err) {
-      if (token === generation.current)
-        setError(err instanceof Error ? err.message : 'Could not start Chromium.');
+      if (token !== generation.current) return;
+      if (err instanceof BrowserError && err.code === 'CHROMIUM_MISSING') setMissing(true);
+      else setError(err instanceof Error ? err.message : 'Could not start Chromium.');
     } finally {
-      if (token === generation.current) setBusy(false);
+      if (token === generation.current) {
+        setBusy(false);
+        setInstalling(false);
+      }
     }
   }
 
@@ -141,15 +156,46 @@ export default function BrowserPage() {
                   className="h-12 w-full min-w-0 bg-transparent outline-none sm:text-sm"
                 />
               </label>
-              <Button type="submit" loading={busy} className="h-12">
-                {busy ? 'Starting…' : 'Start browser'}
+              <Button
+                type="submit"
+                disabled={installing}
+                loading={busy && !installing}
+                className="h-12"
+              >
+                {busy && !installing ? 'Starting…' : missing ? 'Retry launch' : 'Start browser'}
                 {!busy && <ArrowRight size={16} />}
               </Button>
             </form>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">
-              Leave the address blank to open a new tab. Closing this page ends the temporary
-              session.
-            </p>
+            {missing ? (
+              <div className="mt-4 rounded-xl border border-border bg-card p-4 text-left text-sm">
+                <h3 role="status" className="font-semibold">
+                  {installing ? 'Installing Chromium…' : 'Chromium is missing on this server'}
+                </h3>
+                <p className="mt-1 text-muted-foreground">
+                  Playwright will download Chromium and FFmpeg to this server and retry your
+                  session. This may take a few minutes.
+                </p>
+                <Button
+                  type="button"
+                  className="my-3"
+                  loading={installing}
+                  disabled={busy}
+                  onClick={() => void start(true)}
+                >
+                  {!installing && <Download size={16} />}
+                  {installing ? 'Installing…' : 'Install Chromium'}
+                </Button>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Already installed? Set <code className="break-all">SERVERMON_CHROMIUM_PATH</code>{' '}
+                  to the executable on the server and restart ServerMon.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                Leave the address blank to open a new tab. Closing this page ends the temporary
+                session.
+              </p>
+            )}
           </section>
         </div>
       )}

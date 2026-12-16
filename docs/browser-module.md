@@ -1,6 +1,8 @@
 # Browser module
 
-The Browser module opens a temporary, administrator-only Chromium session on the ServerMon host. Web traffic originates from that host, including access to services on its private network. Install Chromium or Google Chrome on the host, or set `SERVERMON_CHROMIUM_PATH` to its executable and restart ServerMon.
+The Browser module opens a temporary, administrator-only Chromium session on the ServerMon host. Web traffic originates from that host, including access to services on its private network. If Chromium is missing, select **Install Chromium** after starting the browser. ServerMon downloads Playwright’s Chromium build and FFmpeg, checks for the executable, then retries the original address. The download requires outbound access and a writable cache. Linux services running as root use `/var/lib/servermon-browser` so the unprivileged browser can read the files. Other services use the Playwright cache. A Playwright upgrade may require another download.
+
+The installer leaves OS packages and sandbox settings unchanged. Install missing system libraries separately. For manual setup, install Chromium or Google Chrome on the host, set `SERVERMON_CHROMIUM_PATH` to its executable and restart ServerMon.
 
 On Linux, when ServerMon runs as root, Chromium runs as the unprivileged `nobody` account through `/usr/sbin/runuser`. Set `SERVERMON_BROWSER_USER` to another existing unprivileged system account if needed. Chromium's sandbox remains enabled; the host must support it. Sessions close when ended, when the page is closed, or after ten minutes without requests. Browser state is temporary and does not survive a restart.
 

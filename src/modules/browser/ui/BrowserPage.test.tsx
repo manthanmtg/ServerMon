@@ -214,4 +214,45 @@ describe('BrowserPage', () => {
     await screen.findByText('Session expired.');
     expect(screen.queryByRole('application')).toBeNull();
   });
+
+  it('offers setup only on a missing browser and launches the original address after consent', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(mockResponse(503, { code: 'CHROMIUM_MISSING', error: 'Missing' }))
+      .mockResolvedValueOnce(mockResponse(200, { ok: true }))
+      .mockResolvedValueOnce(mockResponse(201, { id: 's' }))
+      .mockResolvedValue(
+        mockResponse(200, { ok: true, image: 'ZmFrZQ==', url: 'https://example.org/' })
+      );
+    global.fetch = fetchMock;
+    render(<BrowserPage />);
+    fireEvent.change(screen.getByLabelText('Starting address'), {
+      target: { value: 'example.org' },
+    });
+    fireEvent.click(screen.getByText('Start browser'));
+    const install = await screen.findByText('Install Chromium');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(install);
+    await screen.findByText('Connected');
+    const calls = fetchMock.mock.calls.flatMap(([, options]) =>
+      options.body ? [JSON.parse(options.body)] : []
+    );
+    expect(calls.map((call) => call.action)).toEqual(['start', 'install', 'start', 'navigate']);
+    expect(calls[3].url).toEqual('example.org');
+  });
+  it('keeps manual setup and retry available after a failed download', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(mockResponse(503, { code: 'CHROMIUM_MISSING' }))
+      .mockResolvedValueOnce(mockResponse(503, { error: 'Download failed' }))
+      .mockResolvedValueOnce(mockResponse(503, { error: 'Session limit reached' }));
+    render(<BrowserPage />);
+    fireEvent.click(screen.getByText('Start browser'));
+    fireEvent.click(await screen.findByText('Install Chromium'));
+    await screen.findByText('Download failed');
+    expect(screen.getByText('SERVERMON_CHROMIUM_PATH')).toBeTruthy();
+    fireEvent.click(screen.getByText('Retry launch'));
+    await screen.findByText('Session limit reached');
+    expect(screen.queryByText('Install Chromium')).toBeNull();
+  });
 });

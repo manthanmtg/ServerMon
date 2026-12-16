@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { authorized, body, data, RequestError } from '@/app/api/modules/script-runner/_shared';
+import { ChromiumMissing, installChromium } from '@/lib/browser/chromium';
 import { browserManager } from '@/lib/browser/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,7 @@ async function getPage(id: string, username: string) {
 }
 
 const schema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('install') }).strict(),
   z.object({ action: z.literal('start'), compact: z.boolean().optional() }),
   z.object({ action: z.literal('stop'), id: z.string().uuid() }),
   z.object({ action: z.literal('navigate'), id: z.string().uuid(), url: z.string().max(2048) }),
@@ -46,6 +48,17 @@ const schema = z.discriminatedUnion('action', [
 export function POST(request: Request) {
   return authorized(request, async ({ username }) => {
     const input = await body(request, schema);
+    if (input.action === 'install') {
+      try {
+        await installChromium();
+        return data({ ok: true });
+      } catch {
+        throw new RequestError(
+          'Installation failed. Check outbound access, available disk space and cache permissions, or configure Chromium manually.',
+          503
+        );
+      }
+    }
     if (input.action === 'start') {
       try {
         const id = await browserManager.start(username);
@@ -60,6 +73,8 @@ export function POST(request: Request) {
         }
         return data({ id }, 201);
       } catch (error) {
+        if (error instanceof ChromiumMissing)
+          return data({ error: error.message, code: 'CHROMIUM_MISSING' }, 503);
         throw new RequestError(
           error instanceof Error ? error.message : 'Could not start Chromium.',
           503
