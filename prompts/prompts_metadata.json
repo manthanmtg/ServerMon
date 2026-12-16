@@ -193,13 +193,13 @@
       "category": "documentation",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 53,
+      "totalSelected": 54,
       "totalCompleted": 44,
       "totalNoop": 8,
-      "totalFailed": 1,
-      "lastSelectedAt": "2026-12-16T08:20:31.919Z",
-      "lastCompletedAt": "2026-12-16T08:25:56.139Z",
-      "lastOutcome": "completed",
+      "totalFailed": 2,
+      "lastSelectedAt": "2026-12-16T18:20:27.241Z",
+      "lastCompletedAt": "2026-12-16T18:23:44.433Z",
+      "lastOutcome": "failed",
       "updatedAt": "2026-12-14T07:44:00.000Z"
     },
     "prompts_optimizer.md": {
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-14T11:02:00.000Z"
     }
   },
-  "updatedAt": "2026-12-16T15:45:59.803Z",
+  "updatedAt": "2026-12-16T18:23:44.433Z",
   "stats": {}
 }
