@@ -49,22 +49,26 @@ const severityConfig = {
 };
 
 export function buildSearchableLogEntries(logs: LogEntry[]): SearchableLogEntry[] {
+  const timeFormatter = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
+  const timeWithSecondsFormatter = new Intl.DateTimeFormat([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
   return logs.map((log) => {
     const timestampDate = new Date(log.timestamp);
+    const invalidDate = Number.isNaN(timestampDate.getTime());
     return {
       ...log,
       eventLower: log.event.toLowerCase(),
       moduleLower: log.moduleId.toLowerCase(),
       metadataJson: JSON.stringify(log.metadata),
-      displayTime: timestampDate.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      displayTimeWithSeconds: timestampDate.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }),
+      displayTime: invalidDate
+        ? timestampDate.toLocaleTimeString()
+        : timeFormatter.format(timestampDate),
+      displayTimeWithSeconds: invalidDate
+        ? timestampDate.toLocaleTimeString()
+        : timeWithSecondsFormatter.format(timestampDate),
     };
   });
 }
