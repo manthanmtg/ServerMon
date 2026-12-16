@@ -284,6 +284,14 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, ['input', 'source']);
       } else if (resource === 'script-runner.runs' && action === 'output') {
         checkOptions(args, ['cursor']);
+      } else if (resource === 'crons' && ['start', 'delete'].includes(action)) {
+        checkOptions(args, ['yes']);
+        if (!identifier || !args.values.yes)
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide a cron job ID and confirm with -y or --yes.',
+            [`servermon run crons ${action} ID -y`]
+          );
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
       } else if (resource === 'endpoints' && action === 'logs') {

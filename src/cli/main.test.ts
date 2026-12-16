@@ -1200,3 +1200,14 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(operationTable.stdout).toContain('Manual');
   });
 });
+
+describe('cron CLI', () => {
+  it('requires confirmation before running or deleting jobs and suggests cron resources', async () => {
+    const start = await cli(['run', 'crons', 'start', 'job-id', '--format=json']);
+    expect(start.exit).toBe(2);
+    expect(start.stderr).toContain('confirm');
+    const typo = await cli(['list', 'cron', '--format=json']);
+    expect(typo.exit).toBe(2);
+    expect(typo.stderr).toContain('crons');
+  });
+});

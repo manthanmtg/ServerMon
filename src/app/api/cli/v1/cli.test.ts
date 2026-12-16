@@ -6,6 +6,15 @@ import { GET as capabilities } from './capabilities/route';
 import { GET as session } from './session/route';
 import { POST as dispatch } from './resources/[resource]/[action]/route';
 
+const crons = vi.hoisted(() => ({
+  getSnapshot: vi.fn(),
+  createJob: vi.fn(),
+  updateJob: vi.fn(),
+  deleteJob: vi.fn(),
+  runJobNow: vi.fn(),
+  listRuns: vi.fn(),
+}));
+vi.mock('@/lib/crons/service', () => ({ cronsService: crons }));
 const readers = vi.hoisted(() => ({ health: vi.fn(), list: vi.fn(), get: vi.fn() }));
 const scripts = vi.hoisted(() => ({
   list: vi.fn(),
@@ -153,6 +162,31 @@ describe('CLI v1 API', () => {
     vi.stubEnv('SERVERMON_CLI_TOKEN_EXPIRES_AT', '2099-01-01T00:00:00Z');
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it('dispatches cron actions, checks confirmation, and refuses mock mutations', async () => {
+    vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
+    managedToken.mockReturnValue({
+      name: 'Cron operator',
+      expiresAt: new Date('2099-01-01'),
+      permissions: ['execute'],
+    });
+    crons.getSnapshot.mockResolvedValue({
+      crontabAvailable: true,
+      jobs: [{ id: 'job', source: 'user', command: 'true' }],
+    });
+    crons.runJobNow.mockReturnValue({ runId: 'run' });
+    expect((await action('crons', 'start', JSON.stringify({ id: 'job' }))).status).toBe(400);
+    expect(crons.runJobNow).not.toHaveBeenCalled();
+    expect(
+      (await action('crons', 'start', JSON.stringify({ id: 'job', confirm: true }))).status
+    ).toBe(200);
+    expect(crons.runJobNow).toHaveBeenCalledWith('job', 'true');
+    crons.getSnapshot.mockResolvedValue({ crontabAvailable: false, jobs: [] });
+    expect(
+      (await action('crons', 'delete', JSON.stringify({ id: 'job', confirm: true }))).status
+    ).toBe(409);
+    expect(crons.deleteJob).not.toHaveBeenCalled();
+  });
 
   it('discovers AI Runner by existing token permissions and gates output and launch', async () => {
     const id = 'a'.repeat(24);

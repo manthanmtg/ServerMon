@@ -581,7 +581,7 @@ export async function buildCliInput(
   if (options.input !== undefined) {
     const aiRunner = resource.startsWith('ai-runner.');
     const mergeIdentifier =
-      (aiRunner || scriptUpdate || descriptor.key === 'scripts.edit') &&
+      (aiRunner || scriptUpdate || resource === 'crons' || descriptor.key === 'scripts.edit') &&
       identifier !== undefined &&
       'idField' in descriptor;
     if (
