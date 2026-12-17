@@ -7,7 +7,13 @@ const { mockGetSession, mockStartExplorer, mockStopExplorer } = vi.hoisted(() =>
   mockStopExplorer: vi.fn(),
 }));
 
-vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
+vi.mock('@/lib/databases/auth', () => ({
+  databaseActor: async () => {
+    if (await mockGetSession()) return 'testuser';
+    const { DatabaseFault } = await import('@/lib/databases/runtime');
+    throw new DatabaseFault('Unauthorized', 401);
+  },
+}));
 vi.mock('@/lib/databases/service', () => ({
   startManagedDatabaseExplorer: mockStartExplorer,
   stopManagedDatabaseExplorer: mockStopExplorer,
@@ -21,38 +27,49 @@ import { DELETE, POST } from './route';
 describe('/api/modules/databases/[id]/explore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('SERVERMON_DATABASE_EXPLORER_ORIGIN', 'https://*.tools.example.net');
+    vi.stubEnv('SERVERMON_DATABASE_APP_ORIGIN', 'https://hub.example.org');
   });
 
   it('requires admin access to start an explorer', async () => {
     mockGetSession.mockResolvedValue(null);
 
-    const res = await POST(new Request('http://localhost'), {
-      params: Promise.resolve({ id: 'db-1' }),
-    });
+    const res = await POST(
+      new Request('https://hub.example.org', { headers: { Origin: 'https://hub.example.org' } }),
+      {
+        params: Promise.resolve({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }),
+      }
+    );
 
     expect(res.status).toBe(401);
     expect(mockStartExplorer).not.toHaveBeenCalled();
   });
 
-  it('starts the managed explorer and returns its proxy path', async () => {
+  it('starts the managed explorer and returns a single-use handoff', async () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     mockStartExplorer.mockResolvedValue({
       status: 'running',
+      startedAt: new Date().toISOString(),
       kind: 'mongo-express',
       proxyPath: '/api/modules/databases/db-1/explore/proxy/',
     });
 
-    const res = await POST(new Request('http://localhost'), {
-      params: Promise.resolve({ id: 'db-1' }),
-    });
+    const res = await POST(
+      new Request('https://hub.example.org', { headers: { Origin: 'https://hub.example.org' } }),
+      {
+        params: Promise.resolve({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }),
+      }
+    );
     const json = await res.json();
 
     expect(res.status).toBe(200);
-    expect(mockStartExplorer).toHaveBeenCalledWith('db-1');
-    expect(json.explorer.proxyPath).toBe('/api/modules/databases/db-1/explore/proxy/');
+    expect(mockStartExplorer).toHaveBeenCalledWith('aaaaaaaaaaaaaaaaaaaaaaaa', 'testuser');
+    expect(json.explorer.proxyPath).toBeUndefined();
+    expect(json.grant.ticket).toHaveLength(64);
+    expect(json.grant.url).toContain('.tools.example.net/');
   });
 
-  it('returns 500 with explorer details when startup fails', async () => {
+  it('sanitizes sidecar diagnostics when startup fails', async () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     mockStartExplorer.mockResolvedValue({
       status: 'failed',
@@ -63,26 +80,40 @@ describe('/api/modules/databases/[id]/explore', () => {
       ],
     });
 
-    const res = await POST(new Request('http://localhost'), {
-      params: Promise.resolve({ id: 'db-1' }),
-    });
+    const res = await POST(
+      new Request('https://hub.example.org', { headers: { Origin: 'https://hub.example.org' } }),
+      {
+        params: Promise.resolve({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }),
+      }
+    );
     const json = await res.json();
 
-    expect(res.status).toBe(500);
-    expect(json.error).toContain('Explorer did not become ready');
-    expect(json.explorer.status).toBe('failed');
-    expect(json.explorer.kind).toBe('pgweb');
+    expect(res.status).toBe(503);
+    expect(json.error).toBe('Database explorer failed to start');
+    expect(json.explorer).toBeUndefined();
+  });
+  it('does not start without origin isolation', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    vi.stubEnv('SERVERMON_DATABASE_EXPLORER_ORIGIN', undefined);
+    const res = await POST(new Request('https://hub.example.org'), {
+      params: Promise.resolve({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }),
+    });
+    expect(res.status).toBe(503);
+    expect(mockStartExplorer).not.toHaveBeenCalled();
   });
 
   it('stops the managed explorer', async () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     mockStopExplorer.mockResolvedValue({ status: 'stopped' });
 
-    const res = await DELETE(new Request('http://localhost'), {
-      params: Promise.resolve({ id: 'db-1' }),
-    });
+    const res = await DELETE(
+      new Request('https://hub.example.org', { headers: { Origin: 'https://hub.example.org' } }),
+      {
+        params: Promise.resolve({ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }),
+      }
+    );
 
     expect(res.status).toBe(200);
-    expect(mockStopExplorer).toHaveBeenCalledWith('db-1');
+    expect(mockStopExplorer).toHaveBeenCalledWith('aaaaaaaaaaaaaaaaaaaaaaaa', 'testuser');
   });
 });

@@ -29,12 +29,12 @@ describe('DatabasesPage', () => {
     expect(within(dialog).getByLabelText('Username')).toBeTruthy();
     expect(within(dialog).getByLabelText('Password')).toBeTruthy();
     expect(within(dialog).getByLabelText('Host port')).toBeTruthy();
-    expect(within(dialog).getByLabelText('Local only')).toBeChecked();
-    expect(within(dialog).getByLabelText('Public route')).toBeTruthy();
-    expect(within(dialog).getByText(/data lives on this machine/i)).toBeTruthy();
+    expect(within(dialog).getByText(/TLS required/i)).toBeTruthy();
+    expect(within(dialog).queryByLabelText('Public route')).toBeNull();
+    expect(within(dialog).getByLabelText('Endpoint DNS name')).toBeTruthy();
   });
 
-  it('submits public route database settings to the API', async () => {
+  it('submits private server and future certificate hostname to the API', async () => {
     global.fetch = vi
       .fn()
       .mockResolvedValueOnce({
@@ -60,14 +60,16 @@ describe('DatabasesPage', () => {
     });
     fireEvent.change(within(dialog).getByLabelText('Username'), { target: { value: 'root' } });
     fireEvent.change(within(dialog).getByLabelText('Password'), {
-      target: { value: 'mongo-pass' },
+      target: { value: 'long-mongo-pass' },
     });
     fireEvent.change(within(dialog).getByLabelText('Initial database'), {
       target: { value: 'appdb' },
     });
     fireEvent.change(within(dialog).getByLabelText('Host port'), { target: { value: '27018' } });
-    fireEvent.click(within(dialog).getByLabelText('Public route'));
-    fireEvent.click(within(dialog).getByLabelText('I understand this exposes the database port'));
+    fireEvent.change(within(dialog).getByLabelText('Endpoint DNS name'), {
+      target: { value: 'db.example.org' },
+    });
+
     fireEvent.click(within(dialog).getByRole('button', { name: /create database/i }));
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
@@ -76,10 +78,12 @@ describe('DatabasesPage', () => {
       templateId: 'mongo',
       name: 'Public Mongo',
       username: 'root',
-      password: 'mongo-pass',
+      password: 'long-mongo-pass',
       databaseName: 'appdb',
       port: 27018,
-      publicRoute: true,
+      publicRoute: false,
+      sslMode: 'require',
+      publicHost: 'db.example.org',
     });
   });
 
@@ -319,8 +323,10 @@ describe('DatabasesPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Deploy Main Mongo' }));
 
-    expect(await screen.findByText(/Deploy request sent to ServerMon/i)).toBeTruthy();
-    expect(screen.getByText(/Pulling the Docker image/i)).toBeTruthy();
+    expect(
+      (await screen.findAllByText(/Deploy request sent to ServerMon/i)).length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/Pulling the Docker image/i)).toBeNull();
     expect(screen.getByText('Deploying')).toBeTruthy();
   });
 });

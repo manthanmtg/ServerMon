@@ -1,89 +1,88 @@
 /** @vitest-environment node */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { mockGetSession, mockListDatabases, mockCreateDatabase } = vi.hoisted(() => ({
-  mockGetSession: vi.fn(),
-  mockListDatabases: vi.fn(),
-  mockCreateDatabase: vi.fn(),
-}));
-
-vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
-vi.mock('@/lib/databases/service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/databases/service')>();
-  return {
-    ...actual,
-    listManagedDatabases: mockListDatabases,
-    createManagedDatabase: mockCreateDatabase,
-  };
-});
-vi.mock('@/lib/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
-}));
-
+import { vi, it, expect, beforeEach } from 'vitest';
 import { GET, POST } from './route';
-
-function makeRequest(body?: unknown): Request {
-  return new Request('http://localhost/api/modules/databases', {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  user: vi.fn(),
+  list: vi.fn(),
+  create: vi.fn(),
+  find: vi.fn(),
+  enqueue: vi.fn(),
+  revoke: vi.fn(),
+}));
+vi.mock('@/lib/session', () => ({ getSession: mocks.session }));
+vi.mock('@/lib/db', () => ({ default: vi.fn() }));
+vi.mock('@/models/User', () => ({
+  default: { findOne: () => ({ select: () => ({ lean: mocks.user }) }) },
+}));
+vi.mock('@/models/ManagedDatabase', () => ({ default: { findOne: mocks.find } }));
+vi.mock('@/lib/databases/service', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/service')>()),
+  listManagedDatabases: mocks.list,
+  createManagedDatabase: mocks.create,
+}));
+vi.mock('@/lib/databases/jobs', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/jobs')>()),
+  enqueue: mocks.enqueue,
+}));
+vi.mock('@/lib/databases/gateway', () => ({
+  listEndpoints: () => [],
+  connectedNodes: () => [],
+  gatewayEnabled: () => false,
+  revokeEndpoint: mocks.revoke,
+}));
+const id = 'a'.repeat(24);
+function req(body?: unknown, query = '') {
+  return new Request('http://localhost/api/modules/databases' + query, {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
 }
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.session.mockResolvedValue({ user: { id }, auth_time: Date.now() / 1000 });
+  mocks.user.mockResolvedValue({ _id: id });
+  mocks.list.mockResolvedValue([{ id }]);
+  mocks.find.mockResolvedValue({ _id: id });
+  mocks.enqueue.mockResolvedValue({ operationId: id });
+});
+const create = {
+  name: 'orders',
+  templateId: 'postgres',
+  version: '17',
+  port: 5432,
+  username: 'orders',
+  databaseName: 'orders',
+  password: 'demo-password-321',
+};
 
-describe('/api/modules/databases', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('requires admin access to list databases', async () => {
-    mockGetSession.mockResolvedValue(null);
-
-    const res = await GET();
-
-    expect(res.status).toBe(401);
-  });
-
-  it('lists databases for admins', async () => {
-    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-    mockListDatabases.mockResolvedValue([{ id: 'db-1', name: 'Main Postgres' }]);
-
-    const res = await GET();
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json.databases).toEqual([{ id: 'db-1', name: 'Main Postgres' }]);
-  });
-
-  it('validates create requests before calling the service', async () => {
-    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-
-    const res = await POST(makeRequest({ name: 'Missing Fields' }));
-
-    expect(res.status).toBe(400);
-    expect(mockCreateDatabase).not.toHaveBeenCalled();
-  });
-
-  it('creates a database for valid admin requests', async () => {
-    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-    mockCreateDatabase.mockResolvedValue({ id: 'db-1', name: 'Main Postgres' });
-
-    const res = await POST(
-      makeRequest({
-        name: 'Main Postgres',
-        templateId: 'postgres',
-        version: '17',
-        port: 5432,
-        username: 'servermon',
-        password: 'pg-pass-1',
-        databaseName: 'servermon',
-        publicRoute: false,
-        sslMode: 'disable',
-      })
-    );
-
-    expect(res.status).toBe(201);
-    await expect(res.json()).resolves.toEqual({
-      database: { id: 'db-1', name: 'Main Postgres' },
-    });
-  });
+it('rejects signed-out and disabled administrators', async () => {
+  mocks.session.mockResolvedValueOnce(null);
+  expect((await GET(req())).status).toBe(401);
+  mocks.user.mockResolvedValueOnce(null);
+  expect((await GET(req())).status).toBe(403);
+});
+it('requires an active live role and lists local databases', async () => {
+  const res = await GET(req());
+  expect(res.status).toBe(200);
+  expect((await res.json()).databases[0].id).toEqual(id);
+  expect(mocks.list).toHaveBeenCalledWith('local');
+});
+it('rejects direct public deployment or missing fields', async () => {
+  for (const fields of [{ name: 'test' }, { ...create, publicRoute: true }])
+    expect((await POST(req(fields))).status).toBe(400);
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+it('creates private TLS drafts on the current host', async () => {
+  expect((await POST(req(create))).status).toBe(201);
+  expect(mocks.create).toHaveBeenCalledWith(
+    expect.objectContaining({ sslMode: 'require', publicRoute: false }),
+    'local',
+    id
+  );
+});
+it('never falls back to local creation when a node is offline', async () => {
+  const res = await POST(req(create, '?nodeId=' + id));
+  expect(res.status).toBe(503);
+  expect(mocks.create).not.toHaveBeenCalled();
 });

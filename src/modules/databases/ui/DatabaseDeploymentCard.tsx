@@ -1,3 +1,4 @@
+import { DatabaseControls } from './DatabaseControls';
 import {
   ChevronDown,
   ChevronUp,
@@ -27,6 +28,10 @@ const smallButtonLinkClassName =
 const mobileFriendlyActionClassName = 'h-11 w-full sm:h-8 sm:w-auto';
 
 interface DatabaseDeploymentCardProps {
+  target: string;
+  gateway: boolean;
+  canTransfer: boolean;
+  onOperate: (id: string, action: Record<string, unknown>) => Promise<void>;
   database: ManagedDatabaseDTO;
   isWorking: boolean;
   isExpanded: boolean;
@@ -60,6 +65,10 @@ import { memo } from 'react';
 
 export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
   database,
+  target,
+  gateway,
+  canTransfer,
+  onOperate,
   isWorking,
   isExpanded,
   copiedConnectionId,
@@ -69,6 +78,12 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
   onCopyConnection,
   onToggleExpanded,
 }: DatabaseDeploymentCardProps) {
+  const blocked =
+    isWorking ||
+    database.legacy ||
+    !!database.retiredAt ||
+    database.restoring ||
+    !!database.endpoint;
   const activityLines = [...(database.logs ?? []), ...operationLogs];
   const latestActivity = activityLines.at(-1) ?? 'No deployment activity yet.';
   const explorerIdleTimeoutMinutes = database.explorer?.idleTimeoutMinutes ?? 30;
@@ -79,7 +94,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
         <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-base">{database.name}</CardTitle>
+              <CardTitle className="break-all text-base">{database.name}</CardTitle>
               <StatusBadge status={database.status} />
               <Badge variant="outline">{database.image}</Badge>
               <Badge variant={database.publicRoute ? 'warning' : 'secondary'}>
@@ -88,19 +103,30 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 ) : (
                   <Lock className="h-3 w-3" />
                 )}
-                {database.publicRoute ? 'Public' : 'Local only'}
+                {database.retiredAt
+                  ? 'Retired'
+                  : database.restoring
+                    ? 'Restore isolated'
+                    : database.legacy
+                      ? 'Legacy · verify binding'
+                      : database.endpoint
+                        ? 'Hub · ' + database.endpoint.status
+                        : database.publicRoute
+                          ? 'Public'
+                          : 'Local only'}
               </Badge>
             </div>
             <CardDescription className="mt-2">
               {database.bindAddress}:{database.port} to container {database.internalPort}
             </CardDescription>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Button
               variant="secondary"
               size="sm"
               className={mobileFriendlyActionClassName}
               onClick={() => onDeploy(database)}
+              disabled={blocked}
               loading={isWorking}
               aria-label={`Deploy ${database.name}`}
             >
@@ -112,12 +138,12 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
               size="sm"
               className={mobileFriendlyActionClassName}
               onClick={() => onAction(database, 'restart')}
-              disabled={database.status === 'draft'}
+              disabled={blocked || database.status === 'draft'}
             >
               <RefreshCw className="h-4 w-4" />
               Restart
             </Button>
-            {database.status === 'running' ? (
+            {target === 'hub' && !database.legacy && !isWorking && database.status === 'running' ? (
               <a
                 className={smallButtonLinkClassName}
                 href={`/databases/explore/${database.id}`}
@@ -142,6 +168,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 variant="outline"
                 size="sm"
                 className={mobileFriendlyActionClassName}
+                disabled={blocked}
                 onClick={() => onAction(database, 'stop')}
               >
                 <Square className="h-4 w-4" />
@@ -153,7 +180,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 size="sm"
                 className={mobileFriendlyActionClassName}
                 onClick={() => onAction(database, 'start')}
-                disabled={database.status === 'draft'}
+                disabled={blocked || database.status === 'draft'}
               >
                 <Power className="h-4 w-4" />
                 Start
@@ -175,9 +202,9 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 text-sm md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
           <div className="rounded-lg bg-muted/40 p-3">
-            <div className="text-xs text-muted-foreground">Listen address</div>
+            <div className="text-xs text-muted-foreground">Configured binding</div>
             <div className="mt-1 truncate font-medium">
               {database.bindAddress}:{database.port}
             </div>
@@ -220,8 +247,31 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
           </div>
         </div>
 
+        {database.operation && (
+          <div
+            role="status"
+            className="break-words rounded-lg border border-border px-3 py-2 text-sm"
+          >
+            {database.operation.state} · {database.operation.stage}
+          </div>
+        )}
+        {database.legacy && (
+          <p className="text-sm text-warning">
+            Legacy database. Verify ownership, backup and migrate before using managed controls.
+          </p>
+        )}
+        {isExpanded && !database.legacy && (
+          <DatabaseControls
+            database={database}
+            target={target}
+            gateway={gateway}
+            canTransfer={canTransfer}
+            busy={isWorking}
+            run={onOperate}
+          />
+        )}
         {isExpanded && (
-          <div className="grid gap-4 border-t border-border pt-4 lg:grid-cols-[1.2fr_0.8fr]">
+          <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 lg:grid-cols-[1.2fr_0.8fr]">
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/25 p-3">
                 <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -240,7 +290,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-label={`Copy full connection string for ${database.name}`}
+                    aria-label={`Copy masked connection string for ${database.name}`}
                     onClick={() => onCopyConnection(database.connection.maskedUri, database.id)}
                   >
                     <Copy className="h-3.5 w-3.5" />
@@ -294,7 +344,9 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 {isWorking && (
                   <Badge variant="warning">
                     <LoaderCircle className="h-3 w-3 animate-spin" />
-                    Deploying
+                    {database.operation?.action && database.operation.action !== 'deploy'
+                      ? 'Working'
+                      : 'Deploying'}
                   </Badge>
                 )}
               </div>

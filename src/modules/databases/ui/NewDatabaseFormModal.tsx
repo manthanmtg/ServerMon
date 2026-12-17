@@ -24,10 +24,10 @@ export interface DatabaseFormState {
   username: string;
   password: string;
   databaseName: string;
-  publicRoute: boolean;
+  memoryMb: string;
+  cpus: string;
+  backupHours: string;
   publicHost: string;
-  sslMode: 'disable' | 'prefer' | 'require';
-  confirmedPublicExposure: boolean;
 }
 
 const templates: DatabaseTemplateOption[] = [
@@ -47,7 +47,7 @@ const templates: DatabaseTemplateOption[] = [
     versions: ['7', '8'],
     defaultVersion: '8',
     defaultPort: '27017',
-    defaultUsername: 'root',
+    defaultUsername: 'servermon',
     defaultDatabaseName: 'appdb',
     description: 'Document database with simple JSON-style persistence.',
   },
@@ -75,10 +75,10 @@ export const initialDatabaseForm: DatabaseFormState = {
   username: 'servermon',
   password: '',
   databaseName: 'servermon',
-  publicRoute: false,
+  memoryMb: '1024',
+  cpus: '1',
+  backupHours: '0',
   publicHost: '',
-  sslMode: 'disable',
-  confirmedPublicExposure: false,
 };
 
 export function databaseFormToPayload(form: DatabaseFormState) {
@@ -90,9 +90,12 @@ export function databaseFormToPayload(form: DatabaseFormState) {
     username: form.username,
     password: form.password,
     databaseName: form.databaseName,
-    publicRoute: form.publicRoute,
-    publicHost: form.publicRoute && form.publicHost.trim() ? form.publicHost.trim() : undefined,
-    sslMode: form.sslMode,
+    memoryMb: Number(form.memoryMb),
+    cpus: Number(form.cpus),
+    backupHours: Number(form.backupHours),
+    publicRoute: false,
+    publicHost: form.publicHost.trim() ? form.publicHost.trim() : undefined,
+    sslMode: 'require',
   };
 }
 
@@ -129,6 +132,7 @@ function randomPassword() {
 }
 
 interface NewDatabaseFormModalProps {
+  error?: string | null;
   form: DatabaseFormState;
   submitting: boolean;
   revealedPassword: boolean;
@@ -140,6 +144,7 @@ interface NewDatabaseFormModalProps {
 }
 
 export function NewDatabaseFormModal({
+  error,
   form,
   submitting,
   revealedPassword,
@@ -164,7 +169,7 @@ export function NewDatabaseFormModal({
               New Database
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create a Docker deployment with data stored on this machine.
+              Create a private deployment. Save the application password before continuing.
             </p>
           </div>
           <Button
@@ -178,6 +183,11 @@ export function NewDatabaseFormModal({
           </Button>
         </div>
 
+        {error && (
+          <p role="alert" className="px-5 pt-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <div className="grid gap-6 p-5 lg:grid-cols-[1fr_1fr]">
           <div className="space-y-4">
             <Field id="database-template" label="Template">
@@ -249,6 +259,9 @@ export function NewDatabaseFormModal({
               <div className="flex gap-2">
                 <input
                   id="database-password"
+                  minLength={12}
+                  maxLength={255}
+                  autoComplete="new-password"
                   className={fieldClassName()}
                   type={revealedPassword ? 'text' : 'password'}
                   value={form.password}
@@ -282,86 +295,51 @@ export function NewDatabaseFormModal({
                 required
               />
             </Field>
-            <Field id="database-ssl-mode" label="SSL mode">
-              <select
-                id="database-ssl-mode"
+            <Field
+              id="db-certificate-host"
+              label="Endpoint DNS name"
+              hint="Optional. Include the future hub hostname in the TLS certificate."
+            >
+              <input
+                id="db-certificate-host"
                 className={fieldClassName()}
-                value={form.sslMode}
-                onChange={(event) =>
-                  onUpdateForm('sslMode', event.target.value as DatabaseFormState['sslMode'])
-                }
-              >
-                <option value="disable">Disable</option>
-                <option value="prefer">Prefer</option>
-                <option value="require">Require</option>
-              </select>
+                placeholder="orders.db.example.com"
+                value={form.publicHost}
+                onChange={(e) => onUpdateForm('publicHost', e.target.value)}
+              />
             </Field>
           </div>
-
-          <div className="space-y-3 rounded-lg border border-border p-4 lg:col-span-2">
-            <div>
-              <h3 className="text-sm font-semibold">Exposure</h3>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Public route binds the native database TCP port on all interfaces. Local only binds
-                it to 127.0.0.1. The data lives on this machine under the managed databases
-                directory.
-              </p>
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <label className="flex min-h-[44px] items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+          <div className="lg:col-span-2 grid gap-3 sm:grid-cols-3">
+            {(['memoryMb', 'cpus', 'backupHours'] as const).map((field, index) => (
+              <Field
+                key={field}
+                id={field}
+                label={['Memory limit (MiB)', 'CPU limit', 'Backup interval (hours)'][index]}
+                hint={
+                  field === 'backupHours'
+                    ? '0 turns scheduling off. Requires configured backup storage.'
+                    : undefined
+                }
+              >
                 <input
-                  type="radio"
-                  name="database-exposure"
-                  checked={!form.publicRoute}
-                  onChange={() => onUpdateForm('publicRoute', false)}
+                  className={fieldClassName()}
+                  type="number"
+                  id={field}
+                  min={[512, 0.25, 0][index]}
+                  max={[1048576, 256, 168][index]}
+                  step={field === 'cpus' ? 0.25 : 1}
+                  required
+                  value={form[field]}
+                  onChange={(e) => onUpdateForm(field, e.target.value)}
                 />
-                Local only
-              </label>
-              <label className="flex min-h-[44px] items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm">
-                <input
-                  type="radio"
-                  name="database-exposure"
-                  checked={form.publicRoute}
-                  onChange={() => onUpdateForm('publicRoute', true)}
-                />
-                Public route
-              </label>
-            </div>
-            {form.publicRoute && (
-              <div className="space-y-3 rounded-lg border border-warning/30 bg-warning/5 p-3">
-                <Field
-                  id="database-public-host"
-                  label="Public host"
-                  hint="Optional. Leave blank to use SERVERMON_PUBLIC_HOST, SERVERMON_PUBLIC_IP, PUBLIC_IP, or a placeholder in connection details."
-                >
-                  <input
-                    id="database-public-host"
-                    className={fieldClassName()}
-                    value={form.publicHost}
-                    onChange={(event) => onUpdateForm('publicHost', event.target.value)}
-                    placeholder="db.example.com"
-                  />
-                </Field>
-                <p className="text-xs leading-5 text-warning">
-                  If this machine is part of ServerMon Fleet with no public IP, do not use public
-                  route here. Deploy the database first, then configure your public route once the
-                  database is up with host 127.0.0.1 and port {form.port}.
-                </p>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={form.confirmedPublicExposure}
-                    onChange={(event) =>
-                      onUpdateForm('confirmedPublicExposure', event.target.checked)
-                    }
-                  />
-                  I understand this exposes the database port
-                </label>
-              </div>
-            )}
+              </Field>
+            ))}
           </div>
+          <p className="lg:col-span-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            TLS required · Local only · 127.0.0.1:{form.port}. Publish through the hub after a
+            successful backup.
+          </p>
         </div>
-
         <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-border bg-card px-5 py-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel

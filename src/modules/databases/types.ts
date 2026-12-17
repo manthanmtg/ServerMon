@@ -35,7 +35,47 @@ export interface DatabaseConnectionDetails {
   databaseName: string;
 }
 
+export interface DatabaseObservation {
+  checkedAt: string;
+  healthy: boolean;
+  expiresAt?: string;
+  connections?: number;
+  sizeBytes?: number;
+  slowQueries?: number;
+  replication?: string;
+  lagSeconds?: number;
+  failover?: boolean;
+  pointInTimeRecovery?: boolean;
+  latencyMs?: number;
+  cpu?: string;
+  memory?: string;
+  diskFreeBytes?: number;
+  restarts?: number;
+  binding?: string;
+  error?: string;
+}
+export interface DatabaseJob {
+  id: string;
+  action: string;
+  actor: string;
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'interrupted';
+  stage: string;
+  updatedAt: string;
+}
 export interface ManagedDatabaseDTO {
+  revision?: number;
+  backupHours?: number;
+  certificateHost?: string;
+  lastBackupAt?: string;
+  retiredAt?: string;
+  legacy?: boolean;
+  reader?: boolean;
+  observed?: DatabaseObservation;
+  operation?: DatabaseJob;
+  restoring?: boolean;
+  memoryMb?: number;
+  cpus?: number;
+  endpoint?: { host: string; port: number; status: string; cidrs: string[]; connections: number };
   id: string;
   name: string;
   slug: string;
@@ -86,6 +126,9 @@ export interface CreateManagedDatabaseInput {
   databaseName: string;
   publicRoute: boolean;
   publicHost?: string;
+  backupHours?: number;
+  memoryMb?: number;
+  cpus?: number;
   sslMode: DatabaseSslMode;
   restartPolicy?: DatabaseRestartPolicy;
   extraEnv?: Record<string, string>;

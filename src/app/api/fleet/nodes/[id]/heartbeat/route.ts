@@ -127,7 +127,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (previousBootId !== hb.bootId) updateData.$set.lastBootAt = hb.bootAt;
     if (hb.servermon) updateData.$set.servermon = hb.servermon;
     if (hb.servermonBridge) updateData.$set.servermonBridge = hb.servermonBridge;
-    else {
+    else if (node.servermonBridge?.modules.databases.reservedPorts?.length) {
+      // A failed observation must not lift the last known port restrictions.
+      updateData.$set.servermonBridge = {
+        ...node.servermonBridge,
+        routeCandidates: [],
+        lastError: 'Bridge inventory unavailable',
+      };
+    } else {
       updateData.$unset = { ...(updateData.$unset ?? {}), servermonBridge: '' };
     }
 

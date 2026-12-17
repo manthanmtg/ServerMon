@@ -315,6 +315,29 @@ describe('PATCH /api/fleet/nodes/[id]', () => {
     }
   });
 
+  it('rejects managed database ports even through an alias before writing', async () => {
+    mockFindById.mockResolvedValue({
+      ...baseNode,
+      servermonBridge: { modules: { databases: { reservedPorts: [5432] } } },
+    });
+    const res = await PATCH(
+      makeReq({
+        proxyRules: [
+          {
+            name: 'alias',
+            type: 'tcp',
+            localPort: 5432,
+            localIp: 'db.internal',
+            remotePort: 22766,
+          },
+        ],
+      }),
+      makeContext('node-1')
+    );
+    expect(res.status).toBe(409);
+    expect(mockFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
   it('returns 429 when growing proxyRules exceeds maxProxiesPerNode hard limit', async () => {
     mockFindById.mockResolvedValue({ ...baseNode, proxyRules: [] });
     mockResourcePolicyFind.mockReturnValue({

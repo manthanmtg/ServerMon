@@ -1,141 +1,72 @@
 /** @vitest-environment node */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { mockGetSession, mockUpdateDatabase, mockDeleteDatabase } = vi.hoisted(() => ({
-  mockGetSession: vi.fn(),
-  mockUpdateDatabase: vi.fn(),
-  mockDeleteDatabase: vi.fn(),
-}));
-
-vi.mock('@/lib/session', () => ({ getSession: mockGetSession }));
-vi.mock('@/lib/databases/service', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/databases/service')>();
-  return {
-    ...actual,
-    updateManagedDatabase: mockUpdateDatabase,
-    deleteManagedDatabase: mockDeleteDatabase,
-  };
-});
-vi.mock('@/lib/logger', () => ({
-  createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
-}));
-
+import { vi, it, expect, beforeEach } from 'vitest';
 import { PATCH, DELETE } from './route';
-
-function makeRequest(method: 'PATCH' | 'DELETE', body?: unknown): Request {
-  return new Request('http://localhost/api/modules/databases/db-1', {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  user: vi.fn(),
+  list: vi.fn(),
+  create: vi.fn(),
+  find: vi.fn(),
+  enqueue: vi.fn(),
+  revoke: vi.fn(),
+}));
+vi.mock('@/lib/session', () => ({ getSession: mocks.session }));
+vi.mock('@/lib/db', () => ({ default: vi.fn() }));
+vi.mock('@/models/User', () => ({
+  default: { findOne: () => ({ select: () => ({ lean: mocks.user }) }) },
+}));
+vi.mock('@/models/ManagedDatabase', () => ({ default: { findOne: mocks.find } }));
+vi.mock('@/lib/databases/service', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/service')>()),
+  listManagedDatabases: mocks.list,
+  createManagedDatabase: mocks.create,
+}));
+vi.mock('@/lib/databases/jobs', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/jobs')>()),
+  enqueue: mocks.enqueue,
+}));
+vi.mock('@/lib/databases/gateway', () => ({
+  listEndpoints: () => [],
+  connectedNodes: () => [],
+  gatewayEnabled: () => false,
+  revokeEndpoint: mocks.revoke,
+}));
+const id = 'a'.repeat(24);
+function req(body?: unknown, query = '') {
+  return new Request('http://localhost/api/modules/databases' + query, {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
 }
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.session.mockResolvedValue({ user: { id }, auth_time: Date.now() / 1000 });
+  mocks.user.mockResolvedValue({ _id: id });
+  mocks.list.mockResolvedValue([{ id }]);
+  mocks.find.mockResolvedValue({ _id: id });
+  mocks.enqueue.mockResolvedValue({ operationId: id });
+});
+const params = { params: Promise.resolve({ id }) };
 
-const validPayload = {
-  name: 'New Name',
-  templateId: 'postgres',
-  version: '17',
-  port: 5432,
-  username: 'servermon',
-  password: 'pg-pass-1',
-  databaseName: 'servermon',
-  publicRoute: false,
-  sslMode: 'disable',
-};
-
-describe('/api/modules/databases/[id]', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  describe('PATCH', () => {
-    it('requires admin access to update a database', async () => {
-      mockGetSession.mockResolvedValue(null);
-
-      const res = await PATCH(makeRequest('PATCH', validPayload), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(401);
-    });
-
-    it('returns 400 for invalid payload', async () => {
-      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-
-      const res = await PATCH(makeRequest('PATCH', { port: -1 }), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(400);
-      expect(mockUpdateDatabase).not.toHaveBeenCalled();
-    });
-
-    it('returns 500 when service throws an error', async () => {
-      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-      mockUpdateDatabase.mockRejectedValue(new Error('Internal failure'));
-
-      const res = await PATCH(makeRequest('PATCH', validPayload), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json).toEqual({ error: 'Internal failure' });
-    });
-
-    it('updates a database for valid admin requests', async () => {
-      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-      mockUpdateDatabase.mockResolvedValue({ id: 'db-1', name: 'New Name' });
-
-      const res = await PATCH(makeRequest('PATCH', validPayload), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json).toEqual({ database: { id: 'db-1', name: 'New Name' } });
-      expect(mockUpdateDatabase).toHaveBeenCalledWith(
-        'db-1',
-        expect.objectContaining(validPayload)
-      );
-    });
-  });
-
-  describe('DELETE', () => {
-    it('requires admin access to delete a database', async () => {
-      mockGetSession.mockResolvedValue(null);
-
-      const res = await DELETE(makeRequest('DELETE'), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(401);
-    });
-
-    it('returns 500 when service throws an error on deletion', async () => {
-      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-      mockDeleteDatabase.mockRejectedValue(new Error('Deletion failed'));
-
-      const res = await DELETE(makeRequest('DELETE'), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(500);
-      const json = await res.json();
-      expect(json).toEqual({ error: 'Deletion failed' });
-    });
-
-    it('deletes a database for admin requests', async () => {
-      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
-      mockDeleteDatabase.mockResolvedValue({ success: true });
-
-      const res = await DELETE(makeRequest('DELETE'), {
-        params: Promise.resolve({ id: 'db-1' }),
-      });
-
-      expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json).toEqual({ deletion: { success: true } });
-      expect(mockDeleteDatabase).toHaveBeenCalledWith('db-1');
-    });
-  });
+it('checks active role on updates and retirement', async () => {
+  mocks.session.mockResolvedValue(null);
+  expect((await PATCH(req({}), params)).status).toBe(401);
+  expect((await DELETE(req(), params)).status).toBe(401);
+});
+it('rejects destructive edits and stale requests', async () => {
+  expect((await PATCH(req({ templateId: 'mongo', port: 5555 }), params)).status).toBe(400);
+  expect(mocks.enqueue).not.toHaveBeenCalled();
+});
+it('changes backup policy through the worker', async () => {
+  expect((await PATCH(req({ backupHours: 12 }), params)).status).toBe(202);
+  expect(mocks.enqueue.mock.calls[0][1]).toEqual({ action: 'configure', backupHours: 12 });
+});
+it('retires rather than purging storage', async () => {
+  expect((await DELETE(req(), params)).status).toBe(202);
+  expect(mocks.enqueue.mock.calls[0][1]).toEqual({ action: 'retire' });
+});
+it('requires recent authentication to retire', async () => {
+  mocks.session.mockResolvedValue({ user: { id }, auth_time: 1 });
+  expect((await DELETE(req(), params)).status).toBe(403);
+  expect(mocks.enqueue).not.toHaveBeenCalled();
 });

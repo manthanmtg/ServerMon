@@ -1,141 +1,87 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ArrowLeft, LoaderCircle, RefreshCw, Square, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ExternalLink, Square } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { ManagedDatabaseDTO } from '../types';
 
-interface DatabasesExplorerPageProps {
-  databaseId: string;
-}
-
-type ExplorerState = ManagedDatabaseDTO['explorer'];
-
-export default function DatabasesExplorerPage({ databaseId }: DatabasesExplorerPageProps) {
+export default function DatabasesExplorerPage({ databaseId }: { databaseId: string }) {
   const router = useRouter();
-  const [explorer, setExplorer] = useState<ExplorerState | null>(null);
-  const [frameKey, setFrameKey] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [stopping, setStopping] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    async function startExplorer() {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(`/api/modules/databases/${databaseId}/explore`, {
-          method: 'POST',
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Failed to open database explorer');
-        if (mounted) setExplorer(data.explorer);
-      } catch (err: unknown) {
-        if (mounted) {
-          setError(err instanceof Error ? err.message : 'Failed to open database explorer');
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-
-    startExplorer();
-    return () => {
-      mounted = false;
-    };
-  }, [databaseId]);
-
-  const stopExplorer = async () => {
-    setStopping(true);
-    setError(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  async function update(start: boolean) {
+    setLoading(true);
+    setError('');
+    setStatus('');
+    // Open on the user's gesture. The placeholder contains no credentials and
+    // loses its opener before navigating to the isolated site.
+    const tab = start ? window.open('about:blank', '_blank') : null;
     try {
-      const response = await fetch(`/api/modules/databases/${databaseId}/explore`, {
-        method: 'DELETE',
+      if (start && !tab)
+        throw new Error('Allow pop-ups for ServerMon to open the isolated Explorer tab.');
+      if (tab) tab.opener = null;
+      const response = await fetch('/api/modules/databases/' + databaseId + '/explore', {
+        method: start ? 'POST' : 'DELETE',
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to stop database explorer');
-      setExplorer(data.explorer);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to stop database explorer');
+      if (!response.ok) throw new Error(data.error || 'Explorer unavailable');
+      if (tab) {
+        const url = new URL(data.grant.url);
+        if (url.protocol !== 'https:' || url.hostname === window.location.hostname)
+          throw new Error('Explorer requires a separate HTTPS hostname.');
+        const form = tab.document.createElement('form');
+        form.method = 'POST';
+        form.action = url.href;
+        const input = tab.document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'ticket';
+        input.value = data.grant.ticket;
+        form.append(input);
+        tab.document.body.append(form);
+        form.submit();
+        setStatus('Explorer opened in a separate tab. Stop it here when finished.');
+      } else setStatus('Explorer stopped.');
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof Error ? e.message : 'Explorer unavailable');
     } finally {
-      setStopping(false);
+      setLoading(false);
     }
-  };
-
+  }
   return (
-    <div className="flex min-h-[calc(100vh-9rem)] flex-col gap-4">
-      <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-normal">Database Explorer</h2>
-            {explorer && <Badge variant="secondary">{explorer.kind}</Badge>}
-            {explorer?.status === 'running' && <Badge variant="success">running</Badge>}
-            {loading && (
-              <Badge variant="warning">
-                <LoaderCircle className="h-3 w-3 animate-spin" />
-                opening
-              </Badge>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            ServerMon starts a local-only explorer sidecar and proxies it through this authenticated
-            page.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => router.push('/databases')}>
-            <ArrowLeft className="h-4 w-4" />
-            Databases
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setFrameKey((value) => value + 1)}
-            disabled={!explorer?.proxyPath}
-          >
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={stopExplorer}
-            loading={stopping}
-            disabled={!explorer || explorer.status === 'stopped'}
-          >
-            <Square className="h-4 w-4" />
-            Stop explorer
-          </Button>
-        </div>
+    <section className="mx-auto flex max-w-2xl flex-col items-start gap-5 py-8">
+      <Button variant="outline" onClick={() => router.push('/databases')}>
+        <ArrowLeft /> Databases
+      </Button>
+      <h2 className="text-xl font-semibold">Database Explorer</h2>
+      <p>
+        Open a new tab on a separate HTTPS site. It uses the database application account and can
+        change data. Access expires after 30 minutes.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button disabled={loading} onClick={() => update(true)}>
+          <ExternalLink /> Open Explorer
+        </Button>
+        <Button variant="outline" disabled={loading} onClick={() => update(false)}>
+          <Square /> Stop Explorer
+        </Button>
       </div>
-
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-          <XCircle className="h-4 w-4" />
+        <p role="alert" className="text-destructive">
           {error}
-        </div>
+        </p>
       )}
-
-      {loading ? (
-        <div className="flex min-h-[520px] flex-1 items-center justify-center rounded-lg border border-border bg-muted/20 text-sm text-muted-foreground">
-          <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-          Opening explorer
-        </div>
-      ) : explorer?.proxyPath ? (
-        <iframe
-          key={frameKey}
-          title="Database explorer"
-          src={explorer.proxyPath}
-          className="min-h-[620px] flex-1 rounded-lg border border-border bg-background"
-        />
-      ) : (
-        <div className="flex min-h-[520px] flex-1 items-center justify-center rounded-lg border border-border bg-muted/20 text-sm text-muted-foreground">
-          Explorer is not running.
-        </div>
-      )}
-    </div>
+      <p role="status">{loading ? 'Contacting the database host…' : status}</p>
+      <details className="text-sm text-muted-foreground">
+        <summary className="cursor-pointer">HTTPS setup for administrators</summary>
+        <p className="mt-2">
+          Set <code>SERVERMON_DATABASE_APP_ORIGIN</code> to the ServerMon HTTPS origin and{' '}
+          <code>SERVERMON_DATABASE_EXPLORER_ORIGIN</code> to a dedicated wildcard such as
+          https://*.tools.example.net on a different site. Configure wildcard DNS, TLS and reverse
+          proxy rules as described in docs/database-explorer.md. Restart ServerMon.
+        </p>
+      </details>
+    </section>
   );
 }

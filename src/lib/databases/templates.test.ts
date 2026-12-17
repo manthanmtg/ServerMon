@@ -53,9 +53,10 @@ describe('database templates', () => {
         sslMode: 'prefer',
       })
     ).toEqual({
-      uri: 'postgresql://servermon:secret-pass@db.example.com:55432/analytics?sslmode=prefer',
-      maskedUri: 'postgresql://servermon:********@db.example.com:55432/analytics?sslmode=prefer',
-      cli: 'psql "postgresql://servermon:********@db.example.com:55432/analytics?sslmode=prefer"',
+      uri: 'postgresql://servermon:secret-pass@db.example.com:55432/analytics?sslmode=verify-full&sslrootcert=ca.crt',
+      maskedUri:
+        'postgresql://servermon:********@db.example.com:55432/analytics?sslmode=verify-full&sslrootcert=ca.crt',
+      cli: "PGSSLMODE=verify-full PGSSLROOTCERT=ca.crt psql --host 'db.example.com' --port 55432 --username 'servermon' --dbname 'analytics' -W",
       host: 'db.example.com',
       port: 55432,
       databaseName: 'analytics',
@@ -83,6 +84,6 @@ describe('database templates', () => {
         databaseName: 'appdb',
         sslMode: 'require',
       }).uri
-    ).toBe('mysql://app:mysql-pass@127.0.0.1:3306/appdb?ssl-mode=REQUIRED');
+    ).toBe('mysql://app:mysql-pass@127.0.0.1:3306/appdb?ssl-mode=VERIFY_IDENTITY&ssl-ca=ca.crt');
   });
 });

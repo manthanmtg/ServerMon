@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ACCESS_MODES } from './enums';
 import type { ManagedDatabaseDTO } from '@/modules/databases/types';
 
+const MAX_RESERVED_PORTS = 1024;
 const SERVERMON_ENV_PATH = '/etc/servermon/env';
 const BRIDGE_TOKEN_CONTEXT = 'servermon-agent-bridge:v1';
 
@@ -65,6 +66,8 @@ export const ServerMonBridgeSnapshotZodSchema = z.object({
       running: z.boolean(),
       total: z.number().int().min(0),
       runningCount: z.number().int().min(0),
+      reservedPorts: z.array(z.number().int().min(1).max(65535)).max(MAX_RESERVED_PORTS).optional(),
+      portsTruncated: z.boolean().optional(),
     }),
   }),
   routeCandidates: z.array(ServerMonBridgeRouteCandidateZodSchema).max(100),
@@ -231,9 +234,20 @@ export function buildServerMonBridgeSnapshot(
   input: BuildServerMonBridgeSnapshotInput
 ): ServerMonBridgeSnapshot {
   const runningDatabases = input.databases.filter((db) => db.status === 'running');
+  // Include stopped instances too. A forward created while stopped would expose the next start.
+  const reservedPorts = [
+    ...new Set(
+      input.databases
+        .filter((db) => db.legacy === false)
+        .flatMap((db) => (db.explorer?.port ? [db.port, db.explorer.port] : [db.port]))
+    ),
+  ];
   const routeCandidates: ServerMonBridgeRouteCandidate[] = [
     buildServerMonCandidate(input.app.port),
-    ...runningDatabases.map((db) => buildDatabaseCandidate(db)),
+    ...runningDatabases
+      .filter((db) => db.legacy !== false)
+      .slice(0, 99)
+      .map(buildDatabaseCandidate),
   ];
 
   return ServerMonBridgeSnapshotZodSchema.parse({
@@ -249,6 +263,8 @@ export function buildServerMonBridgeSnapshot(
         running: runningDatabases.length > 0,
         total: input.databases.length,
         runningCount: runningDatabases.length,
+        reservedPorts: reservedPorts.slice(0, MAX_RESERVED_PORTS),
+        portsTruncated: reservedPorts.length > MAX_RESERVED_PORTS,
       },
     },
     routeCandidates,

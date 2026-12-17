@@ -32,9 +32,7 @@ export function renderFrpsToml(i: FrpsRenderInput): string {
   lines.push(`subDomainHost = ${escapeStr(i.subdomainHost)}`);
   lines.push(`auth.method = "token"`);
   lines.push(`auth.token = ${escapeStr(i.authToken)}`);
-  // Enable TLS support on the Hub
-  lines.push(`transport.tls.force = false`);
-  if (i.tlsOnly) lines.push(`transport.tls.force = true`);
+  lines.push(`transport.tls.force = ${!!i.tlsOnly}`);
   return lines.join('\n') + '\n';
 }
 

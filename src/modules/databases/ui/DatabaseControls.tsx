@@ -1,0 +1,411 @@
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import type { ManagedDatabaseDTO } from '../types';
+import type { BackupSummary } from '@/lib/databases/backup';
+const field = 'min-h-11 rounded-md border border-border bg-background px-3 w-full';
+const row = 'grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3';
+const date = (value?: string) => (value ? new Date(value).toLocaleString() : '—');
+const bytes = (value?: number) =>
+  value === undefined ? '—' : (value / 1048576).toFixed(1) + ' MiB';
+
+export function DatabaseControls({
+  database: db,
+  target,
+  gateway,
+  canTransfer,
+  busy,
+  run,
+}: {
+  database: ManagedDatabaseDTO;
+  target: string;
+  gateway: boolean;
+  canTransfer: boolean;
+  busy: boolean;
+  run: (id: string, body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [section, setSection] = useState('Health');
+  const [backups, setBackups] = useState<BackupSummary[]>([]);
+  const [ca, setCa] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!db.revision) return;
+    let live = true;
+    fetch('/api/modules/databases/' + db.id + '?nodeId=' + target, { cache: 'no-store' })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!live) return;
+        if (!res.ok) throw new Error(data.error);
+        setCa(data.ca ?? '');
+        setBackups(data.backups ?? []);
+        setError(data.backups === null ? 'Backup storage unavailable' : '');
+      })
+      .catch(() => {
+        if (live) setError('Could not load recovery and certificate details');
+      });
+    return () => {
+      live = false;
+    };
+  }, [target, db.id, db.revision, db.operation?.updatedAt]);
+  const op = (action: string, values: Record<string, unknown> = {}) =>
+    run(db.id, { ...values, action });
+  const status = db.observed;
+  const running = db.status === 'running' && !db.restoring;
+  const host = db.certificateHost;
+  const endpoint = db.endpoint;
+  const canPublish = gateway && !!host && host !== '127.0.0.1' && running && !!db.lastBackupAt;
+  const overview = [
+    ['Last probe', date(status?.checkedAt)],
+    ['TLS expiry', date(status?.expiresAt)],
+    ['Observed socket', status?.binding],
+    ['Login probe', status?.latencyMs !== undefined ? status.latencyMs + ' ms' : '—'],
+    ['Sessions', status?.connections],
+    ['Database size', bytes(status?.sizeBytes)],
+    ['CPU', status?.cpu],
+    ['Memory', status?.memory],
+    ['Disk available', bytes(status?.diskFreeBytes)],
+    ['Restarts', status?.restarts],
+    ['Replication', status?.replication],
+    ['Last backup', date(db.lastBackupAt)],
+    ...(status?.slowQueries !== undefined ? [['Slow queries', status.slowQueries]] : []),
+    ...(status?.lagSeconds !== undefined ? [['Replica lag', status.lagSeconds + ' s']] : []),
+  ];
+  return (
+    <section className="space-y-4 rounded-lg border border-border p-4 text-sm">
+      <div className="flex flex-wrap gap-2">
+        {['Health', 'Network & TLS', 'Users', 'Recovery', 'Lifecycle'].map((label) => (
+          <Button
+            key={label}
+            type="button"
+            variant={section === label ? 'secondary' : 'ghost'}
+            aria-pressed={section === label}
+            onClick={() => setSection(label)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <fieldset disabled={busy || db.restoring} className="min-w-0 space-y-4">
+        {section === 'Health' && (
+          <>
+            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {overview.map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="break-words font-medium">{v ?? '—'}</dd>
+                </div>
+              ))}
+            </dl>
+            {status?.error && <p className="text-warning">{status.error}</p>}
+            {status?.diskFreeBytes !== undefined && status.diskFreeBytes < 512 * 1024 * 1024 && (
+              <p role="alert" className="text-warning">
+                Less than 512 MiB free on the database volume. Expand storage before redeploying.
+              </p>
+            )}
+            {status?.expiresAt &&
+              Date.parse(status.expiresAt) - Date.parse(status.checkedAt) < 30 * 86400000 && (
+                <p role="alert" className="text-warning">
+                  TLS certificate expires within 30 days. Check renewal progress and CA validity.
+                </p>
+              )}
+            {!!db.backupHours &&
+              (!db.lastBackupAt ||
+                Date.parse(status?.checkedAt ?? '') - Date.parse(db.lastBackupAt) >
+                  db.backupHours * 3600000) && (
+                <p className="text-warning">Backup due. Check storage and recent activity.</p>
+              )}
+            <Button
+              variant="outline"
+              disabled={!db.containerId || !!db.retiredAt}
+              onClick={() => op('check')}
+            >
+              Check now
+            </Button>
+          </>
+        )}
+        {section === 'Network & TLS' && (
+          <>
+            <p>
+              Certificate host · {host} · expires {date(status?.expiresAt)}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {ca && (
+                <a
+                  className="underline"
+                  download="ca.crt"
+                  href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
+                >
+                  Download CA certificate
+                </a>
+              )}
+            </div>
+            {running && !endpoint && (
+              <form
+                className="flex flex-wrap items-end gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = String(new FormData(e.currentTarget).get('host')).trim();
+                  if (
+                    window.confirm('Back up and restart this database with a new TLS certificate?')
+                  )
+                    void op('renew', { host: name || undefined });
+                }}
+              >
+                <label>
+                  Certificate DNS name
+                  <input
+                    className={field}
+                    name="host"
+                    defaultValue={host === '127.0.0.1' ? '' : host}
+                    placeholder="orders.example.com"
+                  />
+                </label>
+                <Button variant="outline" type="submit">
+                  Renew TLS and restart
+                </Button>
+              </form>
+            )}
+            <code className="block break-all rounded-lg bg-muted p-3">
+              {endpoint
+                ? db.connection.cli
+                    .replace("'127.0.0.1'", "'" + endpoint.host + "'")
+                    .replace('--port ' + db.port, '--port ' + endpoint.port)
+                : db.connection.cli}
+            </code>
+            {endpoint ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  {endpoint.host}:{endpoint.port} · {endpoint.status} · {endpoint.connections}{' '}
+                  connections · {endpoint.cidrs.join(', ')}
+                </span>
+                <Button variant="outline" onClick={() => op('revoke')}>
+                  Disable endpoint
+                </Button>
+              </div>
+            ) : canPublish ? (
+              <form
+                className={row}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void op('publish', {
+                    host,
+                    port: Number(f.get('port')),
+                    cidrs: String(f.get('cidrs'))
+                      .split(',')
+                      .map((s) => s.trim()),
+                  });
+                }}
+              >
+                <label>
+                  Hub TCP port
+                  <input
+                    className={field}
+                    required
+                    name="port"
+                    type="number"
+                    min={1024}
+                    max={65535}
+                  />
+                </label>
+                <label>
+                  Allowed client CIDRs
+                  <input className={field} required name="cidrs" placeholder="203.0.113.20/32" />
+                </label>
+                <Button type="submit">Publish through hub</Button>
+              </form>
+            ) : (
+              <p className="text-muted-foreground">
+                Publishing requires a configured gateway, a DNS name in the certificate, a
+                successful backup and a healthy instance.
+              </p>
+            )}
+          </>
+        )}
+        {section === 'Users' && (
+          <>
+            <p>
+              Application user · {db.username}. Read-only account · servermon_reader{' '}
+              {db.reader ? 'enabled' : 'disabled'}.
+            </p>
+            <form
+              className={row}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                void op(String(f.get('account')), { password: f.get('password') });
+                e.currentTarget.reset();
+              }}
+            >
+              <label>
+                User
+                <select className={field} name="account">
+                  <option value="rotate">{db.username}</option>
+                  <option value="reader">servermon_reader</option>
+                </select>
+              </label>
+              <label>
+                New password
+                <input
+                  type="password"
+                  className={field}
+                  name="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  maxLength={255}
+                />
+              </label>
+              <Button type="submit" disabled={!running}>
+                Set password
+              </Button>
+            </form>
+            {db.reader && (
+              <Button variant="outline" disabled={!running} onClick={() => op('dropReader')}>
+                Remove reader
+              </Button>
+            )}
+          </>
+        )}
+        {section === 'Recovery' && (
+          <>
+            <p>
+              Encrypted logical backups · latest {date(db.lastBackupAt)}. Restore creates a separate
+              private database.
+            </p>
+            <form
+              className={row}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void op('configure', {
+                  backupHours: Number(new FormData(e.currentTarget).get('hours')),
+                });
+              }}
+            >
+              <label>
+                Interval in hours (0 disables)
+                <input
+                  name="hours"
+                  className={field}
+                  type="number"
+                  min="0"
+                  max="168"
+                  defaultValue={db.backupHours ?? 0}
+                  required
+                />
+              </label>
+              <Button variant="outline" type="submit" disabled={!!db.retiredAt}>
+                Save schedule
+              </Button>
+              <Button type="button" onClick={() => op('backup')} disabled={!running}>
+                Back up now
+              </Button>
+            </form>
+            {!!backups.length && (
+              <form
+                className={row}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void op('restore', {
+                    backupId: f.get('backupId'),
+                    name: f.get('name'),
+                    port: Number(f.get('port')),
+                    password: f.get('password'),
+                  });
+                  e.currentTarget.reset();
+                }}
+              >
+                <label className="sm:col-span-2">
+                  Recovery point
+                  <select name="backupId" className={field}>
+                    {backups.map((b) => (
+                      <option value={b.id} key={b.id}>
+                        {date(b.completedAt)} · {bytes(b.bytes)}{' '}
+                        {b.restoredAt ? '· tested ' + date(b.restoredAt) : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  New instance
+                  <input className={field} name="name" required />
+                </label>
+                <label>
+                  New host port
+                  <input className={field} name="port" type="number" min="1" max="65535" required />
+                </label>
+                <label>
+                  New password
+                  <input
+                    className={field}
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={12}
+                  />
+                </label>
+                <Button type="submit">Restore copy</Button>
+              </form>
+            )}
+          </>
+        )}
+        {section === 'Lifecycle' && (
+          <>
+            <p>
+              {db.cpus} CPUs · {db.memoryMb} MiB limit · revision {db.revision}
+            </p>
+            {canTransfer && running && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Back up this instance and hand lifecycle control to the paired hub? It will leave local inventory.'
+                    )
+                  )
+                    void op('transfer');
+                }}
+              >
+                Transfer to paired hub
+              </Button>
+            )}
+            {db.retiredAt ? (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void op('purge', { confirm: new FormData(e.currentTarget).get('confirm') });
+                }}
+              >
+                <label>
+                  To permanently erase stored data, restore the latest backup first and enter{' '}
+                  {db.name}
+                  <input className={field} required name="confirm" />
+                </label>
+                <Button type="submit" variant="destructive">
+                  Purge data permanently
+                </Button>
+              </form>
+            ) : (
+              <>
+                <p>Retirement stops the instance and retains its files for recovery.</p>
+                <Button
+                  variant="outline"
+                  disabled={!!endpoint}
+                  onClick={() => {
+                    if (window.confirm('Retire ' + db.name + ' and retain data?'))
+                      void op('retire');
+                  }}
+                >
+                  Retire database
+                </Button>
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
+    </section>
+  );
+}

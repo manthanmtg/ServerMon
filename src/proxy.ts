@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { isPublicApiRoute, isPublicRoute } from '@/lib/auth-routes';
 import { decrypt } from '@/lib/session-core';
 import { updateSession } from '@/lib/session';
+import { explorerOrigins, isolatedHost } from '@/lib/databases/explorerOriginHost';
 
 const BRAND_ICON_PATH = '/api/settings/branding/icon';
 
@@ -14,6 +15,22 @@ function isSafeInternalPath(value: string | null): value is string {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  const origins = explorerOrigins();
+  if (origins) {
+    const host = request.headers?.get('host')?.toLowerCase() ?? request.nextUrl.host;
+    if (host.endsWith(origins.suffix)) {
+      if (
+        isolatedHost(host) &&
+        /^\/api\/modules\/databases\/[a-f0-9]{24}\/explore\/(?:exchange$|proxy(?:\/|$))/.test(
+          pathname
+        )
+      ) {
+        return NextResponse.next();
+      }
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+  }
 
   if (pathname === '/favicon.ico') {
     return NextResponse.redirect(new URL(BRAND_ICON_PATH, request.nextUrl));

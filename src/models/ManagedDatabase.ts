@@ -1,4 +1,5 @@
 import mongoose, { Document, Model, Schema } from 'mongoose';
+import type { DatabaseObservation, DatabaseJob } from '@/modules/databases/types';
 import type {
   DatabaseRestartPolicy,
   DatabaseExplorerKind,
@@ -19,7 +20,25 @@ export interface IManagedDatabase extends Document {
   port: number;
   internalPort: number;
   username: string;
-  password: string;
+  password?: string;
+  credentials?: string;
+  owner?: string;
+  revision?: number;
+  reservedPort?: number;
+  digest?: string;
+  backupHours?: number;
+  lastBackupAt?: Date;
+  retiredAt?: Date;
+  reader?: boolean;
+  observed?: DatabaseObservation;
+  operation?: DatabaseJob & { payload?: string; fingerprint: string; lease?: Date };
+  audit?: string[];
+  requestIds?: string[];
+  restoring?: boolean;
+  explorerOwner?: string;
+  pendingCredentials?: string;
+  memoryMb?: number;
+  cpus?: number;
   databaseName: string;
   dataPath: string;
   publicRoute: boolean;
@@ -56,7 +75,25 @@ const ManagedDatabaseSchema = new Schema<IManagedDatabase>(
     port: { type: Number, required: true, min: 1, max: 65535 },
     internalPort: { type: Number, required: true, min: 1, max: 65535 },
     username: { type: String, required: true, trim: true },
-    password: { type: String, required: true },
+    password: String,
+    credentials: String,
+    pendingCredentials: String,
+    owner: String,
+    revision: Number,
+    reservedPort: { type: Number, unique: true, sparse: true },
+    digest: String,
+    backupHours: Number,
+    lastBackupAt: Date,
+    retiredAt: Date,
+    reader: Boolean,
+    observed: Schema.Types.Mixed,
+    operation: Schema.Types.Mixed,
+    requestIds: [String],
+    audit: [String],
+    restoring: Boolean,
+    explorerOwner: String,
+    memoryMb: Number,
+    cpus: Number,
     databaseName: { type: String, required: true, trim: true },
     dataPath: { type: String, required: true, trim: true },
     publicRoute: { type: Boolean, required: true, default: false },

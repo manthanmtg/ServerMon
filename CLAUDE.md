@@ -131,41 +131,46 @@ Tests use **Vitest** for unit/integration and **Playwright** for E2E.
 
 Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 
-| Variable                              | Required | Description                                                                        |
-| ------------------------------------- | -------- | ---------------------------------------------------------------------------------- |
-| `MONGO_URI`                           | Yes      | MongoDB connection string                                                          |
-| `JWT_SECRET`                          | Yes      | Secret for signing session JWTs                                                    |
-| `PORT`                                | No       | App port (default: 8912)                                                           |
-| `NODE_ENV`                            | No       | `development` or `production`                                                      |
-| `LOG_LEVEL`                           | No       | `debug`, `info`, `warn`, `error`                                                   |
-| `SERVERMON_SLOW_REQUEST_MS`           | No       | Threshold for slow request logging (default: 2000)                                 |
-| `SERVERMON_REPO_DIR`                  | No       | Path to ServerMon repo (default: /opt/servermon/repo)                              |
-| `SERVERMON_NETWORK_MOCK`              | No       | Set to `1` to mock network speedtests                                              |
-| `SERVERMON_DOCKER_MOCK`               | No       | Set to `1` to mock Docker operations                                               |
-| `SERVERMON_DATABASES_ROOT`            | No       | Host data root for Databases module instances                                      |
-| `SERVERMON_WAHA_ROOT`                 | No       | Host data root for WAHA instance session stores (default: /var/lib/servermon/waha) |
-| `SERVERMON_WAHA_MOCK`                 | No       | Set to `1` to mock the WAHA API                                                    |
-| `SERVERMON_APPS_ROOT`                 | No       | Host data root for Apps module releases                                            |
-| `SERVERMON_UPDATES_MOCK`              | No       | Set to `1` to mock system updates                                                  |
-| `SERVERMON_AUTO_UPDATE_CONFIG`        | No       | Path to auto-update config JSON                                                    |
-| `FLEET_HUB_PUBLIC_URL`                | No       | Public URL for the Fleet Hub                                                       |
-| `FLEET_LOG_RETENTION_DAYS`            | No       | Retention (days) for fleet log events (default: 30)                                |
-| `FLEET_METRICS_SAMPLE_RETENTION_DAYS` | No       | Retention (days) for heartbeat metrics samples (default: 14)                       |
-| `AI_RUNNER_MAX_CONCURRENT_RUNS`       | No       | Max concurrent AI Runner runs (default: 3, max: 8)                                 |
-| `SERVERMON_INSTALL_MODE`              | No       | `hub` or `agent` installation mode                                                 |
-| `SERVERMON_BRANDING_MOCK`             | No       | Set to `1` to return default branding without MongoDB                              |
-| `SERVERMON_CHROMIUM_PATH`             | No       | Path to Chromium or Chrome executable for the Browser module                       |
-| `SERVERMON_BROWSER_USER`              | No       | Unprivileged Linux user for Browser module sessions when root (default: `nobody`)  |
-| `SERVERMON_FIREWALL_MOCK`             | No       | Set to `1` to mock Firewall posture data                                           |
-| `SERVERMON_SKIP_STARTUP_JOBS`         | No       | Set to `1` to skip background startup jobs                                         |
-| `SERVERMON_OLLAMA_MANAGE`             | No       | Set to `1` to enable managed Ollama installation and controls                      |
-| `SERVERMON_OLLAMA_VERSION`            | No       | Pinned Ollama release version (`major.minor.patch`) for managed installs           |
-| `SERVERMON_OLLAMA_SHA256`             | No       | Lowercase SHA-256 checksum for the managed Ollama archive                          |
-| `SERVERMON_OLLAMA_PORTS`              | No       | Comma-separated allowed local Ollama ports (default: `11434`)                      |
-| `SERVERMON_LLM_PUBLIC_URL`            | No       | Public gateway origin advertised in LLM endpoint setup                             |
-| `SERVERMON_LLM_TRUST_PROXY`           | No       | Set to `1` to trust `x-real-ip` for LLM endpoint IP allowlists                     |
-| `SERVERMON_LLM_USERS`                 | No       | Comma-separated user IDs granted LLM endpoint inference access                     |
-| `SERVERMON_LLM_OPERATORS`             | No       | Comma-separated user IDs granted direct LLM inference and model actions            |
+| Variable                              | Required         | Description                                                                               |
+| ------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| `MONGO_URI`                           | Yes              | MongoDB connection string                                                                 |
+| `JWT_SECRET`                          | Yes              | Secret for signing session JWTs                                                           |
+| `PORT`                                | No               | App port (default: 8912)                                                                  |
+| `NODE_ENV`                            | No               | `development` or `production`                                                             |
+| `LOG_LEVEL`                           | No               | `debug`, `info`, `warn`, `error`                                                          |
+| `SERVERMON_SLOW_REQUEST_MS`           | No               | Threshold for slow request logging (default: 2000)                                        |
+| `SERVERMON_REPO_DIR`                  | No               | Path to ServerMon repo (default: /opt/servermon/repo)                                     |
+| `SERVERMON_NETWORK_MOCK`              | No               | Set to `1` to mock network speedtests                                                     |
+| `SERVERMON_DOCKER_MOCK`               | No               | Set to `1` to mock Docker operations                                                      |
+| `SERVERMON_DATABASES_ROOT`            | No               | Host data root for Databases module instances                                             |
+| `SERVERMON_DATABASE_KEY`              | Managed DB hosts | Host-specific credential key in 64 hex characters                                         |
+| `SERVERMON_DATABASE_BACKUP_ROOT`      | DB recovery      | Existing mounted backup directory outside database storage                                |
+| `SERVERMON_DATABASE_BACKUP_KEY`       | DB recovery      | Independent backup encryption key in 64 hex characters                                    |
+| `SERVERMON_DATABASE_ACCESS`           | No               | Optional database scope allowlist for active admins                                       |
+| `SERVERMON_DB_GATEWAY_BIND`           | No               | Explicit TCP interface for hub endpoints. See [tunnel settings](docs/database-gateway.md) |
+| `SERVERMON_WAHA_ROOT`                 | No               | Host data root for WAHA instance session stores (default: /var/lib/servermon/waha)        |
+| `SERVERMON_WAHA_MOCK`                 | No               | Set to `1` to mock the WAHA API                                                           |
+| `SERVERMON_APPS_ROOT`                 | No               | Host data root for Apps module releases                                                   |
+| `SERVERMON_UPDATES_MOCK`              | No               | Set to `1` to mock system updates                                                         |
+| `SERVERMON_AUTO_UPDATE_CONFIG`        | No               | Path to auto-update config JSON                                                           |
+| `FLEET_HUB_PUBLIC_URL`                | No               | Public URL for the Fleet Hub                                                              |
+| `FLEET_LOG_RETENTION_DAYS`            | No               | Retention (days) for fleet log events (default: 30)                                       |
+| `FLEET_METRICS_SAMPLE_RETENTION_DAYS` | No               | Retention (days) for heartbeat metrics samples (default: 14)                              |
+| `AI_RUNNER_MAX_CONCURRENT_RUNS`       | No               | Max concurrent AI Runner runs (default: 3, max: 8)                                        |
+| `SERVERMON_INSTALL_MODE`              | No               | `hub` or `agent` installation mode                                                        |
+| `SERVERMON_BRANDING_MOCK`             | No               | Set to `1` to return default branding without MongoDB                                     |
+| `SERVERMON_CHROMIUM_PATH`             | No               | Path to Chromium or Chrome executable for the Browser module                              |
+| `SERVERMON_BROWSER_USER`              | No               | Unprivileged Linux user for Browser module sessions when root (default: `nobody`)         |
+| `SERVERMON_FIREWALL_MOCK`             | No               | Set to `1` to mock Firewall posture data                                                  |
+| `SERVERMON_SKIP_STARTUP_JOBS`         | No               | Set to `1` to skip background startup jobs                                                |
+| `SERVERMON_OLLAMA_MANAGE`             | No               | Set to `1` to enable managed Ollama installation and controls                             |
+| `SERVERMON_OLLAMA_VERSION`            | No               | Pinned Ollama release version (`major.minor.patch`) for managed installs                  |
+| `SERVERMON_OLLAMA_SHA256`             | No               | Lowercase SHA-256 checksum for the managed Ollama archive                                 |
+| `SERVERMON_OLLAMA_PORTS`              | No               | Comma-separated allowed local Ollama ports (default: `11434`)                             |
+| `SERVERMON_LLM_PUBLIC_URL`            | No               | Public gateway origin advertised in LLM endpoint setup                                    |
+| `SERVERMON_LLM_TRUST_PROXY`           | No               | Set to `1` to trust `x-real-ip` for LLM endpoint IP allowlists                            |
+| `SERVERMON_LLM_USERS`                 | No               | Comma-separated user IDs granted LLM endpoint inference access                            |
+| `SERVERMON_LLM_OPERATORS`             | No               | Comma-separated user IDs granted direct LLM inference and model actions                   |
 
 ---
 
@@ -361,11 +366,13 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### Databases
 
-- `src/modules/databases/` — Docker-only database deployment module for MongoDB, PostgreSQL, and MySQL with UI/widget registration, local/public exposure controls, masked connection details, and explorer UI
-- `src/lib/databases/` — Databases templates, persistent host data path helpers, Docker command construction, CRUD/deploy/action services, connection string builders, TLS certificate generation/rotation, and local-only explorer sidecar orchestration
-- `src/models/ManagedDatabase.ts` — persisted database metadata, credentials, data path, exposure mode, container state, operation logs, and explorer sidecar state
-- `src/app/api/modules/databases/` — Databases API routes for authenticated list/create/update/delete, deploy, runtime actions, explorer start/stop, and explorer proxying
-- `src/app/databases/` — Databases module page route and explorer route wrapped in `ProShell`
+- [Deployment and migration guide](docs/databases.md) with [hub networking](docs/database-gateway.md), [recovery](docs/database-recovery.md) and [isolated Explorer](docs/database-explorer.md)
+- `src/modules/databases/` and `src/app/databases/` — local and Fleet database management, health, users, recovery and hub endpoints
+- `src/lib/databases/management.ts`, `auth.ts` and `access.ts` — active admin checks, optional per-admin scopes, recent authentication and command dispatch
+- `src/lib/databases/jobs.ts`, `runtime.ts`, `engine*.ts` and `backup*.ts` — leased jobs, owned private Docker instances, verified native TLS and encrypted recovery
+- `src/lib/databases/gateway*.ts` — per-database TCP listeners with DNS and CIDR policy and outbound mTLS connections from paired nodes
+- `src/models/ManagedDatabase.ts` — host-local metadata, sealed credentials, jobs, observed state and legacy read-only records
+- `src/app/api/modules/databases/` — management API and isolated local Explorer
 
 ### WAHA Instances
 

@@ -17,7 +17,7 @@ const DATABASE_TEMPLATES: Record<DatabaseTemplateId, DatabaseTemplate> = {
     defaultPort: 27017,
     internalPort: 27017,
     dataMountPath: '/data/db',
-    defaultUsername: 'root',
+    defaultUsername: 'servermon',
     defaultDatabaseName: 'appdb',
   },
   postgres: {
@@ -64,6 +64,18 @@ export function getDatabaseDataPath(slug: string, root = getDatabasesRoot()): st
   return path.join(root, slug, 'data');
 }
 
+export function isReservedUsername(name: string): boolean {
+  return /^(pg_.*|root|postgres|servermon_reader|servermon_admin|public|current_user|session_user|current_role)$/i.test(
+    name
+  );
+}
+
+export function isReservedDatabase(name: string): boolean {
+  return /^(admin|local|config|postgres|template[01]|mysql|information_schema|performance_schema|sys)$/i.test(
+    name
+  );
+}
+
 function encode(value: string): string {
   return encodeURIComponent(value);
 }
@@ -74,9 +86,9 @@ function withSslMode(
   sslMode: DatabaseSslMode
 ): string {
   if (sslMode === 'disable') return uri;
-  if (templateId === 'postgres') return `${uri}?sslmode=${sslMode}`;
-  if (templateId === 'mysql' && sslMode === 'require') return `${uri}?ssl-mode=REQUIRED`;
-  if (templateId === 'mongo' && sslMode === 'require') return `${uri}&tls=true`;
+  if (templateId === 'postgres') return `${uri}?sslmode=verify-full&sslrootcert=ca.crt`;
+  if (templateId === 'mysql') return `${uri}?ssl-mode=VERIFY_IDENTITY&ssl-ca=ca.crt`;
+  if (templateId === 'mongo') return `${uri}&tls=true&tlsCAFile=ca.crt`;
   return uri;
 }
 
@@ -92,8 +104,9 @@ export function buildDatabaseConnectionDetails(input: {
 }): DatabaseConnectionDetails {
   const includeSecret = input.includeSecret ?? true;
   const rawSecret = input.password;
-  const auth = `${encode(input.username)}:${encode(rawSecret)}@${input.host}:${input.port}`;
-  const maskedAuth = `${encode(input.username)}:********@${input.host}:${input.port}`;
+  const host = input.host.includes(':') ? `[${input.host}]` : input.host;
+  const auth = `${encode(input.username)}:${encode(rawSecret)}@${host}:${input.port}`;
+  const maskedAuth = `${encode(input.username)}:********@${host}:${input.port}`;
 
   let uri: string;
   let maskedUri: string;
@@ -111,10 +124,21 @@ export function buildDatabaseConnectionDetails(input: {
   uri = withSslMode(uri, input.templateId, input.sslMode);
   maskedUri = withSslMode(maskedUri, input.templateId, input.sslMode);
 
+  const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+  const args = `--host ${quote(input.host)} --port ${input.port} --username ${quote(input.username)}`;
+  const tls = input.sslMode !== 'disable';
+  const db = quote(input.databaseName);
+  const cli =
+    input.templateId === 'postgres'
+      ? `PGSSLMODE=${tls ? 'verify-full PGSSLROOTCERT=ca.crt' : 'disable'} psql ${args} --dbname ${db} -W`
+      : input.templateId === 'mysql'
+        ? `mysql --protocol=TCP ${args.replace('--username ', '--user ')} --database ${db} --ssl-mode=${tls ? 'VERIFY_IDENTITY --ssl-ca=ca.crt' : 'DISABLED'} -p`
+        : `mongosh ${args} --authenticationDatabase admin ${tls ? '--tls --tlsCAFile ca.crt ' : ''}${db} --password`;
+
   return {
     ...(includeSecret ? { uri } : {}),
     maskedUri,
-    cli: input.templateId === 'postgres' ? `psql "${maskedUri}"` : maskedUri,
+    cli,
     host: input.host,
     port: input.port,
     databaseName: input.databaseName,

@@ -683,7 +683,12 @@ class DockerService {
         ports: summarizePorts(container.Ports),
         networks: Object.keys(networkSettings?.Networks || {}),
         mounts,
-        env,
+        env:
+          (inspect?.Config as { Labels?: Record<string, string> } | undefined)?.Labels?.[
+            'servermon.database'
+          ] || /^servermon-db-/.test(safeName(container.Names))
+            ? []
+            : env,
         restartCount: Number(
           (inspect?.RestartCount as number | undefined) ||
             (inspect?.State as { Restarting?: boolean } | undefined)?.Restarting

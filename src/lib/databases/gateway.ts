@@ -1,0 +1,449 @@
+import { resolve4, resolve6 } from 'node:dns/promises';
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import net from 'node:net';
+import path from 'node:path';
+import { z } from 'zod';
+import { createLogger } from '@/lib/logger';
+import { getDatabasesRoot } from './templates';
+import {
+  type AuthorizeNode,
+  type ResolveTarget,
+  TunnelHub,
+  connectLocal,
+  forward,
+  localTarget,
+  startNode,
+  tunnelCredentials,
+} from './gatewayTunnel';
+
+const log = createLogger('databases:gateway');
+const id = z.string().regex(/^[a-f0-9]{24}$/);
+const port = z.number().int().min(1024).max(65535);
+const policy = z.object({
+  id,
+  nodeId: z.union([id, z.literal('hub')]),
+  host: z
+    .hostname()
+    .toLowerCase()
+    .refine((s) => !net.isIP(s)),
+  port,
+  cidrs: z
+    .array(z.union([z.cidrv4(), z.cidrv6()]))
+    .min(1)
+    .max(64),
+});
+type Policy = z.infer<typeof policy>;
+export type GatewayEndpoint = Policy & {
+  status: 'listening' | 'offline' | 'blocked' | 'draining';
+  checkedAt: string | null;
+  connections: number;
+};
+type ProbeQueue = { active: number; waiting: Array<() => void> };
+type Entry = {
+  policy: Policy;
+  status: GatewayEndpoint['status'];
+  clients: Set<net.Socket>;
+  server: net.Server;
+  checkedAt: number;
+  checking: boolean;
+  committed: boolean;
+  closing?: Promise<void>;
+};
+function key({ nodeId, id }: Pick<Policy, 'nodeId' | 'id'>) {
+  return nodeId + ':' + id;
+}
+function address(ip: string) {
+  return new net.SocketAddress({ address: ip, family: net.isIPv6(ip) ? 'ipv6' : 'ipv4' }).address;
+}
+
+function explicitAddress(bind: string) {
+  if (
+    !net.isIP(bind) ||
+    bind.includes('%') ||
+    ['0.0.0.0', '::'].includes(address(bind)) ||
+    address(bind).startsWith('::ffff:')
+  ) {
+    throw new Error('An explicit gateway interface address is required');
+  }
+  return bind;
+}
+
+async function checkDns(host: string, bind: string) {
+  function absent(error: NodeJS.ErrnoException) {
+    if (error.code === 'ENODATA') return [];
+    throw new Error('Could not verify the database DNS records');
+  }
+  const addresses = (
+    await Promise.all([resolve4(host).catch(absent), resolve6(host).catch(absent)])
+  ).flat();
+  if (!addresses.length || addresses.some((ip) => address(ip) !== address(bind))) {
+    throw new Error('All database DNS addresses must match the gateway interface');
+  }
+}
+
+function sourcePolicy(bind: string, cidrs: string[]) {
+  const allowed = new net.BlockList();
+  const family = net.isIPv6(bind) ? 'ipv6' : 'ipv4';
+  for (const cidr of cidrs) {
+    const [ip, prefix] = cidr.split('/');
+    if (!Number(prefix) || net.isIP(ip) !== net.isIP(bind) || address(ip).startsWith('::ffff:')) {
+      throw new Error('Use non-wildcard source CIDRs matching the gateway address family');
+    }
+    allowed.addSubnet(ip, Number(prefix), family);
+  }
+  return (ip: string) => net.isIP(ip) === net.isIP(bind) && allowed.check(ip, family);
+}
+
+function describe(entry: Entry): GatewayEndpoint {
+  return {
+    ...entry.policy,
+    cidrs: [...entry.policy.cidrs],
+    status: entry.status,
+    checkedAt: entry.checkedAt ? new Date(entry.checkedAt).toISOString() : null,
+    connections: entry.clients.size,
+  };
+}
+
+function deny(entry: Entry) {
+  if (entry.status !== 'draining') entry.status = 'blocked';
+  for (const client of entry.clients) client.destroy();
+}
+
+export class DatabaseGateway {
+  private entries = new Map<string, Entry>();
+  // Leave room for application traffic and operator requests in the 64-call tunnel window.
+  private probes = new Map<string, ProbeQueue>();
+  private file: string;
+  private interval: NodeJS.Timeout;
+
+  constructor(
+    private bind: string,
+    root: string,
+    private resolve: ResolveTarget,
+    private tunnel: TunnelHub
+  ) {
+    explicitAddress(bind);
+    this.file = path.join(root, '.gateway.json');
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    let records: Policy[] = [];
+    try {
+      const stored = z
+        .object({ bind: z.literal(bind), endpoints: z.array(policy) })
+        .parse(JSON.parse(readFileSync(this.file, 'utf8')));
+      records = stored.endpoints;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    for (const record of records) {
+      void this.reserve(record, true).catch(() =>
+        log.error('Cannot restore database listener', { port: record.port })
+      );
+    }
+    this.interval = setInterval(() => {
+      const connected = new Set(this.tunnel.nodes());
+      for (const entry of this.entries.values()) {
+        if (entry.policy.nodeId !== 'hub' && !connected.has(entry.policy.nodeId)) {
+          if (entry.status !== 'draining') {
+            deny(entry);
+            entry.status = 'offline';
+          }
+          continue;
+        }
+        if (Date.now() - entry.checkedAt > 60_000) deny(entry);
+        if (entry.committed && entry.server.listening && !entry.checking && !entry.closing) {
+          void this.verify(entry).catch(() => deny(entry));
+        }
+      }
+    }, 20_000);
+    this.interval.unref();
+  }
+
+  private save() {
+    const temp = this.file + '.' + randomUUID();
+    const endpoints = [...this.entries.values()].filter((e) => e.committed).map((e) => e.policy);
+    writeFileSync(temp, JSON.stringify({ bind: this.bind, endpoints }), {
+      mode: 0o600,
+      flag: 'wx',
+      flush: true,
+    });
+    renameSync(temp, this.file);
+    const directory = openSync(path.dirname(this.file), 'r');
+    try {
+      fsyncSync(directory);
+    } finally {
+      closeSync(directory);
+    }
+  }
+
+  list() {
+    return [...this.entries.values()].map(describe);
+  }
+
+  disconnect(nodeId: string) {
+    for (const entry of this.entries.values()) {
+      if (entry.policy.nodeId === nodeId && entry.status !== 'draining') {
+        deny(entry);
+        entry.status = 'offline';
+      }
+    }
+  }
+
+  private async verify(entry: Entry) {
+    const { nodeId, host, id } = entry.policy;
+    entry.checking = true;
+    const queue: ProbeQueue = this.probes.get(nodeId) ?? { active: 0, waiting: [] };
+    this.probes.set(nodeId, queue);
+    if (queue.active >= 16) await new Promise<void>((resolve) => queue.waiting.push(resolve));
+    else queue.active++;
+    try {
+      if (!entry.server.listening || entry.closing) throw new Error('Database listener closed');
+      await checkDns(host, this.bind);
+      if (nodeId === 'hub') {
+        const backendPort = await localTarget(this.resolve, entry.policy);
+        if (backendPort === entry.policy.port) throw new Error('Gateway would forward to itself');
+      } else if ((await this.tunnel.call(nodeId, { type: 'probe', id, host })) !== true) {
+        throw new Error('Database tunnel probe failed');
+      }
+      if (
+        !entry.server.listening ||
+        entry.closing ||
+        this.entries.get(key(entry.policy)) !== entry
+      ) {
+        throw new Error('Database listener closed');
+      }
+      entry.checkedAt = Date.now();
+      entry.status = 'listening';
+    } finally {
+      entry.checking = false;
+      const next = queue.waiting.shift();
+      if (next) next();
+      else if (--queue.active === 0) this.probes.delete(nodeId);
+    }
+  }
+
+  private async attach(entry: Entry, client: net.Socket) {
+    const { nodeId, id, host } = entry.policy;
+    try {
+      let backend: unknown;
+      if (nodeId === 'hub') {
+        const localPort = await localTarget(this.resolve, entry.policy);
+        if (localPort === entry.policy.port) throw new Error('Invalid backend');
+        backend = await connectLocal(localPort);
+      } else {
+        backend = await this.tunnel.call(nodeId, { type: 'stream', id, host });
+      }
+      if (!(backend instanceof net.Socket)) throw new Error('Invalid database stream');
+      if (entry.status !== 'listening' || !entry.committed) client.destroy();
+      forward(client, backend);
+    } catch {
+      client.destroy();
+    }
+  }
+
+  async reserve(input: Policy, restore = false): Promise<GatewayEndpoint> {
+    const spec = policy.parse(input);
+    const allowed = sourcePolicy(this.bind, spec.cidrs);
+    const name = key(spec);
+    if (this.entries.has(name) || this.list().some((e) => e.port === spec.port)) {
+      throw new Error('Database endpoint or port already reserved');
+    }
+    const server = net.createServer({ pauseOnConnect: true });
+    const entry: Entry = {
+      policy: spec,
+      status: 'blocked',
+      clients: new Set(),
+      checkedAt: 0,
+      checking: false,
+      committed: restore,
+      server,
+    };
+    this.entries.set(name, entry);
+    server.maxConnections = 128;
+    server.on('connection', (client) => {
+      const source = client.remoteAddress;
+      client.on('error', () => client.destroy());
+      if (
+        !entry.committed ||
+        entry.status !== 'listening' ||
+        Date.now() - entry.checkedAt > 60_000 ||
+        !source ||
+        !allowed(source)
+      ) {
+        client.destroy();
+        return;
+      }
+      entry.clients.add(client);
+      client.setTimeout(20_000, () => client.destroy());
+      client.once('close', () => entry.clients.delete(client));
+      log.info('Database connection allowed', { nodeId: spec.nodeId, id: spec.id, source });
+      void this.attach(entry, client);
+    });
+    server.on('error', () => deny(entry));
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const failed = () => reject(new Error('Database gateway address or port unavailable'));
+        server.once('error', failed);
+        server.once('close', failed);
+        server.listen({ host: this.bind, port: spec.port, exclusive: true, ipv6Only: true }, () => {
+          server.off('error', failed);
+          server.off('close', failed);
+          if (entry.closing || this.entries.get(name) !== entry) {
+            server.close();
+            reject(new Error('Database endpoint revoked during startup'));
+            return;
+          }
+          resolve();
+        });
+      });
+      await this.verify(entry);
+      if (!restore) {
+        entry.committed = true;
+        this.save();
+      }
+      return describe(entry);
+    } catch (error) {
+      deny(entry);
+      if (!restore && !entry.closing && this.entries.get(name) === entry) {
+        server.close();
+        // The rename may already have committed the endpoint before directory fsync failed.
+        // Retain a blocked reservation for explicit revocation if rollback cannot be confirmed.
+        if (entry.committed) {
+          entry.committed = false;
+          try {
+            this.save();
+          } catch {
+            log.error(
+              'Cannot confirm publication rollback. Revoke before restarting the gateway.',
+              { nodeId: spec.nodeId, id: spec.id, port: spec.port }
+            );
+            throw new Error(
+              'Publication rollback unconfirmed. Repair storage and revoke before restart.'
+            );
+          }
+        }
+        this.entries.delete(name);
+      }
+      throw error;
+    }
+  }
+
+  async revoke(nodeId: string, id: string, drainMs = 0) {
+    const name = key({ nodeId, id });
+    const entry = this.entries.get(name);
+    if (!entry) return;
+    if (entry.closing) {
+      if (!drainMs) deny(entry);
+      return entry.closing;
+    }
+    entry.status = 'draining';
+    entry.committed = false;
+    const closed = new Promise<void>((resolve) => entry.server.close(() => resolve()));
+    if (!drainMs) deny(entry);
+    const timer = setTimeout(() => deny(entry), Math.min(drainMs, 30_000));
+    entry.closing = closed.then(() => {
+      clearTimeout(timer);
+      if (!saved) {
+        entry.closing = undefined;
+        throw new Error('Listener stopped but could not persist revocation. Retry before restart.');
+      }
+      if (this.entries.get(name) === entry) this.entries.delete(name);
+    });
+    // Remove durable intent before waiting for existing sessions to drain.
+    let saved = false;
+    try {
+      this.save();
+      saved = true;
+    } catch {
+      deny(entry);
+    }
+    return entry.closing;
+  }
+
+  shutdown() {
+    clearInterval(this.interval);
+    for (const entry of this.entries.values()) {
+      deny(entry);
+      entry.server.close();
+    }
+    this.entries.clear();
+  }
+}
+
+type Network = { gateway?: DatabaseGateway; tunnel?: TunnelHub };
+const runtime = globalThis as typeof globalThis & {
+  databaseNetwork?: Network;
+};
+
+export function startGateway(
+  handle: (operation: unknown) => Promise<unknown>,
+  resolve: ResolveTarget,
+  authorize: AuthorizeNode = async () => false
+): void {
+  if (runtime.databaseNetwork) return;
+  const state: Network = (runtime.databaseNetwork = {});
+  const {
+    SERVERMON_DB_NODE_ID: nodeId,
+    SERVERMON_DB_GATEWAY_BIND: bind,
+    SERVERMON_DB_TUNNEL_PORT: tunnelPort,
+  } = process.env;
+  try {
+    if (nodeId) {
+      startNode(
+        nodeId,
+        process.env.SERVERMON_DB_TUNNEL_HOST || '',
+        port.parse(Number(tunnelPort)),
+        tunnelCredentials(),
+        handle,
+        resolve
+      );
+      return;
+    }
+    const tunnel = (state.tunnel = new TunnelHub(authorize, (node) =>
+      state.gateway?.disconnect(node)
+    ));
+    if (tunnelPort)
+      tunnel.listen(
+        explicitAddress(process.env.SERVERMON_DB_TUNNEL_BIND || '127.0.0.1'),
+        port.parse(Number(tunnelPort)),
+        tunnelCredentials()
+      );
+    if (bind) state.gateway = new DatabaseGateway(bind, getDatabasesRoot(), resolve, tunnel);
+  } catch {
+    log.error(
+      'Invalid database gateway configuration. Check binding, state and certificate files.'
+    );
+  }
+}
+export function gatewayEnabled() {
+  return !!runtime.databaseNetwork?.gateway;
+}
+export function connectedNodes() {
+  return runtime.databaseNetwork?.tunnel?.nodes() ?? [];
+}
+export async function remoteDatabase(nodeId: string, op: unknown): Promise<unknown> {
+  const tunnel = runtime.databaseNetwork?.tunnel;
+  if (!tunnel) throw new Error('Database tunnel unavailable');
+  return tunnel.call(nodeId, { type: 'operation', value: op });
+}
+export function listEndpoints() {
+  return runtime.databaseNetwork?.gateway?.list() ?? [];
+}
+export async function publishEndpoint(input: Policy) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new Error('Database gateway disabled');
+  return gateway.reserve(input);
+}
+export async function revokeEndpoint(nodeId: string, id: string, drainMs = 0) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new Error('Database gateway disabled');
+  return gateway.revoke(nodeId, id, drainMs);
+}

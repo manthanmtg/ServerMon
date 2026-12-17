@@ -1,3 +1,4 @@
+import { databasePortConflict, databaseConflictMessage } from '@/lib/fleet/databasePortGuard';
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
@@ -188,6 +189,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       }
       if (Array.isArray(structured.proxyRules)) {
         node.proxyRules = structured.proxyRules as typeof node.proxyRules;
+      }
+      if (databasePortConflict(node.servermonBridge, node.proxyRules)) {
+        return NextResponse.json({ error: databaseConflictMessage }, { status: 409 });
       }
       await node.save();
 

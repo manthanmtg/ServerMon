@@ -24,6 +24,9 @@ describe('toml', () => {
       expect(rendered).toContain('auth.token = "secret"');
       expect(rendered).toContain('subDomainHost = "example.com"');
       expect(rendered).not.toContain('vhostHTTPSPort');
+      expect(rendered.match(/^transport\.tls\.force = .*$/gm)).toEqual([
+        'transport.tls.force = false',
+      ]);
     });
 
     it('should include vhostHTTPSPort if provided', () => {
@@ -47,7 +50,9 @@ describe('toml', () => {
         tlsOnly: true,
       };
       const rendered = renderFrpsToml(input);
-      expect(rendered).toContain('transport.tls.force = true');
+      expect(rendered.match(/^transport\.tls\.force = .*$/gm)).toEqual([
+        'transport.tls.force = true',
+      ]);
     });
   });
 

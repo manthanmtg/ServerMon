@@ -118,3 +118,25 @@ describe('proxy', () => {
     expect(mockRedirect).toHaveBeenCalledWith(new URL('http://localhost/dashboard'));
   });
 });
+
+describe('isolated database hosts', () => {
+  it('bypasses ServerMon sessions only on the exchange and proxy paths', async () => {
+    vi.stubEnv('SERVERMON_DATABASE_EXPLORER_ORIGIN', 'https://*.tools.example.net');
+    vi.stubEnv('SERVERMON_DATABASE_APP_ORIGIN', 'https://hub.example.org');
+    try {
+      const { proxy } = await import('./proxy');
+      const invoke = (path: string) =>
+        proxy({
+          ...makeRequest(path),
+          headers: new Headers({ host: 'a'.repeat(32) + '.tools.example.net' }),
+        } as never);
+      expect(
+        await invoke('/api/modules/databases/' + 'b'.repeat(24) + '/explore/exchange')
+      ).toEqual({ type: 'next' });
+      expect(await invoke('/login')).toEqual({ type: 'json' });
+      expect(mockJson).toHaveBeenCalledWith({ error: 'Not found' }, { status: 404 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import type { ManagedDatabaseDTO } from '@/modules/databases/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildServerMonBridgeSnapshot,
@@ -143,6 +144,35 @@ describe('servermonBridge', () => {
     });
     expect(JSON.stringify(snapshot)).not.toContain('password');
     expect(JSON.stringify(snapshot)).not.toContain('mongodb://');
+  });
+
+  it('reserves database and Explorer ports, excludes managed suggestions and bounds snapshots', () => {
+    const base = {
+      id: 'id',
+      name: 'example',
+      status: 'running',
+      templateId: 'postgres',
+      slug: 'db',
+      version: '17',
+      port: 5432,
+    } as ManagedDatabaseDTO;
+    const template = { ...base, legacy: false, explorer: { ...base.explorer, port: 8090 } };
+    const snapshot = buildServerMonBridgeSnapshot({
+      app: { port: 8912 },
+      databases: [
+        template,
+        { ...template, port: 5433, status: 'stopped' },
+        ...Array.from({ length: 110 }, () => ({ ...base, legacy: true, port: 5555 })),
+      ],
+    });
+    expect(snapshot.routeCandidates).toHaveLength(100);
+    expect(snapshot.routeCandidates.some((c) => c.target.localPort === 5432)).toBe(false);
+    expect(snapshot.modules.databases).toMatchObject({
+      total: 112,
+      runningCount: 111,
+      reservedPorts: [5432, 8090, 5433],
+      portsTruncated: false,
+    });
   });
 
   it('collects the local bridge document from the ServerMon app on loopback', async () => {

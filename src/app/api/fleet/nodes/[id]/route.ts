@@ -1,3 +1,4 @@
+import { databasePortConflict, databaseConflictMessage } from '@/lib/fleet/databasePortGuard';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { proxyConfigKey } from '@/lib/fleet/proxyConfig';
@@ -241,6 +242,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             { status: 409 }
           );
         }
+      }
+      if (databasePortConflict(existing.servermonBridge, updates.proxyRules)) {
+        return NextResponse.json({ error: databaseConflictMessage }, { status: 409 });
       }
       for (const rule of updates.proxyRules) {
         const previous = existing.proxyRules?.find((p) => p.name === rule.name);

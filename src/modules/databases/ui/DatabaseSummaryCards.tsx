@@ -9,7 +9,7 @@ interface DatabaseSummary {
   publicCount: number;
 }
 
-type DatabaseSummaryInput = Pick<ManagedDatabaseDTO, 'status' | 'publicRoute'>;
+type DatabaseSummaryInput = Pick<ManagedDatabaseDTO, 'status' | 'publicRoute' | 'endpoint'>;
 
 export function deriveDatabaseSummary(databases: DatabaseSummaryInput[]): DatabaseSummary {
   return databases.reduce<DatabaseSummary>(
@@ -17,7 +17,7 @@ export function deriveDatabaseSummary(databases: DatabaseSummaryInput[]): Databa
       summary.total += 1;
       if (database.status === 'running') summary.running += 1;
       if (database.status === 'failed') summary.failed += 1;
-      if (database.publicRoute) summary.publicCount += 1;
+      if (database.endpoint || database.publicRoute) summary.publicCount += 1;
       return summary;
     },
     { total: 0, running: 0, failed: 0, publicCount: 0 }
@@ -37,7 +37,7 @@ export function DatabaseSummaryCards({ summary }: DatabaseSummaryCardsProps) {
   ];
 
   return (
-    <div className="grid gap-3 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {cards.map(({ label, value, icon: Icon }) => (
         <Card key={label}>
           <CardContent className="flex items-center justify-between pt-5">

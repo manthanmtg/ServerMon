@@ -1,3 +1,4 @@
+import { databasePortConflict, databaseConflictMessage } from '@/lib/fleet/databasePortGuard';
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { createLogger } from '@/lib/logger';
@@ -109,6 +110,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       updates.domain = normalizeHostname(updates.domain);
     }
 
+    const target = updates.target ?? existing.target;
+    const destination =
+      (updates.enabled ?? existing.enabled) !== false
+        ? await Node.findById(updates.nodeId ?? existing.nodeId)
+        : null;
+    if (target && databasePortConflict(destination?.servermonBridge, [target])) {
+      return NextResponse.json({ error: databaseConflictMessage }, { status: 409 });
+    }
     const updated = await PublicRoute.findByIdAndUpdate(
       id,
       { ...updates, updatedBy: session.user.username },
@@ -122,7 +131,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     let frpcRevisionId: string | null = null;
 
     if (updated.enabled !== false) {
-      const node = await Node.findById(updated.nodeId);
+      const node = destination;
       if (node) {
         const proxyRules = node.proxyRules as PublicRouteProxyRule[];
         const proxyChanged = upsertPublicRouteProxyRule(

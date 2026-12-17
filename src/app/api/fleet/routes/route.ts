@@ -1,3 +1,4 @@
+import { databasePortConflict, databaseConflictMessage } from '@/lib/fleet/databasePortGuard';
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { createLogger } from '@/lib/logger';
@@ -164,6 +165,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Node not found' }, { status: 400 });
     }
 
+    if (parsed.enabled !== false && databasePortConflict(node.servermonBridge, [parsed.target])) {
+      return NextResponse.json({ error: databaseConflictMessage }, { status: 409 });
+    }
     let autoInsertedProxy = false;
     let frpcRevisionId: string | null = null;
     const existingProxyRule = Array.isArray(node.proxyRules)

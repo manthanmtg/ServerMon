@@ -183,6 +183,8 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
       startLocalAutoUpdateScheduler();
       startNetworkSpeedtestScheduler();
       startDatabaseExplorerCleanupScheduler();
+      const { startDatabases } = await import('./lib/databases/management');
+      startDatabases();
       const { startLLM } = await import('./lib/llm/jobs');
       startLLM();
     }

@@ -13,7 +13,7 @@ type DatabaseWidgetSummary = {
   publicCount: number;
 };
 
-type DatabaseWidgetSummaryInput = Pick<ManagedDatabaseDTO, 'status' | 'publicRoute'>;
+type DatabaseWidgetSummaryInput = Pick<ManagedDatabaseDTO, 'status' | 'publicRoute' | 'endpoint'>;
 
 export function deriveDatabaseWidgetSummary(
   databases: DatabaseWidgetSummaryInput[]
@@ -22,7 +22,7 @@ export function deriveDatabaseWidgetSummary(
     (summary, database) => {
       if (database.status === 'running') summary.running += 1;
       if (database.status === 'failed') summary.failed += 1;
-      if (database.publicRoute) summary.publicCount += 1;
+      if (database.publicRoute || database.endpoint) summary.publicCount += 1;
       return summary;
     },
     { running: 0, failed: 0, publicCount: 0 }
@@ -97,7 +97,11 @@ export default function DatabasesWidget() {
             <li
               key={database.id}
               aria-label={`${database.name} database, ${database.status}, ${
-                database.publicRoute ? 'public route' : 'private'
+                database.endpoint
+                  ? 'hub endpoint'
+                  : database.publicRoute
+                    ? 'public route'
+                    : 'private'
               }`}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs"
             >
@@ -109,10 +113,10 @@ export default function DatabasesWidget() {
                 <Database className="h-3 w-3 shrink-0 text-muted-foreground" />
               )}
               <span className="min-w-0 flex-1 truncate">{database.name}</span>
-              {database.publicRoute && (
+              {(database.publicRoute || database.endpoint) && (
                 <Badge variant="warning" className="text-[9px]">
                   <Globe2 className="h-3 w-3" />
-                  Public
+                  {database.endpoint ? 'Hub' : 'Public'}
                 </Badge>
               )}
             </li>

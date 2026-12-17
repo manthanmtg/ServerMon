@@ -1,0 +1,236 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { randomBytes, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
+import { realpath, mkdir, statfs, readdir, lstat } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import type { IManagedDatabase } from '@/models/ManagedDatabase';
+import type { EngineInput } from './engine';
+import { getDatabaseDataPath, getDatabaseTemplate, getDatabasesRoot } from './templates';
+
+export class DatabaseFault extends Error {
+  constructor(
+    message: string,
+    readonly status = 409
+  ) {
+    super(message);
+  }
+}
+export function requireState(test: unknown, message: string, status = 409): asserts test {
+  if (!test) throw new DatabaseFault(message, status);
+}
+function key() {
+  const hex = process.env.SERVERMON_DATABASE_KEY;
+  requireState(
+    hex && /^[a-f0-9]{64}$/i.test(hex),
+    'Configure a 32-byte hex SERVERMON_DATABASE_KEY on the target host',
+    503
+  );
+  return Buffer.from(hex, 'hex');
+}
+export function requestHash(value: unknown) {
+  return createHmac('sha256', key())
+    .update('operation:v1:' + JSON.stringify(value))
+    .digest('hex');
+}
+export function seal(context: string, data: unknown) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key(), iv);
+  cipher.setAAD(Buffer.from('databases/v1/' + context));
+  return Buffer.concat([
+    iv,
+    cipher.update(JSON.stringify(data)),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]).toString('base64');
+}
+export function openSealed(context: string, value: string): unknown {
+  const bytes = Buffer.from(value, 'base64');
+  const cipher = createDecipheriv('aes-256-gcm', key(), bytes.subarray(0, 12));
+  cipher.setAAD(Buffer.from('databases/v1/' + context));
+  cipher.setAuthTag(bytes.subarray(-16));
+  return JSON.parse(
+    Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString()
+  );
+}
+export const nameFor = (id: string, kind: 'db' | 'explorer' | 'network' = 'db') =>
+  'sm-' + kind + '-' + id;
+export const instanceId = (db: IManagedDatabase) => db._id.toString();
+export function engineInput(db: IManagedDatabase, fresh = false): EngineInput {
+  const id = instanceId(db);
+  requireState(db.credentials && db.owner, 'Legacy instance requires manual migration');
+  const credentials = z
+    .object({ password: z.string(), adminPassword: z.string() })
+    .parse(openSealed(id, db.credentials));
+  return {
+    ...credentials,
+    port: db.port,
+    templateId: db.templateId,
+    username: db.username,
+    databaseName: db.databaseName,
+    dataPath: db.dataPath,
+    containerName: nameFor(id),
+    containerId: db.containerId,
+    host: db.host,
+    sslMode: db.sslMode,
+    version: db.version,
+    image: db.image,
+    fresh,
+  };
+}
+export async function checkPath(db: IManagedDatabase, create = false) {
+  const root = path.resolve(getDatabasesRoot());
+  const folder = path.dirname(db.dataPath);
+  requireState(
+    db.dataPath === getDatabaseDataPath(instanceId(db), root) &&
+      !root.includes(':') &&
+      root !== '/',
+    'Unexpected database directory'
+  );
+  for (const dir of [root, folder, db.dataPath]) {
+    if (create)
+      await mkdir(dir, { recursive: dir === root, mode: 0o700 }).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code !== 'EEXIST') throw e;
+        }
+      );
+    requireState(
+      (await lstat(dir)).isDirectory() && (await realpath(dir)) === dir,
+      'Unsafe managed path'
+    );
+  }
+  for (const entry of await readdir(folder, { withFileTypes: true }))
+    requireState(!entry.isSymbolicLink(), 'Unsafe instance path');
+  const fs = await statfs(folder);
+  return fs.bavail * fs.bsize;
+}
+const run = promisify(execFile);
+export async function docker(args: string[], timeout = 60000, env?: Record<string, string>) {
+  try {
+    const { stdout } = await run('docker', args, {
+      timeout,
+      maxBuffer: 2 ** 22,
+      env: env ? { ...process.env, ...env } : undefined,
+    });
+    return stdout.trim();
+  } catch (e) {
+    const stderr = (e as { stderr?: string }).stderr || '';
+    if (args[0] === 'container' && /No such (object|container)/i.test(stderr)) return '';
+    if (args[0] === 'network' && args[1] === 'inspect' && /not found|No such network/i.test(stderr))
+      return '';
+    throw new DatabaseFault(
+      'Docker ' + args[0] + ' failed. Check daemon, image, resources and port availability.',
+      503
+    );
+  }
+}
+const inspectSchema = z.object({
+  Id: z.string().regex(/^[a-f0-9]{64}$/),
+  Config: z.object({ Labels: z.record(z.string(), z.string()).nullable() }),
+  State: z.object({ Running: z.boolean() }),
+  Mounts: z.array(z.object({ Source: z.string(), Destination: z.string() })),
+  RestartCount: z.number(),
+  HostConfig: z.object({
+    PortBindings: z
+      .record(z.string(), z.array(z.object({ HostIp: z.string(), HostPort: z.string() })))
+      .nullable(),
+  }),
+});
+export function verifyContainer(raw: string, db: IManagedDatabase, kind: 'db' | 'explorer' = 'db') {
+  const info = inspectSchema.parse(JSON.parse(raw)[0]);
+  const id = instanceId(db);
+  const labels = info.Config.Labels;
+  requireState(
+    labels?.['servermon.database'] === id && labels['servermon.kind'] === kind,
+    'Container ownership mismatch'
+  );
+  const ports = info.HostConfig.PortBindings ?? {};
+  const internal = kind === 'db' ? db.internalPort : db.templateId === 'mysql' ? 80 : 8081;
+  const port = ports[internal + '/tcp'];
+  requireState(
+    Object.keys(ports).length === 1 &&
+      port?.length === 1 &&
+      port[0].HostIp === '127.0.0.1' &&
+      port[0].HostPort === String(kind === 'db' ? db.port : db.explorerPort),
+    'Unexpected Docker binding'
+  );
+  if (kind === 'db') {
+    requireState(!db.containerId || db.containerId === info.Id, 'Container generation mismatch');
+    requireState(
+      info.Mounts.some(
+        (m) =>
+          m.Source === db.dataPath &&
+          m.Destination === getDatabaseTemplate(db.templateId).dataMountPath
+      ),
+      'Database storage mismatch'
+    );
+  }
+  return info;
+}
+export async function inspect(db: IManagedDatabase, kind: 'db' | 'explorer' = 'db') {
+  const raw = await docker(['container', 'inspect', nameFor(instanceId(db), kind)]);
+  return raw ? verifyContainer(raw, db, kind) : null;
+}
+export function labels(id: string, kind: string) {
+  return ['--label', 'servermon.database=' + id, '--label', 'servermon.kind=' + kind];
+}
+export async function network(db: IManagedDatabase, remove = false) {
+  const id = instanceId(db);
+  const name = nameFor(id, 'network');
+  const raw = await docker(['network', 'inspect', name]);
+  if (!raw) {
+    if (!remove) await docker(['network', 'create', ...labels(id, 'network'), name]);
+    return name;
+  }
+  const info = JSON.parse(raw)[0];
+  requireState(
+    info.Labels?.['servermon.database'] === id && info.Labels['servermon.kind'] === 'network',
+    'Network ownership mismatch'
+  );
+  if (remove) await docker(['network', 'rm', info.Id]);
+  return name;
+}
+export async function removeExplorer(db: IManagedDatabase) {
+  const existing = await inspect(db, 'explorer');
+  if (existing) await docker(['rm', '-f', existing.Id]);
+  db.explorerStatus = 'stopped';
+  db.explorerPort = undefined;
+  db.explorerOwner = undefined;
+  db.explorerLastAccessedAt = undefined;
+  db.explorerLogs = [];
+}
+
+// Docker's volume filter can miss a host bind path. Inspect only mount metadata,
+// including stopped containers which could later be restarted.
+export async function checkExclusiveMount(dir: string, except?: string) {
+  const ids = (await docker(['ps', '-aq', '--no-trunc']))
+    .split('\n')
+    .filter((id) => id && id !== except);
+  for (let i = 0; i < ids.length; i += 50) {
+    const raw = await docker([
+      'inspect',
+      '--type',
+      'container',
+      '--format',
+      '{{json .Mounts}}',
+      ...ids.slice(i, i + 50),
+    ]);
+    const rows = raw.split('\n');
+    requireState(rows.length === ids.slice(i, i + 50).length, 'Incomplete Docker inventory');
+    for (const row of rows) {
+      for (const mount of z.array(z.object({ Source: z.string() })).parse(JSON.parse(row))) {
+        if (!path.isAbsolute(mount.Source)) continue;
+        const source = path.resolve(mount.Source);
+        requireState(
+          !(
+            source === dir ||
+            source === '/' ||
+            source.startsWith(dir + '/') ||
+            dir.startsWith(source + '/')
+          ),
+          'Another container references this storage'
+        );
+      }
+    }
+  }
+}
