@@ -8,9 +8,9 @@ export const dynamic = 'force-dynamic';
 export function POST(request: Request) {
   return authorizedAdminBrowser(
     request,
-    async (principal) => {
+    async () => {
       const input = approveCliDeviceInput.parse(await readCliRequestBody(request));
-      return noStoreJson({ metadata: await approveDeviceLogin(input, principal) });
+      return noStoreJson({ metadata: await approveDeviceLogin(input) });
     },
     'Could not approve device login.'
   );

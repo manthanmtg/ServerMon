@@ -171,12 +171,6 @@ async function discover(args: CliArgs, machine: boolean) {
   if (command === 'modules') return { ...response, data: resources };
   const entry = resources.find(({ name }) => name === resource);
   if (!entry) {
-    if (resource === 'databases' || resource.startsWith('databases.')) {
-      throw new CliError(
-        'INSUFFICIENT_SCOPE',
-        'Database commands are unavailable. Check the server version and token permissions. For an older token, choose Settings → Security → CLI access → Link to my account.'
-      );
-    }
     const suggestions = getCliResourceSuggestions(resource, 'describe');
     throw new CliError(
       'RESOURCE_UNKNOWN',

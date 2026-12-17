@@ -116,9 +116,9 @@ Apps report their stored deployment status, domain, port, TLS setting, and last 
 
 ## Manage databases on a Fleet node
 
-Use CLI 0.1.25 or later with an updated Hub. Point your context at the Hub. A paired machine needs the Fleet agent and the full ServerMon service. Check the [hosting requirements and backup storage](databases.md#enable-database-hosting-from-fleet) before enabling it. Setup may install packages and restart the node's ServerMon service.
+Use CLI 0.1.27 or later with an updated Hub. Point your context at the Hub. A paired machine needs the Fleet agent and the full ServerMon service. Check the [hosting requirements and backup storage](databases.md#enable-database-hosting-from-fleet) before enabling it. Setup may install packages and restart the node's ServerMon service.
 
-Sign in with a managed token from **Settings → CLI access** or `servermon auth login --browser`. For a personal token issued before account linking, sign in as an administrator and choose **Settings → Security → CLI access → Link to my account** once. This grants every holder of that token your database access within its existing permissions. Only link a token you control. Rotate shared or uncertain credentials instead. Linking preserves the token, its permissions and expiration. The server-wide digest token has no database identity. **Read** covers inspection, **Write** covers creation and **Execute** covers changes with `--yes`. The Hub also checks the approving admin's active role and database policy on each request. Sensitive changes such as enrollment, publishing, credential changes, recovery and retirement require a sign-in within 15 minutes. To refresh that window, sign in again and choose **Approve database operations** on your own token in Settings. This keeps the token value and expiry.
+Use the same CLI token as other modules. **Read** covers inspection, **Write** covers database creation and **Execute** covers hosting, deployment, publication and lifecycle actions with `--yes`. Waiting for completion also needs Read. Existing tokens work without account linking or browser approval. Review existing grants before upgrading, including automation tokens. The dashboard's per-admin policy and recent sign-in checks apply to browser sessions.
 
 ### Enroll and deploy
 
@@ -418,7 +418,7 @@ servermon --context prod run ai-runner.bundle export --format json |
 
 ## Permission contract (RWX)
 
-Every CLI action declares exactly one of three global permissions. Database access also requires an active administrator and the applicable [database policy](#manage-databases-on-a-fleet-node).
+Every CLI action declares exactly one of three global permissions.
 
 | Scope       | Covers                                                                                                                                                                                                                                                                                                      |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -430,7 +430,6 @@ The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 
 - A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
 - Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, schedule removal, and AI Runner actions marked with `confirmation` in discovery.
-- Database discovery checks token scopes and whether the token has an owner. The server checks the owner's current access and sign-in time when the command runs.
 
 ## Output and API
 

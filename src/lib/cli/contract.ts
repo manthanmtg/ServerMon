@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.26';
+export const CLI_CLIENT_VERSION = '0.1.27';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -264,8 +264,7 @@ export function canUseCliScope(access: CliAccess, scope: CliScope) {
 
 /**
  * The agent-facing permission contract. Every CLI action declares exactly one
- * of the three global scopes. Services still enforce their own authorization
- * checks, including live admin status. Published in the capabilities
+ * of the three global scopes. Published in the capabilities
  * catalog so agents can read the rules instead of guessing them.
  */
 export const cliPermissionContract = {
@@ -281,8 +280,7 @@ export const cliPermissionContract = {
     'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, script-runner.scripts start/delete, script-runner.runs rerun, schedule removal, database hosting and lifecycle changes, and AI Runner actions marked as requiring confirmation in discovery.',
   enforcement:
     'Every action declares exactly one scope. A token carries any subset of the three permissions. A missing permission returns INSUFFICIENT_SCOPE (HTTP 403, exit 4), and discovery hides actions the token cannot use.',
-  modules:
-    'The same three CLI scopes apply to every resource. Database actions also require a managed token bound to an active administrator. The database policy and recent sign-in requirements apply at execution time.',
+  modules: 'The same three scopes apply to every resource. No module has special permissions.',
 } as const;
 
 const localUpdateTarget = z.enum(['servermon', 'agent']);
@@ -1243,15 +1241,12 @@ export function getCliCommandSuggestions(tokens: readonly string[]) {
   return unique;
 }
 
-export function getCliCapabilities(access: CliAccess, databaseAccess = true) {
+export function getCliCapabilities(access: CliAccess) {
   return {
     permissions: cliPermissionContract,
     resources: resources.flatMap(({ name, description, actions }) => {
       const allowed = actions
-        .filter(
-          (action) =>
-            (action.key !== 'database' || databaseAccess) && canUseCliScope(access, action.scope)
-        )
+        .filter((action) => canUseCliScope(access, action.scope))
         .map((action) => ({
           name: action.name,
           description: action.description,

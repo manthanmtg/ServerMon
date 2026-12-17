@@ -53,7 +53,7 @@ The default data directory is `/var/lib/servermon/databases`. Unless backup stor
 
 ## Permissions
 
-ServerMon checks the current active admin record for requests. By default all active admins have all database permissions. Optionally set `SERVERMON_DATABASE_ACCESS` on the installation serving the UI to a JSON object keyed by the admin's 24-character lowercase user ID. Changes require restarting the service. For example
+For dashboard requests, ServerMon checks the current active admin record. [CLI commands](cli.md#manage-databases-on-a-fleet-node) use the standard Read, Write and Execute permissions. Review existing CLI grants before upgrading. By default all active admins have all database permissions. Optionally set `SERVERMON_DATABASE_ACCESS` on the installation serving the UI to a JSON object keyed by the admin's 24-character lowercase user ID. Changes require restarting the service. For example
 
 ```json
 {
@@ -70,7 +70,7 @@ ServerMon checks the current active admin record for requests. By default all ac
 }
 ```
 
-All scopes require `view`. Missing admins are denied when configured. Malformed policy blocks access. Keep an authorized operator available to revoke endpoints. This policy restricts the Databases API. Host access, Docker and other administrative tools must be secured separately. The node trusts the paired hub to authorize its remote operators.
+All scopes require `view`. Missing admins are denied when configured. Malformed policy blocks access. Keep an authorized operator available to revoke endpoints. This policy restricts the browser Databases API. Host access, Docker and other administrative tools must be secured separately. The node trusts the paired hub to authorize its remote operators.
 
 | Permission | Allows                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------- |
@@ -82,7 +82,7 @@ All scopes require `view`. Missing admins are denied when configured. Malformed 
 | purge      | Permanently remove retired data after recovery checks                                       |
 | explore    | Open and control an isolated local Explorer with application account privileges             |
 
-Publication, transfer, manual certificate renewal, credential changes, restore, retirement and purge require a login within the last 15 minutes. Sign in again after upgrading if an older session lacks the login time. Revocation remains available without a fresh login.
+In the dashboard, publication, transfer, manual certificate renewal, credential changes, restore, retirement and purge require a login within the last 15 minutes. Sign in again after upgrading if an older session lacks the login time. Revocation remains available without a fresh login.
 
 ## Operations and failure handling
 

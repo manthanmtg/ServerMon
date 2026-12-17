@@ -84,15 +84,9 @@ export function POST(
     );
     switch (descriptor.key) {
       case 'database': {
-        if (!('principal' in credential) || !credential.principal)
-          throw new CliError(
-            'INSUFFICIENT_SCOPE',
-            'Use a managed CLI token. For an existing token, choose Settings → Security → CLI access → Link to my account.'
-          );
         const { handleDatabaseCli } = await import('@/lib/cli/databases');
         return handleDatabaseCli(
-          credential.principal,
-          credential.tokenName,
+          'tokenName' in credential ? credential.tokenName : undefined,
           resource,
           action,
           parseCliInput(descriptor.schema, body)

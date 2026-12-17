@@ -163,8 +163,14 @@ describe('CLI v1 API', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it('requires a bound admin for databases and keeps the principal out of CLI responses', async () => {
-    expect((await action('databases', 'list', '{}')).status).toBe(403);
+  it('uses standard RWX permissions for database discovery and dispatch', async () => {
+    const readCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(
+      readCatalog.data.resources
+        .find((r: { name: string }) => r.name === 'databases')
+        .actions.map((a: { name: string }) => a.name)
+    ).toEqual(['list', 'get']);
+    expect((await action('databases', 'deploy', '{}')).status).toBe(403);
     vi.stubEnv('SERVERMON_CLI_TOKEN_SHA256', '');
     const token = {
       name: 'Database operator',
@@ -172,12 +178,6 @@ describe('CLI v1 API', () => {
       expiresAt: new Date('2099-01-01'),
     };
     managedToken.mockReturnValue(token);
-    expect((await action('databases', 'list', '{}')).status).toBe(403);
-    const ownerId = 'b'.repeat(24);
-    managedToken.mockReturnValue({ ...token, ownerId, authTime: Math.floor(Date.now() / 1000) });
-    const identity = await (await session(request('session'))).json();
-    expect(identity.data.tokenName).toBe(token.name);
-    expect(JSON.stringify(identity)).not.toContain(ownerId);
     const catalog = await (await capabilities(request('capabilities'))).json();
     const databases = catalog.data.resources.find(
       (resource: { name: string }) => resource.name === 'databases'
@@ -190,13 +190,8 @@ describe('CLI v1 API', () => {
       400
     );
     expect(
-      (
-        await action(
-          'databases',
-          'get',
-          JSON.stringify({ id: 'orders', principal: { id: ownerId } })
-        )
-      ).status
+      (await action('databases', 'get', JSON.stringify({ id: 'orders', cliActor: 'b'.repeat(24) })))
+        .status
     ).toBe(400);
     expect(
       (
@@ -475,7 +470,7 @@ describe('CLI v1 API', () => {
     expect(catalog.data.permissions).toMatchObject({
       model: 'rwx',
       scopes: ['read', 'write', 'execute'],
-      modules: expect.stringMatching(/same three CLI scopes.*active administrator/i),
+      modules: expect.stringMatching(/no module has special permissions/i),
     });
     const scoped = new Set<string>();
     for (const resource of catalog.data.resources) {
@@ -607,6 +602,9 @@ describe('CLI v1 API', () => {
       'script-runner',
       'script-runner.scripts',
       'script-runner.runs',
+      'databases',
+      'databases.backups',
+      'databases.endpoints',
       'ai-runner',
       'ai-runner.runs',
       'ai-runner.profiles',

@@ -208,8 +208,7 @@ export async function pollDeviceLogin(options: { deviceCode: string }): Promise<
 }
 
 export async function approveDeviceLogin(
-  input: ApproveCliDeviceInput,
-  principal?: import('../databases/auth').DatabasePrincipal
+  input: ApproveCliDeviceInput
 ): Promise<CliDeviceLoginMetadata> {
   const userCode = input.userCode.trim().toUpperCase();
   if (!CLI_USER_CODE_PATTERN.test(userCode)) {
@@ -242,14 +241,11 @@ export async function approveDeviceLogin(
     return metadataFromEntry(existing);
   }
 
-  const issued = await createManagedCliToken(
-    {
-      name: input.name,
-      lifetimeDays: input.lifetimeDays,
-      permissions: input.permissions ?? ['read'],
-    },
-    principal
-  );
+  const issued = await createManagedCliToken({
+    name: input.name,
+    lifetimeDays: input.lifetimeDays,
+    permissions: input.permissions ?? ['read'],
+  });
 
   const approvedAt = new Date();
   const updated = await CliDeviceLogin.findOneAndUpdate(

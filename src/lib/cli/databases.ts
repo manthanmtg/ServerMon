@@ -1,11 +1,11 @@
+import { createHash } from 'node:crypto';
+import connectDB from '@/lib/db';
 import { z } from 'zod';
 import Node from '@/models/Node';
 import { createLogger } from '@/lib/logger';
 import { manage } from '../databases/management';
 import { manageHosting } from '../databases/hosting';
 import { getDatabaseTemplate, buildDatabaseConnectionDetails } from '../databases/templates';
-import { databaseActor, type DatabasePrincipal } from '../databases/auth';
-import { DatabaseFault } from '../databases/runtime';
 import { listEndpoints } from '../databases/gateway';
 import type { ManagedDatabaseDTO } from '@/modules/databases/types';
 import { CliError } from './contract';
@@ -39,12 +39,7 @@ function databaseError(status: number, message: string) {
           : status === 401 || status === 403
             ? 'INSUFFICIENT_SCOPE'
             : 'TRANSPORT_ERROR';
-  return new CliError(
-    code,
-    message.includes('Sign in again')
-      ? 'Sign in again, then choose Approve database operations on your CLI token in Settings.'
-      : message
-  );
+  return new CliError(code, message);
 }
 
 function page(rows: unknown[], input: Record<string, unknown>) {
@@ -53,10 +48,8 @@ function page(rows: unknown[], input: Record<string, unknown>) {
   return { data: rows.slice(start, end), nextCursor: end < rows.length ? String(end) : null };
 }
 
-// Only called with a verified token principal and the strict action schema's output.
-// All mutations go through the same authorization, policy, and dispatch as the dashboard.
+// The CLI route verifies the token, action scope and strict input schema before dispatch.
 export async function handleDatabaseCli(
-  principal: DatabasePrincipal,
   tokenName: string | undefined,
   resource: string,
   action: string,
@@ -75,20 +68,13 @@ export async function handleDatabaseCli(
     ...fields
   } = input;
   const fleet = resource === 'fleet.nodes';
-  // Resolving a Fleet slug and reading hub routes precede the dashboard handlers.
-  // Check the same live admin and view policy before either lookup.
-  if (
-    resource === 'databases.endpoints' ||
-    fleet ||
-    (node && node !== 'hub' && !objectId.test(String(node)))
-  ) {
-    try {
-      await databaseActor(new Request('http://localhost/api/modules/databases'), false, principal);
-    } catch (error) {
-      if (error instanceof DatabaseFault) throw databaseError(error.status, error.message);
-      throw error;
-    }
-  }
+  await connectDB();
+  // Fleet's wire format requires a stable 24-hex audit ID for retries. Use the
+  // server-side token name, never the secret or an identity from the command body.
+  const actor = createHash('sha256')
+    .update(tokenName ? 'cli:managed:' + tokenName : 'cli:environment')
+    .digest('hex')
+    .slice(0, 24);
   const nodeId = fleet
     ? await resolveNode(String(slug))
     : node && node !== 'hub'
@@ -101,10 +87,10 @@ export async function handleDatabaseCli(
       body: JSON.stringify(body),
     });
   if (confirm || action === 'create')
-    log.info('Database command requested', { actor: principal.id, tokenName, nodeId, action, id });
+    log.info('Database command requested', { actor, tokenName, nodeId, action, id });
   if (fleet) {
     const ctx = { params: Promise.resolve({ id: nodeId }) };
-    const status = await unwrap(await manageHosting(request(), ctx, principal));
+    const status = await unwrap(await manageHosting(request(), ctx, actor));
     const descriptor = hostingActions.find((entry) => entry.name === action);
     if (!descriptor || !('hosting' in descriptor)) return { data: status };
     return {
@@ -112,7 +98,7 @@ export async function handleDatabaseCli(
         await manageHosting(
           request({ action: descriptor.hosting, generation: status.generation, bind: fields.bind }),
           ctx,
-          principal
+          actor
         )
       ),
     };
@@ -121,7 +107,7 @@ export async function handleDatabaseCli(
     mode: 'create' | 'action' | 'detail' | 'list',
     instance?: string,
     body?: unknown
-  ) => unwrap(await manage(request(body), mode, instance, principal));
+  ) => unwrap(await manage(request(body), mode, instance, actor));
   if (action === 'create') {
     const template = getDatabaseTemplate(z.enum(['postgres', 'mysql', 'mongo']).parse(engine));
     const result = await dispatch('create', undefined, {
@@ -192,7 +178,7 @@ export async function handleDatabaseCli(
     confirm: confirmName,
   });
   log.info('Database command accepted', {
-    actor: principal.id,
+    actor,
     tokenName,
     nodeId,
     action,

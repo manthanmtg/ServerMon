@@ -154,17 +154,13 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       // Bridge the bundled CLI to the real route handlers over a disposable loopback port.
       const { POST } = await import('@/app/api/cli/v1/resources/[resource]/[action]/route');
       const { GET } = await import('@/app/api/cli/v1/session/route');
-      const { createManagedCliToken, changeManagedCliToken } =
-        await import('@/lib/cli/token-store');
-      const owner = { id: '0123456789abcdef01234567', auth_time: Math.floor(Date.now() / 1000) };
-      const { token: stale, metadata: issued } = await createManagedCliToken(
-        { name: 'cli-worker', permissions: ['read', 'write', 'execute'], lifetimeDays: 30 },
-        { ...owner, auth_time: owner.auth_time - 901 }
-      );
-      const { token: read } = await createManagedCliToken(
-        { name: 'cli-read', lifetimeDays: 30 },
-        owner
-      );
+      const { createManagedCliToken } = await import('@/lib/cli/token-store');
+      const { token: operator } = await createManagedCliToken({
+        name: 'cli-worker',
+        permissions: ['read', 'write', 'execute'],
+        lifetimeDays: 30,
+      });
+      const { token: read } = await createManagedCliToken({ name: 'cli-read', lifetimeDays: 30 });
       api = httpServer(async (req, res) => {
         const chunks: Buffer[] = [];
         for await (const chunk of req) chunks.push(chunk);
@@ -189,7 +185,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const address = api.address();
       if (!address || typeof address === 'string') throw new Error('Missing CLI address');
       const hub = 'http://127.0.0.1:' + address.port;
-      async function cli(args: string[], input?: unknown, credential = legacy.token) {
+      async function cli(args: string[], input?: unknown, credential = operator) {
         const response = run(
           process.execPath,
           [
@@ -215,51 +211,13 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         expect(stdout.includes(credential)).toBe(false);
         return JSON.parse(stdout).data;
       }
-      const legacy = await createManagedCliToken({
-        name: 'old-client',
-        permissions: ['read', 'write', 'execute'],
-        lifetimeDays: 30,
-      });
-      const link = {
-        action: 'link-account',
-        id: legacy.metadata.id,
-        revision: legacy.metadata.revision,
-      } as const;
-      await expect(cli(['list', 'databases'], undefined, legacy.token)).rejects.toThrow(
-        'Link to my account'
-      );
-      const linked = await changeManagedCliToken(link, owner);
-      if (!linked?.metadata) throw new Error('Expected linked token');
-      expect(linked.metadata.expiresAt).toBe(legacy.metadata.expiresAt);
-      expect(linked.metadata.permissions).toEqual(legacy.metadata.permissions);
-      expect(linked).not.toHaveProperty('token');
-      await expect(
-        changeManagedCliToken(
-          { ...link, revision: linked.metadata.revision },
-          { ...owner, id: peer }
-        )
-      ).rejects.toThrow('already linked');
-      expect(await cli(['list', 'databases'], undefined, legacy.token)).toEqual([]);
+      expect(await cli(['list', 'databases'], undefined, read)).toEqual([]);
       const enable = ['run', 'fleet.nodes', 'enable-database-hosting', 'fleet-01', '--yes'];
       await expect(cli(enable, undefined, read)).rejects.toThrow('INSUFFICIENT_SCOPE');
-      await expect(cli(enable, undefined, stale)).rejects.toThrow('Approve database operations');
-      await changeManagedCliToken(
-        { action: 'approve-databases', id: issued.id, revision: issued.revision },
-        owner
-      );
       const { generation } = await cli(enable);
       vi.stubEnv('SERVERMON_DATABASE_ACCESS', '{}');
-      await expect(cli(['list', 'databases'])).rejects.toThrow('INSUFFICIENT_SCOPE');
+      expect((await hostingApi(new Request('https://localhost/hosting'), ctx)).status).toBe(403);
       vi.stubEnv('SERVERMON_DATABASE_ACCESS', undefined);
-      await User.collection.updateOne(
-        { _id: new mongoose.Types.ObjectId(owner.id) },
-        { $set: { isActive: false } }
-      );
-      await expect(cli(['list', 'databases'])).rejects.toThrow('INSUFFICIENT_SCOPE');
-      await User.collection.updateOne(
-        { _id: new mongoose.Types.ObjectId(owner.id) },
-        { $set: { isActive: true } }
-      );
       expect(generation).toBeTruthy();
       expect((await action({ action: 'enable', generation: null })).status).toBe(409);
       const beat = async (report: unknown) => {
@@ -428,11 +386,15 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
             payload
           )
         ).toMatchObject({ id: dto.id, operationId: id });
-        expect(await request('action', cmd, dto.id, id, 202)).toEqual({ operationId: id });
         const pending = await source();
         checkSecret(pending);
         checkSecret(mapManagedDatabaseToDTO(pending));
-        expect(await enqueue(pending, cmd, '0123456789abcdef01234567', id)).toEqual({
+        const cliActor = pending.operation!.actor;
+        expect(cliActor).not.toBe('0123456789abcdef01234567');
+        await expect(enqueue(pending, cmd, '0123456789abcdef01234567', id)).rejects.toThrow(
+          'Idempotency key already used'
+        );
+        expect(await enqueue(pending, cmd, cliActor, id)).toEqual({
           operationId: id,
         });
         await expect(

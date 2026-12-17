@@ -5,19 +5,8 @@ import User from '@/models/User';
 import { z } from 'zod';
 import { requireState } from './runtime';
 
-export interface DatabasePrincipal {
-  id: string;
-  auth_time?: number;
-}
-
-export async function databaseActor(
-  request: Request,
-  recent = false,
-  principal?: DatabasePrincipal
-) {
-  const session = principal
-    ? { user: principal, auth_time: principal.auth_time }
-    : await getSession().catch(() => null);
+export async function databaseActor(request: Request, recent = false) {
+  const session = await getSession().catch(() => null);
   const identity = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/) }).safeParse(session?.user);
   requireState(identity.success, 'Sign in required', 401);
   if (request.method !== 'GET' && request.method !== 'HEAD') {

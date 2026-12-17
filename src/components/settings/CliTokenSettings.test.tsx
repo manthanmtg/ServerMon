@@ -15,32 +15,6 @@ const metadata = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('CLI token settings card', () => {
-  it('confirms linking a legacy token before showing owner approval, without revealing a credential', async () => {
-    const row = { ...metadata, permissions: ['read', 'execute'] };
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({ tokens: [{ ...row, unlinked: true }], environmentToken: null })
-      )
-      .mockResolvedValueOnce(Response.json({ metadata: row }));
-    vi.stubGlobal('fetch', fetch);
-    render(<CliTokenSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Link to my account' }));
-    const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Anyone with this token');
-    expect(fetch).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link to my account' }));
-    expect(
-      await screen.findByRole('button', { name: 'Approve database operations' })
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText('New CLI token')).not.toBeInTheDocument();
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
-      action: 'link-account',
-      id: row.id,
-      revision: row.revision,
-    });
-  });
-
   it('shows a new token once and supports confirming revocation', async () => {
     const token = 'servermon_pat_' + 'a'.repeat(43);
     const fetch = vi

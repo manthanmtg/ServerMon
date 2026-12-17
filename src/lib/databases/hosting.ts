@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import Node, { type INode } from '@/models/Node';
 import type { HostingInstruction, HostReport } from '../fleet/hostingProtocol';
-import { databaseActor, type DatabasePrincipal } from './auth';
+import { databaseActor } from './auth';
 import { requireDatabaseAccess } from './access';
 import { DatabaseFault, requireState } from './runtime';
 import { createLogger } from '../logger';
@@ -156,13 +156,13 @@ const changes = z
 export async function manageHosting(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
-  principal?: DatabasePrincipal
+  cliActor?: string
 ) {
   const response = (body: unknown, status = 200) =>
     NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
   try {
     const write = request.method === 'POST';
-    const actor = await databaseActor(request, write, principal);
+    const actor = cliActor ?? (await databaseActor(request, write));
     const id = z
       .string()
       .regex(/^[0-9a-f]{24}$/)
@@ -171,8 +171,10 @@ export async function manageHosting(
     requireState(node, 'Node not found', 404);
     const initial = hostingStatus(id, node);
     if (!write) return response(initial);
-    requireDatabaseAccess(actor, 'operate');
-    requireDatabaseAccess(actor, 'publish');
+    if (!cliActor) {
+      requireDatabaseAccess(actor, 'operate');
+      requireDatabaseAccess(actor, 'publish');
+    }
     const cmd = changes.parse(await request.json());
     requireState(initial.generation === cmd.generation, 'Hosting changed. Refresh and try again.');
     const host = managedHosting();

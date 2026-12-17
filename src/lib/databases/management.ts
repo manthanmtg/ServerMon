@@ -29,7 +29,7 @@ import { dataRootMessage } from '@/modules/databases/storage';
 import { engineInput, DatabaseFault, inspect, requireState, StorageFault } from './runtime';
 import { readCa } from './engine';
 import { listBackups } from './backup';
-import { databaseActor, type DatabasePrincipal } from './auth';
+import { databaseActor } from './auth';
 
 const log = createLogger('api:databases');
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
@@ -183,14 +183,9 @@ async function checkForwarding(nodeId: string, id: string, actor: string) {
     'Remove conflicting Fleet proxy rules before deployment or publication'
   );
 }
-export async function manage(
-  request: Request,
-  mode: Mode,
-  instance?: string,
-  principal?: DatabasePrincipal
-) {
+export async function manage(request: Request, mode: Mode, instance?: string, cliActor?: string) {
   try {
-    const actor = await databaseActor(request, false, principal);
+    const actor = cliActor ?? (await databaseActor(request));
     const nodeId = target.parse(new URL(request.url).searchParams.get('nodeId') ?? 'hub');
     const id = instance === undefined ? undefined : objectId.parse(instance);
     const body = ['create', 'action', 'configure'].includes(mode)
@@ -198,13 +193,13 @@ export async function manage(
       : {};
     const network = mode === 'action' ? networkAction.safeParse(body) : null;
     if (network?.success && id) {
-      requireDatabaseAccess(actor, 'publish');
+      if (!cliActor) requireDatabaseAccess(actor, 'publish');
       if (network.data.action === 'revoke') {
         await revokeEndpoint(nodeId, id);
         log.info('Database endpoint revoked', { id, nodeId, actor });
         return NextResponse.json({ revoked: true });
       }
-      await databaseActor(request, true, principal);
+      if (!cliActor) await databaseActor(request, true);
       requireState(gatewayEnabled(), 'Configure gateway bind address on hub', 503);
       if (nodeId !== 'hub')
         requireState(await authorizeNode(nodeId), 'Fleet target unavailable', 503);
@@ -232,8 +227,8 @@ export async function manage(
             }
     );
     const endpoints = listEndpoints().filter((e) => e.nodeId === nodeId);
-    if (op.kind === 'create') requireDatabaseAccess(actor, 'operate');
-    if (op.kind === 'job') {
+    if (!cliActor && op.kind === 'create') requireDatabaseAccess(actor, 'operate');
+    if (!cliActor && op.kind === 'job') {
       const { action } = op.command;
       switch (action) {
         case 'restore':
@@ -264,7 +259,9 @@ export async function manage(
           'retire',
         ].includes(op.command.action)
       )
-        await databaseActor(request, true, principal);
+        await databaseActor(request, true);
+    }
+    if (op.kind === 'job') {
       if (
         ['transfer', 'purge', 'retire', 'stop', 'deploy', 'restart', 'renew'].includes(
           op.command.action

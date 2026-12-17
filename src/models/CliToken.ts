@@ -10,8 +10,6 @@ export interface CliTokenEntry {
   name: string;
   revision: string;
   digest?: string;
-  ownerId?: string;
-  authTime?: number;
   createdAt: Date;
   expiresAt: Date;
   lifetimeDays: CreateCliTokenInput['lifetimeDays'];
@@ -24,8 +22,6 @@ const schema = new Schema<CliTokenEntry>(
     _id: { type: String, required: true },
     name: { type: String, required: true },
     revision: { type: String, required: true },
-    ownerId: String,
-    authTime: Number,
     digest: { type: String, select: false, unique: true, sparse: true },
     createdAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
