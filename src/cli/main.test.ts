@@ -166,6 +166,40 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       },
     ]);
   });
+  it('checks gateway ports and requires all-client access to be the only allow option', async () => {
+    const sent: unknown[] = [];
+    const server = await instance('hub', token, (_, body) => {
+      sent.push(body);
+      return {};
+    });
+    const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
+    const args = [
+      'run',
+      'databases',
+      'publish',
+      'orders',
+      '--hostname',
+      'db.example.org',
+      '--allow',
+      'all',
+    ];
+    expect((await cli([...args, '--yes', '--allow', '192.0.2.1/32'], '', env)).exit).toBe(2);
+    expect((await cli(args, '', env)).exit).toBe(2);
+    expect(
+      (
+        await cli(
+          ['run', 'databases', 'gateway-port', 'orders', '--node', 'legion', '--port', '15432'],
+          '',
+          env
+        )
+      ).exit
+    ).toBe(0);
+    expect((await cli([...args, '--yes'], '', env)).exit).toBe(0);
+    expect(sent).toEqual([
+      { id: 'orders', node: 'legion', port: 15432 },
+      { id: 'orders', hostname: 'db.example.org', node: 'hub', allow: ['all'], confirm: true },
+    ]);
+  });
   it('rejects secret flags, mixed targets, unsafe waits and missing database inputs before dispatch', async () => {
     const password = 'test-private-value';
     for (const args of [
@@ -193,6 +227,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
   it('suggests database resources, actions and flags before authentication', async () => {
     for (const [args, match] of [
       [['list', 'databass'], 'list databases'],
+      [['run', 'databases', 'gateway-prt'], 'gateway-port'],
       [['run', 'databases', 'renew-certificte'], 'renew-certificate'],
       [['run', 'fleet.nodes', 'enable-databse-hosting'], 'enable-database-hosting'],
       [['run', 'databases', 'configure-srv', 'db', '--srrv'], '--srv'],

@@ -113,6 +113,56 @@ describe('database gateway', () => {
     await expect(publishEndpoint(spec)).rejects.toThrow(/disabled/);
   });
 
+  it('checks and releases real hub ports, skips local backends and rechecks on publication', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'db-ports-'));
+    const tunnel = new TunnelHub(
+      async () => false,
+      () => {}
+    );
+    const busy = await serve();
+    const backend = await serve();
+    const temp = await serve();
+    const port = portOf(temp);
+    const gateway = new DatabaseGateway(
+      bind,
+      root,
+      async () => ({ port: portOf(backend), host: spec.host }),
+      tunnel
+    );
+    try {
+      vi.stubEnv('SERVERMON_DB_PUBLIC_PORTS', [portOf(busy), portOf(backend), port].join(','));
+      await expect(gateway.checkPort('mongo')).rejects.toThrow(/No available hub port/);
+      temp.close();
+      expect(await gateway.checkPort('mongo', portOf(busy))).toEqual({
+        port: portOf(busy),
+        available: false,
+      });
+      expect(await gateway.checkPort('mongo', port, port)).toEqual({ port, available: false });
+      expect(await gateway.checkPort('mongo', undefined, portOf(backend))).toEqual({
+        port,
+        available: true,
+      });
+      expect(gateway.list()).toEqual([]);
+      temp.listen(port, bind);
+      await once(temp, 'listening');
+      await expect(gateway.publish({ ...spec, port })).rejects.toThrow(/port unavailable/);
+      temp.close();
+      const published = await gateway.publish(
+        { ...spec, engine: 'mongo', port: undefined },
+        portOf(backend)
+      );
+      expect(published.port).toBe(port);
+      expect(await gateway.checkPort('mongo', port)).toEqual({ port, available: false });
+    } finally {
+      vi.unstubAllEnvs();
+      gateway.shutdown();
+      busy.close();
+      backend.close();
+      temp.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects unsafe sources, DNS drift, failed health and ports in use', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'db-gateway-'));
     const tunnel = new TunnelHub(
@@ -128,6 +178,10 @@ describe('database gateway', () => {
       for (const cidrs of [[], ['0.0.0.0/0'], ['::1/128'], ['127.0.0.1']]) {
         await expect(gateway.reserve({ ...spec, cidrs })).rejects.toThrow();
       }
+      await expect(gateway.reserve({ ...spec, allowAll: true })).rejects.toThrow(/either/);
+      await expect(gateway.reserve({ ...spec, allowAll: false, cidrs: [] })).rejects.toThrow(
+        /either/
+      );
       const port = portOf(backend);
       await expect(gateway.reserve({ ...spec, port })).rejects.toThrow(/port unavailable/);
       backend.close();
@@ -237,11 +291,12 @@ describe('database gateway', () => {
       await once(net.connect(port, bind), 'close');
       expect(resolve).toHaveBeenCalledTimes(1);
       await gateway.revoke('hub', spec.id);
-      await gateway.reserve({ ...spec, port });
+      await gateway.reserve({ ...spec, port, allowAll: true, cidrs: [] });
       await expect(gateway.reserve({ ...spec, port, id: nodeId })).rejects.toThrow(/reserved/);
       gateway.shutdown();
       gateway = new DatabaseGateway(bind, root, resolve, tunnel);
       await vi.waitFor(() => expect(gateway.list()[0].status).toBe('listening'));
+      expect(gateway.list()[0]).toMatchObject({ allowAll: true, cidrs: [] });
       const client = net.connect(port, bind);
       expect((await once(client, 'data'))[0].toString()).toBe('greeting');
       const revoked = gateway.revoke('hub', spec.id, 1000);

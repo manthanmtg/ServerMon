@@ -1,6 +1,6 @@
 {
   "name": "servermon",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",

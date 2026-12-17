@@ -535,6 +535,8 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       expect(JSON.parse((await rows.json()).rows[0])).toMatchObject({ id: 1024 });
       const publicPort = await freePort();
       vi.stubEnv('SERVERMON_DB_PUBLIC_PORTS', String(publicPort));
+      const checkPort = ['run', 'databases', 'gateway-port', 'primary', ...target];
+      expect(await cli(checkPort)).toMatchObject({ port: publicPort, available: true });
       const published = await cli([
         'run',
         'databases',
@@ -550,6 +552,10 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         '--yes',
       ]);
       expect(published.endpoint.port).toBe(publicPort);
+      expect(await cli([...checkPort, '--port', String(publicPort)])).toMatchObject({
+        port: publicPort,
+        available: false,
+      });
       expect(
         await cli([
           'run',
@@ -645,6 +651,27 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
           (await cli(['run', 'databases', 'revoke', dto.id, ...target, '--yes'])).revoked
         ).toBe(true);
         await expect(query()).rejects.toThrow(/refused|closed|reset by peer/i);
+        const unrestricted = await cli([
+          'run',
+          'databases',
+          'publish',
+          'primary',
+          ...target,
+          '--hostname',
+          renewed.host,
+          '--tls-mode',
+          'private',
+          '--allow',
+          'all',
+          '--yes',
+        ]);
+        expect(unrestricted.endpoint).toMatchObject({
+          port: publicPort,
+          allowAll: true,
+          cidrs: [],
+        });
+        expect(await query()).toBe('1024');
+        await cli(['run', 'databases', 'revoke', dto.id, ...target, '--yes']);
       } finally {
         await docker('rm', '-fv', client);
       }

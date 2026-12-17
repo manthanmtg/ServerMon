@@ -190,14 +190,23 @@ export const databaseResources = [
         schema: z.strictObject({ ...instance, ...confirm, srv }),
       },
       {
+        name: 'gateway-port',
+        key: 'database',
+        scope: 'execute',
+        idField: 'id',
+        description: 'Find or check an available TCP port on the database gateway',
+        usage: 'servermon run databases gateway-port ID [--node SLUG] [--port PORT]',
+        schema: z.strictObject({ ...instance, port: port.min(1024).optional() }),
+      },
+      {
         name: 'publish',
         key: 'database',
         scope: 'execute',
-        description: 'Expose a TLS database via the hub with an explicit CIDR allowlist',
+        description: 'Expose a TLS database via the hub to selected networks or all clients',
         confirmation: true,
         idField: 'id',
         usage:
-          'servermon run databases publish ID --hostname HOST [--port PORT] [--tls-mode letsencrypt|private] [--srv manual|cloudflare] --allow CIDR --yes',
+          'servermon run databases publish ID --hostname HOST [--port PORT] [--tls-mode letsencrypt|private] [--srv manual|cloudflare] --allow CIDR|all --yes',
         schema: z.strictObject({
           ...instance,
           ...confirm,
@@ -205,7 +214,10 @@ export const databaseResources = [
           port: port.min(1024).optional(),
           tlsMode: z.enum(['letsencrypt', 'private']).optional(),
           srv: srv.optional(),
-          allow: z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
+          allow: z.union([
+            z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
+            z.tuple([z.literal('all')]),
+          ]),
         }),
       },
       {

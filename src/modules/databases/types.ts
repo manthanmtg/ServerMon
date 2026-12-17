@@ -85,6 +85,7 @@ export interface ManagedDatabaseDTO {
     port: number;
     status: string;
     cidrs: string[];
+    allowAll?: boolean;
     connections: number;
   };
   id: string;

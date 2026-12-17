@@ -144,7 +144,7 @@ Jobs return an operation ID. Use `--wait` with Read access and optionally `--tim
 
 ### Publish and revoke
 
-Follow the [DNS, firewall and TLS checks](database-gateway.md#publish-and-verify). Select an actual Hub interface reported by `database-hosting` once, if the gateway is unconfigured. Replace the example IPs and hostname. The bind address is shared across the Hub. Take a backup and verify health before publication. Repeat `--allow` for each permitted network.
+Follow the [DNS, firewall and TLS checks](database-gateway.md#publish-and-verify). Select an actual Hub interface reported by `database-hosting` once, if the gateway is unconfigured. Replace the example IPs and hostname. The bind address is shared across the Hub. Take a backup and verify health before publication. Repeat `--allow` for each permitted network. Only use `--allow all` if every client that can reach the listener should be able to attempt authentication. This option cannot be mixed with CIDRs. TLS and database authentication remain required.
 
 New endpoints default to `--tls-mode letsencrypt`. Review [Certbot requirements and client compatibility](database-gateway.md#endpoint-certificates) first. Choose `--tls-mode private` for database CA trust and use `--ca-file ca.crt` when exporting the client settings. Existing listeners keep their original trust mode until republished.
 
@@ -161,7 +161,7 @@ Use the `nodeId` and `id` from `list databases.endpoints` for revocation during 
 
 ### Automatic ports and database discovery
 
-Omit `--port` at publication for automatic allocation. Choose `--srv manual` for a DNS record you create yourself or `--srv cloudflare` on a hub with Cloudflare DNS configured. Leave out `--srv` to use a direct connection. Enable or retry discovery on an existing listener with `configure-srv`.
+Use `servermon run databases gateway-port orders --node fleet-01` to find a free hub port. Add `--port 15432` to check a specific port. The check does not reserve the port. Omit `--port` at publication for automatic allocation. Choose `--srv manual` for a DNS record you create yourself or `--srv cloudflare` on a hub with Cloudflare DNS configured. Leave out `--srv` to use a direct connection. Enable or retry discovery on an existing listener with `configure-srv`.
 
 ```sh
 servermon run databases publish orders --node fleet-01 --hostname orders.db.example.com \

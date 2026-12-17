@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.29';
+export const CLI_CLIENT_VERSION = '0.1.30';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -999,6 +999,10 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon create databases --name NAME --engine postgres --data-root /data',
     terms: ['database storage', 'database data root', 'database directory'],
+  },
+  {
+    usage: 'servermon run databases gateway-port ID',
+    terms: ['find port', 'get a port', 'check hub port', 'database gateway port'],
   },
   {
     usage: 'servermon run databases configure-srv ID --srv manual --yes',

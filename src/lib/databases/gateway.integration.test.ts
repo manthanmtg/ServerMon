@@ -134,12 +134,24 @@ it
       const endpoint = { id, nodeId, host: db.host, port, cidrs: [bind + '/32'] };
 
       const publish = async () => {
+        vi.stubEnv('SERVERMON_DB_PUBLIC_PORTS', portOf(server!) + ',' + port);
+        expect(await gateway.checkPort(template.id)).toEqual({ port, available: true });
         const published = await gateway.publish({
           ...endpoint,
+          port: undefined,
+          allowAll: true,
+          cidrs: [],
           engine: template.id,
           tlsMode: 'letsencrypt',
         });
-        expect(published).toMatchObject({ status: 'listening', tlsMode: 'letsencrypt' });
+        expect(published).toMatchObject({
+          status: 'listening',
+          tlsMode: 'letsencrypt',
+          port,
+          allowAll: true,
+          cidrs: [],
+        });
+        expect(await gateway.checkPort(template.id, port)).toEqual({ port, available: false });
         expect(JSON.stringify(published)).not.toContain('PRIVATE KEY');
         expect(await readFile(path.join(root, '.gateway.json'), 'utf8')).not.toContain(
           'PRIVATE KEY'
@@ -271,10 +283,13 @@ it
         await expect(connect()).rejects.toThrow();
         await publish();
         await expect(connect(db.host, '/tunnel.crt')).resolves.toMatch(/orders\s+orders_app/);
+        await expect(connect(db.host, '/tunnel.crt', random())).rejects.toThrow();
         await expect(connect('wrong.example.test', '/tunnel.crt')).rejects.toThrow();
         await expect(connect()).rejects.toThrow();
         await expect(connect(db.host, '/tunnel.crt', db.password, false)).rejects.toThrow();
         await gateway.revoke(nodeId, id);
+        await expect(connect(db.host, '/tunnel.crt')).rejects.toThrow();
+        expect(await gateway.checkPort(template.id, port)).toEqual({ port, available: true });
         await probeEngine(db);
         return;
       }
@@ -372,12 +387,16 @@ it
         publicTls: true,
       };
       expect((await query(publicTls)).stdout.trim()).toBe('orders|orders_app|t');
+      await expect(query({ ...publicTls, password: random() })).rejects.toThrow();
       await expect(query({ ...publicTls, host: 'wrong.example.test' })).rejects.toThrow();
       await expect(query({ mode: 'disable' })).rejects.toThrow();
       await expect(query()).rejects.toThrow();
       await gateway.revoke(nodeId, id);
+      await expect(query(publicTls)).rejects.toThrow();
+      expect(await gateway.checkPort(template.id, port)).toEqual({ port, available: true });
       await probeEngine(db);
     } finally {
+      vi.unstubAllEnvs();
       stop?.();
       gateway.shutdown();
       server?.close();

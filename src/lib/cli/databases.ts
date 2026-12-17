@@ -188,7 +188,9 @@ export async function handleDatabaseCli(
     action: aliases[action] ?? action,
     ...(typeof hostname === 'string' &&
       (action === 'restore' ? { publicHost: hostname } : { host: hostname })),
-    cidrs: allow,
+    ...(Array.isArray(allow) && allow.length === 1 && allow[0] === 'all'
+      ? { allowAll: true, cidrs: [] }
+      : { cidrs: allow }),
     confirm: confirmName,
   });
   log.info('Database command accepted', {

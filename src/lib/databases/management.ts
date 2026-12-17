@@ -22,6 +22,7 @@ import {
   mapManagedDatabaseToDTO,
 } from './service';
 import {
+  checkGatewayPort,
   configureEndpointSrv,
   connectedNodes,
   gatewayEnabled,
@@ -183,16 +184,20 @@ export function startDatabases() {
   startJobs();
 }
 const networkAction = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('publish'),
+      tlsMode: z.enum(['letsencrypt', 'private']).default('letsencrypt'),
+      host: hostname,
+      port: z.number().int().min(1024).max(65535).optional(),
+      srv: z.enum(['manual', 'cloudflare']).optional(),
+      allowAll: z.boolean().optional(),
+      cidrs: z.array(z.union([z.cidrv4(), z.cidrv6()])).max(64),
+    })
+    .refine(({ allowAll, cidrs }) => (allowAll === true ? cidrs.length === 0 : cidrs.length > 0)),
   z.object({
-    action: z.literal('publish'),
-    tlsMode: z.enum(['letsencrypt', 'private']).default('letsencrypt'),
-    host: hostname,
+    action: z.literal('gateway-port'),
     port: z.number().int().min(1024).max(65535).optional(),
-    srv: z.enum(['manual', 'cloudflare']).optional(),
-    cidrs: z
-      .array(z.union([z.cidrv4(), z.cidrv6()]))
-      .min(1)
-      .max(64),
   }),
   z.object({ action: z.literal('configure-srv'), srv: z.enum(['manual', 'cloudflare']) }),
   z.object({ action: z.literal('revoke') }),
@@ -221,10 +226,12 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     if (network?.success && id) {
       if (!cliActor) requireDatabaseAccess(actor, 'publish');
       let localEngine: DatabaseTemplateId | undefined;
+      let localPort: number | undefined;
       if (nodeId === 'hub') {
         await connectDB();
         const local = await ManagedDatabase.findOne({ _id: id });
         localEngine = local?.templateId;
+        localPort = local?.port;
         requireState(local?.owner !== 'fleet', 'Manage this database on its Fleet hub', 403);
       }
       if (network.data.action === 'revoke') {
@@ -232,19 +239,24 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
         log.info('Database endpoint revoked', { id, nodeId, actor });
         return NextResponse.json({ revoked: true });
       }
-      if (!cliActor) await databaseActor(request, true);
+      if (!cliActor && network.data.action !== 'gateway-port') await databaseActor(request, true);
       requireState(gatewayEnabled(), 'Configure gateway bind address on hub', 503);
       if (nodeId !== 'hub')
         requireState(await authorizeNode(nodeId), 'Fleet target unavailable', 503);
       const engine = localEngine ?? (await checkForwarding(nodeId, id, actor));
       requireState(engine, 'Database not found on this target', 404);
+      if (network.data.action === 'gateway-port') {
+        return NextResponse.json(await checkGatewayPort(engine, network.data.port, localPort), {
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
       if (network.data.action === 'configure-srv') {
         const endpoint = await configureEndpointSrv(nodeId, id, engine, network.data.srv);
         log.info('Database discovery configured', { id, nodeId, actor, mode: network.data.srv });
         return NextResponse.json({ endpoint });
       }
-      const endpoint = await publishEndpoint({ nodeId, id, ...network.data, engine });
-      log.info('Database endpoint published', { id, nodeId, actor });
+      const endpoint = await publishEndpoint({ nodeId, id, ...network.data, engine }, localPort);
+      log.info('Database endpoint published', { id, nodeId, actor, allowAll: !!endpoint.allowAll });
       return NextResponse.json({ endpoint });
     }
     const op = operation.parse(

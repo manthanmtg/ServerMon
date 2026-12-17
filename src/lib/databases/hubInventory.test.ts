@@ -54,6 +54,8 @@ it('distinguishes a known private database from unavailable, malformed and expir
       ...hubInventory(nodeId, [
         {
           ...endpoint,
+          allowAll: true,
+          cidrs: [],
           tlsMode: 'letsencrypt',
           tlsExpiresAt: '2027-01-15T00:00:00.000Z',
           renewalFailed: false,
@@ -66,6 +68,7 @@ it('distinguishes a known private database from unavailable, malformed and expir
       endpoint: {
         port: 15432,
         cidrs: [],
+        allowAll: true,
         tlsMode: 'letsencrypt',
         tlsExpiresAt: '2027-01-15T00:00:00.000Z',
         renewalFailed: false,

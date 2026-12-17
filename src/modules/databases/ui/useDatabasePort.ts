@@ -2,30 +2,52 @@ import { useEffect, useEffectEvent, useState } from 'react';
 
 type PortCheck = {
   host: string;
+  gatewayId?: string;
   value: string;
-  state: 'available' | 'busy' | 'error' | 'suggesting' | 'checking' | 'invalid' | 'offline';
+  state:
+    | 'automatic'
+    | 'available'
+    | 'busy'
+    | 'error'
+    | 'suggesting'
+    | 'checking'
+    | 'invalid'
+    | 'offline';
   defaultDataRoot?: string;
 };
 
-function validPort(port: number) {
-  return Number.isInteger(port) && port > 0 && port <= 65535;
+function validPort(port: number, gatewayId?: string) {
+  return Number.isInteger(port) && port >= (gatewayId ? 1024 : 1) && port <= 65535;
 }
 
 export function useDatabasePort(
   host: string,
   value: string,
   online: boolean,
-  onSuggest: (value: string) => void
+  onSuggest: (value: string) => void,
+  gatewayId?: string
 ) {
   const initial: PortCheck = {
     host,
+    gatewayId,
     value,
-    state: !online ? 'offline' : validPort(Number(value)) ? 'checking' : 'invalid',
+    state: !online
+      ? 'offline'
+      : gatewayId && value === ''
+        ? 'automatic'
+        : validPort(Number(value), gatewayId)
+          ? 'checking'
+          : 'invalid',
   };
   const [check, setCheck] = useState(initial);
   // Invalidate the previous verdict before rendering, even when the user
   // switches away and back within the debounce window.
-  if (check.host !== host || check.value !== value || (check.state === 'offline') !== !online) {
+  if (
+    check.gatewayId !== gatewayId ||
+    check.host !== host ||
+    check.value !== value ||
+    (check.state === 'offline') !== !online
+  ) {
     setCheck({
       ...initial,
       defaultDataRoot: check.host === host ? check.defaultDataRoot : undefined,
@@ -39,12 +61,16 @@ export function useDatabasePort(
     const { signal } = controller;
     async function probe() {
       try {
+        const path = check.gatewayId ? encodeURIComponent(check.gatewayId) + '/action' : 'port';
         const response = await fetch(
-          '/api/modules/databases/port?nodeId=' + encodeURIComponent(check.host),
+          '/api/modules/databases/' + path + '?nodeId=' + encodeURIComponent(check.host),
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(suggest ? {} : { port: Number(check.value) }),
+            body: JSON.stringify({
+              ...(check.gatewayId ? { action: 'gateway-port' } : {}),
+              ...(!suggest ? { port: Number(check.value) } : {}),
+            }),
             signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
           }
         );
@@ -52,7 +78,7 @@ export function useDatabasePort(
         if (signal.aborted) return;
         if (
           !response.ok ||
-          !validPort(data.port) ||
+          !validPort(data.port, check.gatewayId) ||
           typeof data.available !== 'boolean' ||
           (suggest ? !data.available : data.port !== Number(check.value))
         )
@@ -61,6 +87,7 @@ export function useDatabasePort(
         if (suggest) applySuggestion(nextValue);
         setCheck({
           host: check.host,
+          gatewayId: check.gatewayId,
           value: nextValue,
           state: data.available ? 'available' : 'busy',
           defaultDataRoot: data.defaultDataRoot,
@@ -81,7 +108,10 @@ export function useDatabasePort(
     state: check.state,
     suggest: () => setCheck({ ...check, state: 'suggesting' }),
     retry: () =>
-      setCheck({ ...check, state: validPort(Number(value)) ? 'checking' : 'suggesting' }),
+      setCheck({
+        ...check,
+        state: validPort(Number(value), gatewayId) ? 'checking' : 'suggesting',
+      }),
     defaultDataRoot: check.defaultDataRoot,
   };
 }

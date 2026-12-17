@@ -2,7 +2,8 @@
 
 import { type FormEvent, type ReactNode } from 'react';
 import { useDatabasePort } from './useDatabasePort';
-import { CircleCheck, CircleAlert, LoaderCircle, Eye, EyeOff, X } from 'lucide-react';
+import { DatabasePortInput } from './DatabasePortInput';
+import { Eye, EyeOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dataRootSchema, dataRootMessage } from '../storage';
 import type { DatabaseTemplateId } from '../types';
@@ -277,71 +278,14 @@ export function NewDatabaseFormModal({
               </select>
             </Field>
             <Field id="database-port" label="Host port">
-              <div className="flex gap-2">
-                <input
-                  id="database-port"
-                  className={fieldClassName() + ' min-w-0'}
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={form.port}
-                  disabled={submitting}
-                  aria-describedby="database-port-status"
-                  aria-invalid={port.state === 'busy' || port.state === 'invalid'}
-                  onChange={(event) => onUpdateForm('port', event.target.value)}
-                  required
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 shrink-0"
-                  disabled={!online || submitting}
-                  loading={port.state === 'suggesting'}
-                  onClick={port.suggest}
-                >
-                  Get a port
-                </Button>
-              </div>
-              <div
-                id="database-port-status"
-                role="status"
-                aria-live="polite"
-                className="flex min-h-5 items-center gap-1.5 text-xs text-muted-foreground"
-              >
-                {port.state === 'available' ? (
-                  <span className="flex items-center gap-1.5 wrap-anywhere text-success">
-                    <CircleCheck aria-hidden className="size-4 shrink-0" />
-                    Port {form.port} is available on {hostLabel}.
-                  </span>
-                ) : port.state === 'checking' || port.state === 'suggesting' ? (
-                  <>
-                    <LoaderCircle aria-hidden className="size-4 animate-spin" />
-                    {port.state === 'checking' ? 'Checking port…' : 'Finding an available port…'}
-                  </>
-                ) : (
-                  <span className="flex items-center gap-1.5 text-destructive">
-                    <CircleAlert aria-hidden className="size-4 shrink-0" />
-                    {port.state === 'busy' ? (
-                      'Port is in use or reserved. Choose another port.'
-                    ) : port.state === 'offline' ? (
-                      'Machine offline. Choose another machine.'
-                    ) : port.state === 'invalid' ? (
-                      'Enter a port from 1 to 65535.'
-                    ) : (
-                      <>
-                        Could not check this port.
-                        <button
-                          type="button"
-                          className="font-medium underline"
-                          onClick={port.retry}
-                        >
-                          Retry
-                        </button>
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
+              <DatabasePortInput
+                id="database-port"
+                port={port}
+                value={form.port}
+                hostLabel={hostLabel}
+                disabled={submitting}
+                onChange={(value) => onUpdateForm('port', value)}
+              />
             </Field>
           </div>
 

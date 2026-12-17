@@ -539,7 +539,7 @@ Examples:
   run.addOption(
     new Option(
       '--allow <cidr>',
-      'Allowed database client CIDR. Repeat for multiple networks.'
+      'Repeat for each client CIDR, or use "all" to allow login attempts from any IP.'
     ).argParser((v: string, previous: string[] = []) => [...previous, ...v.split(',')])
   );
   add(run, inputOption());

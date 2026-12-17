@@ -16,6 +16,7 @@ const inventory = z.object({
         tlsMode: z.enum(['letsencrypt', 'private']).optional(),
         tlsExpiresAt: z.iso.datetime().optional(),
         renewalFailed: z.boolean().optional(),
+        allowAll: z.boolean().optional(),
         srv: z
           .object({
             mode: z.enum(['manual', 'cloudflare']),
@@ -37,12 +38,24 @@ export function hubInventory(nodeId: string, endpoints: GatewayEndpoint[]) {
     endpoints: endpoints
       .filter((e) => e.nodeId === nodeId)
       .map(
-        ({ id, host, port, status, connections, srv, tlsMode, tlsExpiresAt, renewalFailed }) => ({
+        ({
           id,
           host,
           port,
           status,
           connections,
+          allowAll,
+          srv,
+          tlsMode,
+          tlsExpiresAt,
+          renewalFailed,
+        }) => ({
+          id,
+          host,
+          port,
+          status,
+          connections,
+          ...(allowAll ? { allowAll } : {}),
           ...(tlsMode ? { tlsMode, tlsExpiresAt, renewalFailed } : {}),
           ...(srv ? { srv } : {}),
         })

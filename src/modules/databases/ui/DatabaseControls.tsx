@@ -1,5 +1,6 @@
 import { endpointCommand } from '../connections';
-import { DiscoverySelect, EndpointConnections } from './EndpointConnections';
+import { PublishEndpointForm } from './PublishEndpointForm';
+import { EndpointConnections } from './EndpointConnections';
 import { useEffect, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ManagedDatabaseDTO } from '../types';
@@ -241,7 +242,8 @@ export function DatabaseControls({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="[overflow-wrap:anywhere]">
                   {endpoint.host}:{endpoint.port} · {endpoint.status} · {endpoint.connections}{' '}
-                  connections · {endpoint.cidrs.join(', ')}
+                  connections
+                  {!endpoint.allowAll && ' · ' + endpoint.cidrs.join(', ')}
                 </span>
                 <Button
                   variant="outline"
@@ -260,68 +262,14 @@ export function DatabaseControls({
                 </Button>
               </div>
             ) : canPublish ? (
-              <form
-                className={row}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  void op('publish', {
-                    tlsMode: f.get('tlsMode'),
-                    host,
-                    ...(f.get('port') ? { port: Number(f.get('port')) } : {}),
-                    ...(f.get('srv') ? { srv: f.get('srv') } : {}),
-                    cidrs: String(f.get('cidrs'))
-                      .split(',')
-                      .map((s) => s.trim()),
-                  });
-                }}
-              >
-                <label>
-                  Endpoint certificate
-                  <select
-                    className={field}
-                    name="tlsMode"
-                    defaultValue={saved ? (saved.tlsMode ?? 'private') : 'letsencrypt'}
-                  >
-                    <option value="letsencrypt">Let’s Encrypt · automatic</option>
-                    <option value="private">Private CA · download required</option>
-                  </select>
-                </label>
-                <label>
-                  Hub TCP port
-                  <input
-                    className={field}
-                    placeholder="Automatic"
-                    name="port"
-                    defaultValue={saved?.port}
-                    type="number"
-                    min={1024}
-                    max={65535}
-                  />
-                </label>
-                <label>
-                  Allowed client CIDRs
-                  <input
-                    className={field}
-                    required
-                    name="cidrs"
-                    defaultValue={saved?.cidrs.join(', ')}
-                    placeholder="203.0.113.20/32"
-                  />
-                </label>
-                {db.templateId !== 'mysql' && <DiscoverySelect configured={saved?.srv?.mode} />}
-                {saved && (
-                  <p className="text-sm sm:col-span-2 lg:col-span-3">
-                    Previous endpoint settings were filled in for this page. Verify the port,
-                    allowed clients and DNS before publishing again.
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground sm:col-span-2">
-                  Let’s Encrypt needs public DNS, Certbot with Nginx and inbound HTTP on port 80 at
-                  the hub. Leave the TCP port blank for automatic allocation.
-                </p>
-                <Button type="submit">Publish through hub</Button>
-              </form>
+              <PublishEndpointForm
+                key={host}
+                database={db}
+                target={target}
+                host={host}
+                saved={saved}
+                onPublish={(values) => op('publish', values)}
+              />
             ) : (
               <p className="text-muted-foreground">
                 Publishing requires a configured gateway, a DNS name in the certificate, a

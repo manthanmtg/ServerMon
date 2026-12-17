@@ -41,6 +41,9 @@ export function EndpointConnections({
   const { srv } = endpoint;
   return (
     <div className="min-w-0 space-y-3 rounded-lg border border-border p-3 text-sm">
+      {endpoint.allowAll && (
+        <p className="font-medium text-warning">All clients can attempt to sign in.</p>
+      )}
       {trusted && (
         <p className="font-medium">
           Let’s Encrypt ·{' '}

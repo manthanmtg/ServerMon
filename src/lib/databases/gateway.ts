@@ -54,10 +54,8 @@ const policy = z.object({
     .toLowerCase()
     .refine((s) => !net.isIP(s)),
   port,
-  cidrs: z
-    .array(z.union([z.cidrv4(), z.cidrv6()]))
-    .min(1)
-    .max(64),
+  allowAll: z.boolean().optional(),
+  cidrs: z.array(z.union([z.cidrv4(), z.cidrv6()])).max(64),
 });
 type Policy = z.infer<typeof policy>;
 type Publish = Omit<Policy, 'port' | 'discovery' | 'publicEngine'> & {
@@ -123,13 +121,19 @@ async function checkDns(host: string, bind: string) {
   }
 }
 
-function sourcePolicy(bind: string, cidrs: string[]) {
+function sourcePolicy(bind: string, { cidrs, allowAll }: Policy) {
+  if (allowAll === true && cidrs.length === 0)
+    return (ip: string) => net.isIP(ip) === net.isIP(bind) && !address(ip).startsWith('::ffff:');
+  if (allowAll || !cidrs.length)
+    throw new DiscoveryError(
+      'Choose either a client CIDR list or explicit access for all clients.'
+    );
   const allowed = new net.BlockList();
   const family = net.isIPv6(bind) ? 'ipv6' : 'ipv4';
   for (const cidr of cidrs) {
     const [ip, prefix] = cidr.split('/');
     if (!Number(prefix) || net.isIP(ip) !== net.isIP(bind) || address(ip).startsWith('::ffff:')) {
-      throw new Error('Use non-wildcard source CIDRs matching the gateway address family');
+      throw new DiscoveryError('Use non-wildcard source CIDRs matching the gateway address family');
     }
     allowed.addSubnet(ip, Number(prefix), family);
   }
@@ -154,6 +158,7 @@ function describe(entry: Entry): GatewayEndpoint {
       : {}),
     srv: entry.srv,
     cidrs: [...entry.policy.cidrs],
+    ...(entry.policy.allowAll ? { allowAll: true } : {}),
     status: entry.status,
     checkedAt: entry.checkedAt ? new Date(entry.checkedAt).toISOString() : null,
     connections: entry.clients.size,
@@ -165,7 +170,8 @@ function deny(entry: Entry) {
   for (const client of entry.clients) client.destroy();
 }
 
-class PortBusy extends Error {}
+class PortBusy extends DiscoveryError {}
+const noPort = 'No available hub port. Choose an explicit port or expand the configured pool.';
 function autoPorts(engine: DatabaseTemplateId) {
   const configured = process.env.SERVERMON_DB_PUBLIC_PORTS;
   if (configured !== undefined) {
@@ -481,12 +487,43 @@ export class DatabaseGateway {
     }
   }
 
-  async publish(input: Publish) {
+  private reserved(port: number) {
+    return [...this.entries.values()].some((entry) => entry.policy.port === port);
+  }
+
+  private listenOptions(port: number) {
+    return { host: this.bind, port, exclusive: true, ipv6Only: true };
+  }
+
+  async checkPort(engine: DatabaseTemplateId, requested?: number, localPort?: number) {
+    const candidates = requested === undefined ? autoPorts(engine) : [port.parse(requested)];
+    for (const candidate of candidates) {
+      if (candidate === localPort || this.reserved(candidate)) continue;
+      // Bind the exact listener interface, then release it without forwarding any connections.
+      const available = await new Promise<boolean>((resolve, reject) => {
+        const probe = net.createServer({ pauseOnConnect: true }, (socket) => socket.destroy());
+        probe.once('error', (err: NodeJS.ErrnoException) => {
+          if (err.code === 'EADDRINUSE') resolve(false);
+          else reject(new DiscoveryError('Could not check the hub interface or port.'));
+        });
+        probe.listen(this.listenOptions(candidate), () => probe.close(() => resolve(true)));
+      });
+      if (available && !this.reserved(candidate)) return { port: candidate, available: true };
+    }
+    if (requested !== undefined) return { port: requested, available: false };
+    throw new DiscoveryError(noPort);
+  }
+
+  async publish(input: Publish, localPort?: number) {
     const { engine, srv, tlsMode, port: requested, ...base } = input;
     if (!engine && (!requested || srv || tlsMode === 'letsencrypt'))
       throw new DiscoveryError('Missing database engine.');
     const discovery = srv && engine ? discoveryFor(engine, input.host, srv) : undefined;
     for (const candidate of requested ? [requested] : autoPorts(engine!)) {
+      if (candidate === localPort) {
+        if (requested) throw new PortBusy('Choose a different port from the local database.');
+        continue;
+      }
       try {
         return await this.reserve({
           ...base,
@@ -499,22 +536,19 @@ export class DatabaseGateway {
         throw e;
       }
     }
-    throw new DiscoveryError(
-      'No available hub port. Choose an explicit port or expand the configured pool.'
-    );
+    throw new DiscoveryError(noPort);
   }
 
   async reserve(input: Policy, restore = false): Promise<GatewayEndpoint> {
     const spec = policy.parse(input);
-    const allowed = sourcePolicy(this.bind, spec.cidrs);
+    const allowed = sourcePolicy(this.bind, spec);
     const name = key(spec);
     if (
       this.pendingDeletes.has(name) ||
       [...this.pendingDeletes.values()].some((e) => e.host === spec.host)
     )
       throw new DiscoveryError('DNS cleanup is still pending for this endpoint.');
-    if ([...this.entries.values()].some((e) => e.policy.port === spec.port))
-      throw new PortBusy('Database port already reserved');
+    if (this.reserved(spec.port)) throw new PortBusy('Database port already reserved');
     if (this.entries.has(name)) {
       throw new Error('Database endpoint or port already reserved');
     }
@@ -569,7 +603,7 @@ export class DatabaseGateway {
           );
         server.once('error', failed);
         server.once('close', failed);
-        server.listen({ host: this.bind, port: spec.port, exclusive: true, ipv6Only: true }, () => {
+        server.listen(this.listenOptions(spec.port), () => {
           server.off('error', failed);
           server.off('close', failed);
           if (entry.closing || this.entries.get(name) !== entry) {
@@ -820,10 +854,19 @@ export async function configureEndpointSrv(
   if (!gateway) throw new Error('Database gateway disabled');
   return gateway.configureSrv(nodeId, id, engine, mode);
 }
-export async function publishEndpoint(input: Publish) {
+export async function checkGatewayPort(
+  engine: DatabaseTemplateId,
+  requested?: number,
+  localPort?: number
+) {
   const gateway = runtime.databaseNetwork?.gateway;
   if (!gateway) throw new Error('Database gateway disabled');
-  return gateway.publish(input);
+  return gateway.checkPort(engine, requested, localPort);
+}
+export async function publishEndpoint(input: Publish, localPort?: number) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new Error('Database gateway disabled');
+  return gateway.publish(input, localPort);
 }
 export async function revokeEndpoint(nodeId: string, id: string, drainMs = 0) {
   const gateway = runtime.databaseNetwork?.gateway;
