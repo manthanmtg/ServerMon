@@ -267,7 +267,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/logger.ts` — structured logging utility with environment-aware levels
 - `src/lib/runtime-diagnostics.ts`, `src/lib/server-request-diagnostics.ts` — system health snapshots and Next.js request instrumentation
 - `src/lib/runtime-launch-context.ts` — platform and environment detection during server startup
-- `src/lib/fetch-utils.ts` — resilient server/client fetch helpers for request timeouts, retries, and safe JSON parsing
+- `src/lib/fetch-utils.ts` — resilient server/client fetch helpers for request timeouts, GET/HEAD/OPTIONS retries, and safe JSON parsing
 - `src/lib/polling/` — visibility-aware shared client polling hooks (`useSharedPollingQuery.ts`, `useSharedJsonPollingQuery.ts`)
 - `src/lib/session.ts`, `src/lib/session-core.ts`, `src/lib/auth-routes.ts` — JWT session management, cookie handling, and auth guard logic
 - `src/lib/themes.ts` — System-wide theme definitions and color palette logic
