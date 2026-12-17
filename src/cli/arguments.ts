@@ -14,6 +14,26 @@ import {
 import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 
 interface CliOptions {
+  node?: string;
+  name?: string;
+  engine?: string;
+  version?: string;
+  memory?: string;
+  dataRoot?: string;
+  cpus?: string;
+  port?: string;
+  username?: string;
+  database?: string;
+  backupHours?: string;
+  hostname?: string;
+  backupId?: string;
+  confirmName?: string;
+  bind?: string;
+  restartPolicy?: string;
+  revision?: string;
+  allow?: string[];
+  wait?: boolean;
+  caFile?: string;
   context?: string;
   format?: 'table' | 'json';
   server?: string;
@@ -50,6 +70,16 @@ interface CommandTreeNode {
 }
 
 const commandTree: CommandTreeNode = {
+  run: {
+    databases: Object.fromEntries(
+      assertCliResource('databases')
+        .actions.filter((a) => a.scope === 'execute')
+        .map((a) => [a.name, null])
+    ),
+    'fleet.nodes': Object.fromEntries(
+      assertCliResource('fleet.nodes').actions.map((a) => [a.name, null])
+    ),
+  },
   auth: { login: null, status: null, logout: null },
   context: { list: null },
   updates: {
@@ -64,6 +94,25 @@ const commandTree: CommandTreeNode = {
 };
 
 const knownCliOptions = [
+  '--node',
+  '--ca-file',
+  '--name',
+  '--engine',
+  '--memory',
+  '--data-root',
+  '--cpus',
+  '--port',
+  '--username',
+  '--database',
+  '--backup-hours',
+  '--hostname',
+  '--backup-id',
+  '--confirm-name',
+  '--bind',
+  '--restart-policy',
+  '--revision',
+  '--allow',
+  '--wait',
   '--context',
   '--format',
   '--help',
@@ -280,6 +329,8 @@ Discovery:
 
 Examples:
   servermon --context prod list fleet.nodes --filter status offline
+  servermon create databases --node fleet-01 --name orders --engine postgres --version 17
+  servermon run databases deploy orders --node fleet-01 --wait --yes
   servermon describe fleet.nodes list --format json
   servermon --context prod run system reboot -y
   servermon --context prod run apps deploy web -y
@@ -312,7 +363,7 @@ Examples:
   });
   action(context, 'list', 'List saved instances.', 'context');
   action(program, 'modules', 'List resources and their actions.');
-  action(program, 'tui', 'Open the interactive ServerMon dashboard.');
+  const tui = action(program, 'tui', 'Open the interactive ServerMon dashboard.');
   action(
     program,
     'describe <resource> [action]',
@@ -436,11 +487,43 @@ Examples:
   addListOptions(list);
   const get = action(program, 'get <resource> [id]', 'Read a single resource record.');
   add(get, inputOption());
+  add(get, new Option('--ca-file <path>', 'Save a database CA to a new PEM file.'));
   add(get, new Option('--source', 'Show a saved script’s source. Requires Execute permission.'));
   const update = action(program, 'update <resource> [id]', 'Update an existing resource record.');
   add(update, inputOption());
   addMetadataOptions(update);
   const run = action(program, 'run <resource> <action> [id]', 'Invoke a ServerMon action.');
+  for (const cmd of [list, get, create, run, tui])
+    add(cmd, new Option('--node <slug>', 'Database target, Fleet slug or ID (default hub).'));
+  for (const cmd of [create, run]) {
+    add(cmd, new Option('--name <name>', 'New database instance name.'));
+    add(cmd, new Option('--port <port>', 'Local database or public endpoint port.'));
+    add(cmd, new Option('--backup-hours <hours>', 'Encrypted backup interval (0 disables).'));
+    add(
+      cmd,
+      new Option('--data-root <path>', 'Existing host directory for a new or restored database.')
+    );
+    add(cmd, new Option('--hostname <host>', 'Database certificate or endpoint hostname.'));
+  }
+  add(list, new Option('--database <id>', 'Database for the recovery point list.'));
+  add(create, new Option('--database <name>', 'Initial database name.'));
+  add(create, new Option('--engine <engine>', 'Database engine (postgres, mysql, mongo).'));
+  add(create, new Option('--version <version>', 'Database engine major version.'));
+  add(create, new Option('--memory <MiB>', 'Database memory limit.'));
+  add(create, new Option('--cpus <count>', 'Database CPU limit.'));
+  add(create, new Option('--username <name>', 'Database application user.'));
+  add(create, new Option('--restart-policy <policy>', 'Database restart policy.'));
+  add(run, new Option('--bind <ip>', 'Hub gateway interface address.'));
+  add(run, new Option('--backup-id <uuid>', 'Recovery point to restore.'));
+  add(run, new Option('--revision <number>', 'Require this database revision.'));
+  add(run, new Option('--confirm-name <name>', 'Exact name of the retired database to purge.'));
+  add(run, new Option('--wait', 'Wait for the submitted database job. Requires read access.'));
+  run.addOption(
+    new Option(
+      '--allow <cidr>',
+      'Allowed database client CIDR. Repeat for multiple networks.'
+    ).argParser((v: string, previous: string[] = []) => [...previous, ...v.split(',')])
+  );
   add(run, inputOption());
   addListOptions(run);
   addMetadataOptions(run);
@@ -453,14 +536,14 @@ Examples:
     run,
     new Option('--stream <name>', 'Select combined, stdout, or stderr for AI Runner output.')
   );
-  add(run, new Option('--timeout <seconds>', 'Limit AI Runner wait or follow time.'));
+  add(run, new Option('--timeout <seconds>', 'Limit job wait or follow time.'));
   add(
     run,
     new Option('--follow', 'Follow AI Runner output. JSON mode emits one envelope per line.')
   );
   add(
     run,
-    new Option('--idempotency-key <key>', 'Deduplicate a retried AI Runner run submission.')
+    new Option('--idempotency-key <key>', 'Deduplicate an AI Runner or database job submission.')
   );
   run.addOption(
     new Option(
@@ -504,7 +587,7 @@ Examples:
         assertCliResource(resource, command, rest);
       }
       const unknownFlagMatch = error.message.match(/unknown option '([^']+)'/i);
-      const unknownFlag = unknownFlagMatch?.[1];
+      const unknownFlag = unknownFlagMatch?.[1]?.split('=')[0];
       const optionMatches = unknownFlag
         ? rankFuzzyMatches(
             unknownFlag,

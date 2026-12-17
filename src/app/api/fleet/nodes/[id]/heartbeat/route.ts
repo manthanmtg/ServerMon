@@ -125,6 +125,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (hb.frpcVersion !== undefined) updateData.$set.frpcVersion = hb.frpcVersion;
     if (hb.tunnel.connectedSince) updateData.$set.connectedSince = hb.tunnel.connectedSince;
     if (previousBootId !== hb.bootId) updateData.$set.lastBootAt = hb.bootAt;
+    if (hb.hostingReport) updateData.$set.hostingReport = hb.hostingReport;
+    else updateData.$unset = { ...updateData.$unset, hostingReport: '' };
     if (hb.servermon) updateData.$set.servermon = hb.servermon;
     if (hb.servermonBridge) updateData.$set.servermonBridge = hb.servermonBridge;
     else if (node.servermonBridge?.modules.databases.reservedPorts?.length) {
@@ -291,7 +293,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const commands = await hydrateCommandSecrets(id, claimed.pendingCommands || []);
-    return NextResponse.json({ ok: true, commands });
+    let databaseHosting;
+    if (
+      claimed.databaseHosting &&
+      hb.hostingReport &&
+      claimed.pairingTokenHash === node.pairingTokenHash
+    ) {
+      try {
+        const { hostingReply } = await import('@/lib/databases/hosting');
+        databaseHosting = await hostingReply(id, claimed, hb.hostingReport);
+      } catch {
+        log.warn('Database enrollment pending', { nodeId: id });
+      }
+    }
+    return NextResponse.json(
+      { ok: true, commands, databaseHosting },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error) {
     log.error('Failed to process heartbeat', error);
     return NextResponse.json({ error: 'Failed to process heartbeat' }, { status: 400 });

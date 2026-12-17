@@ -25,9 +25,9 @@ export function GET(request: Request) {
 export function POST(request: Request) {
   return authorizedAdminBrowser(
     request,
-    async () => {
+    async (principal) => {
       const input = createCliTokenInput.parse(await readCliRequestBody(request));
-      return noStoreJson(await createManagedCliToken(input), 201);
+      return noStoreJson(await createManagedCliToken(input, principal), 201);
     },
     'Could not create CLI token.'
   );
@@ -36,9 +36,9 @@ export function POST(request: Request) {
 export function PATCH(request: Request) {
   return authorizedAdminBrowser(
     request,
-    async () => {
+    async (principal) => {
       const input = changeCliTokenInput.parse(await readCliRequestBody(request));
-      const result = await changeManagedCliToken(input);
+      const result = await changeManagedCliToken(input, principal);
       return result
         ? noStoreJson(result)
         : noStoreJson({ error: 'This token changed. Reload the list and try again.' }, 409);

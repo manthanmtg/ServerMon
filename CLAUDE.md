@@ -216,7 +216,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
-- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, and AI Runner reads
+- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, AI Runner and database reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 
 **CLI release rule (mandatory):** When a change alters the shipped CLI bundle, bump the SemVer in
@@ -368,6 +368,9 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - [Deployment and migration guide](docs/databases.md) with [hub networking](docs/database-gateway.md), [recovery](docs/database-recovery.md) and [isolated Explorer](docs/database-explorer.md)
 - `src/modules/databases/` and `src/app/databases/` — local and Fleet database management, health, users, recovery and hub endpoints
+- `src/cli/databases.ts`, `src/lib/cli/database-contract.ts` and `src/lib/cli/databases.ts` — CLI commands, schemas and authenticated database dispatch
+- `src/lib/databases/hosting.ts`, `managedTunnel.ts`, `managedClient.ts` and `src/lib/fleet/databaseHostingAgent.ts` — Fleet enrollment, tunnel credentials and agent setup
+- `src/modules/databases/storage.ts` — shared validation for per-instance storage selection
 - `src/lib/databases/management.ts`, `auth.ts` and `access.ts` — active admin checks, optional per-admin scopes, recent authentication and command dispatch
 - `src/lib/databases/jobs.ts`, `runtime.ts`, `engine*.ts` and `backup*.ts` — leased jobs, owned private Docker instances, verified native TLS and encrypted recovery
 - `src/lib/databases/gateway*.ts` — per-database TCP listeners with DNS and CIDR policy and outbound mTLS connections from paired nodes

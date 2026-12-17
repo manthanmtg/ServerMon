@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, rename, writeFile, readFile, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createServer as httpServer } from 'node:http';
+import { CLI_CLIENT_VERSION } from '@/lib/cli/contract';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -12,7 +14,12 @@ import { expect, it, vi } from 'vitest';
 import { listBackups } from './backup';
 import { once } from 'node:events';
 import { issueTunnelCertificates } from './tunnelTestFixtures';
-import { TunnelHub, startNode } from './gatewayTunnel';
+import { TunnelHub } from './gatewayTunnel';
+import { ManagedTunnel } from './managedTunnel';
+import { connectManaged } from './managedClient';
+import { createServer as httpsServer } from 'node:https';
+import { Server as SocketServer } from 'socket.io';
+import { NextRequest } from 'next/server';
 import { probeEngine, type EngineInput } from './engine';
 import { engineInput } from './runtime';
 import ManagedDatabase from '@/models/ManagedDatabase';
@@ -70,13 +77,22 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
     const metadata = await docker('run', '-d', '-p', '127.0.0.1::27017', 'mongo:8');
     let connected = false;
     let disconnect: (() => void) | undefined;
-    let server: ReturnType<TunnelHub['listen']> | undefined;
+    let server: ReturnType<typeof httpsServer> | undefined;
+    let api: ReturnType<typeof httpServer> | undefined;
     let gateway: import('./gateway').DatabaseGateway | undefined;
     try {
       const port = (await docker('port', metadata, '27017/tcp')).split(':').at(-1);
       vi.stubEnv('MONGO_URI', 'mongodb://127.0.0.1:' + port + '/jobs');
       vi.stubEnv('SERVERMON_DATABASES_ROOT', path.join(root, 'databases'));
-      vi.stubEnv('SERVERMON_DATABASE_BACKUP_ROOT', root);
+      const storage = path.join(root, 'custom data');
+      const recoveryRoot = path.join(root, 'restores');
+      await Promise.all(
+        [storage, recoveryRoot, path.join(root, 'backups')].map((dir) =>
+          mkdir(dir, { mode: 0o700 })
+        )
+      );
+      await writeFile(path.join(storage, 'unrelated.txt'), 'preserved');
+      vi.stubEnv('SERVERMON_DATABASE_BACKUP_ROOT', path.join(root, 'backups'));
       vi.stubEnv('SERVERMON_DATABASE_KEY', secret());
       vi.stubEnv('SERVERMON_DATABASE_BACKUP_KEY', secret());
       expect(mongoose.connection.readyState).toBe(0);
@@ -93,12 +109,22 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const { default: Node } = await import('@/models/Node');
       const { default: User } = await import('@/models/User');
       const nodeId = new mongoose.Types.ObjectId();
+      const { hostingApi } = await import('./hosting');
+      const { POST: heartbeat } = await import('@/app/api/fleet/nodes/[id]/heartbeat/route');
+      const { hashPairingToken } = await import('@/lib/fleet/pairing');
+      const token = secret();
       await Node.collection.insertOne({
         _id: nodeId,
         name: 'Test worker',
+        slug: 'fleet-01',
         status: 'online',
         lastSeen: new Date(),
         pairingVerifiedAt: new Date(),
+        pairingIssuedAt: new Date(),
+        pairingTokenHash: await hashPairingToken(token),
+        servermon: { installed: true, healthStatus: 'healthy' },
+        hostingReport: { phase: 'available' },
+        servermonBridge: { modules: { databases: { hostingVersion: 1 } } },
       });
       await User.collection.insertOne({
         _id: new mongoose.Types.ObjectId('0123456789abcdef01234567'),
@@ -110,20 +136,160 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const certs = issueTunnelCertificates(root, peer);
       const tunnel = new TunnelHub(authorizeNode, (id) => gateway?.disconnect(id));
       gateway = new DatabaseGateway('127.0.0.1', root, async () => null, tunnel);
-      vi.stubGlobal('databaseNetwork', { tunnel, gateway });
-      server = tunnel.listen('127.0.0.1', 0, certs.hub);
+      const hosting = new ManagedTunnel(tunnel);
+      vi.stubGlobal('databaseNetwork', { tunnel, gateway, hosting });
+      server = httpsServer(certs.hub);
+      new SocketServer(server, { path: '/api/socket' });
+      server.on('upgrade', (req, socket, head) => hosting.upgrade(req, socket, head));
+      server.listen(0, '127.0.0.1');
       await once(server, 'listening');
       const addr = server.address();
       if (!addr || typeof addr === 'string') throw new Error('Missing tunnel address');
-      disconnect = startNode(
+      const ctx = { params: Promise.resolve({ id: peer }) };
+      const action = async (body: unknown) =>
+        hostingApi(
+          new Request('https://localhost/hosting', { method: 'POST', body: JSON.stringify(body) }),
+          ctx
+        );
+      // Bridge the bundled CLI to the real route handlers over a disposable loopback port.
+      const { POST } = await import('@/app/api/cli/v1/resources/[resource]/[action]/route');
+      const { GET } = await import('@/app/api/cli/v1/session/route');
+      const { createManagedCliToken, changeManagedCliToken } =
+        await import('@/lib/cli/token-store');
+      const owner = { id: '0123456789abcdef01234567', auth_time: Math.floor(Date.now() / 1000) };
+      const { token: pat, metadata: issued } = await createManagedCliToken(
+        { name: 'cli-worker', permissions: ['read', 'write', 'execute'], lifetimeDays: 30 },
+        { ...owner, auth_time: owner.auth_time - 901 }
+      );
+      const { token: read } = await createManagedCliToken(
+        { name: 'cli-read', lifetimeDays: 30 },
+        owner
+      );
+      api = httpServer(async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const url = 'http://localhost' + req.url;
+        const request = new Request(url, {
+          method: req.method,
+          headers: {
+            'content-type': 'application/json',
+            authorization: req.headers.authorization ?? '',
+          },
+          body: chunks.length ? Buffer.concat(chunks).toString() : undefined,
+        });
+        const [resource, action] = url.split('/').slice(-2);
+        const response =
+          action === 'session'
+            ? await GET(request)
+            : await POST(request, { params: Promise.resolve({ resource, action }) });
+        res.writeHead(response.status, { 'content-type': 'application/json' });
+        res.end(await response.text());
+      }).listen(0, '127.0.0.1');
+      await once(api, 'listening');
+      const address = api.address();
+      if (!address || typeof address === 'string') throw new Error('Missing CLI address');
+      const hub = 'http://127.0.0.1:' + address.port;
+      async function cli(args: string[], input?: unknown, credential = pat) {
+        const response = run(
+          process.execPath,
+          [
+            'public/cli/servermon-' + CLI_CLIENT_VERSION + '.mjs',
+            '--format',
+            'json',
+            ...args,
+            ...(input ? ['--input', '-'] : []),
+          ],
+          {
+            env: {
+              NODE_ENV: 'test',
+              PATH: process.env.PATH,
+              SERVERMON_SERVER: hub,
+              SERVERMON_TOKEN: credential,
+            },
+            timeout: 30000,
+          }
+        );
+        response.child.stdin?.end(JSON.stringify(input));
+        const { stdout, stderr } = await response;
+        checkSecret([stdout, stderr]);
+        expect(stdout.includes(credential)).toBe(false);
+        return JSON.parse(stdout).data;
+      }
+      const enable = ['run', 'fleet.nodes', 'enable-database-hosting', 'fleet-01', '--yes'];
+      await expect(cli(enable, undefined, read)).rejects.toThrow('INSUFFICIENT_SCOPE');
+      await expect(cli(enable)).rejects.toThrow('Approve database operations');
+      await changeManagedCliToken(
+        { action: 'approve-databases', id: issued.id, revision: issued.revision },
+        owner
+      );
+      const { generation } = await cli(enable);
+      vi.stubEnv('SERVERMON_DATABASE_ACCESS', '{}');
+      await expect(cli(['list', 'databases'])).rejects.toThrow('INSUFFICIENT_SCOPE');
+      vi.stubEnv('SERVERMON_DATABASE_ACCESS', undefined);
+      await User.collection.updateOne(
+        { _id: new mongoose.Types.ObjectId(owner.id) },
+        { $set: { isActive: false } }
+      );
+      await expect(cli(['list', 'databases'])).rejects.toThrow('INSUFFICIENT_SCOPE');
+      await User.collection.updateOne(
+        { _id: new mongoose.Types.ObjectId(owner.id) },
+        { $set: { isActive: true } }
+      );
+      expect(generation).toBeTruthy();
+      expect((await action({ action: 'enable', generation: null })).status).toBe(409);
+      const beat = async (report: unknown) => {
+        const res = await heartbeat(
+          new NextRequest('https://localhost/heartbeat', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token },
+            body: JSON.stringify({
+              nodeId: peer,
+              bootId: 'job-worker',
+              bootAt: new Date(),
+              agentVersion: '1',
+              metrics: { cpuLoad: 0 },
+              tunnel: { status: 'connected' },
+              hostingReport: report,
+            }),
+          }),
+          ctx
+        );
+        expect(res.status).toBe(200);
+        return (await res.json()).databaseHosting;
+      };
+      expect(await beat({ phase: 'available' })).toEqual({ generation, enabled: true });
+      const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const key = pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+      const publicKey = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+      const { grant } = await beat({ phase: 'issuing', generation, publicKey });
+      expect(grant).toBeDefined();
+      expect(
+        await beat({ phase: 'configured', generation, publicKey, serial: grant.serial })
+      ).toBeUndefined();
+      expect(
+        await beat({ phase: 'issuing', generation, publicKey: 'A'.repeat(120) })
+      ).toBeUndefined();
+      expect(
+        (await (await hostingApi(new Request('https://localhost/hosting'), ctx)).json()).phase
+      ).toBe('identity');
+      await beat({ phase: 'configured', generation, publicKey, serial: grant.serial });
+      disconnect = connectManaged(
         peer,
-        'localhost',
-        addr.port,
-        certs.node,
+        {
+          ...grant,
+          key,
+          url: 'wss://localhost:' + addr.port + '/api/fleet/public/database-tunnel',
+        },
         executeFleetOperation,
-        resolveTarget
+        resolveTarget,
+        certs.hub.ca
       );
       await vi.waitFor(() => expect(tunnel.nodes()).toEqual([peer]), { timeout: 5000 });
+      const summary = await (
+        await hostingApi(new Request('https://localhost/hosting'), ctx)
+      ).json();
+      expect(summary.phase).toBe('ready');
+      expect(JSON.stringify(summary)).not.toContain(grant.ticket);
       async function request(
         mode: 'action' | 'create' | 'detail' | 'list',
         body?: unknown,
@@ -145,23 +311,56 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         expect(response.status, data.error).toBe(status);
         return data;
       }
-      const { database: dto } = await request(
-        'create',
-        {
-          name: 'primary',
-          templateId: 'postgres',
-          version: '17',
-          port: await freePort(),
-          username: 'demo',
-          databaseName: 'orders',
-          password: app,
-          publicRoute: false,
-          sslMode: 'require',
-        },
-        undefined,
-        undefined,
-        201
+      const target = ['--node', 'fleet-01'];
+      expect((await request('list')).defaultDataRoot).toBe(path.join(root, 'databases'));
+      await expect(
+        cli(
+          [
+            'create',
+            'databases',
+            '--name',
+            'invalid',
+            '--engine',
+            'postgres',
+            '--data-root',
+            path.join(root, 'missing'),
+            ...target,
+          ],
+          { password: app }
+        )
+      ).rejects.toThrow('existing, writable');
+      const dto = await cli(
+        [
+          'create',
+          'databases',
+          '--name',
+          'primary',
+          '--engine',
+          'postgres',
+          '--version',
+          '17',
+          '--data-root',
+          storage + '/',
+          '--memory',
+          '1024',
+          '--cpus',
+          '1',
+          '--port',
+          String(await freePort()),
+          '--username',
+          'demo',
+          '--database',
+          'orders',
+          ...target,
+        ],
+        { password: app }
       );
+      expect(dto.nodeId).toBe(peer);
+      expect(dto.dataPath).toBe(path.join(storage, dto.id, 'data'));
+      expect(await cli(['list', 'databases', ...target], undefined, read)).toMatchObject([
+        { id: dto.id },
+      ]);
+      expect(await cli(['list', 'databases'])).toEqual([]);
       expect((await request('list')).databases).toMatchObject([{ id: dto.id, status: 'draft' }]);
       const source = () => ManagedDatabase.findById(dto.id).orFail();
       function checkSecret(data: unknown) {
@@ -169,8 +368,41 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
           expect(JSON.stringify(data).includes(value)).toBe(false);
       }
       checkSecret(dto);
-      async function job(cmd: Parameters<typeof enqueue>[1], state = 'succeeded') {
+      async function job(
+        cmd: Parameters<typeof enqueue>[1],
+        state = 'succeeded',
+        beforeRun?: () => Promise<void>
+      ) {
         const id = randomUUID();
+        const names: Record<string, string> = {
+          rotate: 'rotate-password',
+          reader: 'set-reader',
+          dropReader: 'drop-reader',
+          renew: 'renew-certificate',
+          check: 'health',
+        };
+        const { action, ...body } = cmd;
+        const payload =
+          action === 'renew'
+            ? { hostname: cmd.host }
+            : action === 'purge'
+              ? { confirmName: cmd.confirm }
+              : body;
+        expect(
+          await cli(
+            [
+              'run',
+              'databases',
+              names[action] ?? action,
+              'primary',
+              ...target,
+              '--yes',
+              '--idempotency-key',
+              id,
+            ],
+            payload
+          )
+        ).toMatchObject({ id: dto.id, operationId: id });
         expect(await request('action', cmd, dto.id, id, 202)).toEqual({ operationId: id });
         const pending = await source();
         checkSecret(pending);
@@ -181,6 +413,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         await expect(
           enqueue(pending, { action: 'check' }, '0123456789abcdef01234567')
         ).rejects.toThrow();
+        await beforeRun?.();
         expect(await runNext()).toBe(true);
         if (cmd.action === 'purge' && state === 'succeeded') {
           expect(await ManagedDatabase.exists({ _id: dto.id })).toBeNull();
@@ -195,6 +428,16 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       await job({ action: 'deploy' });
       const primary = await source();
       expect(primary.observed?.healthy).toBe(true);
+      const waiting = cli(['run', 'databases', 'health', dto.id, ...target, '--wait', '--yes']);
+      await Promise.all([
+        waiting.then((result) => expect(result.operation.state).toBe('succeeded')),
+        (async () => {
+          await vi.waitFor(async () => expect((await source()).operation?.state).toBe('queued'), {
+            timeout: 5000,
+          });
+          await runNext();
+        })(),
+      ]);
       const original = engineInput(primary);
       await probeEngine(original);
       checkSecret(await docker('inspect', original.containerName));
@@ -228,41 +471,129 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       expect(renewed.host).toBe('orders.example.com');
       expect(renewed.containerId).not.toBe(primary.containerId);
       expect(await pg(engineInput(renewed), 'SELECT id FROM sample;')).toBe('1024');
-      const published = await request(
-        'action',
-        { action: 'publish', host: renewed.host, port: await freePort(), cidrs: ['127.0.0.1/32'] },
-        dto.id
+      await job({ action: 'backup' });
+      expect(await cli(['list', 'databases.backups', '--database', 'primary', ...target])).toEqual(
+        await listBackups(dto.id)
       );
+      const published = await cli([
+        'run',
+        'databases',
+        'publish',
+        'primary',
+        ...target,
+        '--hostname',
+        renewed.host,
+        '--port',
+        String(await freePort()),
+        '--allow',
+        '127.0.0.1/32',
+        '--yes',
+      ]);
+      expect(await cli(['list', 'databases.endpoints'])).toMatchObject([
+        { id: dto.id, nodeId: peer },
+      ]);
+      const caFile = path.join(root, 'cli-ca.pem');
+      const inspect = ['get', 'databases', 'primary', ...target, '--ca-file', caFile];
+      expect(await cli(inspect)).toMatchObject({
+        endpoint: { host: renewed.host },
+        ca: expect.stringContaining('BEGIN CERTIFICATE'),
+        observed: { healthy: true },
+      });
+      await expect(cli(inspect)).rejects.toThrow('new, writable file');
       expect(published.endpoint.status).toBe('listening');
-      await request('action', { action: 'stop' }, dto.id, undefined, 409);
-      await request('action', { action: 'revoke' }, dto.id);
+      // Verify a separate client can use the exported CA via the actual Hub listener.
+      const linux = process.platform === 'linux';
+      const client = await docker(
+        'run',
+        '-d',
+        ...(linux ? ['--network=host'] : []),
+        '-v',
+        caFile + ':/db.crt:ro',
+        '--entrypoint=sleep',
+        'postgres:17',
+        'infinity'
+      );
+      try {
+        const addr = linux
+          ? '127.0.0.1'
+          : (await docker('exec', client, 'getent', 'ahostsv4', 'host.docker.internal')).split(
+              /\s/
+            )[0];
+        const query = async () => {
+          const child = run(
+            'docker',
+            [
+              'exec',
+              '-i',
+              client,
+              'bash',
+              '-ec',
+              'IFS= read -r PGPASSWORD; export PGPASSWORD PGHOSTADDR="$1" PGSSLROOTCERT=/db.crt PGSSLMODE=verify-full PGCONNECT_TIMEOUT=5; exec psql -XqAtw -v ON_ERROR_STOP=1 -h "$2" -p "$3" -U demo -d orders',
+              'psql',
+              addr,
+              renewed.host,
+              String(published.endpoint.port),
+            ],
+            { timeout: 15000 }
+          );
+          child.child.stdin?.end(rotated + '\nSELECT id FROM sample;\n');
+          return (await child).stdout.trim();
+        };
+        expect(await query()).toBe('1024');
+        await request('action', { action: 'stop' }, dto.id, undefined, 409);
+        expect(
+          (await cli(['run', 'databases', 'revoke', dto.id, ...target, '--yes'])).revoked
+        ).toBe(true);
+        await expect(query()).rejects.toThrow(/refused|closed|reset by peer/i);
+      } finally {
+        await docker('rm', '-fv', client);
+      }
       await job({ action: 'retire' });
       const [last] = await listBackups(dto.id);
       expect(last.restoredAt).toBeUndefined();
       await job({ action: 'purge', confirm: dto.name }, 'failed');
       expect(existsSync(primary.dataPath)).toBe(true);
-      await job({
-        action: 'restore',
+      const restore = {
+        action: 'restore' as const,
         backupId: last.id,
         name: 'recovered',
+        dataRoot: recoveryRoot,
         port: await freePort(),
         password: recovery,
+      };
+      await job(restore, 'failed', async () => {
+        await rename(recoveryRoot, recoveryRoot + '-unmounted');
+        await mkdir(recoveryRoot, { mode: 0o700 });
       });
+      expect((await source()).operation?.stage).toContain('Restore storage changed');
+      expect(await ManagedDatabase.exists({ name: 'recovered' })).toBeNull();
+      await job(restore);
       const copy = await ManagedDatabase.findOne({ name: 'recovered' }).orFail();
-      expect(copy.dataPath).not.toBe(primary.dataPath);
+      expect(copy.dataPath).toBe(path.join(recoveryRoot, copy._id.toString(), 'data'));
       expect(copy.observed?.healthy).toBe(true);
       expect(copy.restoring).toBe(false);
       expect(copy.publicRoute).toBe(false);
       checkSecret(copy);
       expect((await listBackups(dto.id))[0].restoredAt).toBeTruthy();
       await job({ action: 'purge', confirm: dto.name });
-      expect(existsSync(primary.dataPath)).toBe(false);
+      expect(existsSync(path.dirname(primary.dataPath))).toBe(false);
+      expect(await readFile(path.join(storage, 'unrelated.txt'), 'utf8')).toBe('preserved');
       await probeEngine({ ...engineInput(copy), password: recovery });
       expect(await pg(engineInput(copy), 'SELECT id FROM sample;')).toBe('1024');
       expect(await runNext()).toBe(false);
+      expect(
+        (await cli(['run', 'fleet.nodes', 'disable-database-hosting', peer, '--yes'])).enabled
+      ).toBe(false);
+      await vi.waitFor(() => expect(tunnel.nodes()).toEqual([]));
+      expect(await authorizeNode(peer)).toBe(false);
+      expect(
+        (await beat({ phase: 'configured', generation, publicKey, serial: grant.serial })).enabled
+      ).toBe(false);
+      await probeEngine(engineInput(copy));
     } finally {
       disconnect?.();
       gateway?.shutdown();
+      api?.close();
       server?.close();
       vi.unstubAllGlobals();
       try {

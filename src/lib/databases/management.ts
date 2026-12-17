@@ -24,10 +24,12 @@ import {
   revokeEndpoint,
   startGateway,
 } from './gateway';
-import { engineInput, DatabaseFault, inspect, requireState } from './runtime';
+import { getDatabasesRoot } from './templates';
+import { dataRootMessage } from '@/modules/databases/storage';
+import { engineInput, DatabaseFault, inspect, requireState, StorageFault } from './runtime';
 import { readCa } from './engine';
 import { listBackups } from './backup';
-import { databaseActor } from './auth';
+import { databaseActor, type DatabasePrincipal } from './auth';
 
 const log = createLogger('api:databases');
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
@@ -45,9 +47,25 @@ const operation = z.discriminatedUnion('kind', [
   }),
 ]);
 const envelope = z.object({ actor: objectId, op: operation });
+// A new Fleet token invalidates the previous automated enrollment.
+const enrollmentFilter = {
+  $or: [
+    { databaseHosting: { $exists: false } },
+    {
+      'databaseHosting.enabled': true,
+      $expr: {
+        $eq: [
+          { $ifNull: ['$pairingIssuedAt', null] },
+          { $ifNull: ['$databaseHosting.pairingIssuedAt', null] },
+        ],
+      },
+    },
+  ],
+};
 export async function authorizeNode(nodeId: string) {
   await connectDB();
   return !!(await NodeModel.exists({
+    ...enrollmentFilter,
     _id: objectId.parse(nodeId),
     status: { $in: ['online', 'degraded'] },
     lastSeen: { $gte: new Date(Date.now() - 180000) },
@@ -58,7 +76,8 @@ export async function authorizeNode(nodeId: string) {
 async function execute(input: unknown, owner: 'local' | 'fleet') {
   const { actor, op } = envelope.parse(input);
   await connectDB();
-  if (op.kind === 'list') return { databases: await listManagedDatabases(owner) };
+  if (op.kind === 'list')
+    return { databases: await listManagedDatabases(owner), defaultDataRoot: getDatabasesRoot() };
   if (op.kind === 'create') return { database: await createManagedDatabase(op.body, owner, actor) };
   const db = await ManagedDatabase.findOne({ _id: op.id, owner });
   requireState(db, 'No managed database on this target', 404);
@@ -101,8 +120,41 @@ export async function resolveTarget(id: string) {
     return null;
   return { port: db.port, host: db.host };
 }
-export function executeFleetOperation(input: unknown) {
-  return execute(input, 'fleet');
+// Older nodes strip unknown fields. Use a separate envelope for custom storage
+// so an unupgraded node rejects it instead of writing to the default disk.
+export async function executeFleetOperation(input: unknown) {
+  const custom = z.object({ storageOperation: envelope }).safeParse(input);
+  if (!custom.success) return execute(input, 'fleet');
+  try {
+    return await execute(custom.data.storageOperation, 'fleet');
+  } catch (error) {
+    if (error instanceof StorageFault) return { storageUnavailable: true };
+    throw error;
+  }
+}
+
+async function dispatchFleet(nodeId: string, actor: string, op: z.infer<typeof operation>) {
+  const root =
+    op.kind === 'create'
+      ? op.body.dataRoot
+      : op.kind === 'job' && op.command.action === 'restore'
+        ? op.command.dataRoot
+        : undefined;
+  const result = await remoteDatabase(
+    nodeId,
+    root ? { storageOperation: { actor, op } } : { actor, op }
+  );
+  if (root && z.object({ storageUnavailable: z.literal(true) }).safeParse(result).success)
+    throw new StorageFault();
+  const parsed = parseRemote(op, result);
+  if (root && op.kind === 'create')
+    requireState(
+      'database' in parsed &&
+        parsed.database.dataPath === root + '/' + parsed.database.id + '/data',
+      'Unexpected storage location reported by database host',
+      502
+    );
+  return parsed;
 }
 export function startDatabases() {
   startGateway(executeFleetOperation, resolveTarget, authorizeNode);
@@ -131,9 +183,14 @@ async function checkForwarding(nodeId: string, id: string, actor: string) {
     'Remove conflicting Fleet proxy rules before deployment or publication'
   );
 }
-export async function manage(request: Request, mode: Mode, instance?: string) {
+export async function manage(
+  request: Request,
+  mode: Mode,
+  instance?: string,
+  principal?: DatabasePrincipal
+) {
   try {
-    const actor = await databaseActor(request);
+    const actor = await databaseActor(request, false, principal);
     const nodeId = target.parse(new URL(request.url).searchParams.get('nodeId') ?? 'hub');
     const id = instance === undefined ? undefined : objectId.parse(instance);
     const body = ['create', 'action', 'configure'].includes(mode)
@@ -147,7 +204,7 @@ export async function manage(request: Request, mode: Mode, instance?: string) {
         log.info('Database endpoint revoked', { id, nodeId, actor });
         return NextResponse.json({ revoked: true });
       }
-      await databaseActor(request, true);
+      await databaseActor(request, true, principal);
       requireState(gatewayEnabled(), 'Configure gateway bind address on hub', 503);
       if (nodeId !== 'hub')
         requireState(await authorizeNode(nodeId), 'Fleet target unavailable', 503);
@@ -207,7 +264,7 @@ export async function manage(request: Request, mode: Mode, instance?: string) {
           'retire',
         ].includes(op.command.action)
       )
-        await databaseActor(request, true);
+        await databaseActor(request, true, principal);
       if (
         ['transfer', 'purge', 'retire', 'stop', 'deploy', 'restart', 'renew'].includes(
           op.command.action
@@ -240,14 +297,18 @@ export async function manage(request: Request, mode: Mode, instance?: string) {
     const response =
       nodeId === 'hub'
         ? await execute({ actor, op }, 'local')
-        : parseRemote(op, await remoteDatabase(nodeId, { actor, op }));
+        : await dispatchFleet(nodeId, actor, op);
     if (mode === 'list') {
-      const { databases } = z
-        .object({ databases: z.array(z.object({ id: objectId }).passthrough()) })
+      const { databases, defaultDataRoot } = z
+        .object({
+          defaultDataRoot: z.string().optional(),
+          databases: z.array(z.object({ id: objectId }).passthrough()),
+        })
         .parse(response);
       const nodes = connectedNodes();
       const targets = nodes.length
         ? await NodeModel.find({
+            ...enrollmentFilter,
             _id: { $in: nodes },
             status: { $in: ['online', 'degraded'] },
             lastSeen: { $gte: new Date(Date.now() - 180000) },
@@ -259,6 +320,7 @@ export async function manage(request: Request, mode: Mode, instance?: string) {
         : [];
       return NextResponse.json(
         {
+          defaultDataRoot,
           databases: databases.map((db) => ({
             ...db,
             endpoint: endpoints.find((e) => e.id === db.id),
@@ -278,6 +340,11 @@ export async function manage(request: Request, mode: Mode, instance?: string) {
   } catch (error) {
     if (error instanceof DatabaseFault)
       return NextResponse.json({ error: error.message }, { status: error.status });
+    if (
+      error instanceof z.ZodError &&
+      error.issues.some((issue) => issue.path.includes('dataRoot'))
+    )
+      return NextResponse.json({ error: dataRootMessage }, { status: 400 });
     if (error instanceof SyntaxError || error instanceof z.ZodError)
       return NextResponse.json(
         { error: 'Invalid database request. Check names, password length, ports and policy.' },

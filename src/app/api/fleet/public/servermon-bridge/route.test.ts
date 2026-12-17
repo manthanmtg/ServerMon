@@ -7,8 +7,10 @@ import { GET } from './route';
 const mocks = vi.hoisted(() => ({
   listManagedDatabases: vi.fn(),
   loggerError: vi.fn(),
+  docker: vi.fn(),
 }));
 
+vi.mock('@/lib/databases/runtime', () => ({ docker: mocks.docker }));
 vi.mock('@/lib/databases/service', () => ({
   listManagedDatabases: mocks.listManagedDatabases,
 }));
@@ -61,6 +63,22 @@ describe('servermon bridge public route', () => {
     expect(mocks.listManagedDatabases).toHaveBeenCalled();
   });
 
+  it('reports Docker access failures as the service account without exposing diagnostics', async () => {
+    vi.stubEnv('SERVERMON_DB_MANAGED_CONNECTION', process.execPath);
+    vi.stubEnv('SERVERMON_DATABASE_KEY', 'a'.repeat(64));
+    vi.stubEnv('SERVERMON_DATABASE_BACKUP_KEY', 'b'.repeat(64));
+    vi.stubEnv('SERVERMON_DATABASE_BACKUP_ROOT', process.cwd());
+    vi.stubEnv('SERVERMON_DATABASES_ROOT', process.cwd());
+    mocks.docker.mockRejectedValueOnce(new Error('private details'));
+    const res = await GET(
+      bridgeRequest({
+        'x-servermon-agent-bridge-token': deriveServerMonBridgeToken('route-secret'),
+      })
+    );
+    const body = await res.json();
+    expect(body.modules.databases).toMatchObject({ hostingVersion: 1, hostingError: 'docker' });
+    expect(JSON.stringify(body)).not.toContain('private details');
+  });
   it('rejects missing bridge tokens in production', async () => {
     const res = await GET(bridgeRequest());
 

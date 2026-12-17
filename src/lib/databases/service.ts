@@ -1,3 +1,4 @@
+import { dataRootSchema } from '@/modules/databases/storage';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { z } from 'zod';
@@ -30,6 +31,7 @@ import { Types } from 'mongoose';
 import { isReservedDatabase, isReservedUsername } from './templates';
 import { caPath } from './engine';
 import {
+  inspectDataRoot,
   requireState,
   seal,
   engineInput,
@@ -64,6 +66,7 @@ export const CreateManagedDatabaseSchema = z
     databaseName: z.string().regex(IDENTIFIER_PATTERN),
     publicRoute: z.literal(false).default(false),
     publicHost: hostname.optional(),
+    dataRoot: dataRootSchema.optional(),
     sslMode: z.literal('require').default('require'),
     memoryMb: z.number().int().min(512).max(1048576).default(1024),
     cpus: z.number().min(0.25).max(256).default(1),
@@ -396,7 +399,8 @@ export async function createManagedDatabase(
   input: CreateManagedDatabaseInput,
   owner = 'local',
   actor = 'admin',
-  restoring = false
+  restoring = false,
+  restoreRootPin?: string
 ) {
   const parsed = CreateManagedDatabaseSchema.parse(input);
   await connectDB();
@@ -405,6 +409,9 @@ export async function createManagedDatabase(
   const template = getDatabaseTemplate(parsed.templateId);
   const slug = sanitizeDatabaseSlug(parsed.name);
   requireState(!(await ManagedDatabase.exists({ port: parsed.port })), 'Port already reserved');
+  const dataRootPin = parsed.dataRoot ? await inspectDataRoot(parsed.dataRoot) : undefined;
+  if (restoring && parsed.dataRoot)
+    requireState(dataRootPin === restoreRootPin, 'Restore storage changed after submission');
   const db = await ManagedDatabase.create({
     _id,
     owner,
@@ -423,7 +430,9 @@ export async function createManagedDatabase(
       password: parsed.password,
       adminPassword: randomBytes(30).toString('hex'),
     }),
-    dataPath: getDatabaseDataPath(id),
+    dataRoot: parsed.dataRoot,
+    dataRootPin,
+    dataPath: getDatabaseDataPath(id, parsed.dataRoot),
     publicRoute: false,
     bindAddress: '127.0.0.1',
     sslMode: 'require',

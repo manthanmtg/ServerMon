@@ -1,4 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { DatabasePrincipal } from '../databases/auth';
+import { CliError } from './contract';
 import connectDB from '@/lib/db';
 import CliToken, { type CliTokenEntry } from '@/models/CliToken';
 import {
@@ -46,6 +48,8 @@ export async function verifyCliToken(token: string) {
   ) {
     return {
       scope: 'read',
+      tokenName: undefined,
+      principal: undefined,
       permissions: ['read'] satisfies CliPermission[],
       expiresAt: new Date(config.expires).toISOString(),
     };
@@ -57,7 +61,7 @@ export async function verifyCliToken(token: string) {
     expiresAt: { $gt: now },
     revokedAt: null,
   })
-    .select('name expiresAt permissions')
+    .select('name expiresAt permissions ownerId authTime')
     .read('primary')
     .lean();
   if (!managed) return null;
@@ -67,6 +71,7 @@ export async function verifyCliToken(token: string) {
     scope: permissions.join(' '),
     permissions,
     tokenName: managed.name,
+    ...(managed.ownerId && { principal: { id: managed.ownerId, auth_time: managed.authTime } }),
     expiresAt: managed.expiresAt.toISOString(),
   };
 }
@@ -107,11 +112,10 @@ export async function listManagedCliTokens() {
   return rows.map(metadata);
 }
 
-export async function createManagedCliToken({
-  name,
-  lifetimeDays,
-  permissions = ['read'],
-}: CreateCliTokenInput) {
+export async function createManagedCliToken(
+  { name, lifetimeDays, permissions = ['read'] }: CreateCliTokenInput,
+  principal?: DatabasePrincipal
+) {
   const { token, update } = credential(lifetimeDays);
   const record = await CliToken.create({
     _id: name.toLowerCase(),
@@ -119,12 +123,17 @@ export async function createManagedCliToken({
     lifetimeDays,
     permissions,
     createdAt: new Date(),
+    ownerId: principal?.id,
+    authTime: principal?.auth_time,
     ...update,
   });
   return { token, metadata: metadata(record) };
 }
 
-export async function changeManagedCliToken({ action, id, revision }: ChangeCliTokenInput) {
+export async function changeManagedCliToken(
+  { action, id, revision }: ChangeCliTokenInput,
+  principal?: DatabasePrincipal
+) {
   const filter = { _id: id, revision };
   if (action === 'remove') {
     const result = await CliToken.deleteOne({
@@ -144,12 +153,36 @@ export async function changeManagedCliToken({ action, id, revision }: ChangeCliT
     return record ? { metadata: metadata(record) } : null;
   }
 
+  if (action === 'approve-databases') {
+    const now = Date.now();
+    if (
+      !principal?.auth_time ||
+      principal.auth_time * 1000 > now ||
+      now - principal.auth_time * 1000 >= 900000
+    )
+      throw new CliError(
+        'INSUFFICIENT_SCOPE',
+        'Sign in again before approving sensitive database operations.'
+      );
+    const record = await CliToken.findOneAndUpdate(
+      { ...usable, ownerId: principal.id, expiresAt: { $gt: new Date() } },
+      { $set: { authTime: principal.auth_time, revision: randomUUID() } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!record)
+      throw new CliError(
+        'CONFLICT',
+        'Only the owner of a current token can approve it. Rotate legacy tokens first.'
+      );
+    return { metadata: metadata(record) };
+  }
+
   const existing = await CliToken.findOne(usable).select('lifetimeDays').read('primary').lean();
   if (!existing) return null;
   const { token, update } = credential(existing.lifetimeDays);
   const record = await CliToken.findOneAndUpdate(
     usable,
-    { $set: update },
+    { $set: { ...update, ownerId: principal?.id ?? null, authTime: principal?.auth_time ?? null } },
     { returnDocument: 'after' }
   ).lean();
   return record ? { token, metadata: metadata(record) } : null;

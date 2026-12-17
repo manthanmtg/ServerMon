@@ -80,7 +80,7 @@ An explicit `--context NAME` selects only that saved credential. Without `--cont
 ./scripts/servermon --context prod tui
 ```
 
-The dashboard opens in an interactive terminal. The selected context supplies the server and token. The token's read access determines which views appear. Overview shows live host health, CPU, memory, uptime, and database status. Fleet, Script Runner, and AI Runner provide paginated lists with record details.
+The dashboard opens in an interactive terminal. The selected context supplies the server and token. The token's read access determines which views appear. Overview shows live host health, CPU, memory, uptime, and database status. Fleet, Script Runner, AI Runner and Databases provide paginated lists with record details. Use `servermon tui --node fleet-01` to select a database host. The TUI is read-only.
 
 Switch views with **Tab**, the left and right arrows, or the displayed number. Use **↑/↓** to select a row, **Enter** for details, **Esc** to go back, and **p/n** to page. Press **r** to refresh or **q** to quit. Overview refreshes every 15 seconds.
 
@@ -113,6 +113,62 @@ servermon --context prod get python-environments "$environment_id" --format json
 ```
 
 Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments show the active Python version, latest build stage, and disk usage. The detail action includes revision history.
+
+## Manage databases on a Fleet node
+
+Use CLI 0.1.25 or later with an updated Hub. Point your context at the Hub. A paired machine needs the Fleet agent and the full ServerMon service. Check the [hosting requirements and backup storage](databases.md#enable-database-hosting-from-fleet) before enabling it. Setup may install packages and restart the node's ServerMon service.
+
+Sign in with a managed token from **Settings → CLI access** or `servermon auth login --browser`. Rotate older tokens once to bind them to an active administrator. The server-wide digest token has no database identity. **Read** covers inspection, **Write** covers creation and **Execute** covers changes with `--yes`. The Hub also checks the approving admin's active role and database policy on each request. Sensitive changes such as enrollment, publishing, credential changes, recovery and retirement require a sign-in within 15 minutes. To refresh that window, sign in again and choose **Approve database operations** on your own token in Settings. This keeps the token value and expiry.
+
+### Enroll and deploy
+
+The default target is the Hub. Repeat `--node` with the Fleet slug or immutable ID for each remote command. Database selectors accept a name, slug or ID. Use IDs for automation. The following example uses an interactive terminal.
+
+```sh
+servermon run fleet.nodes database-hosting fleet-01
+servermon run fleet.nodes enable-database-hosting fleet-01 --yes --wait
+servermon create databases --node fleet-01 --name orders --engine postgres --version 17 \
+  --username orders_app --database orders --hostname orders.db.example.com \
+  --memory 2048 --cpus 2 --backup-hours 24
+servermon run databases deploy orders --node fleet-01 --yes --wait
+servermon run databases health orders --node fleet-01 --yes --wait
+servermon list databases --node fleet-01
+servermon get databases orders --node fleet-01 --ca-file orders-ca.pem
+```
+
+Add `--data-root /data` to create or restore under an [existing directory on the selected host](databases.md#choose-the-data-directory). ServerMon assigns `/data/<instance-id>/data` to the new instance. Omit the option to use the host default. Check the resulting `dataPath` with `get databases`.
+
+Choose `postgres`, `mysql` or `mongo`. Omit `--version` or `--port` for template defaults. Creation reserves a private TLS instance. Deployment starts it. The CA exporter requires a new path. Keep the CA for clients using full hostname verification. Passwords are entered twice without echo. In automation, pipe a JSON object containing the `password` field from your secret manager to `--input -`, or use `--input FILE` with a protected file. Each field can be supplied only once. Use `--format json` for structured output and `servermon describe databases restore` for input schemas.
+
+Jobs return an operation ID. Use `--wait` with Read access and optionally `--timeout 900` (seconds, default 600). A timeout leaves the job running. Inspect the latest operation with `get databases`. For a retry, reuse the same UUID in `--idempotency-key` with the identical job while it remains the latest operation. Use `--revision` to reject stale updates. Transfer and purge can remove the source from view, so check the destination or inventory separately.
+
+### Publish and revoke
+
+Follow the [DNS, firewall and TLS checks](database-gateway.md#publish-and-verify). Select an actual Hub interface reported by `database-hosting` once, if the gateway is unconfigured. Replace the example IPs and hostname. The bind address is shared across the Hub. Take a backup and verify health before publication. Repeat `--allow` for each permitted network.
+
+```sh
+servermon run fleet.nodes database-gateway fleet-01 --bind 192.0.2.15 --yes
+servermon run databases backup orders --node fleet-01 --yes --wait
+servermon run databases publish orders --node fleet-01 --hostname orders.db.example.com \
+  --port 15432 --allow 203.0.113.10/32 --yes
+servermon list databases.endpoints
+servermon run databases revoke orders --node fleet-01 --yes
+```
+
+Use the `nodeId` and `id` from `list databases.endpoints` for revocation during a node outage. Withdraw a route before stopping, restarting, redeploying, renewing, transferring or retiring its database.
+
+### Recovery and maintenance
+
+```sh
+servermon list databases.backups --node fleet-01 --database orders
+servermon run databases restore orders --node fleet-01 --backup-id "$BACKUP_ID" \
+  --name orders-drill --port 55432 --yes --wait
+servermon run databases configure orders --node fleet-01 --backup-hours 12 --yes --wait
+servermon run databases rotate-password orders --node fleet-01 --yes --wait
+servermon run databases renew-certificate orders --node fleet-01 --yes --wait
+```
+
+Restore creates a separate instance. Verify the recovered data and keep independent backups and escrowed keys. The same `run databases ACTION ID` syntax supports `set-reader`, `drop-reader`, `start`, `stop`, `restart`, `retire` and `purge`. Purge requires the exact `--confirm-name` and a successful restore drill of the newest recovery point. Run `transfer` against the local ServerMon context on an enrolled node to hand an existing local database to its Hub. Hosting also supports `retry-database-hosting` and `disable-database-hosting`. Disabling withdraws the node's routes and preserves its data. The interactive database Explorer requires a browser session.
 
 ## Manage endpoints from the CLI
 
@@ -362,19 +418,19 @@ servermon --context prod run ai-runner.bundle export --format json |
 
 ## Permission contract (RWX)
 
-Every CLI action declares exactly one of three global permissions, and the same rulebook applies to every resource — no module has special grants:
+Every CLI action declares exactly one of three global permissions. Database access also requires an active administrator and the applicable [database policy](#manage-databases-on-a-fleet-node).
 
-| Scope       | Covers                                                                                                                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Read**    | Observing host and service state: health, fleet nodes, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything.                                                     |
-| **Write**   | Modifying stored records: script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                                                                                  |
-| **Execute** | Queueing, triggering, or stopping host work: host reboot, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, ServerMon app/agent update start, schedule set/disable, and reading captured run, update, or endpoint-execution output. |
+| Scope       | Covers                                                                                                                                                                                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read**    | Observing host and service state: health, fleet nodes, databases, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything.                                                                                  |
+| **Write**   | Modifying stored records: database creation, script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                                                                                                       |
+| **Execute** | Queueing, triggering, or stopping host work: host reboot, database hosting and lifecycle changes, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, ServerMon app/agent update start, schedule set/disable, and reading captured run, update, or endpoint-execution output. |
 
 The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 
 - A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
 - Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, schedule removal, and AI Runner actions marked with `confirmation` in discovery.
-- Adding a module never changes the model: its actions pick read, write, or execute, and existing tokens see it according to the permissions they already hold.
+- Database discovery checks token scopes and whether the token has an owner. The server checks the owner's current access and sign-in time when the command runs.
 
 ## Output and API
 

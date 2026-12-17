@@ -31,7 +31,12 @@ export interface IManagedDatabase extends Document {
   retiredAt?: Date;
   reader?: boolean;
   observed?: DatabaseObservation;
-  operation?: DatabaseJob & { payload?: string; fingerprint: string; lease?: Date };
+  operation?: DatabaseJob & {
+    restoreRootPin?: string;
+    payload?: string;
+    fingerprint: string;
+    lease?: Date;
+  };
   audit?: string[];
   requestIds?: string[];
   restoring?: boolean;
@@ -40,6 +45,8 @@ export interface IManagedDatabase extends Document {
   memoryMb?: number;
   cpus?: number;
   databaseName: string;
+  dataRoot?: string;
+  dataRootPin?: string;
   dataPath: string;
   publicRoute: boolean;
   bindAddress: '127.0.0.1' | '0.0.0.0';
@@ -95,6 +102,8 @@ const ManagedDatabaseSchema = new Schema<IManagedDatabase>(
     memoryMb: Number,
     cpus: Number,
     databaseName: { type: String, required: true, trim: true },
+    dataRoot: { type: String, immutable: true },
+    dataRootPin: { type: String, immutable: true },
     dataPath: { type: String, required: true, trim: true },
     publicRoute: { type: Boolean, required: true, default: false },
     bindAddress: { type: String, enum: ['127.0.0.1', '0.0.0.0'], required: true },

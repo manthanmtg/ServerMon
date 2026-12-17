@@ -93,6 +93,144 @@ afterEach(async () => {
 });
 
 describe('servermon executable', { timeout: 30_000 }, () => {
+  it('sends database credentials only in JSON and scopes endpoint changes to the selected node', async () => {
+    const received: unknown[] = [];
+    const server = await instance('hub', token, (url, body) => {
+      received.push({ url, body });
+      return { id: 'db' };
+    });
+    const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
+    const password = 'test-private-value';
+    const create = await cli(
+      [
+        'create',
+        'databases',
+        '--node',
+        'fleet-01',
+        '--engine',
+        'postgres',
+        '--version',
+        '17',
+        '--name',
+        'orders',
+        '--data-root',
+        '/data/',
+        '--input',
+        '-',
+      ],
+      JSON.stringify({ password }),
+      env
+    );
+    expect(create.exit, create.stderr).toBe(0);
+    expect(create.stdout + create.stderr).not.toContain(password);
+    const publish = [
+      'run',
+      'databases',
+      'publish',
+      'orders',
+      '--node',
+      'fleet-01',
+      '--hostname',
+      'db.example.com',
+      '--port',
+      '15432',
+      '--allow',
+      '192.0.2.1/32',
+      '--allow',
+      '192.0.2.2/32',
+    ];
+    expect((await cli(publish, '', env)).exit).toBe(2);
+    expect((await cli([...publish, '--yes'], '', env)).exit).toBe(0);
+    expect(received).toEqual([
+      {
+        url: '/api/cli/v1/resources/databases/create',
+        body: {
+          node: 'fleet-01',
+          engine: 'postgres',
+          name: 'orders',
+          version: '17',
+          dataRoot: '/data',
+          password,
+        },
+      },
+      {
+        url: '/api/cli/v1/resources/databases/publish',
+        body: {
+          node: 'fleet-01',
+          id: 'orders',
+          hostname: 'db.example.com',
+          port: 15432,
+          allow: ['192.0.2.1/32', '192.0.2.2/32'],
+          confirm: true,
+        },
+      },
+    ]);
+  });
+  it('rejects secret flags, mixed targets, unsafe waits and missing database inputs before dispatch', async () => {
+    const password = 'test-private-value';
+    for (const args of [
+      ['create', 'databases', '--password=' + password],
+      ['create', 'databases', '--engine', 'postgres', '--name', 'orders'],
+      ['run', 'databases', 'deploy', 'orders', '--yes', '--input', '-', '--node', 'worker'],
+      ['run', 'databases', 'purge', 'orders', '--yes', '--wait', '--confirm-name', 'orders'],
+      [
+        'run',
+        'databases',
+        'publish',
+        'orders',
+        '--yes',
+        '--hostname',
+        'db.example.com',
+        '--port',
+        '15432',
+      ],
+    ]) {
+      const result = await cli(args, JSON.stringify({ node: 'hub' }));
+      expect(result.exit, args[0]).toBe(2);
+      expect(result.stderr).not.toContain(password);
+    }
+  });
+  it('suggests database resources, actions and flags before authentication', async () => {
+    for (const [args, match] of [
+      [['list', 'databass'], 'list databases'],
+      [['run', 'databases', 'renew-certificte'], 'renew-certificate'],
+      [['run', 'fleet.nodes', 'enable-databse-hosting'], 'enable-database-hosting'],
+      [['create', 'databases', '--engne'], '--engine'],
+      [['create', 'databases', '--data-rot'], '--data-root'],
+    ] as const) {
+      const result = await cli([...args]);
+      expect(JSON.parse(result.stderr).error.fields.join(' ')).toContain(match);
+    }
+  });
+  it('tracks enrollment generations and refuses to report a superseded job as successful', async () => {
+    const operationId = '26c07a77-108f-48e2-8f6f-0335db88a6e0';
+    const server = await instance('hub', token, (url) => {
+      if (url?.endsWith('/session')) return { permissions: ['read', 'execute'] };
+      if (url?.endsWith('/deploy')) return { operationId, id: 'orders', nodeId: 'hub' };
+      if (url?.endsWith('/get'))
+        return {
+          operation: {
+            id: '54b73431-4836-46bc-8021-dd32e1283eee',
+            state: 'succeeded',
+            stage: 'done',
+          },
+        };
+      return {
+        generation: operationId,
+        phase: url?.endsWith('/database-hosting') ? 'ready' : 'pending',
+      };
+    });
+    const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
+    const ready = await cli(
+      ['run', 'fleet.nodes', 'enable-database-hosting', 'worker', '-y', '--wait'],
+      '',
+      env
+    );
+    expect(JSON.parse(ready.stdout).data.phase).toBe('ready');
+    const changed = await cli(['run', 'databases', 'deploy', 'orders', '-y', '--wait'], '', env);
+    expect(changed.exit).toBe(6);
+    expect(changed.stderr).toContain(operationId);
+  });
   it('lists saved contexts with or without the list subcommand', async () => {
     const bare = await cli(['context', '--format=json']);
     expect(bare.exit).toBe(0);

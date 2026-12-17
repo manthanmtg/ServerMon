@@ -126,6 +126,7 @@ export interface CreateManagedDatabaseInput {
   databaseName: string;
   publicRoute: boolean;
   publicHost?: string;
+  dataRoot?: string;
   backupHours?: number;
   memoryMb?: number;
   cpus?: number;

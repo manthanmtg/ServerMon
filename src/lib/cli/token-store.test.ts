@@ -140,7 +140,7 @@ describe('CLI token store', () => {
         expiresAt: { $gt: NOW },
         revokedAt: null,
       });
-      expect(chain.select).toHaveBeenCalledWith('name expiresAt permissions');
+      expect(chain.select).toHaveBeenCalledWith('name expiresAt permissions ownerId authTime');
       expect(chain.read).toHaveBeenCalledWith('primary');
       expect(result).toEqual({
         scope: 'read write',
@@ -275,6 +275,23 @@ describe('CLI token store', () => {
     const id = 'deploy-bot';
     const revision = '11111111-1111-4111-8111-111111111111';
 
+    it('checks ownership, expiry and the original browser authentication time for database approval', async () => {
+      const action = { id, revision, action: 'approve-databases' } as const;
+      const owner = { id: '0123456789abcdef01234567', auth_time: NOW.getTime() / 1000 - 60 };
+      for (const auth_time of [undefined, owner.auth_time - 840, owner.auth_time + 61]) {
+        await expect(changeManagedCliToken(action, { ...owner, auth_time })).rejects.toThrow(
+          'Sign in again'
+        );
+      }
+      expect(mocks.findOneAndUpdate).not.toHaveBeenCalled();
+      mocks.findOneAndUpdate.mockReturnValueOnce({ lean: vi.fn().mockResolvedValue(null) });
+      await expect(changeManagedCliToken(action, owner)).rejects.toThrow('Only the owner');
+      expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: id, revision, revokedAt: null, ownerId: owner.id, expiresAt: { $gt: NOW } },
+        { $set: { authTime: owner.auth_time, revision: expect.any(String) } },
+        { returnDocument: 'after' }
+      );
+    });
     it('removes only revoked or expired tokens matching id and revision', async () => {
       mocks.deleteOne.mockResolvedValueOnce({ deletedCount: 1 });
       expect(await changeManagedCliToken({ action: 'remove', id, revision })).toEqual({

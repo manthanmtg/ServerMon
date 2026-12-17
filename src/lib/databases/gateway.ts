@@ -10,6 +10,9 @@ import {
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
+import { networkInterfaces } from 'node:os';
+import { ManagedTunnel } from './managedTunnel';
+import { watchManaged } from './managedClient';
 import path from 'node:path';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
@@ -378,7 +381,13 @@ export class DatabaseGateway {
   }
 }
 
-type Network = { gateway?: DatabaseGateway; tunnel?: TunnelHub };
+type Network = {
+  gateway?: DatabaseGateway;
+  tunnel?: TunnelHub;
+  hosting?: ManagedTunnel;
+  resolve?: ResolveTarget;
+  bind?: string;
+};
 const runtime = globalThis as typeof globalThis & {
   databaseNetwork?: Network;
 };
@@ -397,6 +406,10 @@ export function startGateway(
   } = process.env;
   try {
     if (nodeId) {
+      if (process.env.SERVERMON_DB_MANAGED_CONNECTION) {
+        watchManaged(nodeId, process.env.SERVERMON_DB_MANAGED_CONNECTION, handle, resolve);
+        return;
+      }
       startNode(
         nodeId,
         process.env.SERVERMON_DB_TUNNEL_HOST || '',
@@ -410,18 +423,69 @@ export function startGateway(
     const tunnel = (state.tunnel = new TunnelHub(authorize, (node) =>
       state.gateway?.disconnect(node)
     ));
+    state.resolve = resolve;
+    state.hosting = new ManagedTunnel(tunnel);
     if (tunnelPort)
       tunnel.listen(
         explicitAddress(process.env.SERVERMON_DB_TUNNEL_BIND || '127.0.0.1'),
         port.parse(Number(tunnelPort)),
         tunnelCredentials()
       );
-    if (bind) state.gateway = new DatabaseGateway(bind, getDatabasesRoot(), resolve, tunnel);
+    let active = bind;
+    if (!active) {
+      try {
+        active = readFileSync(path.join(getDatabasesRoot(), '.hosting-bind'), 'utf8').trim();
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      }
+    }
+    if (active) {
+      state.gateway = new DatabaseGateway(active, getDatabasesRoot(), resolve, tunnel);
+      state.bind = active;
+    }
   } catch {
     log.error(
       'Invalid database gateway configuration. Check binding, state and certificate files.'
     );
   }
+}
+export function managedHosting() {
+  return runtime.databaseNetwork?.hosting;
+}
+export function hostingBind() {
+  return runtime.databaseNetwork?.bind;
+}
+export function hostingInterfaces() {
+  return [
+    ...new Set(
+      Object.values(networkInterfaces()).flatMap((entries) =>
+        (entries ?? [])
+          .filter(
+            (iface) =>
+              !iface.internal && !iface.address.includes('%') && !iface.address.startsWith('fe80:')
+          )
+          .map((iface) => iface.address)
+      )
+    ),
+  ];
+}
+export function configureHostingBind(bind: string) {
+  const state = runtime.databaseNetwork;
+  if (state?.bind === bind) return;
+  if (
+    !state?.resolve ||
+    !state.tunnel ||
+    state.gateway ||
+    process.env.SERVERMON_DB_GATEWAY_BIND ||
+    !hostingInterfaces().includes(bind)
+  )
+    throw new Error('Unavailable interface');
+  const root = getDatabasesRoot();
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const file = path.join(root, '.hosting-bind');
+  writeFileSync(file, explicitAddress(bind), { flag: 'wx', mode: 0o600, flush: true });
+  state.gateway = new DatabaseGateway(bind, root, state.resolve, state.tunnel);
+  state.bind = bind;
 }
 export function gatewayEnabled() {
   return !!runtime.databaseNetwork?.gateway;

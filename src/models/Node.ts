@@ -136,6 +136,8 @@ export interface INode extends Document, INodeDTO {
    */
   ptyBridge?: { port: number; authToken: string };
   terminalProxy?: { status: string; lastError?: string; port?: number };
+  databaseHosting?: import('@/lib/fleet/hostingProtocol').HostingIntent;
+  hostingReport?: import('@/lib/fleet/hostingProtocol').HostReport;
   servermon?: ServerMonStatus;
   servermonBridge?: ServerMonBridgeSnapshot;
   pendingCommands?: Array<{ id: string; command: string; args?: unknown; issuedAt?: Date }>;
@@ -241,6 +243,8 @@ const NodeSchema = new Schema(
       lastCheckedAt: { type: String },
       lastError: { type: String },
     },
+    databaseHosting: { type: Schema.Types.Mixed },
+    hostingReport: { type: Schema.Types.Mixed },
     servermonBridge: { type: Schema.Types.Mixed },
     pendingCommands: [
       {

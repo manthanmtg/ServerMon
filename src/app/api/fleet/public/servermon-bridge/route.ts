@@ -1,3 +1,6 @@
+import { access, constants } from 'node:fs/promises';
+import { docker } from '@/lib/databases/runtime';
+import { getDatabasesRoot } from '@/lib/databases/templates';
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { listManagedDatabases } from '@/lib/databases/service';
@@ -44,6 +47,41 @@ function currentPort(request: NextRequest): number {
   return 8912;
 }
 
+// Test access as the application service, independent of the privileged agent.
+async function checkHosting() {
+  const {
+    SERVERMON_DB_MANAGED_CONNECTION: file,
+    SERVERMON_DATABASE_KEY: key,
+    SERVERMON_DATABASE_BACKUP_KEY: backup,
+    SERVERMON_DATABASE_BACKUP_ROOT: root,
+  } = process.env;
+  if (!file) return;
+  if (
+    !key ||
+    !backup ||
+    !root ||
+    key.toLowerCase() === backup.toLowerCase() ||
+    ![key, backup].every((value) => /^[0-9a-f]{64}$/i.test(value))
+  )
+    return 'conflict' as const;
+  try {
+    await access(file, constants.R_OK);
+  } catch {
+    return;
+  }
+  try {
+    for (const path of [root, getDatabasesRoot()])
+      await access(path, constants.W_OK | constants.R_OK | constants.X_OK);
+  } catch {
+    return 'storage' as const;
+  }
+  try {
+    await docker(['info', '--format', '{{.ServerVersion}}'], 2500);
+  } catch {
+    return 'docker' as const;
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     if (!isLoopbackRequest(request) || !(await bridgeTokenAllowed(request))) {
@@ -59,6 +97,9 @@ export async function GET(request: NextRequest) {
       databases,
     });
 
+    if (process.env.SERVERMON_DB_NODE_ID && !process.env.SERVERMON_DB_MANAGED_CONNECTION)
+      snapshot.modules.databases.manualTunnel = true;
+    snapshot.modules.databases.hostingError = await checkHosting();
     return NextResponse.json(snapshot);
   } catch (error) {
     log.error('Failed to build ServerMon bridge capabilities', error);

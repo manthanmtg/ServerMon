@@ -1,3 +1,4 @@
+import { hostReport } from './hostingProtocol';
 import { z } from 'zod';
 import { TUNNEL_STATUSES, PROXY_STATUSES } from './enums';
 import { ServerMonStatusZodSchema } from './servermonStatus';
@@ -62,6 +63,7 @@ export const HeartbeatZodSchema = z.object({
       authToken: z.string(),
     })
     .optional(),
+  hostingReport: hostReport.optional(),
   servermon: ServerMonStatusZodSchema.optional(),
   servermonBridge: ServerMonBridgeSnapshotZodSchema.optional(),
   /**

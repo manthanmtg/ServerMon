@@ -206,6 +206,12 @@ export function parseRemote(op: RemoteOperation, raw: unknown) {
       case 'list':
         return z
           .object({
+            defaultDataRoot: z
+              .string()
+              .max(4096)
+              .regex(/^\/[a-zA-Z0-9_./ -]+$/)
+              .optional()
+              .catch(undefined),
             databases: z
               .array(database)
               .max(4096)

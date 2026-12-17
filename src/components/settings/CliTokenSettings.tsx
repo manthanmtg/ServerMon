@@ -39,11 +39,14 @@ const badges = {
   revoked: { variant: 'secondary', label: 'Revoked' },
 } as const;
 const actionLabels = {
+  'approve-databases': 'Approve database operations',
   rotate: 'Rotate token',
   revoke: 'Revoke token',
   remove: 'Remove token',
 };
 const actionMessages = {
+  'approve-databases':
+    'Allow sensitive database actions within this token’s permissions until 15 minutes after your last sign-in. Only approve tokens you control.',
   rotate:
     'This will issue a replacement. Any clients using the current token will need to sign in again.',
   revoke: 'Clients using this token will lose access immediately.',
@@ -510,6 +513,16 @@ export default function CliTokenSettings() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {row.status === 'active' && row.permissions.includes('execute') && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setPending({ action: 'approve-databases', row })}
+                        >
+                          Approve database operations
+                        </Button>
+                      )}
                       {row.status !== 'revoked' && (
                         <Button
                           type="button"

@@ -1,3 +1,4 @@
+import { DatabaseHostingAgent } from './databaseHostingAgent';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -204,7 +205,9 @@ export class AgentClient {
     updates: true,
   };
 
+  private hosting: DatabaseHostingAgent;
   constructor(opts: AgentClientOpts) {
+    this.hosting = new DatabaseHostingAgent(opts.nodeId, opts.hubUrl);
     this.opts = opts;
     if (opts.now) {
       this.bootAt = opts.now();
@@ -557,6 +560,7 @@ export class AgentClient {
         authToken: this.ptyToken,
       },
       servermon,
+      hostingReport: this.hosting.snapshot(servermonBridge?.modules.databases.hostingVersion === 1),
       servermonBridge,
     };
 
@@ -576,7 +580,12 @@ export class AgentClient {
       );
       if (res.ok) {
         this.status_.lastHeartbeatAt = nowDate;
-        const data = await safeJson<{ commands?: AgentCommand[] }>(res);
+        const data = await safeJson<{ commands?: AgentCommand[]; databaseHosting?: unknown }>(res);
+        if (data?.databaseHosting)
+          void this.hosting.apply(
+            data.databaseHosting,
+            servermonBridge?.modules.databases.hostingVersion === 1
+          );
         if (data && Array.isArray(data.commands) && data.commands.length > 0) {
           let syncing = false;
           for (const cmd of data.commands) {

@@ -12,7 +12,7 @@ const credentialsSchema = z.strictObject({
   token: z.string(),
 });
 
-export type Credentials = z.infer<typeof credentialsSchema>;
+export type Credentials = z.infer<typeof credentialsSchema> & { databaseNode?: string };
 
 export function validateContext(name: string) {
   if (!namePattern.test(name)) {

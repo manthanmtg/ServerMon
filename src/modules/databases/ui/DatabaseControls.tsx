@@ -309,6 +309,7 @@ export function DatabaseControls({
                   const f = new FormData(e.currentTarget);
                   void op('restore', {
                     backupId: f.get('backupId'),
+                    dataRoot: String(f.get('dataRoot') ?? '').trim() || undefined,
                     name: f.get('name'),
                     port: Number(f.get('port')),
                     password: f.get('password'),
@@ -344,6 +345,16 @@ export function DatabaseControls({
                     autoComplete="new-password"
                     required
                     minLength={12}
+                  />
+                </label>
+                <label className="sm:col-span-2">
+                  Data directory for restored copy
+                  <input
+                    className={field}
+                    name="dataRoot"
+                    placeholder="Host default"
+                    autoComplete="off"
+                    spellCheck={false}
                   />
                 </label>
                 <Button type="submit">Restore copy</Button>

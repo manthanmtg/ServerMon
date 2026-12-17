@@ -63,6 +63,9 @@ export const ServerMonBridgeSnapshotZodSchema = z.object({
   }),
   modules: z.object({
     databases: z.object({
+      hostingVersion: z.literal(1).optional(),
+      manualTunnel: z.boolean().optional(),
+      hostingError: z.enum(['storage', 'docker', 'conflict']).optional(),
       running: z.boolean(),
       total: z.number().int().min(0),
       runningCount: z.number().int().min(0),
@@ -260,6 +263,7 @@ export function buildServerMonBridgeSnapshot(
     },
     modules: {
       databases: {
+        hostingVersion: 1,
         running: runningDatabases.length > 0,
         total: input.databases.length,
         runningCount: runningDatabases.length,

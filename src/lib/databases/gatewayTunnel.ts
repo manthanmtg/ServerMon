@@ -147,7 +147,17 @@ export class TunnelHub {
     private disconnected: (nodeId: string) => void
   ) {}
 
+  disconnect(nodeId: string) {
+    this.peers.get(nodeId)?.socket.destroy();
+  }
+
   listen(host: string, port: number, credentials: Credentials) {
+    const server = this.listener(credentials);
+    server.listen({ port, host, exclusive: true, ipv6Only: true });
+    return server;
+  }
+
+  listener(credentials: Credentials, allowed?: (id: string, fingerprint: string) => boolean) {
     const server = tls.createServer(
       {
         ...credentials,
@@ -158,22 +168,25 @@ export class TunnelHub {
       },
       (socket) => {
         guard(socket);
-        void this.accept(socket).catch(() => socket.destroy());
+        void this.accept(socket, allowed).catch(() => socket.destroy());
       }
     );
     server.maxConnections = 1024;
     server.on('error', () => log.error('Cannot bind database tunnel listener'));
-    server.listen({ port, host, exclusive: true, ipv6Only: true });
     return server;
   }
 
-  private async accept(socket: tls.TLSSocket) {
+  private async accept(
+    socket: tls.TLSSocket,
+    allowed?: (id: string, fingerprint: string) => boolean
+  ) {
     const cert = socket.getPeerCertificate();
     const nodeId = objectId.parse(cert.subject.CN);
     const hello = z
       .object({ nodeId: objectId, stream: token.optional() })
       .parse(await readFrame(socket));
     if (!socket.authorized || hello.nodeId !== nodeId) throw new Error('Invalid identity');
+    if (allowed && !allowed(nodeId, cert.fingerprint256)) throw new Error('Revoked identity');
     if (hello.stream) {
       const peer = this.peers.get(nodeId);
       const pending = peer?.pending.get(hello.stream);
@@ -183,7 +196,12 @@ export class TunnelHub {
       pending.finish({ value: socket });
       return;
     }
-    if (!(await this.authorize(nodeId)) || this.peers.has(nodeId) || socket.destroyed) {
+    if (
+      !(await this.authorize(nodeId)) ||
+      this.peers.has(nodeId) ||
+      socket.destroyed ||
+      (allowed && !allowed(nodeId, cert.fingerprint256))
+    ) {
       throw new Error('Unauthorized or duplicate database peer');
     }
     const peer: Peer = { socket, fingerprint: cert.fingerprint256, pending: new Map() };
@@ -261,7 +279,8 @@ export function startNode(
   port: number,
   credentials: Credentials,
   handle: (operation: unknown) => Promise<unknown>,
-  resolve: ResolveTarget
+  resolve: ResolveTarget,
+  transport?: () => import('node:stream').Duplex
 ) {
   objectId.parse(nodeId);
   z.hostname()
@@ -269,9 +288,8 @@ export function startNode(
     .parse(host);
   const dial = () => {
     const socket = tls.connect({
-      host,
+      ...(transport ? { socket: transport() } : { host, port }),
       servername: host,
-      port,
       ...credentials,
       rejectUnauthorized: true,
       minVersion: 'TLSv1.3',

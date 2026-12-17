@@ -83,6 +83,21 @@ export function POST(
       'inputLimit' in descriptor ? descriptor.inputLimit : undefined
     );
     switch (descriptor.key) {
+      case 'database': {
+        if (!('principal' in credential) || !credential.principal)
+          throw new CliError(
+            'INSUFFICIENT_SCOPE',
+            'Sign in with a managed CLI token. Rotate legacy tokens in Settings first.'
+          );
+        const { handleDatabaseCli } = await import('@/lib/cli/databases');
+        return handleDatabaseCli(
+          credential.principal,
+          credential.tokenName,
+          resource,
+          action,
+          parseCliInput(descriptor.schema, body)
+        );
+      }
       case 'crons.list':
         parseCliInput(descriptor.schema, body);
         return { data: await cronsService.getSnapshot() };

@@ -138,6 +138,7 @@ export function OverviewPanel({ data, wide }: { data: DashboardOverview; wide: b
 }
 
 const headings = {
+  databases: ['DATABASE', 'STATUS', 'ENGINE'],
   fleet: ['NODE', 'STATUS', 'LAST SEEN'],
   scripts: ['SCRIPT', 'LANGUAGE', 'FOLDER'],
   runs: ['RUN', 'STATUS', 'CREATED'],

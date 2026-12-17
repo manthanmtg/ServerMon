@@ -20,6 +20,7 @@ import { startLocalAutoUpdateScheduler } from './lib/updates/auto-update-schedul
 import { startNetworkSpeedtestScheduler } from './lib/network/speedtest-scheduler';
 import { startDatabaseExplorerCleanupScheduler } from './lib/databases/explorer-scheduler';
 import type { HubWsAdapter } from './lib/fleet/hubTtyBridge';
+import { tunnelPath } from './lib/fleet/hostingProtocol';
 import type { AgentStatus } from './lib/fleet/agentClient';
 
 const log = createLogger('server');
@@ -203,6 +204,19 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
     const io = new Server(server, {
       path: '/api/socket',
     });
+
+    if (!skipStartupJobs) {
+      const { managedHosting } = await import('./lib/databases/gateway');
+      server.on('upgrade', (req, socket, head) => {
+        if (req.url !== tunnelPath) return;
+        const hosting = managedHosting();
+        if (!hosting) {
+          socket.destroy();
+          return;
+        }
+        hosting.upgrade(req, socket, head);
+      });
+    }
 
     // socket.io authentication middleware
     io.use(async (socket, next) => {

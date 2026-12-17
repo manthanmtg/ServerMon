@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { dataRootSchema, dataRootMessage } from '../storage';
 import type { DatabaseTemplateId } from '../types';
 
 interface DatabaseTemplateOption {
@@ -28,6 +29,7 @@ export interface DatabaseFormState {
   cpus: string;
   backupHours: string;
   publicHost: string;
+  dataRoot: string;
 }
 
 const templates: DatabaseTemplateOption[] = [
@@ -79,6 +81,7 @@ export const initialDatabaseForm: DatabaseFormState = {
   cpus: '1',
   backupHours: '0',
   publicHost: '',
+  dataRoot: '',
 };
 
 export function databaseFormToPayload(form: DatabaseFormState) {
@@ -93,6 +96,7 @@ export function databaseFormToPayload(form: DatabaseFormState) {
     memoryMb: Number(form.memoryMb),
     cpus: Number(form.cpus),
     backupHours: Number(form.backupHours),
+    dataRoot: form.dataRoot.trim() || undefined,
     publicRoute: false,
     publicHost: form.publicHost.trim() ? form.publicHost.trim() : undefined,
     sslMode: 'require',
@@ -132,6 +136,8 @@ function randomPassword() {
 }
 
 interface NewDatabaseFormModalProps {
+  hostLabel: string;
+  defaultDataRoot?: string;
   error?: string | null;
   form: DatabaseFormState;
   submitting: boolean;
@@ -144,6 +150,8 @@ interface NewDatabaseFormModalProps {
 }
 
 export function NewDatabaseFormModal({
+  hostLabel,
+  defaultDataRoot,
   error,
   form,
   submitting,
@@ -154,6 +162,9 @@ export function NewDatabaseFormModal({
   onUpdateTemplate,
   onTogglePassword,
 }: NewDatabaseFormModalProps) {
+  const custom = form.dataRoot.trim();
+  const invalid = !!custom && !dataRootSchema.safeParse(custom).success;
+  const parent = (custom || defaultDataRoot || '').replace(/\/+$/, '');
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
       <form
@@ -309,6 +320,37 @@ export function NewDatabaseFormModal({
               />
             </Field>
           </div>
+          <div className="min-w-0 lg:col-span-2">
+            <Field
+              id="database-data-root"
+              label="Data directory"
+              hint="Leave blank for the host default, or enter an existing directory that ServerMon can write to. Backups use separate storage."
+            >
+              <input
+                id="database-data-root"
+                className={fieldClassName() + ' font-mono'}
+                value={form.dataRoot}
+                placeholder={defaultDataRoot || 'Host default'}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={invalid}
+                aria-describedby="database-path-preview"
+                onChange={(e) => onUpdateForm('dataRoot', e.target.value)}
+              />
+            </Field>
+            <p id="database-path-preview" className="mt-2 break-all text-xs">
+              {invalid ? (
+                <span role="alert" className="text-destructive">
+                  {dataRootMessage}
+                </span>
+              ) : (
+                <>
+                  <span className="font-medium">{hostLabel}</span> ·{' '}
+                  <code>{parent ? parent + '/<instance-id>/data' : 'Host default'}</code>
+                </>
+              )}
+            </p>
+          </div>
           <div className="lg:col-span-2 grid gap-3 sm:grid-cols-3">
             {(['memoryMb', 'cpus', 'backupHours'] as const).map((field, index) => (
               <Field
@@ -344,7 +386,7 @@ export function NewDatabaseFormModal({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" loading={submitting}>
+          <Button type="submit" disabled={invalid} loading={submitting}>
             Create Database
           </Button>
         </div>

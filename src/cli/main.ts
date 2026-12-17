@@ -44,6 +44,7 @@ import {
   renderScriptRunnerStatusHuman,
   renderSystemRebootHuman,
 } from './terminal';
+import { invokeDatabase } from './databases';
 import { runUpdateSelf } from './update';
 import {
   describeRunnerResources,
@@ -82,6 +83,10 @@ async function readToken(machine: boolean, useStdin: boolean) {
   if (machine || !process.stdin.isTTY || !process.stderr.isTTY) {
     throw new CliError('INVALID_TOKEN', 'Use --token-stdin when signing in without a terminal.');
   }
+  return validateToken((await readHidden('ServerMon CLI token: ')).trim());
+}
+
+async function readHidden(label: string) {
   const hidden = new Writable({
     write(_chunk, _encoding, next) {
       next();
@@ -90,9 +95,9 @@ async function readToken(machine: boolean, useStdin: boolean) {
   const prompt = createInterface({ input: process.stdin, output: hidden, terminal: true });
   const interrupted = new AbortController();
   prompt.once('SIGINT', () => interrupted.abort());
-  process.stderr.write('ServerMon CLI token: ');
+  process.stderr.write(label);
   try {
-    return validateToken((await prompt.question('', { signal: interrupted.signal })).trim());
+    return await prompt.question('', { signal: interrupted.signal });
   } finally {
     prompt.close();
     process.stderr.write('\n');
@@ -227,7 +232,8 @@ async function execute(args: CliArgs, machine: boolean) {
       return discover(args, machine);
     case 'create': {
       const extraTokens = [third, fourth].filter((value): value is string => Boolean(value));
-      findCliAction(resource, 'create', command, extraTokens);
+      if (findCliAction(resource, 'create', command, extraTokens).key === 'database')
+        return invokeDatabase(args, resource, 'create', undefined, machine, readHidden);
       checkOptions(args, ['input']);
       if (args.values.input === undefined) {
         throw new CliError(
@@ -258,7 +264,8 @@ async function execute(args: CliArgs, machine: boolean) {
       if (resource === 'ai-runner' || resource.startsWith('ai-runner.')) {
         return invokeAiRunner(args, resource, action, identifier);
       }
-      findCliAction(resource, action, command, extraTokens);
+      if (findCliAction(resource, action, command, extraTokens).key === 'database')
+        return invokeDatabase(args, resource, action, identifier, machine, readHidden);
       if (resource === 'system' && action === 'reboot') {
         checkOptions(args, ['yes']);
         if (identifier !== undefined) {
@@ -388,7 +395,7 @@ async function main(argv: string[]) {
           arg === '--format=table' || (arg === '--format' && argv[index + 1] === 'table')
       ));
   try {
-    if (argv.includes('--version') || argv.includes('-V')) {
+    if ((argv.includes('--version') && !argv.includes('create')) || argv.includes('-V')) {
       const payload = localResult({ version: CLI_CLIENT_VERSION });
       process.stdout.write(machine ? JSON.stringify(payload) + '\n' : CLI_CLIENT_VERSION + '\n');
       return 0;
@@ -413,7 +420,7 @@ async function main(argv: string[]) {
       const catalog = await readCapabilities(credentials);
       const { openTui } = await import('./tui/index.js');
       await openTui(
-        credentials,
+        { ...credentials, databaseNode: args.values.node },
         catalog.data,
         credentials.source === 'environment'
           ? 'Environment'
@@ -503,7 +510,25 @@ async function main(argv: string[]) {
               description,
               actions: actions.map((action) => action.name).join(', '),
             }))
-          : result.data;
+          : args.positionals[0] === 'list' && args.positionals[1] === 'databases'
+            ? z
+                .array(record)
+                .parse(result.data)
+                .map(({ name, templateId, version, status, port, endpoint }) => ({
+                  name,
+                  engine: String(templateId) + ' ' + version,
+                  status,
+                  port,
+                  endpoint: endpoint ?? 'private',
+                }))
+            : args.positionals[0] === 'get' && args.positionals[1] === 'databases'
+              ? {
+                  ...record.parse(result.data),
+                  ca: record.parse(result.data).ca
+                    ? (args.values.caFile ?? 'Use --ca-file PATH to save the certificate.')
+                    : 'Unavailable',
+                }
+              : result.data;
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
           ? result.meta.nextCursor

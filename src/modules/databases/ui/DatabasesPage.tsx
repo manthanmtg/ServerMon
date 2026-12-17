@@ -18,8 +18,9 @@ import type { DatabaseTemplateId, ManagedDatabaseDTO } from '../types';
 
 type Target = { id: string; name: string };
 type Listener = { id: string; nodeId: string; host: string; port: number; status: string };
-export default function DatabasesPage() {
-  const [target, setTarget] = useState('hub');
+export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget?: string } = {}) {
+  const [target, setTarget] = useState(initialTarget);
+  const [defaultDataRoot, setDefaultDataRoot] = useState<string>();
   const [targets, setTargets] = useState<Target[]>([]);
   const [listeners, setListeners] = useState<Listener[]>([]);
   const [canTransfer, setCanTransfer] = useState(false);
@@ -47,6 +48,7 @@ export default function DatabasesPage() {
       if (seq !== requestId.current) return;
       setDatabases(data.databases || []);
       setTargets(data.targets ?? []);
+      setDefaultDataRoot(data.defaultDataRoot);
       setListeners(data.endpoints ?? []);
       setCanTransfer(!!data.canTransfer);
       setGateway(!!data.gateway);
@@ -189,6 +191,7 @@ export default function DatabasesPage() {
             value={target}
             onChange={(e) => {
               setTarget(e.target.value);
+              setDefaultDataRoot(undefined);
               setLoading(true);
               setDatabases([]);
               setError(null);
@@ -285,6 +288,12 @@ export default function DatabasesPage() {
 
       {formOpen && (
         <NewDatabaseFormModal
+          hostLabel={
+            target === 'hub'
+              ? 'This machine'
+              : (targets.find((t) => t.id === target)?.name ?? target)
+          }
+          defaultDataRoot={defaultDataRoot}
           error={error}
           form={form}
           submitting={submitting}

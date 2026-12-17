@@ -18,7 +18,7 @@ export function noStoreJson(body: unknown, status = 200) {
  */
 export async function authorizedAdminBrowser(
   request: Request,
-  operation: () => Promise<Response>,
+  operation: (principal: import('../databases/auth').DatabasePrincipal) => Promise<Response>,
   errorMessage = 'Could not complete CLI management request.'
 ) {
   try {
@@ -38,7 +38,10 @@ export async function authorizedAdminBrowser(
       'primary'
     );
     if (!active) return noStoreJson({ error: 'An active administrator is required.' }, 403);
-    return await operation();
+    return await operation({
+      id: admin.data.id,
+      auth_time: typeof session.auth_time === 'number' ? session.auth_time : undefined,
+    });
   } catch (error) {
     if (error instanceof CliError) return noStoreJson({ error: error.message }, error.status);
     if (error instanceof z.ZodError) {

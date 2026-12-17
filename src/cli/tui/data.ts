@@ -6,6 +6,7 @@ import { CliError, cliRequest } from './cli-modules';
 export const viewLabels = {
   overview: 'Overview',
   fleet: 'Fleet',
+  databases: 'Databases',
   scripts: 'Script Runner',
   aiRunner: 'AI Runner',
 };
@@ -15,6 +16,7 @@ export type ScriptRunnerSection = 'scripts' | 'runs';
 
 const resources = {
   fleet: 'fleet.nodes',
+  databases: 'databases',
   aiRunner: 'ai-runner.runs',
 } as const;
 const sectionResources = {
@@ -39,6 +41,7 @@ export function getViews(catalog: CliCatalog): DashboardView[] {
     views.push('scripts');
   }
   if (hasAction(catalog, resources.aiRunner, 'list')) views.push('aiRunner');
+  if (hasAction(catalog, resources.databases, 'list')) views.push('databases');
   return views;
 }
 
@@ -70,6 +73,19 @@ const worker = z.object({
   supported: z.boolean(),
   online: z.boolean(),
   runtimes: z.array(z.string()),
+});
+const database = z.object({
+  id: z.string(),
+  name: z.string(),
+  templateId: z.string(),
+  version: z.string(),
+  status: z.string(),
+  port: z.number(),
+  sslMode: z.string(),
+  dataPath: z.string().optional(),
+  lastBackupAt: z.string().nullish(),
+  operation: z.object({ action: z.string(), state: z.string() }).nullish(),
+  endpoint: z.object({ host: z.string(), port: z.number() }).nullish(),
 });
 const node = z.object({
   slug: z.string(),
@@ -202,12 +218,23 @@ export async function readPage(
     'list',
     {
       limit: page.count,
+      ...(view === 'databases' && { node: credentials.databaseNode }),
       ...(page.cursor && { cursor: page.cursor }),
     },
     signal
   );
   const nextCursor = response.meta.nextCursor ?? null;
   switch (view === 'scripts' ? section : view) {
+    case 'databases':
+      return {
+        nextCursor,
+        rows: parseReply(z.array(database), response.data).map((db) => ({
+          id: db.id,
+          title: db.name,
+          state: db.status,
+          detail: db.templateId + ' ' + db.version,
+        })),
+      };
     case 'fleet':
       return {
         nextCursor,
@@ -263,10 +290,32 @@ export async function readRecord(
     credentials,
     resource,
     'get',
-    view === 'fleet' ? { slug: id } : { id },
+    view === 'fleet'
+      ? { slug: id }
+      : view === 'databases'
+        ? { id, node: credentials.databaseNode }
+        : { id },
     signal
   );
   switch (view === 'scripts' ? section : view) {
+    case 'databases': {
+      const db = parseReply(database, response.data);
+      return {
+        title: db.name,
+        fields: [
+          ['Target', credentials.databaseNode ?? 'hub'],
+          ['ID', db.id],
+          ['Status', db.status],
+          ['Engine', db.templateId + ' ' + db.version],
+          ['Local port', String(db.port)],
+          ['TLS', db.sslMode],
+          ['Data directory', db.dataPath ?? '—'],
+          ['Endpoint', db.endpoint ? db.endpoint.host + ':' + db.endpoint.port : 'Private'],
+          ['Last backup', formatTime(db.lastBackupAt)],
+          ['Operation', db.operation ? db.operation.action + ' ' + db.operation.state : '—'],
+        ],
+      };
+    }
     case 'fleet': {
       const entry = parseReply(node, response.data);
       const metrics = entry.metrics;

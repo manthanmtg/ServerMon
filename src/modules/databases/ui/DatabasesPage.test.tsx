@@ -23,6 +23,13 @@ describe('DatabasesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New Database' }));
     const dialog = screen.getByRole('dialog', { name: 'New Database' });
 
+    const storage = within(dialog).getByLabelText('Data directory');
+    expect(storage).toHaveValue('');
+    fireEvent.change(storage, { target: { value: '/data/../etc' } });
+    expect(within(dialog).getByRole('button', { name: 'Create Database' })).toBeDisabled();
+    fireEvent.change(storage, { target: { value: '/data/' } });
+    expect(within(dialog).getByText('/data/<instance-id>/data')).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Create Database' })).toBeEnabled();
     expect(within(dialog).getByLabelText('Template')).toHaveValue('postgres');
     expect(within(dialog).getByLabelText('Major version')).toBeTruthy();
     expect(within(dialog).getByLabelText('Database name')).toBeTruthy();
@@ -54,6 +61,9 @@ describe('DatabasesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New Database' }));
     const dialog = screen.getByRole('dialog', { name: 'New Database' });
 
+    fireEvent.change(within(dialog).getByLabelText('Data directory'), {
+      target: { value: '/data' },
+    });
     fireEvent.change(within(dialog).getByLabelText('Template'), { target: { value: 'mongo' } });
     fireEvent.change(within(dialog).getByLabelText('Database name'), {
       target: { value: 'Public Mongo' },
@@ -84,9 +94,31 @@ describe('DatabasesPage', () => {
       publicRoute: false,
       sslMode: 'require',
       publicHost: 'db.example.org',
+      dataRoot: '/data',
     });
   });
 
+  it('shows the selected Fleet host default without submitting an override', async () => {
+    const id = 'a'.repeat(24);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        databases: [],
+        targets: [{ id, name: 'Fleet 01' }],
+        defaultDataRoot: '/mnt/ssd',
+      }),
+    } as Response);
+    render(<DatabasesPage initialTarget={id} />);
+    await screen.findByRole('option', { name: 'Fleet 01' });
+    fireEvent.click(screen.getByRole('button', { name: 'New Database' }));
+    expect(screen.getByLabelText('Data directory')).toHaveAttribute('placeholder', '/mnt/ssd');
+    expect(screen.getByText('/mnt/ssd/<instance-id>/data')).toBeVisible();
+    fireEvent.submit(screen.getByRole('dialog'));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
+    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[1];
+    expect(url).toContain('nodeId=' + id);
+    expect(JSON.parse(init.body)).not.toHaveProperty('dataRoot');
+  });
   it('renders database details with masked connection string and deploy controls', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

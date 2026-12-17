@@ -1,7 +1,18 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
-import { realpath, mkdir, statfs, readdir, lstat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { dataRootSchema } from '@/modules/databases/storage';
+import {
+  access,
+  readFile,
+  writeFile,
+  realpath,
+  mkdir,
+  statfs,
+  readdir,
+  lstat,
+} from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import type { IManagedDatabase } from '@/models/ManagedDatabase';
@@ -78,8 +89,91 @@ export function engineInput(db: IManagedDatabase, fresh = false): EngineInput {
     fresh,
   };
 }
+export class StorageFault extends DatabaseFault {
+  constructor() {
+    super(
+      'Choose an existing, writable data directory on the database host. Use a real path outside backup storage and other instances.',
+      400
+    );
+  }
+}
+
+// Never create a custom mount point. A missing disk must not redirect writes to the OS disk.
+export async function inspectDataRoot(root: string) {
+  try {
+    if (dataRootSchema.parse(root) !== root || (await realpath(root)) !== root)
+      throw new StorageFault();
+    const backup = process.env.SERVERMON_DATABASE_BACKUP_ROOT;
+    if (backup) {
+      const destination = await realpath(backup).catch(() => path.resolve(backup));
+      if (
+        destination === root ||
+        root.startsWith(destination + '/') ||
+        destination.startsWith(root + '/')
+      )
+        throw new StorageFault();
+    }
+    const stat = await lstat(root, { bigint: true });
+    if (!stat.isDirectory()) throw new StorageFault();
+    // An untrusted writer must not be able to replace an ancestor between checks.
+    for (let dir = root; dir !== '/'; dir = path.dirname(dir)) {
+      const info = await lstat(dir);
+      if (!info.isDirectory() || (info.mode & 0o002 && !(info.mode & 0o1000)))
+        throw new StorageFault();
+      if (
+        process.platform === 'linux' &&
+        ((info.uid !== 0 && info.uid !== process.getuid?.()) ||
+          (info.mode & 0o020 && !(info.mode & 0o1000)))
+      )
+        throw new StorageFault();
+    }
+    await access(root, constants.R_OK | constants.W_OK | constants.X_OK);
+    return requestHash(['data-root', root, String(stat.dev), String(stat.ino)]);
+  } catch {
+    throw new StorageFault();
+  }
+}
+
+async function checkCustomDirectory(
+  db: IManagedDatabase,
+  root: string,
+  folder: string,
+  create: boolean
+) {
+  const pin = await inspectDataRoot(root);
+  const marker = path.join(folder, '.servermon-instance');
+  const signature = requestHash(['data-directory', root, instanceId(db)]);
+  const exists = await lstat(folder).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (!exists) {
+    requireState(
+      create && pin === db.dataRootPin,
+      'Database storage is missing or the selected disk changed'
+    );
+    await mkdir(folder, { mode: 0o700 });
+    await writeFile(marker, signature, { flag: 'wx', mode: 0o600 });
+  } else {
+    requireState(
+      exists.isDirectory() &&
+        (await realpath(folder)) === folder &&
+        (exists.mode & 0o077) === 0 &&
+        exists.uid === process.getuid?.(),
+      'Unsafe database instance directory'
+    );
+    const file = await lstat(marker).catch(() => null);
+    requireState(
+      file?.isFile() &&
+        file.size === signature.length &&
+        (await readFile(marker, 'utf8')) === signature,
+      'Cannot verify database storage ownership'
+    );
+  }
+}
+
 export async function checkPath(db: IManagedDatabase, create = false) {
-  const root = path.resolve(getDatabasesRoot());
+  const root = db.dataRoot ?? path.resolve(getDatabasesRoot());
   const folder = path.dirname(db.dataPath);
   requireState(
     db.dataPath === getDatabaseDataPath(instanceId(db), root) &&
@@ -87,7 +181,8 @@ export async function checkPath(db: IManagedDatabase, create = false) {
       root !== '/',
     'Unexpected database directory'
   );
-  for (const dir of [root, folder, db.dataPath]) {
+  if (db.dataRoot) await checkCustomDirectory(db, root, folder, create);
+  for (const dir of db.dataRoot ? [db.dataPath] : [root, folder, db.dataPath]) {
     if (create)
       await mkdir(dir, { recursive: dir === root, mode: 0o700 }).catch(
         (e: NodeJS.ErrnoException) => {

@@ -19,7 +19,11 @@ vi.mock('@/lib/cli/token-store', async (importOriginal) => ({
   changeManagedCliToken: mocks.change,
 }));
 
-const admin = { user: { id: '123456789012345678901234', role: 'admin' } };
+const principal = { id: '123456789012345678901234', auth_time: Math.floor(Date.now() / 1000) };
+const admin = {
+  auth_time: principal.auth_time,
+  user: { id: '123456789012345678901234', role: 'admin' },
+};
 const request = (method: string, json?: object, headers: Record<string, string> = {}) =>
   new Request('https://servermon.example/api/settings/cli-tokens', {
     method,
@@ -60,7 +64,7 @@ describe('CLI token settings', () => {
     expect(await create.json()).toEqual({ metadata, token: 'one-time' });
     const list = await GET(request('GET'));
     expect(await list.json()).toMatchObject({ tokens: [metadata] });
-    expect(mocks.issue).toHaveBeenCalledWith({ name: 'Deploy', lifetimeDays: 30 });
+    expect(mocks.issue).toHaveBeenCalledWith({ name: 'Deploy', lifetimeDays: 30 }, principal);
   });
 
   it('validates changes and returns a conflict for stale entries', async () => {
@@ -69,7 +73,7 @@ describe('CLI token settings', () => {
     expect((await PATCH(request('PATCH', { action: 'rotate', id }))).status).toBe(400);
     mocks.change.mockResolvedValueOnce(null);
     expect((await PATCH(request('PATCH', { action: 'revoke', id, revision }))).status).toBe(409);
-    expect(mocks.change).toHaveBeenCalledWith({ action: 'revoke', id, revision });
+    expect(mocks.change).toHaveBeenCalledWith({ action: 'revoke', id, revision }, principal);
   });
 
   it('accepts independent grants and rejects invalid permission sets', async () => {
@@ -77,7 +81,7 @@ describe('CLI token settings', () => {
     const permissions = ['read', 'write', 'execute'];
     mocks.issue.mockResolvedValue({});
     expect((await POST(request('POST', { ...draft, permissions }))).status).toBe(201);
-    expect(mocks.issue).toHaveBeenCalledWith({ ...draft, permissions });
+    expect(mocks.issue).toHaveBeenCalledWith({ ...draft, permissions }, principal);
     expect((await POST(request('POST', { ...draft, permissions: ['execute'] }))).status).toBe(201);
     expect((await POST(request('POST', { ...draft, permissions: [] }))).status).toBe(400);
     expect(

@@ -1,3 +1,4 @@
+import { dataRootSchema } from '@/modules/databases/storage';
 import { randomUUID } from 'node:crypto';
 import { rm, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +18,7 @@ import {
 } from './engine';
 import {
   checkPath,
+  inspectDataRoot,
   requestHash,
   checkExclusiveMount,
   DatabaseFault,
@@ -59,6 +61,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     port: z.number().int().min(1).max(65535),
     password: passwordSchema,
     publicHost: hostname.optional(),
+    dataRoot: dataRootSchema.optional(),
   }),
   z.object({ action: z.literal('purge'), confirm: z.string().min(1) }),
 ]);
@@ -68,12 +71,14 @@ const now = () => new Date().toISOString();
 const lease = () => new Date(Date.now() + 180000);
 export async function enqueue(
   db: IManagedDatabase,
-  command: Action,
+  input: Action,
   actor: string,
   id: string = randomUUID(),
   revision = db.revision
 ) {
   const key = instanceId(db);
+  // Normalize optional fields and property order for retries from different clients.
+  const command = actionSchema.parse(input);
   const fingerprint = requestHash([actor, command]);
   if (db.operation?.id === id) {
     requireState(fingerprint === db.operation.fingerprint, 'Idempotency key already used');
@@ -98,6 +103,11 @@ export async function enqueue(
     state: 'queued',
     updatedAt: now(),
     stage: 'Waiting for worker',
+    // Capture the requested disk before a restore waits in the queue.
+    restoreRootPin:
+      command.action === 'restore' && command.dataRoot
+        ? await inspectDataRoot(command.dataRoot)
+        : undefined,
     payload: seal(key + id, command),
     fingerprint,
   };
@@ -255,8 +265,9 @@ async function deploy(db: IManagedDatabase, step: Step, renew?: { host?: string 
       String(db.cpus ?? 1),
       '-p',
       '127.0.0.1:' + db.port + ':' + db.internalPort,
-      '-v',
-      db.dataPath + ':' + mount,
+      ...(db.dataRoot
+        ? ['--mount', 'type=bind,source=' + db.dataPath + ',target=' + mount]
+        : ['-v', db.dataPath + ':' + mount]),
       ...args.beforeImage,
       db.digest,
       ...args.afterImage,
@@ -312,7 +323,8 @@ async function restore(
     },
     db.owner,
     db.operation?.actor,
-    true
+    true,
+    db.operation?.restoreRootPin
   );
   const target = await ManagedDatabase.findById(dto.id).orFail();
   try {
@@ -370,6 +382,7 @@ async function perform(db: IManagedDatabase, cmd: Action, step: Step) {
       requireState(!(await inspect(db)), 'Container still exists');
       await checkExclusiveMount(path.dirname(db.dataPath));
       await network(db, true);
+      if (db.dataRoot) await checkPath(db);
       await rm(path.dirname(db.dataPath), { recursive: true });
     }
     await db.deleteOne();

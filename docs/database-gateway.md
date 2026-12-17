@@ -1,10 +1,20 @@
 # Database gateway operations
 
-Run one full ServerMon process on the hub. A remote database needs a full installation and a paired Fleet agent on the node. Upgrade the hub, agent and application before enabling publication. Leave the gateway bind address unset for private management only.
+Run one full ServerMon process on the hub. A remote database needs a full installation and a paired Fleet agent on the node. Upgrade the hub, agent and application before enabling publication. Leave the gateway interface unconfigured for private management only.
 
 The hub accepts native TCP clients on one explicitly configured interface. Each database gets its own port. The database presents its own TLS certificate and enforces encrypted sessions. For a remote database the node opens both the control connection and each data stream to the hub over TLS 1.3 with mutual authentication. This uses separate sockets from FRP, terminal connections, HTTP routing and browser sessions. No database port needs to be exposed on a node.
 
-## Configure the transport
+## Automatic transport
+
+Use [Enable database hosting from Fleet](databases.md#enable-database-hosting-from-fleet) for a standard installation. The manual certificate and dedicated port settings in the next section are unnecessary in this mode.
+
+The agent generates the machine's private key locally and reports only its public key. The hub pins that key to the enrollment and checks the current pairing. It issues a 30-day client certificate, renewing during the final seven days. The hub creates a temporary signing authority for the running service. On restart or issuer rollover the next authenticated Fleet heartbeat delivers refreshed trust material. The node reloads it automatically. Reconnection can interrupt active remote sessions. Native database trust and application credentials stay independent.
+
+The full node app connects outbound to `/api/fleet/public/database-tunnel` on the hub's HTTPS origin. Forward WebSocket upgrades, Authorization and the X-ServerMon-Database-Node header. Do not log authorization values. A per-node ticket gates the upgrade. The tunnel then verifies both certificates before processing control messages or forwarding traffic. The hub rejects browser origins. Only configure a separate public TCP listener for applications that need one.
+
+The UI stores the selected hub interface in `.hosting-bind` under the hub database root. The service account needs write access there. A manually supplied `SERVERMON_DB_GATEWAY_BIND` takes precedence. Revoke all listeners before changing an established address.
+
+## Configure the transport manually
 
 Use a dedicated private CA. Keep the signing key offline. Issue the hub a server-authentication certificate with a DNS SAN matching the tunnel hostname. Issue each node a unique client-authentication certificate whose common name is the exact 24-character lowercase Fleet node ID. Restrict the private key files to the ServerMon service account. Use PEM files and include intermediate certificates in the leaf chain. Keep this CA separate from the CA used by native database clients. Synchronize system clocks.
 

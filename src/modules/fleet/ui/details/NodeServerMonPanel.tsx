@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
 import { useToast } from '@/components/ui/toast';
 import { ExposeServiceWizard } from './exposeService/ExposeServiceWizard';
+import { DatabaseHostingPanel } from './DatabaseHostingPanel';
 import { INITIAL_FORM } from './exposeService/schema';
 
 interface ServerMonStatus {
@@ -479,6 +480,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
           )}
         </Card>
 
+        <DatabaseHostingPanel key={nodeId} nodeId={nodeId} />
         {installLogStartedAt && (
           <InstallLogsPanel
             logs={installLogs}

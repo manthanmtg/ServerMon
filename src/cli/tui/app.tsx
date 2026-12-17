@@ -141,7 +141,7 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
       const direction = pressed.shift || pressed.leftArrow ? -1 : 1;
       return selectView((tab + direction + views.length) % views.length);
     }
-    if (/^[1-4]$/.test(input) && Number(input) <= views.length)
+    if (/^[1-9]$/.test(input) && Number(input) <= views.length)
       return selectView(Number(input) - 1);
     if (input === 't') return toggleSection();
     if (view === 'overview' || detail) return;
@@ -177,7 +177,11 @@ export function Dashboard({ credentials, catalog, context, views }: DashboardPro
         </Text>
         <Text wrap="truncate-end">
           <Text bold>{escapeText(context)}</Text>
-          <Text dimColor> · {escapeText(credentials.server)}</Text>
+          <Text dimColor>
+            {' '}
+            · {escapeText(credentials.server)}
+            {view === 'databases' ? ' · ' + escapeText(credentials.databaseNode ?? 'hub') : ''}
+          </Text>
         </Text>
       </Box>
       <Box flexWrap="wrap" gap={1}>

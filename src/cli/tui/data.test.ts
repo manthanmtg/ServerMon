@@ -39,6 +39,34 @@ describe('TUI data', () => {
     ).toEqual<DashboardView[]>(['fleet', 'scripts']);
   });
 
+  it('keeps database pages and details on the selected target and omits secrets', async () => {
+    const target = { ...credentials, databaseNode: 'fleet-01' };
+    const db = {
+      id: 'db',
+      name: 'orders',
+      templateId: 'postgres',
+      version: '17',
+      status: 'running',
+      port: 5432,
+      sslMode: 'require',
+      password: 'secret-value',
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(reply([db]))
+      .mockResolvedValueOnce(reply(db));
+    vi.stubGlobal('fetch', fetch);
+    const signal = new AbortController().signal;
+    const rows = await readPage(target, 'databases', 'scripts', { count: 8 }, signal);
+    expect(rows.rows[0].detail).toBe('postgres 17');
+    const detail = await readRecord(target, 'databases', 'scripts', 'db', signal);
+    expect(detail.fields).toContainEqual(['Target', 'fleet-01']);
+    expect(JSON.stringify([rows, detail])).not.toContain(db.password);
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([
+      { node: 'fleet-01', limit: 8 },
+      { node: 'fleet-01', id: 'db' },
+    ]);
+  });
   it('opens the Script Runner module on the section the token can read', () => {
     const catalog = {
       resources: [
