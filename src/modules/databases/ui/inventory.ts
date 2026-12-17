@@ -3,6 +3,7 @@ import type { ManagedDatabaseDTO } from '../types';
 export type Target = { id: string; name: string; defaultDataRoot?: string };
 export type Deployment = ManagedDatabaseDTO & { nodeId: string };
 type Inventory = {
+  localMachine?: string;
   databases: ManagedDatabaseDTO[];
   defaultDataRoot?: string;
   targets?: Target[];

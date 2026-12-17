@@ -322,11 +322,13 @@ export function mapManagedDatabaseToDTO(
     lastDeployedAt: toIsoDate(db.lastDeployedAt),
   };
 }
-async function findAvailableLocalPort(): Promise<number> {
+// Bind exactly where Docker publishes the database. Port zero asks the OS
+// for a candidate. Close the probe before returning or attempting deployment.
+async function findAvailableLocalPort(port = 0): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen({ port, host: '127.0.0.1', exclusive: true }, () => {
       const address = server.address() as AddressInfo | null;
       server.close((error) => {
         if (error) {
@@ -334,13 +336,31 @@ async function findAvailableLocalPort(): Promise<number> {
           return;
         }
         if (!address?.port) {
-          reject(new Error('Unable to allocate local explorer port'));
+          reject(new Error('Unable to allocate local port'));
           return;
         }
         resolve(address.port);
       });
     });
   });
+}
+
+export async function databasePort(requested?: number) {
+  // Drafts and stopped deployments still own their ports, across both owners.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let port: number;
+    try {
+      port = await findAvailableLocalPort(requested);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (requested && (code === 'EADDRINUSE' || code === 'EACCES'))
+        return { port: requested, available: false };
+      throw error;
+    }
+    const reserved = await ManagedDatabase.exists({ port });
+    if (!reserved || requested) return { port, available: !reserved };
+  }
+  throw new Error('Unable to find a free database port');
 }
 
 type ExplorerReadyFetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -411,7 +431,10 @@ export async function createManagedDatabase(
   const id = _id.toString();
   const template = getDatabaseTemplate(parsed.templateId);
   const slug = sanitizeDatabaseSlug(parsed.name);
-  requireState(!(await ManagedDatabase.exists({ port: parsed.port })), 'Port already reserved');
+  requireState(
+    (await databasePort(parsed.port)).available,
+    'Host port is in use or reserved. Choose another port.'
+  );
   const dataRootPin = parsed.dataRoot ? await inspectDataRoot(parsed.dataRoot) : undefined;
   if (restoring && parsed.dataRoot)
     requireState(dataRootPin === restoreRootPin, 'Restore storage changed after submission');

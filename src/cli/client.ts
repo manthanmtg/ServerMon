@@ -21,9 +21,11 @@ export async function cliRequest(
 ) {
   let response: Response;
   const timeout = AbortSignal.timeout(
-    path.startsWith('/resources/databases') || path.startsWith('/resources/fleet.nodes/')
-      ? 60_000
-      : 10_000
+    path === '/resources/databases/publish'
+      ? 150000
+      : path.startsWith('/resources/databases') || path.startsWith('/resources/fleet.nodes/')
+        ? 60_000
+        : 10_000
   );
   try {
     response = await fetch(credentials.server + CLI_API_PATH + path, {

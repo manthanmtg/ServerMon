@@ -47,6 +47,12 @@ for (const width of [390, 1280]) {
     await page.route('**/api/modules/databases**', (route) => {
       const req = route.request();
       const url = new URL(req.url());
+      if (url.pathname.endsWith('/port')) {
+        expect(req.method()).toBe('POST');
+        const target = url.searchParams.get('nodeId');
+        const { port = 57654 } = req.postDataJSON();
+        return route.fulfill({ json: { port, available: target === 'hub' || port !== 5432 } });
+      }
       if (local) {
         expect(req.method()).toBe('GET');
         expect(url.searchParams.get('nodeId')).toBe('hub');
@@ -89,6 +95,7 @@ for (const width of [390, 1280]) {
         if (data.action === 'publish') {
           expect(data).toMatchObject({
             host: 'orders.example.com',
+            tlsMode: 'letsencrypt',
             ...(width === 1280 ? { port: 15432 } : {}),
             cidrs: ['192.0.2.1/32'],
             revision: 3,
@@ -122,6 +129,8 @@ for (const width of [390, 1280]) {
                           host: 'orders.example.com',
                           port: 15432,
                           status: 'listening',
+                          tlsMode: 'letsencrypt',
+                          tlsExpiresAt: '2027-02-01T00:00:00.000Z',
                           cidrs: ['192.0.2.1/32'],
                           connections: 0,
                           srv: discovery ? { mode: 'manual', state: 'pending' } : undefined,
@@ -138,15 +147,29 @@ for (const width of [390, 1280]) {
     await expect(page.getByLabel('Deployment host')).toHaveValue('all');
     await expect(page.getByText('Orders', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'New Database' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New Database' });
+    await expect(dialog.getByText(/Port 5432 is available/)).toBeVisible();
     await page.getByLabel('Create on').selectOption(nodeId);
     await expect(page.getByLabel('Data directory')).toHaveAttribute('placeholder', '/data');
+    await expect(dialog.getByText(/Port is in use/)).toBeVisible();
+    await expect(button('Create Database')).toBeDisabled();
+    await button('Get a port').click();
+    await expect(page.getByLabel('Host port')).toHaveValue('57654');
+    await expect(dialog.getByText(/Port 57654 is available on Private node/)).toBeVisible();
+    await expect(button('Create Database')).toBeEnabled();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.getByLabel('Host port').fill('57017');
+    await expect(dialog.getByText(/Port 57017 is available/)).toBeVisible();
     await page.getByRole('button', { name: 'Close new database dialog' }).click();
     if (width === 1280) await page.getByLabel('Deployment host').selectOption(nodeId);
     await page.getByRole('button', { name: 'Expand Orders' }).click();
     await page.getByRole('button', { name: 'Network & TLS' }).click();
     if (width === 1280) await page.getByLabel('Hub TCP port').fill('15432');
     await page.getByLabel('Allowed client CIDRs').fill('192.0.2.1/32');
+    await expect(page.getByLabel('Endpoint certificate')).toHaveValue('letsencrypt');
     await page.getByRole('button', { name: 'Publish through hub' }).click();
+    await expect(page.getByText(/Let’s Encrypt · expires/)).toBeVisible();
+    await expect(page.getByLabel('Direct connection')).toHaveValue(/sslrootcert=system/);
     await expect(page.getByText(/orders.example.com:15432/)).toBeVisible();
     for (const name of ['Deploy Orders', 'Restart', 'Stop']) {
       await expect(button(name)).toBeDisabled();
@@ -164,7 +187,7 @@ for (const width of [390, 1280]) {
     await expect(button('Network & TLS')).toHaveAttribute('aria-pressed', 'true');
     await expect(button('Network & TLS')).toBeInViewport();
     await expect(page.getByLabel('Direct connection')).toHaveValue(
-      'postgresql://orders@orders.example.com:15432/orders?sslmode=verify-full&sslrootcert=ca.crt'
+      'postgresql://orders@orders.example.com:15432/orders?sslmode=verify-full&sslrootcert=system&channel_binding=disable'
     );
     await expect(page.getByRole('link', { name: 'Download pg_service.conf' })).toHaveAttribute(
       'download',
@@ -227,6 +250,8 @@ for (const width of [390, 1280]) {
     await expect(button('public.order_lines')).toBeVisible();
     await page.getByRole('link', { name: 'Databases', exact: true }).last().click();
     await expect(page.getByLabel('Deployment host')).toHaveValue(nodeId);
+    // Wait for the Fleet inventory before switching to the node dashboard fixture.
+    await expect(page.getByText('Orders', { exact: true })).toBeVisible();
     local = true;
     await page.goto('/databases');
     await expect(page.getByText('Managed by Ultron')).toBeVisible();

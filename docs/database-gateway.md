@@ -2,13 +2,23 @@
 
 Run one full ServerMon process on the hub. A remote database needs a full installation and a paired Fleet agent on the node. Upgrade the hub, agent and application before enabling publication. Leave the gateway interface unconfigured for private management only.
 
-The hub accepts native TCP clients on one explicitly configured interface. Each database gets its own port. The database presents its own TLS certificate and enforces encrypted sessions. For a remote database the node opens both the control connection and each data stream to the hub over TLS 1.3 with mutual authentication. This uses separate sockets from FRP, terminal connections, HTTP routing and browser sessions. No database port needs to be exposed on a node.
+The hub accepts native TCP clients on one explicitly configured interface. Each database gets its own port. Each connection requires TLS. For a remote database the node opens both the control connection and each data stream to the hub over TLS 1.3 with mutual authentication. This uses separate sockets from FRP, terminal connections, HTTP routing and browser sessions. No database port needs to be exposed on a node.
+
+## Endpoint certificates
+
+New publications use **Let’s Encrypt** by default. Existing listeners retain their original trust settings. To migrate, upgrade the full ServerMon app on the database host and hub, disable the listener during a maintenance window, then select **Network & TLS → Endpoint certificate → Let’s Encrypt** and publish again. Update client settings after changing trust modes.
+
+- Point a dedicated DNS hostname directly at the hub interface. Keep inbound TCP 80 reachable by the ACME HTTP challenge. The hub needs a running Nginx, Certbot with its Nginx plugin, OpenSSL, system root certificates, and permissions to run Certbot and read its private keys. Use an existing Certbot account or configure `FLEET_ACME_EMAIL` for registration. Publication uses Certbot’s noninteractive agreement to the ACME terms. Public certificate names are visible in certificate transparency logs.
+- The hub runs [Certbot in certificate-only mode](https://eff-certbot.readthedocs.io/en/stable/using.html) with a separate certificate name for each node, database and hostname. It verifies the chain, exact DNS name, key pair and validity before sending the endpoint certificate and key over the authenticated control tunnel. The node keeps that identity in memory. Protect both hosts. The listener state file contains no keys.
+- The client TLS session terminates in ServerMon on the database host. ServerMon verifies a separate TLS connection to the loopback engine with the database CA. The engine keeps its private identity for local clients, backups and monitoring. Only publish through trusted hosts. Keep client CIDR restrictions in place.
+- The hub checks for changes every five minutes. Within 30 days of expiry it asks Certbot whether renewal is due twice a day. Each new stream uses the refreshed identity after provisioning. Existing sessions can continue. A failed refresh is retried after 15 minutes while the last valid certificate remains usable. An invalid initial identity or expired certificate blocks public access. Check **Network & TLS** and the hub Certbot log. Revoking a listener leaves the dedicated Certbot lineage available for republication. Use Certbot to retire unused lineages after permanent decommissioning.
+- For internal DNS, restricted networks or clients requiring direct TLS to the native database, choose **Private CA**. Save **Download private CA certificate** as `ca.crt` in the client working directory. This preserves the original end-to-end TLS path. ServerMon never falls back to this mode after an issuance failure.
 
 ## Connect without typing a port
 
 Under **Databases → More → Network & TLS**, leave **Hub TCP port** blank to allocate a listener. ServerMon tries the normal client port first (5432 for PostgreSQL, 27017 for MongoDB and 3306 for MySQL), then 15432–15463 in order. To restrict automatic selection, set `SERVERMON_DB_PUBLIC_PORTS=5432,15432,15433` on the hub and restart ServerMon. This ordered list of up to 128 ports replaces the defaults for automatic selection. An explicit port always pins that exact port. Bound ports survive restarts. The allocator checks whether the hub can bind a port. It cannot determine if a firewall or upstream network allows traffic. Test from an allowed client before distributing the URI.
 
-Keep the published target hostname on the database certificate. Use **Download CA certificate** to save `ca.crt` in the client's working directory. Supply the application password separately. Changing DNS discovery on a listening instance does not require redeployment, password rotation or a new certificate. For manual certificate renewal, revoke the listener, renew TLS on the instance, and publish it again. Check the CA after renewal.
+Keep the published target hostname on the database certificate. Supply the password separately. Changing DNS discovery on a listening instance does not require redeployment, password rotation or a new certificate.
 
 ### MongoDB
 
@@ -20,21 +30,27 @@ _mongodb._tcp.srv-orders.db.example.com. 60 IN SRV 0 0 15432 orders.db.example.c
 
 For a DNS form in the `example.com` zone, enter service `_mongodb`, protocol `_tcp`, host `srv-orders.db`, priority and weight 0, the actual port, and the fully qualified target. The seed and target are siblings so the SRV record does not shadow a wildcard A record at the TLS hostname. Use a unique seed, a single answer and no TXT options at the seed. ServerMon checks the answer periodically while the listener is healthy. **Recheck SRV** also runs verification. DNS caching can delay updates. A pending, conflicting or unavailable SRV record leaves the direct endpoint usable. Delete manual records at your provider when withdrawing a listener.
 
-Once verified, a [MongoDB SRV client](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) can discover the port. The driver validates the target against its own database CA.
+Once verified, a [MongoDB SRV client](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) can discover the port. The driver verifies the target using its trust store for Let’s Encrypt or the downloaded certificate for Private CA.
 
 ```sh
-mongosh 'mongodb+srv://orders_app@srv-orders.db.example.com/orders?authSource=admin&tls=true&tlsCAFile=ca.crt' --password
+mongosh 'mongodb+srv://orders_app@srv-orders.db.example.com/orders?authSource=admin&tls=true' --password
 ```
 
 ### PostgreSQL
 
-The direct URI omits the port on 5432. Standard libpq and psql clients use the configured port or their default. For other ports, download **pg_service.conf** and **ca.crt** to the same working directory, then run the command below. The [libpq service profile](https://www.postgresql.org/docs/current/libpq-pgservice.html) includes the target, port, application user, database and TLS verification settings. It contains no password. Export it again after host or port changes.
+The direct URI omits the port on 5432. Standard libpq and psql clients use the configured port or their default. For other ports, download **pg_service.conf** and, for Private CA only, **ca.crt** to the same working directory, then run the command below. The [libpq service profile](https://www.postgresql.org/docs/current/libpq-pgservice.html) includes the target, port, application user, database and TLS verification settings. It contains no password. Export it again after host or port changes.
 
 ```sh
 PGSERVICEFILE=./pg_service.conf psql "service=servermon" -W
 ```
 
 The optional `_postgresql._tcp.srv-orders.db.example.com` record is for clients that explicitly support SRV discovery. The service file works independently of SRV.
+
+For Let’s Encrypt, use [libpq 16 or newer](https://www.postgresql.org/docs/16/libpq-connect.html) with `sslmode=verify-full` and `sslrootcert=system`. The generated profile explicitly disables SCRAM channel binding because the two TLS sessions have different certificates. Use Private CA when clients require channel binding. Use the standard PostgreSQL SSL negotiation mode.
+
+### MySQL
+
+The generated [MySQL command](https://dev.mysql.com/doc/refman/8.4/en/using-encrypted-connections.html) uses `VERIFY_IDENTITY`. Set `SSL_CERT_FILE` to the client system CA bundle when its location differs from `/etc/ssl/certs/ca-certificates.crt`. Adjust the same path in the URI for your driver.
 
 ### Cloudflare-managed SRV
 
@@ -89,10 +105,10 @@ Set the database encryption key separately on each database host. Restart the se
 1. Inventory existing raw proxies, firewall translations and unmanaged listeners first. Remove bypasses before publishing. Newly reported managed database and Explorer ports are reserved in Fleet for proxy edits, public routes and proxy rollback. The heartbeat can lag and older agents may omit this list. These checks do not remove already running forwards. Where more than 1,024 ports are reserved, the hub rejects enabled proxy edits until inventory fits.
 2. Use an explicit IPv4 or IPv6 address assigned to the hub. All DNS A and AAAA answers for the database hostname must match that one address. Split dual-stack records, wildcard binds, mapped addresses and public NAT addresses absent from the interface are unsupported. A direct connection must preserve the original source IP.
 3. Provision the database with that hostname, required TLS and a loopback-only Docker port. Wait for a healthy observation and a completed backup. Publish on an unused hub port from 1024 through 65535 with one to 64 matching-family source CIDRs. Use the smallest practical ranges. Zero-length prefixes are rejected. Restrict the same port in the host firewall.
-4. A listening endpoint has passed DNS, binding and target checks. Confirm external reachability separately. From an allowed source, use the database CA and full hostname verification. For PostgreSQL, a sample identity check is shown below. Confirm the correct database and user, then check rejection from a denied source, with the wrong CA and with TLS disabled before directing application traffic to it.
+4. A listening endpoint has passed DNS, binding and target checks. Confirm external reachability separately. From an allowed source, use full hostname verification with the chosen trust settings. For PostgreSQL, a sample identity check is shown below. Confirm the correct database and user, then check rejection from a denied source, with the wrong CA and with TLS disabled before directing application traffic to it.
 
 ```sh
-psql 'host=orders.db.example.com port=15432 dbname=orders user=orders_app sslmode=verify-full sslrootcert=/trusted/orders-ca.pem' -W \
+psql 'host=orders.db.example.com port=15432 dbname=orders user=orders_app sslmode=verify-full sslrootcert=system channel_binding=disable' -W \
   -c 'SELECT current_database(), current_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()'
 ```
 

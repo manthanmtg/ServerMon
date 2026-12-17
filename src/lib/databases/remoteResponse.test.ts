@@ -112,6 +112,21 @@ describe('database response boundary', () => {
     ).toThrow();
   });
 
+  it('rejects mismatched port checks and invalid Fleet suggestions', () => {
+    const op = { kind: 'port' } as const;
+    const reply = { port: 5432, available: true };
+    expect(parseRemote({ ...op, port: 5432 }, { ...reply, secret: 'x' })).toEqual(reply);
+    expect(() => parseRemote({ ...op, port: 27017 }, reply)).toThrow('Invalid response');
+    for (const fields of [
+      { port: 80 },
+      { port: 65536 },
+      { available: false },
+      { available: 'true' },
+    ]) {
+      expect(() => parseRemote(op, { ...reply, ...fields })).toThrow('Invalid response');
+    }
+  });
+
   it('accepts only the requested operation acknowledgement', () => {
     const key = randomUUID();
     expect(parseRemote({ kind: 'job', key }, { operationId: key, secret: 'x' })).toEqual({

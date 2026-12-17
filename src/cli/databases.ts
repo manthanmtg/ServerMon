@@ -144,7 +144,11 @@ export async function invokeDatabase(
         sslMode: z.literal('require'),
         username: identifier,
         databaseName: identifier,
-        endpoint: z.object({ host: z.hostname(), port: z.number().int().min(1024).max(65535) }),
+        endpoint: z.object({
+          tlsMode: z.enum(['letsencrypt', 'private']).optional(),
+          host: z.hostname(),
+          port: z.number().int().min(1024).max(65535),
+        }),
       })
       .safeParse(result.data);
     if (!parsed.success)

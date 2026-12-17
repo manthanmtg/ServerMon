@@ -36,6 +36,7 @@ interface CliOptions {
   caFile?: string;
   serviceFile?: string;
   srv?: string;
+  tlsMode?: string;
   context?: string;
   format?: 'table' | 'json';
   server?: string;
@@ -100,6 +101,7 @@ const knownCliOptions = [
   '--ca-file',
   '--service-file',
   '--srv',
+  '--tls-mode',
   '--name',
   '--engine',
   '--memory',
@@ -495,7 +497,7 @@ Examples:
     get,
     new Option(
       '--service-file <path>',
-      'Export a PostgreSQL service profile to a new file. Use ca.crt in your working directory.'
+      'Export a PostgreSQL service profile to a new file. Private CA mode requires ca.crt.'
     )
   );
   add(get, new Option('--ca-file <path>', 'Save a database CA to a new PEM file.'));
@@ -524,6 +526,10 @@ Examples:
   add(create, new Option('--cpus <count>', 'Database CPU limit.'));
   add(create, new Option('--username <name>', 'Database application user.'));
   add(create, new Option('--restart-policy <policy>', 'Database restart policy.'));
+  add(
+    run,
+    new Option('--tls-mode <mode>', 'Database endpoint certificate (letsencrypt or private).')
+  );
   add(run, new Option('--srv <mode>', 'Database DNS discovery (manual or cloudflare).'));
   add(run, new Option('--bind <ip>', 'Hub gateway interface address.'));
   add(run, new Option('--backup-id <uuid>', 'Recovery point to restore.'));

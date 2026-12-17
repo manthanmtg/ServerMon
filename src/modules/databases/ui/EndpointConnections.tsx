@@ -35,11 +35,25 @@ export function EndpointConnections({
   configure?: (mode: SrvMode) => void;
 }) {
   const endpoint = database.endpoint;
-  if (!endpoint || database.templateId === 'mysql') return null;
+  if (!endpoint) return null;
+  const trusted = endpoint.tlsMode === 'letsencrypt';
   const { record, service, directUri, srvUri } = endpointConnections(database, endpoint);
   const { srv } = endpoint;
   return (
     <div className="min-w-0 space-y-3 rounded-lg border border-border p-3 text-sm">
+      {trusted && (
+        <p className="font-medium">
+          Let’s Encrypt ·{' '}
+          {endpoint.tlsExpiresAt
+            ? 'expires ' + new Date(endpoint.tlsExpiresAt).toLocaleDateString()
+            : 'awaiting certificate'}
+        </p>
+      )}
+      {endpoint.renewalFailed && (
+        <p role="alert" className="text-warning">
+          Certificate refresh failed. Check Certbot, Nginx and DNS on the hub. ServerMon will retry.
+        </p>
+      )}
       <label className="block font-medium">
         {srvUri ? 'MongoDB SRV connection' : 'Direct connection'}
         <input
@@ -50,8 +64,14 @@ export function EndpointConnections({
         />
       </label>
       <p className="text-xs text-muted-foreground">
-        Supply your password separately. Save the database CA as ca.crt in the client’s working
-        directory.
+        Supply your password separately.{' '}
+        {!trusted
+          ? 'Save the private database CA as ca.crt in the client’s working directory.'
+          : database.templateId === 'mysql'
+            ? 'Use your system CA bundle. Adjust the Linux bundle path for your client.'
+            : database.templateId === 'postgres'
+              ? 'Use libpq 16 or newer for system trust. Public TLS uses two verified connections and cannot support required SCRAM channel binding.'
+              : 'Use your client’s trusted system certificates.'}
       </p>
       {service && (
         <>
@@ -90,7 +110,7 @@ export function EndpointConnections({
           {srv.state === 'unavailable' && <p>DNS verification failed. Check DNS and retry.</p>}
         </div>
       )}
-      {configure && (
+      {configure && database.templateId !== 'mysql' && (
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {

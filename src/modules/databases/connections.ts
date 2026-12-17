@@ -25,6 +25,26 @@ export function srvRecord(engine: SrvEngine, host: string, port: number) {
 }
 
 type ConnectionInput = Pick<ManagedDatabaseDTO, 'templateId' | 'username' | 'databaseName'>;
+export const systemCaFile = '/etc/ssl/certs/ca-certificates.crt';
+export function tlsParams(engine: DatabaseTemplateId, trusted: boolean) {
+  if (engine === 'mongo') return trusted ? 'tls=true' : 'tls=true&tlsCAFile=ca.crt';
+  if (engine === 'postgres')
+    return trusted
+      ? 'sslmode=verify-full&sslrootcert=system&channel_binding=disable'
+      : 'sslmode=verify-full&sslrootcert=ca.crt';
+  return (
+    'ssl-mode=VERIFY_IDENTITY&ssl-ca=' + (trusted ? encodeURIComponent(systemCaFile) : 'ca.crt')
+  );
+}
+
+export function endpointCommand(cli: string, engine: DatabaseTemplateId, trusted: boolean) {
+  if (!trusted) return cli;
+  if (engine === 'mongo') return cli.replace(' --tlsCAFile ca.crt', '');
+  if (engine === 'postgres')
+    return cli.replace('PGSSLROOTCERT=ca.crt', 'PGSSLROOTCERT=system PGCHANNELBINDING=disable');
+  return cli.replace('--ssl-ca=ca.crt', '--ssl-ca="${SSL_CERT_FILE:-' + systemCaFile + '}"');
+}
+
 export function endpointConnections(
   db: ConnectionInput,
   endpoint: NonNullable<ManagedDatabaseDTO['endpoint']>
@@ -38,11 +58,8 @@ export function endpointConnections(
   const address = host + (port === native ? '' : ':' + port);
   const scheme = engine === 'postgres' ? 'postgresql' : engine === 'mongo' ? 'mongodb' : 'mysql';
   const params =
-    engine === 'postgres'
-      ? 'sslmode=verify-full&sslrootcert=ca.crt'
-      : engine === 'mongo'
-        ? 'authSource=admin&tls=true&tlsCAFile=ca.crt'
-        : 'ssl-mode=VERIFY_IDENTITY&ssl-ca=ca.crt';
+    (engine === 'mongo' ? 'authSource=admin&' : '') +
+    tlsParams(engine, endpoint.tlsMode === 'letsencrypt');
   const directUri = scheme + '://' + user + '@' + address + '/' + name + '?' + params;
   const srvUri =
     engine === 'mongo' && record && srv?.state === 'verified' && endpoint.status === 'listening'
@@ -54,7 +71,7 @@ export function endpointConnections(
 
 export function postgresProfile(
   db: Pick<ConnectionInput, 'username' | 'databaseName'>,
-  { host, port }: { host: string; port: number }
+  { host, port, tlsMode }: { host: string; port: number; tlsMode?: 'letsencrypt' | 'private' }
 ) {
   return {
     name: 'servermon',
@@ -65,7 +82,9 @@ export function postgresProfile(
       'dbname=' + db.databaseName,
       'user=' + db.username,
       'sslmode=verify-full',
-      'sslrootcert=ca.crt',
+      ...(tlsMode === 'letsencrypt'
+        ? ['sslrootcert=system', 'channel_binding=disable']
+        : ['sslrootcert=ca.crt']),
       '',
     ].join('\n'),
     command: 'PGSERVICEFILE=./pg_service.conf psql "service=servermon" -W',

@@ -22,6 +22,7 @@ type Listener = { id: string; nodeId: string; host: string; port: number; status
 export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget?: string } = {}) {
   const [target, setTarget] = useState(initialTarget);
   const [defaultDataRoot, setDefaultDataRoot] = useState<string>();
+  const [localMachine, setLocalMachine] = useState('This machine');
   const [targets, setTargets] = useState<Target[]>([]);
   const [listeners, setListeners] = useState<Listener[]>([]);
   const [canTransfer, setCanTransfer] = useState(false);
@@ -30,7 +31,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
   const all = target === 'all' && (targets.length > 0 || unavailable.length > 0);
   const [createHost, setCreateHost] = useState('hub');
   const hostName = (id: string) =>
-    id === 'hub' ? 'This machine' : (targets.find((t) => t.id === id)?.name ?? id);
+    id === 'hub' ? localMachine : (targets.find((t) => t.id === id)?.name ?? id);
   const [databases, setDatabases] = useState<Deployment[]>([]);
   const [form, setForm] = useState<DatabaseFormState>(initialDatabaseForm);
   const [formOpen, setFormOpen] = useState(false);
@@ -56,6 +57,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
       setUnavailable(data.unavailable);
       setDatabases(data.databases);
       setTargets(data.targets);
+      setLocalMachine(data.localMachine ? data.localMachine + ' (this machine)' : 'This machine');
       setDefaultDataRoot(data.defaultDataRoot);
       setListeners(data.endpoints ?? []);
       setCanTransfer(!!data.canTransfer);
@@ -127,9 +129,21 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
     });
   }, []);
 
+  function switchTarget(next: string) {
+    currentRequest.current?.abort();
+    setTarget(next);
+    setLoadError('');
+    setUnavailable([]);
+    setDefaultDataRoot(undefined);
+    setLoading(true);
+    setDatabases([]);
+    setError(null);
+    setExpandedDatabaseIds(new Set());
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (target === 'all' && createHost !== 'hub' && !targets.some((t) => t.id === createHost)) {
+    if (createHost !== 'hub' && !targets.some((t) => t.id === createHost)) {
       setError('The selected host is offline. Choose another host or wait for it to reconnect.');
       return;
     }
@@ -146,7 +160,8 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
       setForm(initialDatabaseForm);
       setRevealedPassword(false);
       setFormOpen(false);
-      await load();
+      if (target !== 'all' && target !== createHost) switchTarget(createHost);
+      else await load();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create database');
     } finally {
@@ -173,7 +188,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
               ...body,
               revision: databases.find((d) => d.id === id && d.nodeId === node)?.revision,
             }),
-            timeout: 25000,
+            timeout: body.action === 'publish' ? 150000 : 25000,
           }
         );
         const data = await response.json();
@@ -208,17 +223,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
             className="h-11 max-w-60 rounded-lg border border-border bg-background px-3"
             disabled={!!workingId}
             value={target === 'all' && !all ? 'hub' : target}
-            onChange={(e) => {
-              currentRequest.current?.abort();
-              setTarget(e.target.value);
-              setLoadError('');
-              setUnavailable([]);
-              setDefaultDataRoot(undefined);
-              setLoading(true);
-              setDatabases([]);
-              setError(null);
-              setExpandedDatabaseIds(new Set());
-            }}
+            onChange={(e) => switchTarget(e.target.value)}
           >
             {(targets.length > 0 || unavailable.length > 0) && (
               <option value="all">All machines</option>
@@ -338,17 +343,16 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
       {formOpen && (
         <NewDatabaseFormModal
           hostLabel={hostName(createHost)}
-          hosts={
-            target === 'all' && (all || createHost !== 'hub')
-              ? [{ id: 'hub', name: 'This machine' }, ...targets]
-              : undefined
-          }
+          hosts={[{ id: 'hub', name: localMachine }, ...targets]}
           hostId={createHost}
-          onHostChange={setCreateHost}
+          onHostChange={(id) => {
+            setCreateHost(id);
+            setError(null);
+          }}
           defaultDataRoot={
-            target === 'all' && createHost !== 'hub'
-              ? targets.find((t) => t.id === createHost)?.defaultDataRoot
-              : defaultDataRoot
+            createHost === (target === 'all' ? 'hub' : target)
+              ? defaultDataRoot
+              : targets.find((t) => t.id === createHost)?.defaultDataRoot
           }
           error={error}
           form={form}

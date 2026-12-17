@@ -206,6 +206,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
   });
   it('publishes with automatic allocation, configures DNS and exports a safe service file', async () => {
     const sent: unknown[] = [];
+    let trusted = false;
     const server = await instance('hub', token, (_, body) => {
       sent.push(body);
       return {
@@ -213,7 +214,11 @@ describe('servermon executable', { timeout: 30_000 }, () => {
         sslMode: 'require',
         username: 'orders_app',
         databaseName: 'orders',
-        endpoint: { host: 'db.example.org', port: 15432 },
+        endpoint: {
+          host: 'db.example.org',
+          port: 15432,
+          tlsMode: trusted ? 'letsencrypt' : undefined,
+        },
       };
     });
     const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
@@ -231,6 +236,8 @@ describe('servermon executable', { timeout: 30_000 }, () => {
             '192.0.2.2/32',
             '--srv',
             'manual',
+            '--tls-mode',
+            'letsencrypt',
             '--yes',
           ],
           '',
@@ -238,7 +245,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
         )
       ).exit
     ).toBe(0);
-    expect(sent[0]).toMatchObject({ id: 'db', srv: 'manual' });
+    expect(sent[0]).toMatchObject({ id: 'db', srv: 'manual', tlsMode: 'letsencrypt' });
     expect(sent[0]).not.toHaveProperty('port');
     expect(
       (
@@ -257,6 +264,12 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       '[servermon]\nhost=db.example.org\nport=15432\ndbname=orders\nuser=orders_app\nsslmode=verify-full\nsslrootcert=ca.crt\n'
     );
     expect((await cli(get, '', env)).exit).not.toBe(0);
+    trusted = true;
+    const systemFile = join(config, 'pg_public.conf');
+    expect((await cli([...get.slice(0, -1), systemFile], '', env)).exit).toBe(0);
+    const profile = await readFile(systemFile, 'utf8');
+    expect(profile).toContain('sslmode=verify-full\nsslrootcert=system\nchannel_binding=disable');
+    expect(profile).not.toContain('ca.crt');
   });
   it('tracks enrollment generations and refuses to report a superseded job as successful', async () => {
     const operationId = '26c07a77-108f-48e2-8f6f-0335db88a6e0';

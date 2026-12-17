@@ -290,7 +290,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       expect(summary.phase).toBe('ready');
       expect(JSON.stringify(summary)).not.toContain(grant.ticket);
       async function request(
-        mode: 'action' | 'create' | 'detail' | 'list',
+        mode: 'action' | 'create' | 'detail' | 'list' | 'port',
         body?: unknown,
         id?: string,
         key?: string,
@@ -328,6 +328,26 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
           { password: app }
         )
       ).rejects.toThrow('existing, writable');
+      expect(await request('port', { port: Number(port) })).toMatchObject({ available: false });
+      const suggestion = await request('port', {});
+      expect(suggestion).toMatchObject({
+        available: true,
+        defaultDataRoot: path.join(root, 'databases'),
+      });
+      const suggestedPort = suggestion.port;
+      expect(await request('port', { port: suggestedPort })).toMatchObject({
+        port: suggestedPort,
+        available: true,
+      });
+      await Node.collection.updateOne(
+        { _id: nodeId },
+        { $set: { proxyRules: [{ localPort: suggestedPort }] } }
+      );
+      expect(await request('port', { port: suggestedPort })).toMatchObject({
+        port: suggestedPort,
+        available: false,
+      });
+      await Node.collection.updateOne({ _id: nodeId }, { $set: { proxyRules: [] } });
       const dto = await cli(
         [
           'create',
@@ -345,7 +365,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
           '--cpus',
           '1',
           '--port',
-          String(await freePort()),
+          String(suggestedPort),
           '--username',
           'demo',
           '--database',
@@ -355,6 +375,10 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         { password: app }
       );
       expect(dto.nodeId).toBe(peer);
+      expect(await request('port', { port: suggestedPort })).toMatchObject({
+        port: suggestedPort,
+        available: false,
+      });
       expect(dto.dataPath).toBe(path.join(storage, dto.id, 'data'));
       expect(await cli(['list', 'databases', ...target], undefined, read)).toMatchObject([
         { id: dto.id },
@@ -519,6 +543,8 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         ...target,
         '--hostname',
         renewed.host,
+        '--tls-mode',
+        'private',
         '--allow',
         '127.0.0.1/32',
         '--yes',

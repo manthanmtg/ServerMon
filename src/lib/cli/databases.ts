@@ -159,6 +159,7 @@ export async function handleDatabaseCli(
       buildDatabaseConnectionDetails({
         ...database,
         host: endpoint.host,
+        tlsMode: endpoint.tlsMode,
         port: endpoint.port,
         includeSecret: false,
         password: '',

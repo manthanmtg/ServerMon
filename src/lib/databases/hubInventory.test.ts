@@ -50,10 +50,26 @@ it('distinguishes a known private database from unavailable, malformed and expir
       managedBy: { available: true },
       endpoint: undefined,
     });
-    session.receive({ ...hubInventory(nodeId, [endpoint]), name: 'Ultron' });
+    session.receive({
+      ...hubInventory(nodeId, [
+        {
+          ...endpoint,
+          tlsMode: 'letsencrypt',
+          tlsExpiresAt: '2027-01-15T00:00:00.000Z',
+          renewalFailed: false,
+        },
+      ]),
+      name: 'Ultron',
+    });
     expect(fleetDatabaseView(db)).toMatchObject({
       managedBy: { name: 'Ultron' },
-      endpoint: { port: 15432, cidrs: [] },
+      endpoint: {
+        port: 15432,
+        cidrs: [],
+        tlsMode: 'letsencrypt',
+        tlsExpiresAt: '2027-01-15T00:00:00.000Z',
+        renewalFailed: false,
+      },
     });
     vi.advanceTimersByTime(30000);
     expect(fleetDatabaseView(db)).toMatchObject({

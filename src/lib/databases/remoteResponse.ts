@@ -199,19 +199,39 @@ const ca = z
     return cert.toString();
   });
 
-type RemoteOperation = { kind: 'list' | 'detail' | 'create' | 'job'; id?: string; key?: string };
+const defaultDataRoot = z
+  .string()
+  .max(4096)
+  .regex(/^\/[a-zA-Z0-9_./ -]+$/)
+  .optional()
+  .catch(undefined);
+
+type RemoteOperation = {
+  kind: 'list' | 'detail' | 'create' | 'job' | 'port';
+  port?: number;
+  id?: string;
+  key?: string;
+};
 export function parseRemote(op: RemoteOperation, raw: unknown) {
   try {
     switch (op.kind) {
+      case 'port':
+        return z
+          .object({
+            port: z.number().int().min(1).max(65535),
+            available: z.boolean(),
+            defaultDataRoot,
+          })
+          .refine((result) =>
+            op.port === undefined
+              ? result.port >= 1024 && result.available
+              : result.port === op.port
+          )
+          .parse(raw);
       case 'list':
         return z
           .object({
-            defaultDataRoot: z
-              .string()
-              .max(4096)
-              .regex(/^\/[a-zA-Z0-9_./ -]+$/)
-              .optional()
-              .catch(undefined),
+            defaultDataRoot,
             databases: z
               .array(database)
               .max(4096)

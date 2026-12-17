@@ -1,3 +1,4 @@
+import { endpointCommand } from '../connections';
 import { DiscoverySelect, EndpointConnections } from './EndpointConnections';
 import { useEffect, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
@@ -120,13 +121,13 @@ export function DatabaseControls({
         className="space-y-4 rounded-lg border border-border p-4 text-sm"
       >
         {health}
-        {db.endpoint && ca && (
+        {db.endpoint && db.endpoint.tlsMode !== 'letsencrypt' && ca && (
           <a
             className="underline"
             download="ca.crt"
             href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
           >
-            Download CA certificate
+            Download private CA certificate
           </a>
         )}
         <EndpointConnections database={db} />
@@ -182,7 +183,7 @@ export function DatabaseControls({
         {section === 'Network & TLS' && (
           <>
             <p className="[overflow-wrap:anywhere]">
-              Certificate host · {host} · expires {date(status?.expiresAt)}
+              Private TLS · {host} · expires {date(status?.expiresAt)}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               {ca && (
@@ -191,7 +192,7 @@ export function DatabaseControls({
                   download="ca.crt"
                   href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
                 >
-                  Download CA certificate
+                  Download private CA certificate
                 </a>
               )}
             </div>
@@ -223,7 +224,11 @@ export function DatabaseControls({
             )}
             <code className="block [overflow-wrap:anywhere] rounded-lg bg-muted p-3">
               {endpoint
-                ? db.connection.cli
+                ? endpointCommand(
+                    db.connection.cli,
+                    db.templateId,
+                    endpoint.tlsMode === 'letsencrypt'
+                  )
                     .replace("'127.0.0.1'", "'" + endpoint.host + "'")
                     .replace('--port ' + db.port, '--port ' + endpoint.port)
                 : db.connection.cli}
@@ -261,6 +266,7 @@ export function DatabaseControls({
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
                   void op('publish', {
+                    tlsMode: f.get('tlsMode'),
                     host,
                     ...(f.get('port') ? { port: Number(f.get('port')) } : {}),
                     ...(f.get('srv') ? { srv: f.get('srv') } : {}),
@@ -270,6 +276,17 @@ export function DatabaseControls({
                   });
                 }}
               >
+                <label>
+                  Endpoint certificate
+                  <select
+                    className={field}
+                    name="tlsMode"
+                    defaultValue={saved ? (saved.tlsMode ?? 'private') : 'letsencrypt'}
+                  >
+                    <option value="letsencrypt">Let’s Encrypt · automatic</option>
+                    <option value="private">Private CA · download required</option>
+                  </select>
+                </label>
                 <label>
                   Hub TCP port
                   <input
@@ -300,8 +317,8 @@ export function DatabaseControls({
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground sm:col-span-2">
-                  Leave the port blank for automatic allocation. Verify that your firewall allows
-                  the selected port. Managed SRV requires Cloudflare access on the hub.
+                  Let’s Encrypt needs public DNS, Certbot with Nginx and inbound HTTP on port 80 at
+                  the hub. Leave the TCP port blank for automatic allocation.
                 </p>
                 <Button type="submit">Publish through hub</Button>
               </form>

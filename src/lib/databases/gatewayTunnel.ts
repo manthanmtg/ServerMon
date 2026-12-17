@@ -1,3 +1,10 @@
+import {
+  publicEngine,
+  material,
+  publicIdentity,
+  secureDatabaseStream,
+  type Identity,
+} from './publicTls';
 import { openInventory } from './hubInventory';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -20,12 +27,26 @@ const request = z.object({
   expires: z.number().int(),
   command: z.discriminatedUnion('type', [
     z.object({ type: z.literal('operation'), value: z.unknown() }),
-    target.extend({ type: z.literal('probe') }),
+    target.extend({
+      type: z.literal('probe'),
+      engine: publicEngine.optional(),
+      pair: material.optional(),
+    }),
+    target.extend({
+      type: z.literal('tls-stream'),
+      engine: publicEngine,
+      fingerprint: z.string().length(95),
+    }),
     target.extend({ type: z.literal('stream') }),
   ]),
 });
 
-export type ResolveTarget = (id: string) => Promise<{ port: number; host: string } | null>;
+export type ResolveTarget = (id: string) => Promise<{
+  port: number;
+  host: string;
+  engine?: z.infer<typeof publicEngine>;
+  ca?: string;
+} | null>;
 export type AuthorizeNode = (nodeId: string) => Promise<boolean>;
 type Command = z.infer<typeof request>['command'];
 type Credentials = { key: Buffer; cert: Buffer; ca: Buffer };
@@ -63,7 +84,7 @@ export function forward(client: net.Socket, backend: net.Socket) {
   client.pipe(backend).pipe(client);
 }
 
-export async function localTarget(resolve: ResolveTarget, { id, host }: z.infer<typeof target>) {
+export async function resolvedTarget(resolve: ResolveTarget, { id, host }: z.infer<typeof target>) {
   const record = await resolve(id);
   if (
     !record ||
@@ -72,9 +93,8 @@ export async function localTarget(resolve: ResolveTarget, { id, host }: z.infer<
   ) {
     throw new Error('Database is not ready or the TLS hostname differs');
   }
-  return record.port;
+  return record;
 }
-
 export async function connectLocal(port: number) {
   const socket = guard(net.connect({ host: '127.0.0.1', port }));
   await once(socket, 'connect');
@@ -267,7 +287,10 @@ export class TunnelHub {
             )
           );
       }
-      peer.pending.set(nonce, { finish, stream: command.type === 'stream' });
+      peer.pending.set(nonce, {
+        finish,
+        stream: command.type === 'stream' || command.type === 'tls-stream',
+      });
       try {
         send(peer.socket, { nonce, expires: Date.now() + deadline, command });
       } catch {
@@ -303,6 +326,12 @@ export function startNode(
     return socket;
   };
   const streams = new Set<net.Socket>();
+  const identities = new Map<string, { identity: Identity; until: number }>();
+  function expire() {
+    for (const [id, entry] of identities) if (Date.now() >= entry.until) identities.delete(id);
+  }
+  const sweep = setInterval(expire, 30000);
+  sweep.unref();
   let control: tls.TLSSocket;
   let retry: NodeJS.Timeout | undefined;
   let stopped = false;
@@ -321,11 +350,37 @@ export function startNode(
       if (command.type === 'operation') {
         send(socket, { nonce, ok: true, value: await handle(command.value) });
       } else {
-        const localPort = await localTarget(resolve, command);
+        const record = await resolvedTarget(resolve, command);
+        const localPort = record.port;
+        const engine = command.type !== 'stream' ? command.engine : undefined;
+        if (
+          engine &&
+          (!record.ca || engine !== record.engine || socket !== control || socket.destroyed)
+        )
+          throw new Error('Public TLS unavailable');
+        const cached = identities.get(command.id);
         if (command.type === 'probe') {
-          send(socket, { nonce, ok: true, value: true });
+          if (!engine) {
+            send(socket, { nonce, ok: true, value: true });
+            return;
+          }
+          const identity = command.pair
+            ? publicIdentity(command.host, command.pair)
+            : cached?.identity;
+          if (identity && identity.host === command.host && Date.now() < identity.expires) {
+            identities.set(command.id, { identity, until: Date.now() + 90000 });
+            send(socket, { nonce, ok: true, value: identity.fingerprint });
+          } else send(socket, { nonce, ok: true, value: 'ready' });
           return;
         }
+        if (
+          command.type === 'tls-stream' &&
+          (!cached ||
+            cached.until <= Date.now() ||
+            cached.identity.host !== command.host ||
+            cached.identity.fingerprint !== command.fingerprint)
+        )
+          throw new Error('Missing public identity');
         if (socket.destroyed || streams.size >= 512 || Date.now() >= expires)
           throw new Error('Unavailable');
         const backend = await connectLocal(localPort);
@@ -339,7 +394,16 @@ export function startNode(
         try {
           await once(stream, 'secureConnect');
           send(stream, { nodeId, stream: nonce });
-          forward(stream, backend);
+          if (command.type === 'tls-stream') {
+            const secure = await secureDatabaseStream(
+              stream,
+              backend,
+              command.engine,
+              cached!.identity,
+              record.ca!
+            );
+            forward(secure.client, secure.backend);
+          } else forward(stream, backend);
         } catch {
           stream.destroy();
           backend.destroy();
@@ -374,6 +438,7 @@ export function startNode(
   function connect() {
     control = dial();
     control.once('close', () => {
+      identities.clear();
       for (const stream of streams) stream.destroy();
       if (!stopped) retry = setTimeout(connect, 5_000);
     });
@@ -382,6 +447,7 @@ export function startNode(
   connect();
   return () => {
     stopped = true;
+    clearInterval(sweep);
     clearTimeout(retry);
     control.destroy();
   };

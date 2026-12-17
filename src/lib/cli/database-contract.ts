@@ -197,12 +197,13 @@ export const databaseResources = [
         confirmation: true,
         idField: 'id',
         usage:
-          'servermon run databases publish ID --hostname HOST [--port PORT] [--srv manual|cloudflare] --allow CIDR --yes',
+          'servermon run databases publish ID --hostname HOST [--port PORT] [--tls-mode letsencrypt|private] [--srv manual|cloudflare] --allow CIDR --yes',
         schema: z.strictObject({
           ...instance,
           ...confirm,
           hostname,
           port: port.min(1024).optional(),
+          tlsMode: z.enum(['letsencrypt', 'private']).optional(),
           srv: srv.optional(),
           allow: z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
         }),

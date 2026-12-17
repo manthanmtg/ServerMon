@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { issueTunnelCertificates } from './tunnelTestFixtures';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,7 +73,13 @@ it
       async (peer) => peer === nodeId,
       (peer) => gateway.disconnect(peer)
     );
-    const gateway = new DatabaseGateway(bind, root, async () => null, tunnel);
+    const certs = issueTunnelCertificates(root, nodeId);
+    const endpointKey = certs.endpoint();
+    const load = async () => ({
+      cert: endpointKey.cert.toString(),
+      key: endpointKey.key.toString(),
+    });
+    const gateway = new DatabaseGateway(bind, root, async () => null, tunnel, load);
     const containers: string[] = [];
     let server: Server | undefined;
     let stop: (() => void) | undefined;
@@ -103,7 +109,6 @@ it
       db.port = backendPort;
       await vi.waitFor(() => probeEngine(db), { timeout: 45000, interval: 500 });
 
-      const certs = issueTunnelCertificates(root, nodeId);
       server = tunnel.listen(bind, 0, certs.hub);
       await once(server, 'listening');
       stop = startNode(
@@ -115,13 +120,31 @@ it
         async (target) => {
           if (target !== id) return null;
           await probeEngine(db);
-          return { port: backendPort, host: db.host };
+          return {
+            port: backendPort,
+            host: db.host,
+            engine: template.id,
+            ca: await readFile(caPath(db), 'utf8'),
+          };
         }
       );
       await vi.waitFor(() => expect(tunnel.nodes()).toEqual([nodeId]), { timeout: 5000 });
       const port = await freePort();
       expect(port).not.toBe(backendPort);
       const endpoint = { id, nodeId, host: db.host, port, cidrs: [bind + '/32'] };
+
+      const publish = async () => {
+        const published = await gateway.publish({
+          ...endpoint,
+          engine: template.id,
+          tlsMode: 'letsencrypt',
+        });
+        expect(published).toMatchObject({ status: 'listening', tlsMode: 'letsencrypt' });
+        expect(JSON.stringify(published)).not.toContain('PRIVATE KEY');
+        expect(await readFile(path.join(root, '.gateway.json'), 'utf8')).not.toContain(
+          'PRIVATE KEY'
+        );
+      };
 
       // Use a separate client container. PGHOSTADDR controls routing while libpq
       // checks the database DNS name in PGHOST against its own trust anchor.
@@ -246,6 +269,12 @@ it
         await expect(connect(db.host, '/db.crt', db.password, false)).rejects.toThrow();
         await gateway.revoke(nodeId, id);
         await expect(connect()).rejects.toThrow();
+        await publish();
+        await expect(connect(db.host, '/tunnel.crt')).resolves.toMatch(/orders\s+orders_app/);
+        await expect(connect('wrong.example.test', '/tunnel.crt')).rejects.toThrow();
+        await expect(connect()).rejects.toThrow();
+        await expect(connect(db.host, '/tunnel.crt', db.password, false)).rejects.toThrow();
+        await gateway.revoke(nodeId, id);
         await probeEngine(db);
         return;
       }
@@ -256,6 +285,7 @@ it
           password?: string;
           mode?: string;
           keepOpen?: boolean;
+          publicTls?: boolean;
         } = {}
       ) {
         const child = run(
@@ -266,7 +296,10 @@ it
             client,
             'bash',
             '-ec',
-            'IFS= read -r PGPASSWORD; export PGPASSWORD PGHOSTADDR="$1" PGSSLROOTCERT="$2" PGSSLMODE="$3" PGCONNECT_TIMEOUT=5; exec psql -XqAtw -v ON_ERROR_STOP=1 -h "$4" -p "$5" -U orders_app -d orders',
+            (options.publicTls
+              ? 'export SSL_CERT_FILE=/tunnel.crt PGCHANNELBINDING=disable; '
+              : '') +
+              'IFS= read -r PGPASSWORD; export PGPASSWORD PGHOSTADDR="$1" PGSSLROOTCERT="$2" PGSSLMODE="$3" PGCONNECT_TIMEOUT=5; exec psql -XqAtw -v ON_ERROR_STOP=1 -h "$4" -p "$5" -U orders_app -d orders',
             'psql',
             hostaddr,
             options.ca ?? '/db.crt',
@@ -333,6 +366,16 @@ it
         /Connection refused|closed the connection|reset by peer/
       );
       expect(tunnel.nodes()).toEqual([nodeId]);
+      await publish();
+      const publicTls = {
+        ca: Number(template.version) >= 16 ? 'system' : '/tunnel.crt',
+        publicTls: true,
+      };
+      expect((await query(publicTls)).stdout.trim()).toBe('orders|orders_app|t');
+      await expect(query({ ...publicTls, host: 'wrong.example.test' })).rejects.toThrow();
+      await expect(query({ mode: 'disable' })).rejects.toThrow();
+      await expect(query()).rejects.toThrow();
+      await gateway.revoke(nodeId, id);
       await probeEngine(db);
     } finally {
       stop?.();

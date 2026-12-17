@@ -1,11 +1,13 @@
 /** @vitest-environment node */
 import { vi, it, expect, beforeEach } from 'vitest';
+import { POST as portCheck } from './port/route';
 import { GET, POST } from './route';
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   user: vi.fn(),
   list: vi.fn(),
   create: vi.fn(),
+  reserved: vi.fn(),
   find: vi.fn(),
   enqueue: vi.fn(),
   revoke: vi.fn(),
@@ -15,7 +17,9 @@ vi.mock('@/lib/db', () => ({ default: vi.fn() }));
 vi.mock('@/models/User', () => ({
   default: { findOne: () => ({ select: () => ({ lean: mocks.user }) }) },
 }));
-vi.mock('@/models/ManagedDatabase', () => ({ default: { findOne: mocks.find } }));
+vi.mock('@/models/ManagedDatabase', () => ({
+  default: { findOne: mocks.find, exists: mocks.reserved },
+}));
 vi.mock('@/lib/databases/service', async (orig) => ({
   ...(await orig<typeof import('@/lib/databases/service')>()),
   listManagedDatabases: mocks.list,
@@ -85,4 +89,24 @@ it('never falls back to local creation when a node is offline', async () => {
   const res = await POST(req(create, '?nodeId=' + id));
   expect(res.status).toBe(503);
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('checks a real local port and rejects an existing reservation', async () => {
+  const response = await portCheck(req({}));
+  expect(response.status).toBe(200);
+  const { port, available } = await response.json();
+  expect(available).toBe(true);
+  expect(port).toBeGreaterThan(1023);
+  mocks.reserved.mockResolvedValueOnce({ _id: id });
+  expect(await (await portCheck(req({ port }))).json()).toMatchObject({ port, available: false });
+  expect(mocks.reserved).toHaveBeenLastCalledWith({ port });
+});
+it('requires access, validates port input and refuses offline Fleet checks', async () => {
+  mocks.session.mockResolvedValueOnce(null);
+  expect((await portCheck(req({}))).status).toBe(401);
+  for (const port of [0, -1, 65536, '5432', 1.5, null])
+    expect((await portCheck(req({ port }))).status).toBe(400);
+  expect((await portCheck(req({ host: 'example.org' }))).status).toBe(400);
+  expect((await portCheck(req({}, '?nodeId=' + id))).status).toBe(503);
+  expect(mocks.reserved).not.toHaveBeenCalled();
 });

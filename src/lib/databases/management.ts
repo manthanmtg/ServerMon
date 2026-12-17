@@ -4,6 +4,7 @@ import type { DatabaseTemplateId } from '@/modules/databases/types';
 import { fleetDatabaseView } from './hubInventory';
 import { requireDatabaseAccess } from './access';
 import { parseRemote } from './remoteResponse';
+import { hostname as machineName } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
@@ -14,6 +15,7 @@ import ManagedDatabase from '@/models/ManagedDatabase';
 import { actionSchema, enqueue, startJobs } from './jobs';
 import {
   createManagedDatabase,
+  databasePort,
   CreateManagedDatabaseSchema,
   hostname,
   listManagedDatabases,
@@ -41,6 +43,9 @@ const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 const target = z.union([objectId, z.literal('hub')]);
 const operation = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('list') }),
+  z
+    .object({ kind: z.literal('port'), port: z.number().int().min(1).max(65535).optional() })
+    .strict(),
   z.object({ kind: z.literal('create'), body: CreateManagedDatabaseSchema }),
   z.object({ kind: z.literal('detail'), id: objectId }),
   z.object({
@@ -81,6 +86,8 @@ export async function authorizeNode(nodeId: string) {
 async function execute(input: unknown, owner: 'local' | 'fleet') {
   const { actor, op } = envelope.parse(input);
   await connectDB();
+  if (op.kind === 'port')
+    return { ...(await databasePort(op.port)), defaultDataRoot: getDatabasesRoot() };
   if (op.kind === 'list')
     return { databases: await listManagedDatabases(owner), defaultDataRoot: getDatabasesRoot() };
   if (op.kind === 'create') return { database: await createManagedDatabase(op.body, owner, actor) };
@@ -130,7 +137,7 @@ export async function resolveTarget(id: string) {
     !(await inspect(db))?.State.Running
   )
     return null;
-  return { port: db.port, host: db.host };
+  return { port: db.port, host: db.host, engine: db.templateId, ca: await readCa(db) };
 }
 // Older nodes strip unknown fields. Use a separate envelope for custom storage
 // so an unupgraded node rejects it instead of writing to the default disk.
@@ -178,6 +185,7 @@ export function startDatabases() {
 const networkAction = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('publish'),
+    tlsMode: z.enum(['letsencrypt', 'private']).default('letsencrypt'),
     host: hostname,
     port: z.number().int().min(1024).max(65535).optional(),
     srv: z.enum(['manual', 'cloudflare']).optional(),
@@ -189,7 +197,7 @@ const networkAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('configure-srv'), srv: z.enum(['manual', 'cloudflare']) }),
   z.object({ action: z.literal('revoke') }),
 ]);
-type Mode = 'list' | 'detail' | 'create' | 'action' | 'deploy' | 'retire' | 'configure';
+type Mode = 'port' | 'list' | 'detail' | 'create' | 'action' | 'deploy' | 'retire' | 'configure';
 async function checkForwarding(nodeId: string, id: string, actor: string) {
   if (nodeId === 'hub') return;
   const op = { kind: 'detail', id } as const;
@@ -206,7 +214,7 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     const actor = cliActor ?? (await databaseActor(request));
     const nodeId = target.parse(new URL(request.url).searchParams.get('nodeId') ?? 'hub');
     const id = instance === undefined ? undefined : objectId.parse(instance);
-    const body = ['create', 'action', 'configure'].includes(mode)
+    const body = ['create', 'action', 'configure', 'port'].includes(mode)
       ? z.record(z.string(), z.unknown()).parse(await request.json())
       : {};
     const network = mode === 'action' ? networkAction.safeParse(body) : null;
@@ -240,25 +248,28 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
       return NextResponse.json({ endpoint });
     }
     const op = operation.parse(
-      mode === 'create'
-        ? { kind: mode, body }
-        : mode === 'list' || mode === 'detail'
-          ? { kind: mode, id }
-          : {
-              kind: 'job',
-              id,
-              key: request.headers.get('Idempotency-Key') || randomUUID(),
-              revision: body.revision,
-              command:
-                mode === 'action'
-                  ? body
-                  : mode === 'configure'
-                    ? { action: 'configure', backupHours: body.backupHours }
-                    : { action: mode },
-            }
+      mode === 'port'
+        ? { ...body, kind: 'port' }
+        : mode === 'create'
+          ? { kind: mode, body }
+          : mode === 'list' || mode === 'detail'
+            ? { kind: mode, id }
+            : {
+                kind: 'job',
+                id,
+                key: request.headers.get('Idempotency-Key') || randomUUID(),
+                revision: body.revision,
+                command:
+                  mode === 'action'
+                    ? body
+                    : mode === 'configure'
+                      ? { action: 'configure', backupHours: body.backupHours }
+                      : { action: mode },
+              }
     );
     const endpoints = listEndpoints().filter((e) => e.nodeId === nodeId);
-    if (!cliActor && op.kind === 'create') requireDatabaseAccess(actor, 'operate');
+    if (!cliActor && (op.kind === 'create' || op.kind === 'port'))
+      requireDatabaseAccess(actor, 'operate');
     if (!cliActor && op.kind === 'job') {
       const { action } = op.command;
       switch (action) {
@@ -309,6 +320,23 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
         'Fleet node is offline or unavailable',
         503
       );
+    if (op.kind === 'port' && nodeId !== 'hub') {
+      // Fleet forwarding rules live on the hub. Never fall back to a local probe.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const result = await dispatchFleet(nodeId, actor, op);
+        requireState('available' in result, 'Invalid port response', 502);
+        const conflict = await NodeModel.exists({
+          _id: nodeId,
+          'proxyRules.localPort': result.port,
+        });
+        if (!conflict || op.port !== undefined)
+          return NextResponse.json(
+            { ...result, available: result.available && !conflict },
+            { headers: { 'Cache-Control': 'no-store' } }
+          );
+      }
+      throw new DatabaseFault('Could not find a free port on this machine. Try again.', 503);
+    }
     if (op.kind === 'job' && ['deploy', 'start', 'restart', 'renew'].includes(op.command.action))
       await checkForwarding(nodeId, op.id, actor);
     const reservedPort =
@@ -358,6 +386,7 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
           : [];
       return NextResponse.json(
         {
+          localMachine: machineName(),
           unavailable: unavailable.map((n) => n.name),
           defaultDataRoot,
           databases: databases.map((db) => ({
@@ -373,7 +402,7 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
       );
     }
     return NextResponse.json(response, {
-      status: mode === 'create' ? 201 : mode === 'detail' ? 200 : 202,
+      status: mode === 'create' ? 201 : mode === 'detail' || mode === 'port' ? 200 : 202,
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {

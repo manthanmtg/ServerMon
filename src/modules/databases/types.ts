@@ -77,6 +77,9 @@ export interface ManagedDatabaseDTO {
   memoryMb?: number;
   cpus?: number;
   endpoint?: {
+    tlsMode?: 'letsencrypt' | 'private';
+    tlsExpiresAt?: string;
+    renewalFailed?: boolean;
     srv?: import('./connections').SrvStatus;
     host: string;
     port: number;

@@ -48,6 +48,11 @@ export function issueTunnelCertificates(root: string, nodeId: string) {
     return { key: read('leaf.key'), cert: read('leaf.crt'), ca: read('tunnel.crt') };
   }
   return {
+    endpoint: () =>
+      issue(
+        'orders.example.test',
+        'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:orders.example.test'
+      ),
     hub: issue('localhost', 'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost'),
     node: issue(nodeId, 'extendedKeyUsage=clientAuth'),
   };

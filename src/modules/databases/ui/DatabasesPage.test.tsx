@@ -13,7 +13,7 @@ describe('DatabasesPage', () => {
     });
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ databases: [] }),
+      json: async () => ({ databases: [], available: true, port: 5432 }),
     } as Response);
   });
 
@@ -29,6 +29,7 @@ describe('DatabasesPage', () => {
     expect(within(dialog).getByRole('button', { name: 'Create Database' })).toBeDisabled();
     fireEvent.change(storage, { target: { value: '/data/' } });
     expect(within(dialog).getByText('/data/<instance-id>/data')).toBeVisible();
+    await within(dialog).findByText(/Port 5432 is available/);
     expect(within(dialog).getByRole('button', { name: 'Create Database' })).toBeEnabled();
     expect(within(dialog).getByLabelText('Template')).toHaveValue('postgres');
     expect(within(dialog).getByLabelText('Major version')).toBeTruthy();
@@ -47,6 +48,10 @@ describe('DatabasesPage', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({ databases: [] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ port: 27018, available: true }),
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
@@ -80,10 +85,11 @@ describe('DatabasesPage', () => {
       target: { value: 'db.example.org' },
     });
 
+    await within(dialog).findByText(/Port 27018 is available/);
     fireEvent.click(within(dialog).getByRole('button', { name: /create database/i }));
 
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
-    const body = JSON.parse((global.fetch as ReturnType<typeof vi.fn>).mock.calls[1][1].body);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(4));
+    const body = JSON.parse((global.fetch as ReturnType<typeof vi.fn>).mock.calls[2][1].body);
     expect(body).toMatchObject({
       templateId: 'mongo',
       name: 'Public Mongo',
@@ -106,6 +112,8 @@ describe('DatabasesPage', () => {
         databases: [],
         targets: [{ id, name: 'Fleet 01' }],
         defaultDataRoot: '/mnt/ssd',
+        port: 5432,
+        available: true,
       }),
     } as Response);
     render(<DatabasesPage initialTarget={id} />);
@@ -113,12 +121,56 @@ describe('DatabasesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New Database' }));
     expect(screen.getByLabelText('Data directory')).toHaveAttribute('placeholder', '/mnt/ssd');
     expect(screen.getByText('/mnt/ssd/<instance-id>/data')).toBeVisible();
+    await screen.findByText(/Port 5432 is available on Fleet 01/);
     fireEvent.submit(screen.getByRole('dialog'));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
-    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[1];
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(4));
+    const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[2];
     expect(url).toContain('nodeId=' + id);
     expect(JSON.parse(init.body)).not.toHaveProperty('dataRoot');
   });
+  it('ignores stale suggestions on machine changes and offers a retry after a failed check', async () => {
+    const id = 'a'.repeat(24);
+    let resolveSuggestion!: (value: Response) => void;
+    const suggestion = new Promise<Response>((resolve) => {
+      resolveSuggestion = resolve;
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          databases: [],
+          localMachine: 'Ultron',
+          targets: [{ id, name: 'Legion' }],
+          defaultDataRoot: '/fleet',
+        })
+      )
+      .mockReturnValueOnce(suggestion)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(
+        Response.json({ port: 5432, available: true, defaultDataRoot: '/local' })
+      );
+    global.fetch = fetchMock;
+    render(<DatabasesPage initialTarget={id} />);
+    await screen.findByRole('option', { name: 'Legion' });
+    fireEvent.click(screen.getByRole('button', { name: 'New Database' }));
+    expect(screen.getByLabelText('Create on')).toHaveValue(id);
+    fireEvent.click(screen.getByRole('button', { name: 'Get a port' }));
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/modules/databases/port?nodeId=' + id);
+    fireEvent.change(screen.getByLabelText('Create on'), { target: { value: 'hub' } });
+    expect(screen.getByLabelText('Data directory')).not.toHaveAttribute('placeholder', '/fleet');
+    resolveSuggestion(Response.json({ port: 55555, available: true }));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByLabelText('Host port')).toHaveValue(5432);
+    expect(screen.getByRole('button', { name: 'Create Database' })).toBeDisabled();
+    fireEvent.click(retry);
+    await screen.findByText(/Port 5432 is available on Ultron/);
+    expect(screen.getByLabelText('Data directory')).toHaveAttribute('placeholder', '/local');
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/modules/databases/port?nodeId=hub');
+    fireEvent.change(screen.getByLabelText('Host port'), { target: { value: '65536' } });
+    expect(screen.getByRole('button', { name: 'Create Database' })).toBeDisabled();
+    expect(screen.getByText(/Enter a port/)).toBeVisible();
+  });
+
   it('renders database details with masked connection string and deploy controls', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

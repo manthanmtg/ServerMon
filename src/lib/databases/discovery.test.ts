@@ -73,6 +73,26 @@ it('only advertises verified MongoDB seeds, and uses native PostgreSQL for stand
   expect(pg.service?.contents).toContain('sslmode=verify-full');
   expect(endpointConnections(db, { ...endpoint, port: 27017 }).directUri).not.toContain(':27017');
 });
+it('uses public trust for verified SRV, direct URIs and PostgreSQL service profiles', () => {
+  const route = {
+    ...endpoint,
+    tlsMode: 'letsencrypt',
+    srv: { mode: 'manual', state: 'verified' },
+  } as const;
+  const mongo = endpointConnections(db, route);
+  expect(mongo.srvUri).toBe(
+    'mongodb+srv://orders_app@srv-orders.example.test/orders?authSource=admin&tls=true'
+  );
+  expect(mongo.directUri).toContain('authSource=admin&tls=true');
+  expect(mongo.directUri).not.toContain('tlsCAFile');
+  const pg = endpointConnections({ ...db, templateId: 'postgres' }, route);
+  expect(pg.directUri).toContain('sslmode=verify-full&sslrootcert=system&channel_binding=disable');
+  expect(pg.service?.contents).toContain('sslrootcert=system');
+  const mysql = endpointConnections({ ...db, templateId: 'mysql' }, route);
+  expect(decodeURIComponent(mysql.directUri)).toContain(
+    'ssl-mode=VERIFY_IDENTITY&ssl-ca=/etc/ssl/certs/ca-certificates.crt'
+  );
+});
 it('never overwrites foreign records or removes edited records', async () => {
   expect(() => discoveryFor('mongo', 'outside.example.org', 'cloudflare')).toThrow(/zone/);
   const intent = discoveryFor('mongo', host, 'cloudflare');

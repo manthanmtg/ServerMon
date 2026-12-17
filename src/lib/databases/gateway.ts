@@ -1,3 +1,5 @@
+import { EndpointCertificate, loadCertificate, type CertificateSource } from './publicCertificate';
+import { publicEngine, secureDatabaseStream } from './publicTls';
 import type { SrvMode, SrvStatus } from '@/modules/databases/connections';
 import {
   DiscoveryError,
@@ -34,7 +36,7 @@ import {
   TunnelHub,
   connectLocal,
   forward,
-  localTarget,
+  resolvedTarget,
   startNode,
   tunnelCredentials,
 } from './gatewayTunnel';
@@ -43,6 +45,7 @@ const log = createLogger('databases:gateway');
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 const port = z.number().int().min(1024).max(65535);
 const policy = z.object({
+  publicEngine: publicEngine.optional(),
   discovery: discoverySchema.optional(),
   id,
   nodeId: z.union([id, z.literal('hub')]),
@@ -57,12 +60,16 @@ const policy = z.object({
     .max(64),
 });
 type Policy = z.infer<typeof policy>;
-type Publish = Omit<Policy, 'port' | 'discovery'> & {
+type Publish = Omit<Policy, 'port' | 'discovery' | 'publicEngine'> & {
+  tlsMode?: 'letsencrypt' | 'private';
   port?: number;
   engine?: DatabaseTemplateId;
   srv?: SrvMode;
 };
-export type GatewayEndpoint = Omit<Policy, 'discovery'> & {
+export type GatewayEndpoint = Omit<Policy, 'discovery' | 'publicEngine'> & {
+  tlsMode?: 'letsencrypt' | 'private';
+  tlsExpiresAt?: string;
+  renewalFailed?: boolean;
   srv?: SrvStatus;
   status: 'listening' | 'offline' | 'blocked' | 'draining';
   checkedAt: string | null;
@@ -71,6 +78,8 @@ export type GatewayEndpoint = Omit<Policy, 'discovery'> & {
 type ProbeQueue = { active: number; waiting: Array<() => void> };
 type Entry = {
   policy: Policy;
+  certificate?: EndpointCertificate;
+  fingerprint?: string;
   srv?: SrvStatus;
   dnsWrite?: Promise<void>;
   verifyingDns?: boolean;
@@ -134,6 +143,15 @@ function describe(entry: Entry): GatewayEndpoint {
     nodeId,
     host,
     port,
+    tlsMode: entry.certificate ? 'letsencrypt' : 'private',
+    ...(entry.certificate
+      ? {
+          tlsExpiresAt:
+            entry.certificate.active &&
+            new Date(entry.certificate.active.identity.expires).toISOString(),
+          renewalFailed: entry.certificate.warning,
+        }
+      : {}),
     srv: entry.srv,
     cidrs: [...entry.policy.cidrs],
     status: entry.status,
@@ -188,7 +206,8 @@ export class DatabaseGateway {
     private bind: string,
     root: string,
     private resolve: ResolveTarget,
-    private tunnel: TunnelHub
+    private tunnel: TunnelHub,
+    private source: CertificateSource = loadCertificate
   ) {
     explicitAddress(bind);
     this.file = path.join(root, '.gateway.json');
@@ -287,11 +306,51 @@ export class DatabaseGateway {
     try {
       if (!entry.server.listening || entry.closing) throw new Error('Database listener closed');
       await checkDns(host, this.bind);
+      const engine = entry.policy.publicEngine;
+      let probe: unknown;
       if (nodeId === 'hub') {
-        const backendPort = await localTarget(this.resolve, entry.policy);
-        if (backendPort === entry.policy.port) throw new Error('Gateway would forward to itself');
-      } else if ((await this.tunnel.call(nodeId, { type: 'probe', id, host })) !== true) {
-        throw new Error('Database tunnel probe failed');
+        const record = await resolvedTarget(this.resolve, entry.policy);
+        if (record.port === entry.policy.port) throw new Error('Gateway would forward to itself');
+        if (engine && (!record.ca || record.engine !== engine))
+          throw new DiscoveryError('Database TLS identity is unavailable.');
+      } else {
+        probe = await this.tunnel.call(nodeId, {
+          type: 'probe',
+          id,
+          host,
+          ...(engine ? { engine } : {}),
+        });
+        if (engine ? typeof probe !== 'string' : probe !== true)
+          throw new DiscoveryError('Update the database host to support public TLS.');
+      }
+      if (entry.certificate && engine) {
+        const { identity, pair } = await entry.certificate.get();
+        if (entry.closing || this.entries.get(key(entry.policy)) !== entry)
+          throw new Error('Listener closed');
+        // The first ACME challenge can take longer than a health check.
+        // Check DNS and the local target again before exposing the listener.
+        if (!entry.fingerprint) {
+          await checkDns(host, this.bind);
+          if (nodeId === 'hub') {
+            const current = await resolvedTarget(this.resolve, entry.policy);
+            if (!current.ca || current.engine !== engine || current.port === entry.policy.port)
+              throw new DiscoveryError('Database changed while issuing the certificate.');
+          }
+          if (entry.closing || this.entries.get(key(entry.policy)) !== entry)
+            throw new Error('Listener closed');
+        }
+        if (nodeId !== 'hub' && probe !== identity.fingerprint) {
+          const installed = await this.tunnel.call(nodeId, {
+            type: 'probe',
+            id,
+            host,
+            engine,
+            pair,
+          });
+          if (installed !== identity.fingerprint)
+            throw new DiscoveryError('Database host rejected the public certificate.');
+        }
+        entry.fingerprint = identity.fingerprint;
       }
       if (
         !entry.server.listening ||
@@ -313,19 +372,47 @@ export class DatabaseGateway {
 
   private async attach(entry: Entry, client: net.Socket) {
     const { nodeId, id, host } = entry.policy;
+    const engine = entry.policy.publicEngine;
+    let backend: unknown;
     try {
-      let backend: unknown;
+      if (
+        engine &&
+        (!entry.fingerprint ||
+          !entry.certificate?.active ||
+          Date.now() >= entry.certificate.active.identity.expires)
+      )
+        throw new Error('Invalid endpoint identity');
       if (nodeId === 'hub') {
-        const localPort = await localTarget(this.resolve, entry.policy);
-        if (localPort === entry.policy.port) throw new Error('Invalid backend');
-        backend = await connectLocal(localPort);
+        const record = await resolvedTarget(this.resolve, entry.policy);
+        if (record.port === entry.policy.port) throw new Error('Invalid backend');
+        const socket = await connectLocal(record.port);
+        backend = socket;
+        if (engine) {
+          if (!record.ca || engine !== record.engine) throw new Error('Missing engine identity');
+          const secure = await secureDatabaseStream(
+            client,
+            socket,
+            engine,
+            entry.certificate!.active!.identity,
+            record.ca
+          );
+          if (entry.status !== 'listening' || !entry.committed) secure.client.destroy();
+          forward(secure.client, secure.backend);
+          return;
+        }
       } else {
-        backend = await this.tunnel.call(nodeId, { type: 'stream', id, host });
+        backend = await this.tunnel.call(
+          nodeId,
+          engine
+            ? { type: 'tls-stream', id, host, engine, fingerprint: entry.fingerprint! }
+            : { type: 'stream', id, host }
+        );
       }
       if (!(backend instanceof net.Socket)) throw new Error('Invalid database stream');
       if (entry.status !== 'listening' || !entry.committed) client.destroy();
       forward(client, backend);
     } catch {
+      if (backend instanceof net.Socket) backend.destroy();
       client.destroy();
     }
   }
@@ -395,12 +482,18 @@ export class DatabaseGateway {
   }
 
   async publish(input: Publish) {
-    const { engine, srv, port: requested, ...base } = input;
-    if (!engine && (!requested || srv)) throw new DiscoveryError('Missing database engine.');
+    const { engine, srv, tlsMode, port: requested, ...base } = input;
+    if (!engine && (!requested || srv || tlsMode === 'letsencrypt'))
+      throw new DiscoveryError('Missing database engine.');
     const discovery = srv && engine ? discoveryFor(engine, input.host, srv) : undefined;
     for (const candidate of requested ? [requested] : autoPorts(engine!)) {
       try {
-        return await this.reserve({ ...base, port: candidate, discovery });
+        return await this.reserve({
+          ...base,
+          port: candidate,
+          discovery,
+          publicEngine: tlsMode === 'letsencrypt' ? engine : undefined,
+        });
       } catch (e) {
         if (!requested && e instanceof PortBusy) continue;
         throw e;
@@ -435,6 +528,7 @@ export class DatabaseGateway {
     const server = net.createServer({ pauseOnConnect: true });
     const entry: Entry = {
       policy: spec,
+      certificate: spec.publicEngine ? new EndpointCertificate(spec, this.source) : undefined,
       srv: spec.discovery ? { mode: spec.discovery.mode, state: 'pending' } : undefined,
       status: 'blocked',
       clients: new Set(),

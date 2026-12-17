@@ -138,13 +138,15 @@ servermon get databases orders --node fleet-01 --ca-file orders-ca.pem
 
 Add `--data-root /data` to create or restore under an [existing directory on the selected host](databases.md#choose-the-data-directory). ServerMon assigns `/data/<instance-id>/data` to the new instance. Omit the option to use the host default. Check the resulting `dataPath` with `get databases`.
 
-Choose `postgres`, `mysql` or `mongo`. Omit `--version` or `--port` for template defaults. Creation reserves a private TLS instance. Deployment starts it. The CA exporter requires a new path. Keep the CA for clients using full hostname verification. Passwords are entered twice without echo. In automation, pipe a JSON object containing the `password` field from your secret manager to `--input -`, or use `--input FILE` with a protected file. Each field can be supplied only once. Use `--format json` for structured output and `servermon describe databases restore` for input schemas.
+Choose `postgres`, `mysql` or `mongo`. Omit `--version` or `--port` for template defaults. Creation reserves a private TLS instance. Deployment starts it. The CA exporter requires a new path. Keep this CA for private connections. Passwords are entered twice without echo. In automation, pipe a JSON object containing the `password` field from your secret manager to `--input -`, or use `--input FILE` with a protected file. Each field can be supplied only once. Use `--format json` for structured output and `servermon describe databases restore` for input schemas.
 
 Jobs return an operation ID. Use `--wait` with Read access and optionally `--timeout 900` (seconds, default 600). A timeout leaves the job running. Inspect the latest operation with `get databases`. For a retry, reuse the same UUID in `--idempotency-key` with the identical job while it remains the latest operation. Use `--revision` to reject stale updates. Transfer and purge can remove the source from view, so check the destination or inventory separately.
 
 ### Publish and revoke
 
 Follow the [DNS, firewall and TLS checks](database-gateway.md#publish-and-verify). Select an actual Hub interface reported by `database-hosting` once, if the gateway is unconfigured. Replace the example IPs and hostname. The bind address is shared across the Hub. Take a backup and verify health before publication. Repeat `--allow` for each permitted network.
+
+New endpoints default to `--tls-mode letsencrypt`. Review [Certbot requirements and client compatibility](database-gateway.md#endpoint-certificates) first. Choose `--tls-mode private` for database CA trust and use `--ca-file ca.crt` when exporting the client settings. Existing listeners keep their original trust mode until republished.
 
 ```sh
 servermon run fleet.nodes database-gateway fleet-01 --bind 192.0.2.15 --yes
@@ -171,7 +173,7 @@ servermon get databases orders --node fleet-01 --format json
 Look for `data.connections.record.text` to configure DNS, `data.endpoint.srv.state` to check verification, and `data.connections.srvUri` for verified MongoDB connections. For PostgreSQL, export the client settings to new files and use libpq’s service name. Keep the working directory private.
 
 ```sh
-servermon get databases orders --node fleet-01 --service-file pg_service.conf --ca-file ca.crt
+servermon get databases orders --node fleet-01 --service-file pg_service.conf
 PGSERVICEFILE=./pg_service.conf psql "service=servermon" -W
 ```
 

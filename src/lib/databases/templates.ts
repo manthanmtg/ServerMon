@@ -1,3 +1,4 @@
+import { tlsParams, endpointCommand } from '@/modules/databases/connections';
 import path from 'node:path';
 import type {
   DatabaseConnectionDetails,
@@ -80,18 +81,6 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
-function withSslMode(
-  uri: string,
-  templateId: DatabaseTemplateId,
-  sslMode: DatabaseSslMode
-): string {
-  if (sslMode === 'disable') return uri;
-  if (templateId === 'postgres') return `${uri}?sslmode=verify-full&sslrootcert=ca.crt`;
-  if (templateId === 'mysql') return `${uri}?ssl-mode=VERIFY_IDENTITY&ssl-ca=ca.crt`;
-  if (templateId === 'mongo') return `${uri}&tls=true&tlsCAFile=ca.crt`;
-  return uri;
-}
-
 export function buildDatabaseConnectionDetails(input: {
   templateId: DatabaseTemplateId;
   host: string;
@@ -101,6 +90,7 @@ export function buildDatabaseConnectionDetails(input: {
   databaseName: string;
   sslMode: DatabaseSslMode;
   includeSecret?: boolean;
+  tlsMode?: 'letsencrypt' | 'private';
 }): DatabaseConnectionDetails {
   const includeSecret = input.includeSecret ?? true;
   const rawSecret = input.password;
@@ -121,8 +111,13 @@ export function buildDatabaseConnectionDetails(input: {
     maskedUri = `mysql://${maskedAuth}/${encode(input.databaseName)}`;
   }
 
-  uri = withSslMode(uri, input.templateId, input.sslMode);
-  maskedUri = withSslMode(maskedUri, input.templateId, input.sslMode);
+  const trusted = input.tlsMode === 'letsencrypt';
+  if (input.sslMode !== 'disable') {
+    const suffix =
+      (input.templateId === 'mongo' ? '&' : '?') + tlsParams(input.templateId, trusted);
+    uri += suffix;
+    maskedUri += suffix;
+  }
 
   const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
   const args = `--host ${quote(input.host)} --port ${input.port} --username ${quote(input.username)}`;
@@ -138,7 +133,7 @@ export function buildDatabaseConnectionDetails(input: {
   return {
     ...(includeSecret ? { uri } : {}),
     maskedUri,
-    cli,
+    cli: endpointCommand(cli, input.templateId, trusted),
     host: input.host,
     port: input.port,
     databaseName: input.databaseName,
