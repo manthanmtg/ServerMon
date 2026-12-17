@@ -21,7 +21,7 @@ Audit and polish **one ServerMon CLI resource, command, or Ink TUI panel** (`ser
    - Otherwise, pick one CLI surface at random from `src/lib/cli/contract.ts` or `src/cli/tui/`:
 
 ```bash
-node -e 'const fs=require("fs"); const files=["src/lib/cli/contract.ts","src/lib/cli/ai-runner-contract.ts","src/lib/cli/servermon-updates.ts"]; const names=files.flatMap(f=>[...fs.readFileSync(f,"utf8").matchAll(/^\s*name:\s*['\''"]([a-z0-9.-]+)['\''"]/gm)].map(x=>x[1])); const pool=[...new Set([...names,"tui.app","tui.panels"])]; console.log(pool[Math.floor(Math.random()*pool.length)]);'
+node -e 'const fs=require("fs"); const files=["src/lib/cli/contract.ts","src/lib/cli/ai-runner-contract.ts","src/lib/cli/database-contract.ts","src/lib/cli/servermon-updates.ts"]; const names=files.flatMap(f=>[...fs.readFileSync(f,"utf8").matchAll(/^    name:\s*['\''"]([a-z0-9.-]+)['\''"]/gm)].map(x=>x[1])); const pool=[...new Set([...names,"tui.app","tui.panels"])]; console.log(pool[Math.floor(Math.random()*pool.length)]);'
 ```
 
 ## 1. Audit Everything for the Target Surface
