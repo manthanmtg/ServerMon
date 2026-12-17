@@ -39,12 +39,15 @@ const badges = {
   revoked: { variant: 'secondary', label: 'Revoked' },
 } as const;
 const actionLabels = {
+  'link-account': 'Link to my account',
   'approve-databases': 'Approve database operations',
   rotate: 'Rotate token',
   revoke: 'Revoke token',
   remove: 'Remove token',
 };
 const actionMessages = {
+  'link-account':
+    'Only link a token you control. Anyone with this token can use your database access within its existing permissions. Sensitive actions are allowed until 15 minutes after your last sign-in. The token and expiration stay the same.',
   'approve-databases':
     'Allow sensitive database actions within this token’s permissions until 15 minutes after your last sign-in. Only approve tokens you control.',
   rotate:
@@ -513,16 +516,28 @@ export default function CliTokenSettings() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {row.status === 'active' && row.permissions.includes('execute') && (
+                      {row.status === 'active' && row.unlinked && (
                         <Button
                           type="button"
                           variant="outline"
                           disabled={busy}
-                          onClick={() => setPending({ action: 'approve-databases', row })}
+                          onClick={() => setPending({ action: 'link-account', row })}
                         >
-                          Approve database operations
+                          Link to my account
                         </Button>
                       )}
+                      {row.status === 'active' &&
+                        !row.unlinked &&
+                        row.permissions.includes('execute') && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => setPending({ action: 'approve-databases', row })}
+                          >
+                            Approve database operations
+                          </Button>
+                        )}
                       {row.status !== 'revoked' && (
                         <Button
                           type="button"

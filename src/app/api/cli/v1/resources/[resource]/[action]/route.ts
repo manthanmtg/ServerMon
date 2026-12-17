@@ -87,7 +87,7 @@ export function POST(
         if (!('principal' in credential) || !credential.principal)
           throw new CliError(
             'INSUFFICIENT_SCOPE',
-            'Sign in with a managed CLI token. Rotate legacy tokens in Settings first.'
+            'Use a managed CLI token. For an existing token, choose Settings → Security → CLI access → Link to my account.'
           );
         const { handleDatabaseCli } = await import('@/lib/cli/databases');
         return handleDatabaseCli(

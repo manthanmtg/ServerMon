@@ -157,7 +157,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const { createManagedCliToken, changeManagedCliToken } =
         await import('@/lib/cli/token-store');
       const owner = { id: '0123456789abcdef01234567', auth_time: Math.floor(Date.now() / 1000) };
-      const { token: pat, metadata: issued } = await createManagedCliToken(
+      const { token: stale, metadata: issued } = await createManagedCliToken(
         { name: 'cli-worker', permissions: ['read', 'write', 'execute'], lifetimeDays: 30 },
         { ...owner, auth_time: owner.auth_time - 901 }
       );
@@ -189,7 +189,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const address = api.address();
       if (!address || typeof address === 'string') throw new Error('Missing CLI address');
       const hub = 'http://127.0.0.1:' + address.port;
-      async function cli(args: string[], input?: unknown, credential = pat) {
+      async function cli(args: string[], input?: unknown, credential = legacy.token) {
         const response = run(
           process.execPath,
           [
@@ -215,9 +215,34 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         expect(stdout.includes(credential)).toBe(false);
         return JSON.parse(stdout).data;
       }
+      const legacy = await createManagedCliToken({
+        name: 'old-client',
+        permissions: ['read', 'write', 'execute'],
+        lifetimeDays: 30,
+      });
+      const link = {
+        action: 'link-account',
+        id: legacy.metadata.id,
+        revision: legacy.metadata.revision,
+      } as const;
+      await expect(cli(['list', 'databases'], undefined, legacy.token)).rejects.toThrow(
+        'Link to my account'
+      );
+      const linked = await changeManagedCliToken(link, owner);
+      if (!linked?.metadata) throw new Error('Expected linked token');
+      expect(linked.metadata.expiresAt).toBe(legacy.metadata.expiresAt);
+      expect(linked.metadata.permissions).toEqual(legacy.metadata.permissions);
+      expect(linked).not.toHaveProperty('token');
+      await expect(
+        changeManagedCliToken(
+          { ...link, revision: linked.metadata.revision },
+          { ...owner, id: peer }
+        )
+      ).rejects.toThrow('already linked');
+      expect(await cli(['list', 'databases'], undefined, legacy.token)).toEqual([]);
       const enable = ['run', 'fleet.nodes', 'enable-database-hosting', 'fleet-01', '--yes'];
       await expect(cli(enable, undefined, read)).rejects.toThrow('INSUFFICIENT_SCOPE');
-      await expect(cli(enable)).rejects.toThrow('Approve database operations');
+      await expect(cli(enable, undefined, stale)).rejects.toThrow('Approve database operations');
       await changeManagedCliToken(
         { action: 'approve-databases', id: issued.id, revision: issued.revision },
         owner

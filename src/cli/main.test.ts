@@ -93,6 +93,18 @@ afterEach(async () => {
 });
 
 describe('servermon executable', { timeout: 30_000 }, () => {
+  it('explains missing database access instead of suggesting the same command', async () => {
+    const server = await instance('hub', token, () => ({ resources: [] }));
+    const result = await cli(['describe', 'databases', 'create', '--format=json'], '', {
+      SERVERMON_SERVER: server,
+      SERVERMON_TOKEN: token,
+    });
+    expect(JSON.parse(result.stderr).error).toMatchObject({
+      code: 'INSUFFICIENT_SCOPE',
+      message: expect.stringContaining('Link to my account'),
+    });
+  });
+
   it('sends database credentials only in JSON and scopes endpoint changes to the selected node', async () => {
     const received: unknown[] = [];
     const server = await instance('hub', token, (url, body) => {

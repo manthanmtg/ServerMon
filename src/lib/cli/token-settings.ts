@@ -31,6 +31,7 @@ export const createCliTokenInput = z.strictObject({
 
 const tokenIdentity = { id: cliTokenName, revision: z.uuid() };
 export const changeCliTokenInput = z.discriminatedUnion('action', [
+  z.strictObject({ ...tokenIdentity, action: z.literal('link-account') }),
   z.strictObject({ ...tokenIdentity, action: z.literal('approve-databases') }),
   z.strictObject({ ...tokenIdentity, action: z.literal('rotate') }),
   z.strictObject({ ...tokenIdentity, action: z.literal('revoke') }),
@@ -39,6 +40,7 @@ export const changeCliTokenInput = z.discriminatedUnion('action', [
 
 export const cliTokenMetadata = z.object({
   id: z.string(),
+  unlinked: z.boolean().optional(),
   name: z.string(),
   revision: z.uuid(),
   createdAt: z.iso.datetime(),

@@ -80,6 +80,9 @@ function metadata(row: CliTokenEntry): CliTokenMetadata {
   const permissions = storedPermissions(row.permissions);
   return {
     id: row._id,
+    ...(row.ownerId == null &&
+      !row.revokedAt &&
+      row.expiresAt.getTime() > Date.now() && { unlinked: true }),
     name: row.name,
     revision: row.revision,
     createdAt: row.createdAt.toISOString(),
@@ -153,7 +156,8 @@ export async function changeManagedCliToken(
     return record ? { metadata: metadata(record) } : null;
   }
 
-  if (action === 'approve-databases') {
+  if (action === 'approve-databases' || action === 'link-account') {
+    const linking = action === 'link-account';
     const now = Date.now();
     if (
       !principal?.auth_time ||
@@ -162,17 +166,26 @@ export async function changeManagedCliToken(
     )
       throw new CliError(
         'INSUFFICIENT_SCOPE',
-        'Sign in again before approving sensitive database operations.'
+        'Sign in again before linking or approving this CLI token.'
       );
     const record = await CliToken.findOneAndUpdate(
-      { ...usable, ownerId: principal.id, expiresAt: { $gt: new Date() } },
-      { $set: { authTime: principal.auth_time, revision: randomUUID() } },
+      // Match missing or null owners only when the admin explicitly confirms linking.
+      { ...usable, ownerId: linking ? null : principal.id, expiresAt: { $gt: new Date() } },
+      {
+        $set: {
+          ...(linking && { ownerId: principal.id }),
+          authTime: principal.auth_time,
+          revision: randomUUID(),
+        },
+      },
       { returnDocument: 'after' }
     ).lean();
     if (!record)
       throw new CliError(
         'CONFLICT',
-        'Only the owner of a current token can approve it. Rotate legacy tokens first.'
+        linking
+          ? 'This token changed, expired or is already linked. Reload CLI access.'
+          : 'Only the owner of a current token can approve it. Link older tokens first.'
       );
     return { metadata: metadata(record) };
   }
