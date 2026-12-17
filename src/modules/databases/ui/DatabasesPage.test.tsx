@@ -17,6 +17,72 @@ describe('DatabasesPage', () => {
     } as Response);
   });
 
+  it('creates and publishes through the hub only after checking the selected host and access rules', async () => {
+    const nodeId = 'b'.repeat(24);
+    let created: unknown, probe: unknown;
+    global.fetch = vi.fn().mockImplementation(async (url, init) => {
+      if (url.includes('/port?')) {
+        const body = JSON.parse(init.body);
+        if (body.action === 'gateway-port') probe = { url, body };
+        return Response.json({ port: body.port ?? 15432, available: true });
+      }
+      if (init?.method === 'POST') {
+        created = { url, body: JSON.parse(init.body) };
+        return Response.json({ database: { id: 'd'.repeat(24) } });
+      }
+      return Response.json({
+        gateway: true,
+        databases: [],
+        targets: [{ id: nodeId, name: 'Legion' }],
+      });
+    });
+    render(<DatabasesPage initialTarget={nodeId} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New Database' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'New Database' }));
+    await dialog.findByText(/Port 5432 is available/);
+    const fill = (label: string, value: string) =>
+      fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+    fill('Database name', 'Orders');
+    fill('Password', 'temporary-test-password');
+    expect(dialog.queryByLabelText('Hub TCP port')).toBeNull();
+    fireEvent.click(dialog.getByLabelText('Publish through hub'));
+    expect(dialog.getByLabelText(/Manage the hub firewall/)).toBeChecked();
+    const submit = dialog.getByRole('button', { name: 'Create and publish' });
+    fill('Endpoint DNS name', 'orders.example.com');
+    fill('Allowed client CIDRs', '0.0.0.0/0');
+    expect(submit).toBeDisabled();
+    fill('Allowed client CIDRs', '192.0.2.1/32');
+    fireEvent.click(dialog.getAllByRole('button', { name: 'Get a port' })[1]);
+    await dialog.findByText(/Port 15432 is available/);
+    expect(probe).toEqual({
+      url: '/api/modules/databases/port?nodeId=' + nodeId,
+      body: { action: 'gateway-port', templateId: 'postgres', hostPort: 5432 },
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(dialog.getByLabelText('Allow all clients'));
+    fireEvent.click(submit);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(created).toBeUndefined();
+    confirm.mockRestore();
+    fireEvent.click(dialog.getByLabelText('Allow all clients'));
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(created).toMatchObject({
+        url: '/api/modules/databases?nodeId=' + nodeId,
+        body: {
+          publicHost: 'orders.example.com',
+          publicRoute: false,
+          endpoint: {
+            port: 15432,
+            cidrs: ['192.0.2.1/32'],
+            tlsMode: 'letsencrypt',
+            manageFirewall: true,
+          },
+        },
+      })
+    );
+  });
+
   it.each([
     ['check', 'succeeded', 'check succeeded', 'Health check passed'],
     ['check', 'succeeded', 'check completed', 'Health check passed'],

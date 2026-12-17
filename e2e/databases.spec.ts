@@ -50,6 +50,11 @@ for (const width of [390, 1280]) {
       if (url.pathname.endsWith('/port')) {
         expect(req.method()).toBe('POST');
         const target = url.searchParams.get('nodeId');
+        if (req.postDataJSON().action === 'gateway-port') {
+          expect(target).toBe(nodeId);
+          expect(req.postDataJSON().hostPort).toBe(57017);
+          return route.fulfill({ json: { port: 15432, available: true } });
+        }
         const { port = 57654 } = req.postDataJSON();
         return route.fulfill({ json: { port, available: target === 'hub' || port !== 5432 } });
       }
@@ -167,6 +172,17 @@ for (const width of [390, 1280]) {
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.getByLabel('Host port').fill('57017');
     await expect(dialog.getByText(/Port 57017 is available/)).toBeVisible();
+    await dialog.getByLabel('Publish through hub').check();
+    await expect(button('Create and publish')).toBeDisabled();
+    await dialog.getByLabel('Endpoint DNS name').fill('db.example.com');
+    await dialog.getByLabel('Allowed client CIDRs').fill('192.0.2.10/32');
+    await expect(dialog.getByLabel(/Manage the hub firewall/)).toBeChecked();
+    await dialog.getByRole('button', { name: 'Get a port' }).last().click();
+    await expect(dialog.getByText(/Port 15432 is available on the hub/)).toBeVisible();
+    await expect(button('Create and publish')).toBeEnabled();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await dialog.getByLabel('Publish through hub').uncheck();
+    await expect(dialog.getByLabel('Hub TCP port')).toHaveCount(0);
     await page.getByRole('button', { name: 'Close new database dialog' }).click();
     if (width === 1280) await page.getByLabel('Deployment host').selectOption(nodeId);
     await page.getByRole('button', { name: 'Expand Orders' }).click();

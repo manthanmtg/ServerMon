@@ -111,6 +111,7 @@ export async function handleDatabaseCli(
   ) => unwrap(await manage(request(body), mode, instance, actor));
   if (action === 'create') {
     const template = getDatabaseTemplate(z.enum(['postgres', 'mysql', 'mongo']).parse(engine));
+    const { publish, hubPort, tlsMode, manageFirewall, srv, ...creation } = fields;
     const result = await dispatch('create', undefined, {
       templateId: template.id,
       version: template.defaultVersion,
@@ -118,9 +119,25 @@ export async function handleDatabaseCli(
       username: template.defaultUsername,
       databaseName: template.defaultDatabaseName,
       publicHost: hostname,
-      ...fields,
+      ...creation,
+      ...(publish
+        ? {
+            endpoint: {
+              port: hubPort,
+              tlsMode,
+              manageFirewall,
+              srv,
+              ...(Array.isArray(allow) && allow[0] === 'all'
+                ? { allowAll: true, cidrs: [] }
+                : { cidrs: allow }),
+            },
+          }
+        : {}),
     });
-    return { data: { ...result.database, nodeId }, status: 201 };
+    return {
+      data: { ...result.database, nodeId, ...(result.warning ? { warning: result.warning } : {}) },
+      status: 201,
+    };
   }
   if (resource === 'databases.endpoints') {
     // Read hub state even if a worker has gone offline.

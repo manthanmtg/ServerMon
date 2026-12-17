@@ -84,12 +84,24 @@ export function POST(
     );
     switch (descriptor.key) {
       case 'database': {
+        const parsed = parseCliInput(descriptor.schema, body);
+        if (
+          resource === 'databases' &&
+          action === 'create' &&
+          'publish' in parsed &&
+          parsed.publish &&
+          !canUseCliScope(credential, 'execute')
+        )
+          throw new CliError(
+            'INSUFFICIENT_SCOPE',
+            'Public database creation needs write and execute access.'
+          );
         const { handleDatabaseCli } = await import('@/lib/cli/databases');
         return handleDatabaseCli(
           'tokenName' in credential ? credential.tokenName : undefined,
           resource,
           action,
-          parseCliInput(descriptor.schema, body)
+          parsed
         );
       }
       case 'crons.list':

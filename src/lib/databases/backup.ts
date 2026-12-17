@@ -70,6 +70,11 @@ function keyring() {
   });
 }
 
+export async function checkBackupStorage() {
+  keyring();
+  await directory('preflight');
+}
+
 async function directory(id: string, create = false) {
   const root = process.env.SERVERMON_DATABASE_BACKUP_ROOT;
   if (!root || !path.isAbsolute(root))

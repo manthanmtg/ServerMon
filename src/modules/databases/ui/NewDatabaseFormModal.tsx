@@ -1,6 +1,7 @@
 'use client';
 
-import { type FormEvent, type ReactNode } from 'react';
+import { EndpointFields, useEndpointDraft } from './PublishEndpointForm';
+import { useState, type ReactNode } from 'react';
 import { useDatabasePort } from './useDatabasePort';
 import { DatabasePortInput } from './DatabasePortInput';
 import { Eye, EyeOff, X } from 'lucide-react';
@@ -134,6 +135,7 @@ function randomPassword() {
 }
 
 interface NewDatabaseFormModalProps {
+  gateway: boolean;
   hostLabel: string;
   hosts: { id: string; name: string }[];
   hostId: string;
@@ -144,7 +146,7 @@ interface NewDatabaseFormModalProps {
   submitting: boolean;
   revealedPassword: boolean;
   onClose: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (endpoint?: Record<string, unknown>) => void;
   onUpdateForm: <K extends keyof DatabaseFormState>(key: K, value: DatabaseFormState[K]) => void;
   onUpdateTemplate: (templateId: DatabaseTemplateId) => void;
   onTogglePassword: () => void;
@@ -152,6 +154,7 @@ interface NewDatabaseFormModalProps {
 
 export function NewDatabaseFormModal({
   hostLabel,
+  gateway,
   hosts,
   hostId,
   onHostChange,
@@ -168,6 +171,17 @@ export function NewDatabaseFormModal({
 }: NewDatabaseFormModalProps) {
   const online = hosts.some((host) => host.id === hostId);
   const port = useDatabasePort(hostId, form.port, online, (value) => onUpdateForm('port', value));
+  const [publish, setPublish] = useState(false);
+  const draft = useEndpointDraft(
+    hostId,
+    'new',
+    undefined,
+    { templateId: form.templateId, hostPort: Number(form.port) },
+    publish && gateway && online && port.state === 'available'
+  );
+  const canSubmit =
+    port.state === 'available' &&
+    (!publish || (gateway && !!form.publicHost.trim() && draft.valid));
   const root = defaultDataRoot || port.defaultDataRoot;
   const custom = form.dataRoot.trim();
   const invalid = !!custom && !dataRootSchema.safeParse(custom).success;
@@ -176,8 +190,11 @@ export function NewDatabaseFormModal({
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
       <form
         onSubmit={(event) => {
-          if (invalid || submitting || port.state !== 'available') event.preventDefault();
-          else onSubmit(event);
+          event.preventDefault();
+          if (invalid || submitting || !canSubmit) return;
+          if (!publish) return onSubmit();
+          const options = draft.options(event.currentTarget, form.publicHost.trim());
+          if (options) onSubmit(options);
         }}
         role="dialog"
         aria-modal="true"
@@ -190,7 +207,7 @@ export function NewDatabaseFormModal({
               New Database
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create a private deployment. Save the application password before continuing.
+              Save the application password before continuing.
             </p>
           </div>
           <Button
@@ -198,18 +215,14 @@ export function NewDatabaseFormModal({
             variant="ghost"
             size="icon"
             aria-label="Close new database dialog"
+            disabled={submitting}
             onClick={onClose}
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        {error && (
-          <p role="alert" className="px-5 pt-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="grid gap-6 p-5 lg:grid-cols-[1fr_1fr]">
+        <fieldset disabled={submitting} className="grid min-w-0 gap-6 p-5 lg:grid-cols-[1fr_1fr]">
           <Field
             id="database-host"
             label="Create on"
@@ -343,19 +356,6 @@ export function NewDatabaseFormModal({
                 required
               />
             </Field>
-            <Field
-              id="db-certificate-host"
-              label="Endpoint DNS name"
-              hint="Optional. Include the future hub hostname in the TLS certificate."
-            >
-              <input
-                id="db-certificate-host"
-                className={fieldClassName()}
-                placeholder="orders.db.example.com"
-                value={form.publicHost}
-                onChange={(e) => onUpdateForm('publicHost', e.target.value)}
-              />
-            </Field>
           </div>
           <div className="min-w-0 lg:col-span-2">
             <Field
@@ -414,21 +414,70 @@ export function NewDatabaseFormModal({
               </Field>
             ))}
           </div>
-          <p className="lg:col-span-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
-            TLS required · Local only · 127.0.0.1:{form.port}. Publish through the hub after a
-            successful backup.
-          </p>
-        </div>
-        <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-border bg-card px-5 py-4">
-          <Button type="button" variant="outline" onClick={onClose}>
+
+          <section
+            className="min-w-0 space-y-4 border-t border-border pt-5 lg:col-span-2"
+            aria-label="Network access"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">Network access</h3>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  disabled={!gateway && !publish}
+                  checked={publish}
+                  onChange={(e) => setPublish(e.target.checked)}
+                />
+                Publish through hub
+              </label>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {publish
+                ? 'ServerMon will deploy the database, verify the TLS login and create an encrypted backup before publishing.'
+                : 'TLS required · Private on ' + hostLabel + ' · 127.0.0.1:' + form.port}
+            </p>
+            {!gateway && (
+              <p className="text-sm text-warning">
+                Configure the database gateway on the hub to publish a public endpoint.
+              </p>
+            )}
+            <Field
+              id="db-certificate-host"
+              label="Endpoint DNS name"
+              hint={
+                publish
+                  ? 'Point this hostname at the hub before continuing.'
+                  : 'Optional. Reserve a hostname in the private certificate for later publication.'
+              }
+            >
+              <input
+                id="db-certificate-host"
+                className={fieldClassName()}
+                required={publish}
+                placeholder="orders.db.example.com"
+                value={form.publicHost}
+                onChange={(e) => onUpdateForm('publicHost', e.target.value)}
+              />
+            </Field>
+            {publish && (
+              <div className="grid min-w-0 items-start gap-4 text-sm sm:grid-cols-2">
+                <EndpointFields defaultFirewall draft={draft} templateId={form.templateId} />
+              </div>
+            )}
+          </section>
+        </fieldset>
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-5 py-4">
+          {error && (
+            <p role="alert" className="mr-auto min-w-0 break-words text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={invalid || port.state !== 'available'}
-            loading={submitting}
-          >
-            Create Database
+          <Button type="submit" disabled={invalid || !canSubmit} loading={submitting}>
+            {publish ? 'Create and publish' : 'Create Database'}
           </Button>
         </div>
       </form>

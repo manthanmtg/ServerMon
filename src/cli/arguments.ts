@@ -33,6 +33,8 @@ interface CliOptions {
   revision?: string;
   allow?: string[];
   manageFirewall?: boolean;
+  publish?: boolean;
+  hubPort?: string;
   wait?: boolean;
   caFile?: string;
   serviceFile?: string;
@@ -120,6 +122,8 @@ const knownCliOptions = [
   '--revision',
   '--allow',
   '--manage-firewall',
+  '--publish',
+  '--hub-port',
   '--wait',
   '--context',
   '--format',
@@ -529,25 +533,44 @@ Examples:
   add(create, new Option('--username <name>', 'Database application user.'));
   add(create, new Option('--restart-policy <policy>', 'Database restart policy.'));
   add(
-    run,
-    new Option('--tls-mode <mode>', 'Database endpoint certificate (letsencrypt or private).')
+    create,
+    new Option(
+      '--publish',
+      'Deploy, create the first encrypted backup and publish through the hub.'
+    )
   );
-  add(run, new Option('--srv <mode>', 'Database DNS discovery (manual or cloudflare).'));
+  add(
+    create,
+    new Option('--hub-port <port>', 'Hub TCP port for --publish (automatic if omitted).')
+  );
+  add(
+    create,
+    new Option('--wait', 'Wait until the published database is listening. Requires read access.')
+  );
+  add(create, new Option('--timeout <seconds>', 'Limit the wait for --publish.'));
+  add(create, new Option('-y, --yes', 'Confirm public deployment.'));
+  for (const cmd of [create, run]) {
+    add(
+      cmd,
+      new Option('--tls-mode <mode>', 'Database endpoint certificate (letsencrypt or private).')
+    );
+    add(cmd, new Option('--srv <mode>', 'Database DNS discovery (manual or cloudflare).'));
+    add(
+      cmd,
+      new Option('--manage-firewall', 'Manage UFW rules on the hub for this database publication.')
+    );
+    cmd.addOption(
+      new Option(
+        '--allow <cidr>',
+        'Repeat for each client CIDR, or use "all" to allow login attempts from any IP.'
+      ).argParser((v: string, previous: string[] = []) => [...previous, ...v.split(',')])
+    );
+  }
   add(run, new Option('--bind <ip>', 'Hub gateway interface address.'));
   add(run, new Option('--backup-id <uuid>', 'Recovery point to restore.'));
   add(run, new Option('--revision <number>', 'Require this database revision.'));
   add(run, new Option('--confirm-name <name>', 'Exact name of the retired database to purge.'));
-  add(
-    run,
-    new Option('--manage-firewall', 'Manage UFW rules on the hub for this database publication.')
-  );
   add(run, new Option('--wait', 'Wait for the submitted database job. Requires read access.'));
-  run.addOption(
-    new Option(
-      '--allow <cidr>',
-      'Repeat for each client CIDR, or use "all" to allow login attempts from any IP.'
-    ).argParser((v: string, previous: string[] = []) => [...previous, ...v.split(',')])
-  );
   add(run, inputOption());
   addListOptions(run);
   addMetadataOptions(run);

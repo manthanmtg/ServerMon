@@ -4,6 +4,8 @@ import { POST as portCheck } from './port/route';
 import { POST as action } from './[id]/action/route';
 import { GET, POST } from './route';
 const mocks = vi.hoisted(() => ({
+  schedule: vi.fn(),
+  preflight: vi.fn(),
   session: vi.fn(),
   user: vi.fn(),
   list: vi.fn(),
@@ -15,6 +17,15 @@ const mocks = vi.hoisted(() => ({
   gatewayEnabled: vi.fn(() => false),
   publish: vi.fn(),
   revoke: vi.fn(),
+}));
+vi.mock('@/lib/databases/setup', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/setup')>()),
+  setupStatuses: async () => new Map(),
+  scheduleSetup: mocks.schedule,
+}));
+vi.mock('@/lib/databases/backup', async (orig) => ({
+  ...(await orig<typeof import('@/lib/databases/backup')>()),
+  checkBackupStorage: async () => {},
 }));
 vi.mock('@/lib/session', () => ({ getSession: mocks.session }));
 vi.mock('@/lib/db', () => ({ default: vi.fn() }));
@@ -34,6 +45,7 @@ vi.mock('@/lib/databases/jobs', async (orig) => ({
   enqueue: mocks.enqueue,
 }));
 vi.mock('@/lib/databases/gateway', () => ({
+  preflightEndpoint: mocks.preflight,
   listEndpoints: () => [],
   connectedNodes: () => [],
   checkGatewayPort: mocks.checkGatewayPort,
@@ -158,4 +170,42 @@ it('accepts only an explicit allow-all choice without additional networks and re
     expect.objectContaining({ allowAll: true, cidrs: [], tlsMode: 'letsencrypt' }),
     5432
   );
+});
+
+it('validates DNS, access and the hub port before a public creation and queues no credentials', async () => {
+  const endpoint = { manageFirewall: true, cidrs: ['192.0.2.1/32'], port: 15432 };
+  const body = { ...create, publicHost: 'orders.example.com', endpoint };
+  expect((await POST(req(body))).status).toBe(503);
+  mocks.gatewayEnabled.mockReturnValue(true);
+  expect((await POST(req({ ...create, endpoint }))).status).toBe(400);
+  expect((await POST(req({ ...body, endpoint: { ...endpoint, allowAll: true } }))).status).toBe(
+    400
+  );
+  mocks.session.mockResolvedValueOnce({ user: { id } }).mockResolvedValueOnce({ user: { id } });
+  expect((await POST(req(body))).status).toBe(403);
+  expect(mocks.create).not.toHaveBeenCalled();
+  mocks.create.mockResolvedValueOnce({ id });
+  expect((await POST(req(body))).status).toBe(201);
+  expect(mocks.preflight).toHaveBeenCalledWith(
+    expect.objectContaining({ ...endpoint, host: body.publicHost, engine: 'postgres' }),
+    5432
+  );
+  expect(mocks.schedule).toHaveBeenCalledWith(
+    expect.objectContaining({
+      nodeId: 'hub',
+      id,
+      endpoint: { ...endpoint, tlsMode: 'letsencrypt' },
+    })
+  );
+  expect(JSON.stringify(mocks.schedule.mock.calls)).not.toContain(create.password);
+  expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('endpoint');
+});
+it('excludes the draft binding from hub port suggestions before an instance exists', async () => {
+  mocks.gatewayEnabled.mockReturnValue(true);
+  mocks.checkGatewayPort.mockResolvedValueOnce({ port: 15432, available: true });
+  expect(
+    (await portCheck(req({ action: 'gateway-port', templateId: 'postgres', hostPort: 5432 })))
+      .status
+  ).toBe(200);
+  expect(mocks.checkGatewayPort).toHaveBeenCalledWith('postgres', undefined, 5432);
 });

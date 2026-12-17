@@ -182,11 +182,14 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
 }: DatabaseDeploymentCardProps) {
   const published = database.publicRoute || !!database.endpoint;
   const unknown = database.managedBy?.available === false;
-  const [section, setSection] = useState<DatabaseSection>('Health');
+  const setup = database.setup;
+  const settingUp = !!setup && setup.stage !== 'failed';
+  const [section, setSection] = useState<DatabaseSection>(setup ? 'Network & TLS' : 'Health');
   const [previousEndpoint, rememberEndpoint] = useState<ManagedDatabaseDTO['endpoint']>();
   const networkRef = useRef<HTMLButtonElement>(null);
   const lockId = useId();
-  const unavailable = isWorking || database.legacy || !!database.retiredAt || database.restoring;
+  const unavailable =
+    settingUp || isWorking || database.legacy || !!database.retiredAt || database.restoring;
   const blocked = unavailable || !!database.endpoint;
   const remote = target !== 'hub';
   const showGuidance =
@@ -428,13 +431,48 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
           </div>
         </div>
 
-        <OperationStatus database={database} />
+        {setup && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+            {setup.stage === 'failed' ? (
+              <p role="alert" className="text-destructive">
+                {setup.error}
+              </p>
+            ) : (
+              <span role="status">
+                {setup.stage === 'deploy'
+                  ? '1 of 3 · Deploying and verifying TLS'
+                  : setup.stage === 'backup'
+                    ? '2 of 3 · Creating the first encrypted backup'
+                    : '3 of 3 · Publishing through the hub'}
+              </span>
+            )}
+            {setup.stage !== 'publish' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (
+                    !settingUp ||
+                    window.confirm(
+                      'Cancel automatic publication? Any deployment or backup already running will finish privately.'
+                    )
+                  )
+                    void onOperate(database.id, { action: 'cancel-setup' });
+                }}
+              >
+                {settingUp ? 'Cancel publication' : 'Dismiss'}
+              </Button>
+            )}
+          </div>
+        )}
+        {!settingUp && <OperationStatus database={database} />}
         {database.legacy && (
           <p className="text-sm text-warning">
             Legacy database. Verify ownership, backup and migrate before using managed controls.
           </p>
         )}
-        {isExpanded && !database.legacy && (
+        {isExpanded && !settingUp && !database.legacy && (
           <DatabaseControls
             previousEndpoint={previousEndpoint}
             rememberEndpoint={rememberEndpoint}

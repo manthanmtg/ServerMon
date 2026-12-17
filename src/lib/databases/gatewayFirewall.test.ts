@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { expect, it, vi } from 'vitest';
+import { firewallFixture as fixture } from './gatewayFirewall.fixture';
+import { expect, it } from 'vitest';
 import { GatewayFirewall } from './gatewayFirewall';
 
 const bind = '192.0.2.1';
@@ -9,29 +10,6 @@ const spec = {
   cidrs: ['198.51.100.0/24', '203.0.113.1/32'],
   port: 27017,
 };
-function fixture() {
-  const rules = new Map<string, string[]>();
-  const run = vi.fn(async (args: string[]) => {
-    const tag = args.at(-1)!;
-    switch (args[0]) {
-      case 'status':
-        return 'Status: active\n' + [...rules.keys()].map((t) => 'ALLOW # ' + t).join('\n');
-      case 'show':
-        return [...rules.keys()].map((t) => "ufw allow comment '" + t + "'").join('\n');
-      case '--dry-run':
-        return '### tuple ### comment=' + Buffer.from(tag).toString('hex');
-      case 'allow':
-        rules.set(tag, args);
-        return 'Rule added';
-      case 'delete':
-        rules.delete(tag);
-        return 'Rule deleted';
-      default:
-        throw Error('Unexpected command');
-    }
-  });
-  return { rules, run, fw: new GatewayFirewall(run) };
-}
 it('scopes each rule to a client, TCP port and hub address, retaining administrator rules', async () => {
   const { rules, run, fw } = fixture();
   rules.set('manual', []);

@@ -79,6 +79,13 @@ export class GatewayFirewall {
   // listeners, while every explicit change gets a fresh firewall reading.
   private snapshot?: { at: number; status: Promise<string> };
 
+  async requireActive() {
+    if (!(await this.run(['status'])).startsWith('Status: active'))
+      throw new DiscoveryError(
+        'UFW is inactive on the hub. Choose manual firewall management or enable UFW first.'
+      );
+  }
+
   async inspect(bind: string, spec: Policy, background = false): Promise<FirewallState> {
     try {
       if (!background || !this.snapshot || Date.now() - this.snapshot.at > 5000)

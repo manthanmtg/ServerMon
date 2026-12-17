@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Database, LoaderCircle, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -73,7 +73,10 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
     }
   }, [target]);
   const pending = databases.some(
-    (d) => d.operation?.state === 'queued' || d.operation?.state === 'running'
+    (d) =>
+      (d.setup && d.setup.stage !== 'failed') ||
+      d.operation?.state === 'queued' ||
+      d.operation?.state === 'running'
   );
   useEffect(() => {
     void load();
@@ -141,8 +144,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
     setExpandedDatabaseIds(new Set());
   }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = async (endpoint?: Record<string, unknown>) => {
     if (createHost !== 'hub' && !targets.some((t) => t.id === createHost)) {
       setError('The selected host is offline. Choose another host or wait for it to reconnect.');
       return;
@@ -153,7 +155,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
       const response = await fetch('/api/modules/databases?nodeId=' + createHost, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(databaseFormToPayload(form)),
+        body: JSON.stringify({ ...databaseFormToPayload(form), endpoint }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Failed to create database');
@@ -162,6 +164,9 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
       setFormOpen(false);
       if (target !== 'all' && target !== createHost) switchTarget(createHost);
       else await load();
+      if (data.warning) setError(data.warning);
+      if (endpoint && data.database?.id)
+        setExpandedDatabaseIds((prev) => new Set(prev).add(createHost + ':' + data.database.id));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create database');
     } finally {
@@ -342,6 +347,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
 
       {formOpen && (
         <NewDatabaseFormModal
+          gateway={gateway}
           hostLabel={hostName(createHost)}
           hosts={[{ id: 'hub', name: localMachine }, ...targets]}
           hostId={createHost}

@@ -590,7 +590,7 @@ export async function monitor() {
     { parallel: 4 }
   );
 }
-export function startJobs() {
+export function startJobs(setup?: () => Promise<void>) {
   const repeat = (task: () => Promise<unknown>, ms: number) => {
     const run = async () => {
       try {
@@ -605,5 +605,6 @@ export function startJobs() {
     void run();
   };
   repeat(runNext, 1200);
+  if (setup) repeat(setup, 3000);
   repeat(monitor, 60000);
 }

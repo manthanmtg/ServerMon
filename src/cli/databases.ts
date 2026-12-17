@@ -21,7 +21,7 @@ async function readObject(file: string) {
   }
 }
 
-const numeric = new Set(['memory', 'cpus', 'port', 'backupHours', 'revision', 'limit']);
+const numeric = new Set(['memory', 'cpus', 'port', 'hubPort', 'backupHours', 'revision', 'limit']);
 const local = new Set([
   'format',
   'context',
@@ -47,7 +47,11 @@ export async function invokeDatabase(
   if (descriptor.key !== 'database')
     throw new CliError('ACTION_UNKNOWN', 'Unknown database command.');
   const options = args.values;
-  const confirmation = 'confirmation' in descriptor && descriptor.confirmation;
+  const body: Record<string, unknown> =
+    options.input === undefined ? {} : await readObject(options.input);
+  const confirmation =
+    ('confirmation' in descriptor && descriptor.confirmation) ||
+    (action === 'create' && (options.publish || body.publish === true));
   if (confirmation && !options.yes)
     throw new CliError('INVALID_INPUT', 'Confirm this database operation with --yes.');
   if (options.yes && !confirmation)
@@ -75,9 +79,15 @@ export async function invokeDatabase(
     enrollment ||
     (resource === 'databases' &&
       confirmation &&
-      !['purge', 'publish', 'open-firewall', 'configure-srv', 'revoke', 'transfer'].includes(
-        action
-      ));
+      ![
+        'purge',
+        'publish',
+        'cancel-setup',
+        'open-firewall',
+        'configure-srv',
+        'revoke',
+        'transfer',
+      ].includes(action));
   const timeout = Number(options.timeout ?? 600);
   if (
     (options.wait && !waitable) ||
@@ -90,8 +100,6 @@ export async function invokeDatabase(
       'INVALID_INPUT',
       'Use --wait for trackable database jobs and an optional --timeout of 1–86400 seconds.'
     );
-  const body: Record<string, unknown> =
-    options.input === undefined ? {} : await readObject(options.input);
   function add(key: string, value: unknown) {
     if (Object.hasOwn(body, key))
       throw new CliError('INVALID_INPUT', 'Supply ' + key + ' only once.');
@@ -210,6 +218,38 @@ export async function invokeDatabase(
     throw new CliError(
       'TRANSPORT_ERROR',
       'Enrollment is still pending. Check database-hosting on this node.'
+    );
+  }
+  if (action === 'create') {
+    const { id, nodeId, warning } = z
+      .object({ id: z.string(), nodeId: z.string(), warning: z.string().optional() })
+      .parse(result.data);
+    if (warning) throw new CliError('CONFLICT', warning);
+    const deadline = Date.now() + timeout * 1000;
+    while (Date.now() < deadline) {
+      const detail = await cliRequest(
+        credentials,
+        '/resources/databases/get',
+        { id, node: nodeId },
+        AbortSignal.timeout(Math.max(1, deadline - Date.now()))
+      );
+      const { setup, endpoint } = z
+        .object({
+          setup: z.object({ stage: z.string(), error: z.string().optional() }).nullish(),
+          endpoint: z.object({ status: z.string() }).nullish(),
+        })
+        .parse(detail.data);
+      if (!setup && endpoint?.status === 'listening') return detail;
+      if (!setup || setup.stage === 'failed')
+        throw new CliError(
+          'CONFLICT',
+          setup?.error ?? 'Setup stopped. Check Network & TLS for database ' + id + '.'
+        );
+      await delay(Math.min(1500, Math.max(0, deadline - Date.now())));
+    }
+    throw new CliError(
+      'TRANSPORT_ERROR',
+      'Setup may still be running. Check database ' + id + ' with get databases.'
     );
   }
   const job = submission.parse(result.data);

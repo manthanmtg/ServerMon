@@ -151,7 +151,9 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         (id) => gateway?.disconnect(id),
         (id) => hubInventory(id, gateway?.list() ?? [])
       );
-      gateway = new DatabaseGateway('127.0.0.1', root, async () => null, tunnel);
+      const { firewallFixture } = await import('./gatewayFirewall.fixture');
+      const { fw, rules } = firewallFixture();
+      gateway = new DatabaseGateway('127.0.0.1', root, async () => null, tunnel, undefined, fw);
       const hosting = new ManagedTunnel(tunnel);
       vi.stubGlobal('databaseNetwork', { tunnel, gateway, hosting });
       server = httpsServer(certs.hub);
@@ -348,6 +350,102 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         available: false,
       });
       await Node.collection.updateOne({ _id: nodeId }, { $set: { proxyRules: [] } });
+      // One create call must carry policy only to the hub, then publish after
+      // the worker has actually deployed and backed up the remote instance.
+      const { runDatabaseSetups } = await import('./management');
+      const setupPort = await freePort();
+      const hostPort = await freePort();
+      const createPublic = [
+        'create',
+        'databases',
+        '--engine',
+        'postgres',
+        '--name',
+        'setup-check',
+        '--port',
+        String(hostPort),
+        '--publish',
+        '--manage-firewall',
+        '--hostname',
+        'orders.example.com',
+        '--hub-port',
+        String(setupPort),
+        '--allow',
+        '127.0.0.1/32',
+        '--tls-mode',
+        'private',
+        '--yes',
+        ...target,
+      ];
+      const { token: writer } = await createManagedCliToken({
+        name: 'write-only',
+        permissions: ['read', 'write'],
+        lifetimeDays: 30,
+      });
+      await expect(cli(createPublic, { password: app }, writer)).rejects.toThrow(
+        'INSUFFICIENT_SCOPE'
+      );
+      const cancelled = await cli(
+        createPublic.map((arg) => (arg === 'setup-check' ? 'cancel-check' : arg)),
+        { password: app }
+      );
+      await cli(['run', 'databases', 'cancel-setup', cancelled.id, ...target, '--yes']);
+      await runDatabaseSetups();
+      const draft = await cli(['get', 'databases', cancelled.id, ...target]);
+      expect(draft.setup).toBeUndefined();
+      expect(draft.status).toBe('draft');
+      expect(rules.size).toBe(0);
+      await ManagedDatabase.deleteOne({ _id: cancelled.id, status: 'draft' });
+      const created = await cli(createPublic, { password: app });
+      expect(created.setup).toEqual({ stage: 'deploy' });
+      const readSetup = async () => await cli(['get', 'databases', created.id, ...target]);
+      await runDatabaseSetups();
+      expect((await readSetup()).operation.action).toBe('deploy');
+      await runDatabaseSetups();
+      expect(await runNext()).toBe(true);
+      await runDatabaseSetups();
+      expect((await readSetup()).setup).toMatchObject({ stage: 'backup' });
+      expect(gateway.list()).toHaveLength(0);
+      expect(await runNext()).toBe(true);
+      await runDatabaseSetups();
+      const finished = await readSetup();
+      expect(finished.setup).toBeUndefined();
+      expect(finished.backups).toHaveLength(1);
+      expect([...rules.values()]).toEqual([
+        [
+          'allow',
+          'from',
+          '127.0.0.1/32',
+          'to',
+          '127.0.0.1',
+          'port',
+          String(setupPort),
+          'proto',
+          'tcp',
+          'comment',
+          expect.stringMatching(/^servermon-db-/),
+        ],
+      ]);
+      expect(finished.endpoint).toMatchObject({
+        firewall: 'managed',
+        status: 'listening',
+        port: setupPort,
+        cidrs: ['127.0.0.1/32'],
+      });
+      await cli(['run', 'databases', 'revoke', created.id, ...target, '--yes']);
+      expect(rules.size).toBe(0);
+      for (const cmd of [
+        { action: 'retire' as const },
+        { action: 'purge' as const, confirm: 'setup-check' },
+      ]) {
+        await enqueue(
+          await ManagedDatabase.findById(created.id).orFail(),
+          cmd,
+          '0123456789abcdef01234567'
+        );
+        expect(await runNext()).toBe(true);
+      }
+      await Node.collection.updateOne({ _id: nodeId }, { $set: { lastSeen: new Date() } });
       const dto = await cli(
         [
           'create',

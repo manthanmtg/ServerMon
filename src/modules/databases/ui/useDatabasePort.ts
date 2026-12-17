@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 
+type Draft = { templateId: string; hostPort: number };
 type PortCheck = {
+  draft?: Draft;
   host: string;
   gatewayId?: string;
   value: string;
@@ -25,11 +27,13 @@ export function useDatabasePort(
   value: string,
   online: boolean,
   onSuggest: (value: string) => void,
-  gatewayId?: string
+  gatewayId?: string,
+  draft?: Draft
 ) {
   const initial: PortCheck = {
     host,
     gatewayId,
+    draft,
     value,
     state: !online
       ? 'offline'
@@ -44,6 +48,8 @@ export function useDatabasePort(
   // switches away and back within the debounce window.
   if (
     check.gatewayId !== gatewayId ||
+    check.draft?.templateId !== draft?.templateId ||
+    !Object.is(check.draft?.hostPort, draft?.hostPort) ||
     check.host !== host ||
     check.value !== value ||
     (check.state === 'offline') !== !online
@@ -61,14 +67,17 @@ export function useDatabasePort(
     const { signal } = controller;
     async function probe() {
       try {
-        const path = check.gatewayId ? encodeURIComponent(check.gatewayId) + '/action' : 'port';
+        const path =
+          check.gatewayId && !check.draft
+            ? encodeURIComponent(check.gatewayId) + '/action'
+            : 'port';
         const response = await fetch(
           '/api/modules/databases/' + path + '?nodeId=' + encodeURIComponent(check.host),
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              ...(check.gatewayId ? { action: 'gateway-port' } : {}),
+              ...(check.gatewayId ? { action: 'gateway-port', ...check.draft } : {}),
               ...(!suggest ? { port: Number(check.value) } : {}),
             }),
             signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
@@ -88,6 +97,7 @@ export function useDatabasePort(
         setCheck({
           host: check.host,
           gatewayId: check.gatewayId,
+          draft: check.draft,
           value: nextValue,
           state: data.available ? 'available' : 'busy',
           defaultDataRoot: data.defaultDataRoot,

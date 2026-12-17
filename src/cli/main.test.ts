@@ -168,6 +168,53 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       },
     ]);
   });
+  it('requires confirmation to publish on creation and tracks setup through the listening endpoint', async () => {
+    const received: unknown[] = [];
+    const server = await instance('hub', token, (url, body) => {
+      if (url?.endsWith('/session')) return { permissions: ['read', 'write', 'execute'] };
+      if (url?.endsWith('/get')) return { endpoint: { status: 'listening', port: 27017 } };
+      received.push(body);
+      return { id: 'db', nodeId: 'legion', setup: { stage: 'deploy' } };
+    });
+    const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
+    const args = [
+      'create',
+      'databases',
+      '--name',
+      'orders',
+      '--engine',
+      'mongo',
+      '--node',
+      'legion',
+      '--hostname',
+      'db.example.org',
+      '--hub-port',
+      '27017',
+      '--manage-firewall',
+      '--allow',
+      'all',
+      '--input',
+      '-',
+    ];
+    const input = JSON.stringify({ password: 'temporary-input-only' });
+    expect((await cli(args, input, env)).exit).toBe(2);
+    expect((await cli([...args, '--publish'], input, env)).exit).toBe(2);
+    const result = await cli([...args, '--publish', '--yes', '--wait'], input, env);
+    expect(result.exit, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).data.endpoint.status).toBe('listening');
+    expect(received).toEqual([
+      expect.objectContaining({
+        node: 'legion',
+        hostname: 'db.example.org',
+        hubPort: 27017,
+        manageFirewall: true,
+        allow: ['all'],
+        confirm: true,
+        publish: true,
+      }),
+    ]);
+    expect(result.stdout + result.stderr).not.toContain('temporary-input-only');
+  });
   it('checks gateway ports and requires all-client access to be the only allow option', async () => {
     const sent: unknown[] = [];
     const server = await instance('hub', token, (_, body) => {
@@ -249,6 +296,8 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       [['run', 'fleet.nodes', 'enable-databse-hosting'], 'enable-database-hosting'],
       [['run', 'databases', 'configure-srv', 'db', '--srrv'], '--srv'],
       [['get', 'databases', 'db', '--service-fle'], '--service-file'],
+      [['create', 'databases', '--publsh'], '--publish'],
+      [['create', 'databases', '--hub-prt'], '--hub-port'],
       [['create', 'databases', '--engne'], '--engine'],
       [['create', 'databases', '--data-rot'], '--data-root'],
     ] as const) {

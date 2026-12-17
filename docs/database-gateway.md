@@ -4,6 +4,22 @@ Run one full ServerMon process on the hub. A remote database needs a full instal
 
 The hub accepts native TCP clients on one explicitly configured interface. Each database gets its own port. Each connection requires TLS. For a remote database the node opens both the control connection and each data stream to the hub over TLS 1.3 with mutual authentication. This uses separate sockets from FRP, terminal connections, HTTP routing and browser sessions. No database port needs to be exposed on a node.
 
+## Publish during creation
+
+In the hub dashboard, open **Databases → New Database**, choose the deployment host and save the application password. The default creates a private draft. To publish, enable **Network access → Publish through hub**. Enter the DNS name pointing to the hub, select the certificate and choose the allowed client networks. **Host port** belongs to the database machine. **Hub TCP port** is the public port. Leave it blank for automatic allocation or use **Get a port**.
+
+**Manage the hub firewall (UFW)** is selected for new public deployments. Clear it if you manage the firewall separately. **Allow all clients** requires confirmation and permits login attempts from any reachable source. Select **Create and publish** to start. The hub checks the policy, DNS, port and requested UFW support. The host checks backup configuration, deploys privately, verifies the login over TLS and creates an encrypted backup before the gateway publishes. Scheduling can remain off.
+
+The same flow is available through the hub CLI. Use a token with write and execute access. Waiting also requires read access. The interactive prompt accepts the database password.
+
+```sh
+servermon create databases --node legion --name orders --engine mongo --data-root /data \
+  --publish --hostname orders.example.com --hub-port 27017 \
+  --allow 192.0.2.10/32 --manage-firewall --yes --wait
+```
+
+Closing the dashboard or timing out in the CLI leaves setup running. Check the deployment card or run `servermon get databases orders --node legion`. Before publication starts, use **Cancel publication** or `servermon run databases cancel-setup orders --node legion --yes` to prevent publication. A deployment or backup already in progress can finish privately. If a step fails, review the card and complete the remaining steps on the existing database. A listening gateway still requires external access checks from an allowed client.
+
 ## Endpoint certificates
 
 New publications use **Let’s Encrypt** by default. Existing listeners retain their original trust settings. To migrate, upgrade the full ServerMon app on the database host and hub, disable the listener during a maintenance window, then select **Network & TLS → Endpoint certificate → Let’s Encrypt** and publish again. Update client settings after changing trust modes.

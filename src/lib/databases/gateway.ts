@@ -128,7 +128,7 @@ async function checkDns(host: string, bind: string) {
   }
 }
 
-function sourcePolicy(bind: string, { cidrs, allowAll }: Policy) {
+function sourcePolicy(bind: string, { cidrs, allowAll }: Pick<Policy, 'cidrs' | 'allowAll'>) {
   if (allowAll === true && cidrs.length === 0)
     return (ip: string) => net.isIP(ip) === net.isIP(bind) && !address(ip).startsWith('::ffff:');
   if (allowAll || !cidrs.length)
@@ -601,6 +601,25 @@ export class DatabaseGateway {
     throw new DiscoveryError(noPort);
   }
 
+  async preflight(
+    input: Omit<Publish, 'id' | 'engine'> & { engine: DatabaseTemplateId },
+    localPort?: number
+  ) {
+    sourcePolicy(this.bind, input);
+    if (input.srv) discoveryFor(input.engine, input.host, input.srv);
+    try {
+      await checkDns(input.host, this.bind);
+    } catch {
+      throw new DiscoveryError(
+        'Point the endpoint DNS name at the hub gateway address before creating this database.'
+      );
+    }
+    if (input.manageFirewall) await this.firewall.requireActive();
+    const result = await this.checkPort(input.engine, input.port, localPort);
+    if (!result.available)
+      throw new DiscoveryError('Hub TCP port is unavailable. Choose another port.');
+  }
+
   async publish(input: Publish, localPort?: number) {
     const { engine, srv, tlsMode, port: requested, ...base } = input;
     if (!engine && (!requested || srv || tlsMode === 'letsencrypt'))
@@ -970,6 +989,14 @@ export async function checkGatewayPort(
   const gateway = runtime.databaseNetwork?.gateway;
   if (!gateway) throw new Error('Database gateway disabled');
   return gateway.checkPort(engine, requested, localPort);
+}
+export async function preflightEndpoint(
+  input: Parameters<DatabaseGateway['preflight']>[0],
+  localPort?: number
+) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new DiscoveryError('Configure the database gateway on the hub first.');
+  return gateway.preflight(input, localPort);
 }
 export async function publishEndpoint(input: Publish, localPort?: number) {
   const gateway = runtime.databaseNetwork?.gateway;

@@ -122,29 +122,46 @@ export const databaseResources = [
         key: 'database',
         scope: 'write',
         description:
-          'Reserve a private TLS database. Use the hidden prompt or JSON input for password.',
+          'Create a private draft or use --publish to deploy, back up and publish through the hub.',
         usage:
-          'servermon create databases --name NAME --engine postgres --node SLUG [--data-root /data]',
-        schema: z.strictObject({
-          ...target,
-          name,
-          dataRoot: dataRootSchema
-            .optional()
-            .describe(
-              'Existing directory on the deployment host. Omit for its configured default.'
-            ),
-          engine: z.enum(['postgres', 'mysql', 'mongo']),
-          password,
-          version: z.string().min(1).max(12).optional(),
-          port: port.optional(),
-          username: name.optional(),
-          databaseName: name.optional(),
-          hostname: hostname.optional(),
-          memoryMb: z.number().int().min(512).max(1048576).optional(),
-          cpus: z.number().min(0.25).max(256).optional(),
-          backupHours: backupHours.optional(),
-          restartPolicy: z.enum(['unless-stopped', 'always', 'on-failure', 'no']).optional(),
-        }),
+          'servermon create databases --name NAME --engine postgres --node SLUG [--data-root /data] [--publish --hostname HOST --allow CIDR|all --yes] [--hub-port PORT] [--manage-firewall] [--wait]',
+        schema: z
+          .strictObject({
+            ...target,
+            name,
+            dataRoot: dataRootSchema
+              .optional()
+              .describe(
+                'Existing directory on the deployment host. Omit for its configured default.'
+              ),
+            engine: z.enum(['postgres', 'mysql', 'mongo']),
+            password,
+            version: z.string().min(1).max(12).optional(),
+            port: port.optional(),
+            username: name.optional(),
+            databaseName: name.optional(),
+            hostname: hostname.optional(),
+            memoryMb: z.number().int().min(512).max(1048576).optional(),
+            cpus: z.number().min(0.25).max(256).optional(),
+            backupHours: backupHours.optional(),
+            restartPolicy: z.enum(['unless-stopped', 'always', 'on-failure', 'no']).optional(),
+            publish: z.literal(true).optional(),
+            hubPort: port.min(1024).optional(),
+            allow: allow.optional(),
+            tlsMode: z.enum(['letsencrypt', 'private']).optional(),
+            srv: srv.optional(),
+            manageFirewall: z.boolean().optional(),
+            confirm: z.literal(true).optional(),
+          })
+          .refine(
+            (v) =>
+              v.publish
+                ? Boolean(v.hostname && v.allow && v.confirm && !(v.engine === 'mysql' && v.srv))
+                : [v.hubPort, v.allow, v.tlsMode, v.srv, v.manageFirewall, v.confirm].every(
+                    (field) => field === undefined
+                  ),
+            'Use --publish with --hostname, --allow and --yes for public database creation.'
+          ),
       },
       command('deploy', 'Deploy the reserved database', {}),
       command('start', 'Start a stopped database', {}),
@@ -221,6 +238,15 @@ export const databaseResources = [
           allow,
           manageFirewall: z.boolean().optional(),
         }),
+      },
+      {
+        name: 'cancel-setup',
+        key: 'database',
+        scope: 'execute',
+        confirmation: true,
+        idField: 'id',
+        description: 'Cancel automatic publication and keep the database private',
+        schema: z.strictObject({ ...instance, ...confirm }),
       },
       {
         name: 'open-firewall',

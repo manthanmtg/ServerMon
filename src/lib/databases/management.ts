@@ -28,6 +28,7 @@ import {
   gatewayEnabled,
   listEndpoints,
   publishEndpoint,
+  preflightEndpoint,
   openEndpointFirewall,
   remoteDatabase,
   revokeEndpoint,
@@ -37,7 +38,16 @@ import { getDatabasesRoot } from './templates';
 import { dataRootMessage } from '@/modules/databases/storage';
 import { engineInput, DatabaseFault, inspect, requireState, StorageFault } from './runtime';
 import { readCa } from './engine';
-import { listBackups } from './backup';
+import { checkBackupStorage, listBackups } from './backup';
+import {
+  scheduleSetup,
+  setupStatuses,
+  cancelSetup,
+  endpointOptions,
+  processSetups,
+  type SetupPlan,
+} from './setup';
+import User from '@/models/User';
 import { databaseActor } from './auth';
 
 const log = createLogger('api:databases');
@@ -48,7 +58,11 @@ const operation = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('port'), port: z.number().int().min(1).max(65535).optional() })
     .strict(),
-  z.object({ kind: z.literal('create'), body: CreateManagedDatabaseSchema }),
+  z.object({
+    kind: z.literal('create'),
+    body: CreateManagedDatabaseSchema,
+    needsBackup: z.boolean().optional(),
+  }),
   z.object({ kind: z.literal('detail'), id: objectId }),
   z.object({
     kind: z.literal('job'),
@@ -92,7 +106,15 @@ async function execute(input: unknown, owner: 'local' | 'fleet') {
     return { ...(await databasePort(op.port)), defaultDataRoot: getDatabasesRoot() };
   if (op.kind === 'list')
     return { databases: await listManagedDatabases(owner), defaultDataRoot: getDatabasesRoot() };
-  if (op.kind === 'create') return { database: await createManagedDatabase(op.body, owner, actor) };
+  if (op.kind === 'create') {
+    if (op.needsBackup)
+      await checkBackupStorage().catch(() => {
+        throw new DatabaseFault(
+          'Configure encrypted backup storage on the deployment host before publishing.'
+        );
+      });
+    return { database: await createManagedDatabase(op.body, owner, actor) };
+  }
   const localDetail = owner === 'local' && op.kind === 'detail';
   const db = await ManagedDatabase.findOne({
     _id: op.id,
@@ -180,9 +202,57 @@ async function dispatchFleet(nodeId: string, actor: string, op: z.infer<typeof o
     );
   return parsed;
 }
+async function setupOperation(
+  { nodeId, actor, localPort }: SetupPlan,
+  op: z.infer<typeof operation>
+) {
+  if (nodeId === 'hub') return execute({ actor, op }, 'local');
+  requireState(
+    !(await NodeModel.exists({ _id: nodeId, 'proxyRules.localPort': localPort })),
+    'Remove the conflicting Fleet proxy rule before deployment.'
+  );
+  return dispatchFleet(nodeId, actor, op);
+}
+
 export function startDatabases() {
   startGateway(executeFleetOperation, resolveTarget, authorizeNode);
-  startJobs();
+  startJobs(runDatabaseSetups);
+}
+export async function runDatabaseSetups() {
+  if (!gatewayEnabled()) return;
+  await processSetups({
+    hasEndpoint: (job) => listEndpoints().some((e) => e.id === job.id && e.nodeId === job.nodeId),
+    async read(job) {
+      const { nodeId, id, actor } = job;
+      if (!job.cli) {
+        requireDatabaseAccess(actor, 'operate');
+        requireDatabaseAccess(actor, 'publish');
+        requireState(
+          await User.exists({ _id: actor, isActive: true, role: 'admin' }),
+          'The administrator who requested setup is no longer active.'
+        );
+      }
+      if (
+        nodeId !== 'hub' &&
+        (!connectedNodes().includes(nodeId) || !(await authorizeNode(nodeId)))
+      )
+        return;
+      const result = await setupOperation(job, { kind: 'detail', id });
+      requireState('database' in result, 'Missing database on deployment host');
+      return result.database;
+    },
+    async enqueue(job, action, key, revision) {
+      await setupOperation(job, { kind: 'job', id: job.id, key, revision, command: { action } });
+    },
+    async publish(job) {
+      const { nodeId, id, host, engine, endpoint, localPort } = job;
+      await checkForwarding(nodeId, id, job.actor);
+      await publishEndpoint(
+        { nodeId, id, host, engine, ...endpoint },
+        nodeId === 'hub' ? localPort : undefined
+      );
+    },
+  });
 }
 const networkAction = z.discriminatedUnion('action', [
   z
@@ -209,6 +279,7 @@ const networkAction = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('configure-srv'), srv: z.enum(['manual', 'cloudflare']) }),
   z.object({ action: z.literal('revoke') }),
+  z.object({ action: z.literal('cancel-setup') }),
 ]);
 type Mode = 'port' | 'list' | 'detail' | 'create' | 'action' | 'deploy' | 'retire' | 'configure';
 async function checkForwarding(nodeId: string, id: string, actor: string) {
@@ -230,6 +301,32 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     const body = ['create', 'action', 'configure', 'port'].includes(mode)
       ? z.record(z.string(), z.unknown()).parse(await request.json())
       : {};
+    if (mode === 'port' && body.action === 'gateway-port') {
+      const probe = z
+        .strictObject({
+          action: z.literal('gateway-port'),
+          templateId: z.enum(['mongo', 'postgres', 'mysql']),
+          hostPort: z.number().int().min(1).max(65535),
+          port: z.number().int().min(1024).max(65535).optional(),
+        })
+        .parse(body);
+      if (!cliActor) requireDatabaseAccess(actor, 'publish');
+      requireState(gatewayEnabled(), 'Configure gateway bind address on hub', 503);
+      if (nodeId !== 'hub')
+        requireState(
+          connectedNodes().includes(nodeId) && (await authorizeNode(nodeId)),
+          'Fleet node is offline or unavailable',
+          503
+        );
+      return NextResponse.json(
+        await checkGatewayPort(
+          probe.templateId,
+          probe.port,
+          nodeId === 'hub' ? probe.hostPort : undefined
+        ),
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     const network = mode === 'action' ? networkAction.safeParse(body) : null;
     if (network?.success && id) {
       if (!cliActor) requireDatabaseAccess(actor, 'publish');
@@ -241,6 +338,10 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
         localEngine = local?.templateId;
         localPort = local?.port;
         requireState(local?.owner !== 'fleet', 'Manage this database on its Fleet hub', 403);
+      }
+      if (network.data.action === 'cancel-setup') {
+        await cancelSetup(nodeId, id);
+        return NextResponse.json({ cancelled: true });
       }
       if (network.data.action === 'revoke') {
         await revokeEndpoint(nodeId, id);
@@ -269,15 +370,28 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
         log.info('Database discovery configured', { id, nodeId, actor, mode: network.data.srv });
         return NextResponse.json({ endpoint });
       }
+      const pending = (await setupStatuses(nodeId, [id])).get(id);
+      requireState(
+        !pending || pending.stage === 'failed',
+        'Wait for automatic setup or cancel publication first.'
+      );
       const endpoint = await publishEndpoint({ nodeId, id, ...network.data, engine }, localPort);
+      if (pending)
+        await cancelSetup(nodeId, id).catch(() =>
+          log.warn('Unable to clear previous setup failure', { id, nodeId })
+        );
       log.info('Database endpoint published', { id, nodeId, actor, allowAll: !!endpoint.allowAll });
       return NextResponse.json({ endpoint });
     }
+    const endpoint =
+      mode === 'create' && body.endpoint !== undefined
+        ? endpointOptions.parse(body.endpoint)
+        : undefined;
     const op = operation.parse(
       mode === 'port'
         ? { ...body, kind: 'port' }
         : mode === 'create'
-          ? { kind: mode, body }
+          ? { kind: mode, body, ...(endpoint ? { needsBackup: true } : {}) }
           : mode === 'list' || mode === 'detail'
             ? { kind: mode, id }
             : {
@@ -365,6 +479,18 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     }
     if (op.kind === 'job' && ['deploy', 'start', 'restart', 'renew'].includes(op.command.action))
       await checkForwarding(nodeId, op.id, actor);
+    if (op.kind === 'create' && endpoint) {
+      if (!cliActor) {
+        requireDatabaseAccess(actor, 'publish');
+        await databaseActor(request, true);
+      }
+      requireState(op.body.publicHost, 'An endpoint DNS name is required for public access.', 400);
+      requireState(gatewayEnabled(), 'Configure the database gateway on the hub first.', 503);
+      await preflightEndpoint(
+        { ...endpoint, nodeId, host: op.body.publicHost, engine: op.body.templateId },
+        nodeId === 'hub' ? op.body.port : undefined
+      );
+    }
     const reservedPort =
       op.kind === 'create'
         ? op.body.port
@@ -380,6 +506,45 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
       nodeId === 'hub'
         ? await execute({ actor, op }, 'local')
         : await dispatchFleet(nodeId, actor, op);
+    if (op.kind === 'create' && endpoint && op.body.publicHost && 'database' in response) {
+      const database = response.database;
+      try {
+        await scheduleSetup({
+          nodeId,
+          id: database.id,
+          host: op.body.publicHost,
+          localPort: op.body.port,
+          engine: op.body.templateId,
+          actor,
+          cli: !!cliActor,
+          endpoint,
+        });
+        return NextResponse.json(
+          { database: { ...database, setup: { stage: 'deploy' } } },
+          { status: 201 }
+        );
+      } catch {
+        log.error('Unable to schedule database setup', { id: database.id, nodeId });
+        return NextResponse.json(
+          {
+            database,
+            warning:
+              'The database was saved as a private draft. Automatic setup could not be queued. Deploy this draft to continue.',
+          },
+          { status: 201 }
+        );
+      }
+    }
+    if (mode === 'detail' && 'database' in response && !response.database.managedBy) {
+      const database = response.database;
+      return NextResponse.json({
+        ...response,
+        database: {
+          ...database,
+          setup: (await setupStatuses(nodeId, [database.id])).get(database.id),
+        },
+      });
+    }
     if (mode === 'list') {
       const { databases, defaultDataRoot } = z
         .object({
@@ -387,6 +552,10 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
           databases: z.array(z.object({ id: objectId }).passthrough()),
         })
         .parse(response);
+      const setups = await setupStatuses(
+        nodeId,
+        databases.filter((d) => !d.managedBy).map((db) => db.id)
+      );
       const nodes = connectedNodes();
       const targets = nodes.length
         ? await NodeModel.find({
@@ -417,6 +586,7 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
           defaultDataRoot,
           databases: databases.map((db) => ({
             ...db,
+            setup: setups.get(db.id),
             endpoint: db.managedBy ? db.endpoint : endpoints.find((e) => e.id === db.id),
           })),
           targets: targets.map((n) => ({ id: String(n._id), name: n.name })),

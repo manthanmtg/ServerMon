@@ -73,6 +73,7 @@ export interface ManagedDatabaseDTO {
   reader?: boolean;
   observed?: DatabaseObservation;
   operation?: DatabaseJob;
+  setup?: { stage: 'deploy' | 'backup' | 'publish' | 'failed'; error?: string };
   restoring?: boolean;
   memoryMb?: number;
   cpus?: number;
