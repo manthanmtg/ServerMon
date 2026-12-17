@@ -56,6 +56,58 @@ export function DatabaseNetwork({
         </div>
         {endpoint ? (
           <>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="space-y-1">
+                <p
+                  className={
+                    endpoint.firewall === 'missing' || endpoint.firewall === 'unavailable'
+                      ? 'text-warning'
+                      : 'font-medium'
+                  }
+                >
+                  {endpoint.firewall === 'managed'
+                    ? 'Hub firewall · UFW rules active'
+                    : endpoint.firewall === 'missing'
+                      ? 'Hub firewall · UFW rules missing'
+                      : endpoint.firewall === 'unavailable'
+                        ? 'Hub firewall · Cannot verify UFW'
+                        : 'Hub firewall · Manually managed'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {endpoint.lastExternalConnectionAt
+                    ? 'Last external TCP connection ' +
+                      new Date(endpoint.lastExternalConnectionAt).toLocaleString()
+                    : 'No external TCP connection seen since the listener started. Check hub and cloud firewalls if connections time out.'}
+                </p>
+              </div>
+              {endpoint.status === 'listening' && endpoint.firewall !== 'managed' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const clients = endpoint.allowAll
+                      ? 'all IP addresses'
+                      : endpoint.cidrs.join(', ');
+                    if (
+                      window.confirm(
+                        'Allow TCP port ' +
+                          endpoint.port +
+                          ' on the hub for ' +
+                          clients +
+                          '? ServerMon will remove its UFW rules when you disable this endpoint.'
+                      )
+                    )
+                      void op('open-firewall', {
+                        port: endpoint.port,
+                        cidrs: endpoint.cidrs,
+                        allowAll: endpoint.allowAll,
+                      });
+                  }}
+                >
+                  {endpoint.firewall ? 'Repair UFW rules' : 'Open in UFW'}
+                </Button>
+              )}
+            </div>
             <EndpointConnections
               database={db}
               ca={ca}

@@ -1,3 +1,4 @@
+import { GatewayFirewall, type FirewallState } from './gatewayFirewall';
 import { EndpointCertificate, loadCertificate, type CertificateSource } from './publicCertificate';
 import { publicEngine, secureDatabaseStream } from './publicTls';
 import type { SrvMode, SrvStatus } from '@/modules/databases/connections';
@@ -54,6 +55,7 @@ const policy = z.object({
     .toLowerCase()
     .refine((s) => !net.isIP(s)),
   port,
+  manageFirewall: z.boolean().optional(),
   allowAll: z.boolean().optional(),
   cidrs: z.array(z.union([z.cidrv4(), z.cidrv6()])).max(64),
 });
@@ -70,6 +72,8 @@ export type GatewayEndpoint = Omit<Policy, 'discovery' | 'publicEngine'> & {
   renewalFailed?: boolean;
   srv?: SrvStatus;
   status: 'listening' | 'offline' | 'blocked' | 'draining';
+  firewall?: FirewallState;
+  lastExternalConnectionAt?: string;
   checkedAt: string | null;
   connections: number;
 };
@@ -80,6 +84,9 @@ type Entry = {
   fingerprint?: string;
   srv?: SrvStatus;
   dnsWrite?: Promise<void>;
+  firewallWrite?: Promise<void>;
+  firewall?: FirewallState;
+  lastExternalConnectionAt?: string;
   verifyingDns?: boolean;
   status: GatewayEndpoint['status'];
   clients: Set<net.Socket>;
@@ -160,6 +167,10 @@ function describe(entry: Entry): GatewayEndpoint {
     cidrs: [...entry.policy.cidrs],
     ...(entry.policy.allowAll ? { allowAll: true } : {}),
     status: entry.status,
+    ...(entry.firewall ? { firewall: entry.firewall } : {}),
+    ...(entry.lastExternalConnectionAt
+      ? { lastExternalConnectionAt: entry.lastExternalConnectionAt }
+      : {}),
     checkedAt: entry.checkedAt ? new Date(entry.checkedAt).toISOString() : null,
     connections: entry.clients.size,
   };
@@ -213,7 +224,8 @@ export class DatabaseGateway {
     root: string,
     private resolve: ResolveTarget,
     private tunnel: TunnelHub,
-    private source: CertificateSource = loadCertificate
+    private source: CertificateSource = loadCertificate,
+    private firewall = new GatewayFirewall()
   ) {
     explicitAddress(bind);
     this.file = path.join(root, '.gateway.json');
@@ -240,7 +252,9 @@ export class DatabaseGateway {
     const retryDeletes = () => {
       for (const name of this.pendingDeletes.keys()) {
         if (!this.entries.has(name))
-          void this.cleanup(name).catch(() => log.error('Database DNS cleanup pending', { name }));
+          void this.cleanup(name).catch(() =>
+            log.error('Database endpoint cleanup pending', { name })
+          );
       }
     };
     retryDeletes();
@@ -368,6 +382,11 @@ export class DatabaseGateway {
       entry.checkedAt = Date.now();
       entry.status = 'listening';
       if (entry.committed && !entry.dnsWrite) void checkDiscovery(entry);
+      if (entry.committed && entry.policy.manageFirewall && !entry.firewallWrite) {
+        const previous = entry.firewall;
+        const state = await this.firewall.inspect(this.bind, entry.policy, true);
+        if (!entry.firewallWrite && previous === entry.firewall) entry.firewall = state;
+      }
     } finally {
       entry.checking = false;
       const next = queue.waiting.shift();
@@ -425,10 +444,16 @@ export class DatabaseGateway {
 
   private cleanup(name: string): Promise<void> {
     const pending = this.pendingDeletes.get(name);
-    if (!pending?.discovery) return Promise.resolve();
+    if (!pending) return Promise.resolve();
     const active = this.cleaning.get(name);
     if (active) return active;
-    const task = syncDns(pending.discovery, pending, true)
+    const task = (async () => {
+      const cleanup = await Promise.allSettled([
+        pending.manageFirewall && this.firewall.close(this.bind, pending),
+        pending.discovery?.mode === 'cloudflare' && syncDns(pending.discovery, pending, true),
+      ]);
+      for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
+    })()
       .then(() => {
         this.pendingDeletes.delete(name);
         try {
@@ -441,6 +466,65 @@ export class DatabaseGateway {
       .finally(() => this.cleaning.delete(name));
     this.cleaning.set(name, task);
     return task;
+  }
+
+  async openFirewall(nodeId: string, id: string, port: number, cidrs: string[], allowAll = false) {
+    const entry = this.entries.get(key({ nodeId, id }));
+    if (
+      !entry?.committed ||
+      entry.closing ||
+      entry.status !== 'listening' ||
+      entry.firewallWrite ||
+      Date.now() - entry.checkedAt > 60_000
+    )
+      throw new DiscoveryError(
+        'A listening endpoint with no pending firewall changes is required.'
+      );
+    const spec = entry.policy;
+    if (
+      spec.port !== port ||
+      !!spec.allowAll !== allowAll ||
+      [...spec.cidrs].sort().join(',') !== [...cidrs].sort().join(',')
+    )
+      throw new DiscoveryError(
+        'The endpoint port or allowed clients changed. Refresh the endpoint and retry.'
+      );
+    await this.checkFirewall(entry);
+    if (entry.firewallWrite) throw new DiscoveryError('A firewall update is already in progress.');
+    // Save cleanup responsibility before touching the firewall, including
+    // when adopting an existing listener. A restart never reopens removed rules.
+    spec.manageFirewall = true;
+    this.save();
+    await this.applyFirewall(entry);
+    return describe(entry);
+  }
+
+  private async checkFirewall(entry: Entry) {
+    if ((await this.firewall.inspect(this.bind, entry.policy)) === 'unavailable')
+      throw new DiscoveryError(
+        'UFW must be active and accessible on the hub. Choose manual firewall management if you use another firewall.'
+      );
+    if (entry.closing || !entry.server.listening || this.entries.get(key(entry.policy)) !== entry)
+      throw new DiscoveryError('Endpoint closed during the firewall check.');
+  }
+
+  private async applyFirewall(entry: Entry) {
+    entry.firewallWrite = this.firewall.open(this.bind, entry.policy);
+    try {
+      await entry.firewallWrite;
+      entry.firewall = 'managed';
+      if (
+        entry.closing ||
+        entry.status !== 'listening' ||
+        this.entries.get(key(entry.policy)) !== entry
+      )
+        throw new DiscoveryError('Endpoint unavailable during firewall setup.');
+    } catch (error) {
+      entry.firewall = 'missing';
+      throw error;
+    } finally {
+      entry.firewallWrite = undefined;
+    }
   }
 
   async configureSrv(nodeId: string, id: string, engine: DatabaseTemplateId, mode: SrvMode) {
@@ -488,7 +572,10 @@ export class DatabaseGateway {
   }
 
   private reserved(port: number) {
-    return [...this.entries.values()].some((entry) => entry.policy.port === port);
+    return (
+      [...this.entries.values()].some((entry) => entry.policy.port === port) ||
+      [...this.pendingDeletes.values()].some((item) => item.manageFirewall && item.port === port)
+    );
   }
 
   private listenOptions(port: number) {
@@ -547,7 +634,7 @@ export class DatabaseGateway {
       this.pendingDeletes.has(name) ||
       [...this.pendingDeletes.values()].some((e) => e.host === spec.host)
     )
-      throw new DiscoveryError('DNS cleanup is still pending for this endpoint.');
+      throw new DiscoveryError('Endpoint cleanup is still pending.');
     if (this.reserved(spec.port)) throw new PortBusy('Database port already reserved');
     if (this.entries.has(name)) {
       throw new Error('Database endpoint or port already reserved');
@@ -586,6 +673,9 @@ export class DatabaseGateway {
         client.destroy();
         return;
       }
+      // A local probe cannot establish that the hub's ingress is reachable.
+      if (address(source) !== address(this.bind) && !source.startsWith('127.') && source !== '::1')
+        entry.lastExternalConnectionAt = new Date().toISOString();
       entry.clients.add(client);
       client.setTimeout(20_000, () => client.destroy());
       client.once('close', () => entry.clients.delete(client));
@@ -616,12 +706,15 @@ export class DatabaseGateway {
       });
       await this.verify(entry);
       if (!restore) {
+        if (spec.manageFirewall) await this.checkFirewall(entry);
+        // Journal cleanup before either external change. Crashes during
+        // publication must not leave orphaned UFW rules or DNS records.
+        if (spec.manageFirewall || spec.discovery?.mode === 'cloudflare') {
+          this.pendingDeletes.set(name, spec);
+          this.save();
+        }
         if (spec.discovery) {
-          // Persist cleanup intent before making a provider request. A crash during
-          // provisioning must never reopen a listener that the caller saw fail.
           if (spec.discovery.mode === 'cloudflare') {
-            this.pendingDeletes.set(name, spec);
-            this.save();
             entry.dnsWrite = syncDns(spec.discovery, spec);
             try {
               await entry.dnsWrite;
@@ -632,8 +725,9 @@ export class DatabaseGateway {
           await checkDiscovery(entry);
           if (entry.closing || this.entries.get(name) !== entry || entry.status !== 'listening')
             throw new DiscoveryError('Endpoint unavailable during DNS configuration.');
-          this.pendingDeletes.delete(name);
         }
+        if (spec.manageFirewall) await this.applyFirewall(entry);
+        this.pendingDeletes.delete(name);
         entry.committed = true;
         this.save();
       }
@@ -646,7 +740,8 @@ export class DatabaseGateway {
         // Retain a blocked reservation for explicit revocation if rollback cannot be confirmed.
         if (entry.committed) {
           entry.committed = false;
-          if (spec.discovery?.mode === 'cloudflare') this.pendingDeletes.set(name, spec);
+          if (spec.manageFirewall || spec.discovery?.mode === 'cloudflare')
+            this.pendingDeletes.set(name, spec);
           try {
             this.save();
           } catch {
@@ -663,7 +758,7 @@ export class DatabaseGateway {
         if (this.pendingDeletes.has(name))
           await this.cleanup(name).catch(() => {
             throw new DiscoveryError(
-              'Publication failed. Managed SRV cleanup is pending and will retry automatically.'
+              'Publication failed. Endpoint cleanup is pending and will retry automatically.'
             );
           });
       }
@@ -679,7 +774,8 @@ export class DatabaseGateway {
       if (!drainMs) deny(entry);
       return entry.closing;
     }
-    if (entry.policy.discovery?.mode === 'cloudflare') this.pendingDeletes.set(name, entry.policy);
+    if (entry.policy.manageFirewall || entry.policy.discovery?.mode === 'cloudflare')
+      this.pendingDeletes.set(name, entry.policy);
     entry.status = 'draining';
     entry.committed = false;
     const closed = new Promise<void>((resolve) => entry.server.close(() => resolve()));
@@ -692,12 +788,13 @@ export class DatabaseGateway {
         throw new Error('Listener stopped but could not persist revocation. Retry before restart.');
       }
       await entry.dnsWrite?.catch(() => {});
+      await entry.firewallWrite?.catch(() => {});
       if (this.entries.get(name) === entry) this.entries.delete(name);
       try {
         await this.cleanup(name);
       } catch {
         throw new DiscoveryError(
-          'Listener stopped. Managed SRV deletion is pending and will retry automatically.'
+          'Listener stopped. Endpoint cleanup is pending and will retry automatically.'
         );
       }
     });
@@ -843,6 +940,17 @@ export async function remoteDatabase(nodeId: string, op: unknown): Promise<unkno
 }
 export function listEndpoints() {
   return runtime.databaseNetwork?.gateway?.list() ?? [];
+}
+export async function openEndpointFirewall(
+  nodeId: string,
+  id: string,
+  port: number,
+  cidrs: string[],
+  allowAll?: boolean
+) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new Error('Database gateway disabled');
+  return gateway.openFirewall(nodeId, id, port, cidrs, allowAll);
 }
 export async function configureEndpointSrv(
   nodeId: string,

@@ -75,7 +75,9 @@ export async function invokeDatabase(
     enrollment ||
     (resource === 'databases' &&
       confirmation &&
-      !['purge', 'publish', 'configure-srv', 'revoke', 'transfer'].includes(action));
+      !['purge', 'publish', 'open-firewall', 'configure-srv', 'revoke', 'transfer'].includes(
+        action
+      ));
   const timeout = Number(options.timeout ?? 600);
   if (
     (options.wait && !waitable) ||

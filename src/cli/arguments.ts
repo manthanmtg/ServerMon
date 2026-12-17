@@ -32,6 +32,7 @@ interface CliOptions {
   restartPolicy?: string;
   revision?: string;
   allow?: string[];
+  manageFirewall?: boolean;
   wait?: boolean;
   caFile?: string;
   serviceFile?: string;
@@ -118,6 +119,7 @@ const knownCliOptions = [
   '--restart-policy',
   '--revision',
   '--allow',
+  '--manage-firewall',
   '--wait',
   '--context',
   '--format',
@@ -535,6 +537,10 @@ Examples:
   add(run, new Option('--backup-id <uuid>', 'Recovery point to restore.'));
   add(run, new Option('--revision <number>', 'Require this database revision.'));
   add(run, new Option('--confirm-name <name>', 'Exact name of the retired database to purge.'));
+  add(
+    run,
+    new Option('--manage-firewall', 'Manage UFW rules on the hub for this database publication.')
+  );
   add(run, new Option('--wait', 'Wait for the submitted database job. Requires read access.'));
   run.addOption(
     new Option(

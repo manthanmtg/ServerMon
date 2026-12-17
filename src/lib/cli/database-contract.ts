@@ -23,6 +23,10 @@ const password = z
   .max(255)
   .regex(/^[^\x00-\x1f\x7f]+$/)
   .refine((v) => v.trim() === v);
+const allow = z.union([
+  z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
+  z.tuple([z.literal('all')]),
+]);
 const hostname = z.hostname();
 const srv = z.enum(['manual', 'cloudflare']);
 const backupHours = z.number().int().min(0).max(168);
@@ -206,7 +210,7 @@ export const databaseResources = [
         confirmation: true,
         idField: 'id',
         usage:
-          'servermon run databases publish ID --hostname HOST [--port PORT] [--tls-mode letsencrypt|private] [--srv manual|cloudflare] --allow CIDR|all --yes',
+          'servermon run databases publish ID --hostname HOST [--port PORT] [--tls-mode letsencrypt|private] [--srv manual|cloudflare] --allow CIDR|all [--manage-firewall] --yes',
         schema: z.strictObject({
           ...instance,
           ...confirm,
@@ -214,11 +218,19 @@ export const databaseResources = [
           port: port.min(1024).optional(),
           tlsMode: z.enum(['letsencrypt', 'private']).optional(),
           srv: srv.optional(),
-          allow: z.union([
-            z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
-            z.tuple([z.literal('all')]),
-          ]),
+          allow,
+          manageFirewall: z.boolean().optional(),
         }),
+      },
+      {
+        name: 'open-firewall',
+        key: 'database',
+        scope: 'execute',
+        description: 'Apply the existing endpoint policy to UFW on the hub',
+        confirmation: true,
+        idField: 'id',
+        usage: 'servermon run databases open-firewall ID --port PORT --allow CIDR|all --yes',
+        schema: z.strictObject({ ...instance, ...confirm, port: port.min(1024), allow }),
       },
       {
         name: 'revoke',

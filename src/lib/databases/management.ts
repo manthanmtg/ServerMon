@@ -28,6 +28,7 @@ import {
   gatewayEnabled,
   listEndpoints,
   publishEndpoint,
+  openEndpointFirewall,
   remoteDatabase,
   revokeEndpoint,
   startGateway,
@@ -187,6 +188,7 @@ const networkAction = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('publish'),
+      manageFirewall: z.boolean().optional(),
       tlsMode: z.enum(['letsencrypt', 'private']).default('letsencrypt'),
       host: hostname,
       port: z.number().int().min(1024).max(65535).optional(),
@@ -198,6 +200,12 @@ const networkAction = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('gateway-port'),
     port: z.number().int().min(1024).max(65535).optional(),
+  }),
+  z.object({
+    action: z.literal('open-firewall'),
+    port: z.number().int().min(1024).max(65535),
+    cidrs: z.array(z.union([z.cidrv4(), z.cidrv6()])).max(64),
+    allowAll: z.boolean().optional(),
   }),
   z.object({ action: z.literal('configure-srv'), srv: z.enum(['manual', 'cloudflare']) }),
   z.object({ action: z.literal('revoke') }),
@@ -249,6 +257,12 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
         return NextResponse.json(await checkGatewayPort(engine, network.data.port, localPort), {
           headers: { 'Cache-Control': 'no-store' },
         });
+      }
+      if (network.data.action === 'open-firewall') {
+        const { port, cidrs, allowAll } = network.data;
+        const endpoint = await openEndpointFirewall(nodeId, id, port, cidrs, allowAll);
+        log.info('Database UFW rules applied', { id, nodeId, actor, port, allowAll: !!allowAll });
+        return NextResponse.json({ endpoint });
       }
       if (network.data.action === 'configure-srv') {
         const endpoint = await configureEndpointSrv(nodeId, id, engine, network.data.srv);

@@ -86,6 +86,8 @@ export interface ManagedDatabaseDTO {
     status: string;
     cidrs: string[];
     allowAll?: boolean;
+    firewall?: 'managed' | 'missing' | 'unavailable';
+    lastExternalConnectionAt?: string;
     connections: number;
   };
   id: string;

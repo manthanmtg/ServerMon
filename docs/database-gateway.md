@@ -14,6 +14,22 @@ New publications use **Let’s Encrypt** by default. Existing listeners retain t
 - The hub checks for changes every five minutes. Within 30 days of expiry it asks Certbot whether renewal is due twice a day. Each new stream uses the refreshed identity after provisioning. Existing sessions can continue. A failed refresh is retried after 15 minutes while the last valid certificate remains usable. An invalid initial identity or expired certificate blocks public access. Check **Network & TLS** and the hub Certbot log. Revoking a listener leaves the dedicated Certbot lineage available for republication. Use Certbot to retire unused lineages after permanent decommissioning.
 - For internal DNS, restricted networks or clients requiring direct TLS to the native database, choose **Private CA**. Save **Download private CA certificate** as `ca.crt` in the client working directory. This preserves the original end-to-end TLS path. ServerMon never falls back to this mode after an issuance failure.
 
+## Hub firewall and external access
+
+**Listening** means the hub bound the TCP port and verified its database target. The **Last external TCP connection** timestamp records when a permitted remote peer reached this listener. It resets on restart. It does not prove the client authenticated. To verify access, run a database read from an allowed client with certificate verification enabled.
+
+On a hub with active UFW, select **Manage the hub firewall (UFW)** when publishing. For an existing listener choose **Open in UFW**. Confirm the port and clients. The CLI supports the same choices with a matching client list and port.
+
+```sh
+servermon run databases publish orders --node legion --hostname orders.example.com --port 27017 --allow 192.0.2.10/32 --manage-firewall --yes
+# Alternatively, for an existing endpoint
+servermon run databases open-firewall orders --node legion --port 27017 --allow 192.0.2.10/32 --yes
+```
+
+ServerMon appends tagged inbound rules for the selected sources, hub address and TCP port. It leaves UFW activation and existing rules under administrator control. Revocation removes the tagged rules. Failed cleanup retries every 20 seconds and reserves the port until cleanup completes. If a rule disappears, review the policy and select **Repair UFW rules** to restore it. ServerMon does not reopen manually removed rules on restart.
+
+When the option is off, manage firewall rules separately. For timeouts, check any higher-priority deny rules, cloud firewall, routing, and whether the client's public address matches the allowed networks. A managed UFW rule cannot override those restrictions. Keep the database host's private port closed to the internet.
+
 ## Connect without typing a port
 
 Under **Databases → More → Network & TLS**, select **Get a port** to fill in a free **Hub TCP port**, type a port to check it, or leave it blank for automatic allocation at publication. A green check means the hub could bind the port at the time of the check. Publication checks again. ServerMon tries the normal client port first (5432 for PostgreSQL, 27017 for MongoDB and 3306 for MySQL), then 15432–15463 in order. To restrict automatic selection, set `SERVERMON_DB_PUBLIC_PORTS=5432,15432,15433` on the hub and restart ServerMon. This ordered list of up to 128 ports replaces the defaults for automatic selection. An explicit port always pins that exact port. Bound ports survive restarts. The allocator checks whether the hub can bind a port. It cannot determine if a firewall or upstream network allows traffic. Test from an allowed client before distributing the URI.

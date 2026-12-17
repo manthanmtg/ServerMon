@@ -48,6 +48,9 @@ export function PublishEndpointForm({
         await onPublish({
           tlsMode,
           host,
+          ...(new FormData(event.currentTarget).has('manageFirewall')
+            ? { manageFirewall: true }
+            : {}),
           ...(value ? { port: Number(value) } : {}),
           ...(srv ? { srv } : {}),
           ...(allowAll
@@ -118,6 +121,21 @@ export function PublishEndpointForm({
         )}
       </div>
       {database.templateId !== 'mysql' && <DiscoverySelect configured={saved?.srv?.mode} />}
+      <label className="flex min-h-11 items-start gap-2 text-sm sm:col-span-2">
+        <input
+          type="checkbox"
+          name="manageFirewall"
+          className="mt-0.5 size-4 shrink-0 accent-primary"
+          defaultChecked={!!saved?.firewall}
+        />
+        <span>
+          <span className="block font-medium">Manage the hub firewall (UFW)</span>
+          <span className="text-xs text-muted-foreground">
+            Allow the selected clients on this TCP port until you disable the endpoint. Cloud
+            firewall rules are separate.
+          </span>
+        </span>
+      </label>
       {saved && (
         <p className="text-sm sm:col-span-2">
           Check the previous port and DNS settings. Confirm which clients should have access before

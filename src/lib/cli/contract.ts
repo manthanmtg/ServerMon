@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.30';
+export const CLI_CLIENT_VERSION = '0.1.31';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -999,6 +999,15 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon create databases --name NAME --engine postgres --data-root /data',
     terms: ['database storage', 'database data root', 'database directory'],
+  },
+  {
+    usage: 'servermon run databases open-firewall ID --port PORT --allow CIDR --yes',
+    terms: ['open port', 'repair firewall', 'allow ufw', 'database firewall'],
+  },
+  {
+    usage:
+      'servermon run databases publish ID --hostname HOST --allow CIDR --manage-firewall --yes',
+    terms: ['publish database with ufw', 'manage hub firewall'],
   },
   {
     usage: 'servermon run databases gateway-port ID',

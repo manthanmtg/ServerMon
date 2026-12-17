@@ -7,6 +7,7 @@ import os from 'node:os';
 import tls from 'node:tls';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { GatewayFirewall } from './gatewayFirewall';
 import { DatabaseGateway, gatewayEnabled, publishEndpoint } from './gateway';
 import { startNode, TunnelHub } from './gatewayTunnel';
 
@@ -163,6 +164,66 @@ describe('database gateway', () => {
     }
   });
 
+  it('persists firewall intent, rejects stale requests and retries failed cleanup before port reuse', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'db-fw-'));
+    const tunnel = new TunnelHub(
+      async () => false,
+      () => {}
+    );
+    const temp = await serve();
+    const port = portOf(temp);
+    temp.close();
+    const fw = new GatewayFirewall();
+    const open = vi.spyOn(fw, 'open').mockResolvedValue();
+    const close = vi.spyOn(fw, 'close').mockResolvedValue();
+    const inspect = vi.spyOn(fw, 'inspect').mockResolvedValue('managed');
+    const make = () =>
+      new DatabaseGateway(
+        bind,
+        root,
+        async () => ({ port: 5432, host: spec.host }),
+        tunnel,
+        undefined,
+        fw
+      );
+    let gateway = make();
+    try {
+      inspect.mockResolvedValueOnce('unavailable');
+      await expect(gateway.reserve({ ...spec, port, manageFirewall: true })).rejects.toThrow(
+        /UFW must be active/
+      );
+      expect(close).not.toHaveBeenCalled();
+      await gateway.reserve({ ...spec, port });
+      expect(open).not.toHaveBeenCalled();
+      await expect(gateway.openFirewall('hub', spec.id, port, [], true)).rejects.toThrow(/changed/);
+      expect(open).not.toHaveBeenCalled();
+      await gateway.openFirewall('hub', spec.id, port, spec.cidrs);
+      expect(open).toHaveBeenCalledTimes(1);
+      gateway.shutdown();
+      gateway = make();
+      await vi.waitFor(() => expect(gateway.list()[0]?.firewall).toBe('managed'));
+      expect(open).toHaveBeenCalledTimes(1);
+      close.mockRejectedValueOnce(Error('unavailable'));
+      await expect(gateway.revoke('hub', spec.id)).rejects.toThrow(/cleanup is pending/);
+      expect(gateway.list()).toHaveLength(0);
+      await expect(gateway.checkPort('mongo', port)).resolves.toEqual({ port, available: false });
+      await gateway.revoke('hub', spec.id);
+      expect(close).toHaveBeenCalledTimes(2);
+      open.mockRejectedValueOnce(Error('conflict'));
+      await expect(gateway.reserve({ ...spec, port, manageFirewall: true })).rejects.toThrow(
+        /conflict/
+      );
+      expect(gateway.list()).toHaveLength(0);
+      expect(close).toHaveBeenCalledTimes(3);
+      const endpoint = await gateway.reserve({ ...spec, port, manageFirewall: true });
+      expect(endpoint.firewall).toBe('managed');
+      await gateway.revoke('hub', spec.id);
+      expect(close).toHaveBeenCalledTimes(4);
+    } finally {
+      gateway.shutdown();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('rejects unsafe sources, DNS drift, failed health and ports in use', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'db-gateway-'));
     const tunnel = new TunnelHub(

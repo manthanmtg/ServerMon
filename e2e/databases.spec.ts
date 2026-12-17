@@ -106,6 +106,7 @@ for (const width of [390, 1280]) {
             revision: 3,
           });
           if (width === 390) expect(data).not.toHaveProperty('port');
+          expect(data.manageFirewall).toBe(true);
           published = true;
         } else if (data.action === 'configure-srv') {
           expect(data.srv).toBe('manual');
@@ -138,6 +139,7 @@ for (const width of [390, 1280]) {
                           tlsExpiresAt: '2027-02-01T00:00:00.000Z',
                           cidrs: ['192.0.2.1/32'],
                           connections: 0,
+                          firewall: 'managed',
                           srv: discovery ? { mode: 'manual', state: 'pending' } : undefined,
                         }
                       : undefined,
@@ -195,10 +197,13 @@ for (const width of [390, 1280]) {
       await button('Get a port').click();
       await expect(page.getByText('Port 15432 is available on the hub.')).toBeVisible();
     }
+    await page.getByLabel(/Manage the hub firewall/).check();
     await page.getByLabel('Allowed client CIDRs').fill('192.0.2.1/32');
     await expect(page.getByLabel('Endpoint certificate')).toHaveValue('letsencrypt');
     await page.getByRole('button', { name: 'Publish through hub' }).click();
     await expect(page.getByText(/Let’s Encrypt · expires/)).toBeVisible();
+    await expect(page.getByText(/UFW rules active/)).toBeVisible();
+    await expect(page.getByText(/No external TCP connection/)).toBeVisible();
     await expect(page.getByLabel('Direct connection')).toHaveValue(/sslrootcert=system/);
     await expect(page.getByText(/orders.example.com:15432/)).toBeVisible();
     for (const name of ['Deploy Orders', 'Restart', 'Stop']) {

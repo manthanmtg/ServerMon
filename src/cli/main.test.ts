@@ -139,6 +139,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       '--allow',
       '192.0.2.2/32',
     ];
+    publish.push('--manage-firewall');
     expect((await cli(publish, '', env)).exit).toBe(2);
     expect((await cli([...publish, '--yes'], '', env)).exit).toBe(0);
     expect(received).toEqual([
@@ -160,6 +161,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
           id: 'orders',
           hostname: 'db.example.com',
           port: 15432,
+          manageFirewall: true,
           allow: ['192.0.2.1/32', '192.0.2.2/32'],
           confirm: true,
         },
@@ -195,9 +197,22 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       ).exit
     ).toBe(0);
     expect((await cli([...args, '--yes'], '', env)).exit).toBe(0);
+    const apply = [
+      'run',
+      'databases',
+      'open-firewall',
+      'orders',
+      '--port',
+      '27017',
+      '--allow',
+      'all',
+    ];
+    expect((await cli(apply, '', env)).exit).toBe(2);
+    expect((await cli([...apply, '--yes'], '', env)).exit).toBe(0);
     expect(sent).toEqual([
       { id: 'orders', node: 'legion', port: 15432 },
       { id: 'orders', hostname: 'db.example.org', node: 'hub', allow: ['all'], confirm: true },
+      { id: 'orders', node: 'hub', port: 27017, allow: ['all'], confirm: true },
     ]);
   });
   it('rejects secret flags, mixed targets, unsafe waits and missing database inputs before dispatch', async () => {
@@ -228,6 +243,8 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     for (const [args, match] of [
       [['list', 'databass'], 'list databases'],
       [['run', 'databases', 'gateway-prt'], 'gateway-port'],
+      [['run', 'databases', 'open-firewal'], 'open-firewall'],
+      [['run', 'databases', 'publish', 'db', '--manage-firewal'], '--manage-firewall'],
       [['run', 'databases', 'renew-certificte'], 'renew-certificate'],
       [['run', 'fleet.nodes', 'enable-databse-hosting'], 'enable-database-hosting'],
       [['run', 'databases', 'configure-srv', 'db', '--srrv'], '--srv'],

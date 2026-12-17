@@ -138,6 +138,13 @@ describe('DatabasesPage', () => {
     );
     const publicSection = screen.getByRole('region', { name: 'Public endpoint' });
     expect(within(publicSection).queryByText(/Download private CA/)).toBeNull();
+    expect(within(publicSection).getByText(/No external TCP connection/)).toBeVisible();
+    const confirmFirewall = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(within(publicSection).getByRole('button', { name: 'Open in UFW' }));
+    expect(confirmFirewall).toHaveBeenCalledWith(
+      expect.stringContaining('27017 on the hub for 192.0.2.1/32')
+    );
+    confirmFirewall.mockRestore();
     fireEvent.click(screen.getByText('Connect from a terminal'));
     copy('public command');
     expect(writeText).toHaveBeenLastCalledWith(

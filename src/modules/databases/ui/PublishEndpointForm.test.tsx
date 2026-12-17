@@ -63,6 +63,9 @@ it('requires a fresh confirmation and omits hidden CIDRs when allowing all clien
   const cidrs = screen.getByLabelText('Allowed client CIDRs');
   const publish = screen.getByText('Publish through hub');
   expect(checkbox).not.toBeChecked();
+  const ufw = screen.getByLabelText(/Manage the hub firewall/);
+  expect(ufw).not.toBeChecked();
+  fireEvent.click(ufw);
   fireEvent.change(cidrs, { target: { value: '192.0.2.3/32' } });
   fireEvent.click(checkbox);
   expect(cidrs).toBeDisabled();
@@ -77,6 +80,7 @@ it('requires a fresh confirmation and omits hidden CIDRs when allowing all clien
   expect(onPublish).toHaveBeenCalledWith({
     host: props.host,
     tlsMode: 'letsencrypt',
+    manageFirewall: true,
     allowAll: true,
     cidrs: [],
   });

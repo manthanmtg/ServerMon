@@ -17,6 +17,8 @@ const inventory = z.object({
         tlsExpiresAt: z.iso.datetime().optional(),
         renewalFailed: z.boolean().optional(),
         allowAll: z.boolean().optional(),
+        firewall: z.enum(['managed', 'missing', 'unavailable']).optional(),
+        lastExternalConnectionAt: z.iso.datetime().optional(),
         srv: z
           .object({
             mode: z.enum(['manual', 'cloudflare']),
@@ -45,6 +47,8 @@ export function hubInventory(nodeId: string, endpoints: GatewayEndpoint[]) {
           status,
           connections,
           allowAll,
+          firewall,
+          lastExternalConnectionAt,
           srv,
           tlsMode,
           tlsExpiresAt,
@@ -55,6 +59,8 @@ export function hubInventory(nodeId: string, endpoints: GatewayEndpoint[]) {
           port,
           status,
           connections,
+          ...(firewall ? { firewall } : {}),
+          ...(lastExternalConnectionAt ? { lastExternalConnectionAt } : {}),
           ...(allowAll ? { allowAll } : {}),
           ...(tlsMode ? { tlsMode, tlsExpiresAt, renewalFailed } : {}),
           ...(srv ? { srv } : {}),

@@ -188,7 +188,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
               ...body,
               revision: databases.find((d) => d.id === id && d.nodeId === node)?.revision,
             }),
-            timeout: body.action === 'publish' ? 150000 : 25000,
+            timeout: body.action === 'publish' || body.action === 'open-firewall' ? 150000 : 25000,
           }
         );
         const data = await response.json();
