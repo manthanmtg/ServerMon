@@ -55,6 +55,12 @@ export default function DatabasesExplorerPage({ databaseId }: { databaseId: stri
         <ArrowLeft /> Databases
       </Button>
       <h2 className="text-xl font-semibold">Database Explorer</h2>
+      <a
+        className="font-medium text-primary underline"
+        href={`/databases/explore/${databaseId}?nodeId=hub`}
+      >
+        Browse read-only without a separate site
+      </a>
       <p>
         Open a new tab on a separate HTTPS site. It uses the database application account and can
         change data. Access expires after 30 minutes.

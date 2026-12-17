@@ -1,3 +1,13 @@
+import type { SrvMode, SrvStatus } from '@/modules/databases/connections';
+import {
+  DiscoveryError,
+  DiscoveryConflict,
+  discoverySchema,
+  discoveryFor,
+  syncDns,
+  verifyDiscovery,
+} from './discovery';
+import type { DatabaseTemplateId } from '@/modules/databases/types';
 import { hubInventory } from './hubInventory';
 import { resolve4, resolve6 } from 'node:dns/promises';
 import {
@@ -17,7 +27,7 @@ import { watchManaged } from './managedClient';
 import path from 'node:path';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
-import { getDatabasesRoot } from './templates';
+import { getDatabasesRoot, getDatabaseTemplate } from './templates';
 import {
   type AuthorizeNode,
   type ResolveTarget,
@@ -33,6 +43,7 @@ const log = createLogger('databases:gateway');
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 const port = z.number().int().min(1024).max(65535);
 const policy = z.object({
+  discovery: discoverySchema.optional(),
   id,
   nodeId: z.union([id, z.literal('hub')]),
   host: z
@@ -46,7 +57,13 @@ const policy = z.object({
     .max(64),
 });
 type Policy = z.infer<typeof policy>;
-export type GatewayEndpoint = Policy & {
+type Publish = Omit<Policy, 'port' | 'discovery'> & {
+  port?: number;
+  engine?: DatabaseTemplateId;
+  srv?: SrvMode;
+};
+export type GatewayEndpoint = Omit<Policy, 'discovery'> & {
+  srv?: SrvStatus;
   status: 'listening' | 'offline' | 'blocked' | 'draining';
   checkedAt: string | null;
   connections: number;
@@ -54,6 +71,9 @@ export type GatewayEndpoint = Policy & {
 type ProbeQueue = { active: number; waiting: Array<() => void> };
 type Entry = {
   policy: Policy;
+  srv?: SrvStatus;
+  dnsWrite?: Promise<void>;
+  verifyingDns?: boolean;
   status: GatewayEndpoint['status'];
   clients: Set<net.Socket>;
   server: net.Server;
@@ -108,8 +128,13 @@ function sourcePolicy(bind: string, cidrs: string[]) {
 }
 
 function describe(entry: Entry): GatewayEndpoint {
+  const { id, nodeId, host, port } = entry.policy;
   return {
-    ...entry.policy,
+    id,
+    nodeId,
+    host,
+    port,
+    srv: entry.srv,
     cidrs: [...entry.policy.cidrs],
     status: entry.status,
     checkedAt: entry.checkedAt ? new Date(entry.checkedAt).toISOString() : null,
@@ -122,7 +147,37 @@ function deny(entry: Entry) {
   for (const client of entry.clients) client.destroy();
 }
 
+class PortBusy extends Error {}
+function autoPorts(engine: DatabaseTemplateId) {
+  const configured = process.env.SERVERMON_DB_PUBLIC_PORTS;
+  if (configured !== undefined) {
+    const ports = configured.split(',').map((v) => Number(v.trim()));
+    if (ports.length > 128 || ports.some((p) => !port.safeParse(p).success))
+      throw new DiscoveryError('Check SERVERMON_DB_PUBLIC_PORTS on the hub.');
+    return [...new Set(ports)];
+  }
+  return [
+    getDatabaseTemplate(engine).defaultPort,
+    ...Array.from({ length: 32 }, (_, i) => 15432 + i),
+  ];
+}
+
+async function checkDiscovery(entry: Entry) {
+  const intent = entry.policy.discovery;
+  if (!intent || entry.verifyingDns || entry.closing) return;
+  entry.verifyingDns = true;
+  try {
+    const state = await verifyDiscovery(intent.engine, entry.policy);
+    if (!entry.closing && entry.policy.discovery === intent)
+      entry.srv = { mode: intent.mode, state, checkedAt: new Date().toISOString() };
+  } finally {
+    entry.verifyingDns = false;
+  }
+}
+
 export class DatabaseGateway {
+  private pendingDeletes = new Map<string, Policy>();
+  private cleaning = new Map<string, Promise<void>>();
   private entries = new Map<string, Entry>();
   // Leave room for application traffic and operator requests in the 64-call tunnel window.
   private probes = new Map<string, ProbeQueue>();
@@ -141,9 +196,14 @@ export class DatabaseGateway {
     let records: Policy[] = [];
     try {
       const stored = z
-        .object({ bind: z.literal(bind), endpoints: z.array(policy) })
+        .object({
+          bind: z.literal(bind),
+          endpoints: z.array(policy),
+          pendingDeletes: z.array(policy).default([]),
+        })
         .parse(JSON.parse(readFileSync(this.file, 'utf8')));
       records = stored.endpoints;
+      for (const item of stored.pendingDeletes) this.pendingDeletes.set(key(item), item);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
@@ -152,7 +212,15 @@ export class DatabaseGateway {
         log.error('Cannot restore database listener', { port: record.port })
       );
     }
+    const retryDeletes = () => {
+      for (const name of this.pendingDeletes.keys()) {
+        if (!this.entries.has(name))
+          void this.cleanup(name).catch(() => log.error('Database DNS cleanup pending', { name }));
+      }
+    };
+    retryDeletes();
     this.interval = setInterval(() => {
+      retryDeletes();
       const connected = new Set(this.tunnel.nodes());
       for (const entry of this.entries.values()) {
         if (entry.policy.nodeId !== 'hub' && !connected.has(entry.policy.nodeId)) {
@@ -174,11 +242,19 @@ export class DatabaseGateway {
   private save() {
     const temp = this.file + '.' + randomUUID();
     const endpoints = [...this.entries.values()].filter((e) => e.committed).map((e) => e.policy);
-    writeFileSync(temp, JSON.stringify({ bind: this.bind, endpoints }), {
-      mode: 0o600,
-      flag: 'wx',
-      flush: true,
-    });
+    writeFileSync(
+      temp,
+      JSON.stringify({
+        bind: this.bind,
+        endpoints,
+        pendingDeletes: [...this.pendingDeletes.values()],
+      }),
+      {
+        mode: 0o600,
+        flag: 'wx',
+        flush: true,
+      }
+    );
     renameSync(temp, this.file);
     const directory = openSync(path.dirname(this.file), 'r');
     try {
@@ -226,6 +302,7 @@ export class DatabaseGateway {
       }
       entry.checkedAt = Date.now();
       entry.status = 'listening';
+      if (entry.committed && !entry.dnsWrite) void checkDiscovery(entry);
     } finally {
       entry.checking = false;
       const next = queue.waiting.shift();
@@ -253,16 +330,112 @@ export class DatabaseGateway {
     }
   }
 
+  private cleanup(name: string): Promise<void> {
+    const pending = this.pendingDeletes.get(name);
+    if (!pending?.discovery) return Promise.resolve();
+    const active = this.cleaning.get(name);
+    if (active) return active;
+    const task = syncDns(pending.discovery, pending, true)
+      .then(() => {
+        this.pendingDeletes.delete(name);
+        try {
+          this.save();
+        } catch (e) {
+          this.pendingDeletes.set(name, pending);
+          throw e;
+        }
+      })
+      .finally(() => this.cleaning.delete(name));
+    this.cleaning.set(name, task);
+    return task;
+  }
+
+  async configureSrv(nodeId: string, id: string, engine: DatabaseTemplateId, mode: SrvMode) {
+    const entry = this.entries.get(key({ nodeId, id }));
+    if (!entry?.committed || entry.closing || entry.status !== 'listening' || entry.dnsWrite)
+      throw new DiscoveryError('A listening endpoint with no pending DNS changes is required.');
+    const spec = entry.policy;
+    const previous = spec.discovery;
+    const previousStatus = entry.srv;
+    if (previous?.mode === 'cloudflare' && mode !== 'cloudflare')
+      throw new DiscoveryError('Revoke the managed endpoint before switching to manual DNS.');
+    if (
+      [...this.entries.values()].some(
+        (e) => e !== entry && e.policy.host === spec.host && e.policy.discovery?.engine === engine
+      )
+    )
+      throw new DiscoveryError('This SRV name is already reserved on the hub.');
+    const intent = previous?.mode === mode ? previous : discoveryFor(engine, spec.host, mode);
+    spec.discovery = intent;
+    try {
+      this.save();
+    } catch (e) {
+      spec.discovery = previous;
+      throw e;
+    }
+    entry.srv = { mode, state: 'pending' };
+    entry.dnsWrite = syncDns(intent, spec);
+    try {
+      await entry.dnsWrite;
+      await checkDiscovery(entry);
+      if (entry.closing) throw new DiscoveryError('Endpoint revoked during DNS configuration.');
+      return describe(entry);
+    } catch (e) {
+      if (e instanceof DiscoveryConflict && previous !== intent && !entry.closing) {
+        spec.discovery = previous;
+        entry.srv = previousStatus;
+        this.save();
+      } else {
+        entry.srv = { mode, state: 'unavailable' };
+      }
+      throw e;
+    } finally {
+      entry.dnsWrite = undefined;
+    }
+  }
+
+  async publish(input: Publish) {
+    const { engine, srv, port: requested, ...base } = input;
+    if (!engine && (!requested || srv)) throw new DiscoveryError('Missing database engine.');
+    const discovery = srv && engine ? discoveryFor(engine, input.host, srv) : undefined;
+    for (const candidate of requested ? [requested] : autoPorts(engine!)) {
+      try {
+        return await this.reserve({ ...base, port: candidate, discovery });
+      } catch (e) {
+        if (!requested && e instanceof PortBusy) continue;
+        throw e;
+      }
+    }
+    throw new DiscoveryError(
+      'No available hub port. Choose an explicit port or expand the configured pool.'
+    );
+  }
+
   async reserve(input: Policy, restore = false): Promise<GatewayEndpoint> {
     const spec = policy.parse(input);
     const allowed = sourcePolicy(this.bind, spec.cidrs);
     const name = key(spec);
-    if (this.entries.has(name) || this.list().some((e) => e.port === spec.port)) {
+    if (
+      this.pendingDeletes.has(name) ||
+      [...this.pendingDeletes.values()].some((e) => e.host === spec.host)
+    )
+      throw new DiscoveryError('DNS cleanup is still pending for this endpoint.');
+    if ([...this.entries.values()].some((e) => e.policy.port === spec.port))
+      throw new PortBusy('Database port already reserved');
+    if (this.entries.has(name)) {
       throw new Error('Database endpoint or port already reserved');
     }
+    if (
+      spec.discovery &&
+      [...this.entries.values()].some(
+        (e) => e.policy.host === spec.host && e.policy.discovery?.engine === spec.discovery?.engine
+      )
+    )
+      throw new DiscoveryError('This SRV name is already reserved on the hub.');
     const server = net.createServer({ pauseOnConnect: true });
     const entry: Entry = {
       policy: spec,
+      srv: spec.discovery ? { mode: spec.discovery.mode, state: 'pending' } : undefined,
       status: 'blocked',
       clients: new Set(),
       checkedAt: 0,
@@ -294,7 +467,12 @@ export class DatabaseGateway {
     server.on('error', () => deny(entry));
     try {
       await new Promise<void>((resolve, reject) => {
-        const failed = () => reject(new Error('Database gateway address or port unavailable'));
+        const failed = (err?: NodeJS.ErrnoException) =>
+          reject(
+            err?.code === 'EADDRINUSE'
+              ? new PortBusy('Database gateway port unavailable')
+              : new Error('Database gateway address or port unavailable')
+          );
         server.once('error', failed);
         server.once('close', failed);
         server.listen({ host: this.bind, port: spec.port, exclusive: true, ipv6Only: true }, () => {
@@ -310,6 +488,24 @@ export class DatabaseGateway {
       });
       await this.verify(entry);
       if (!restore) {
+        if (spec.discovery) {
+          // Persist cleanup intent before making a provider request. A crash during
+          // provisioning must never reopen a listener that the caller saw fail.
+          if (spec.discovery.mode === 'cloudflare') {
+            this.pendingDeletes.set(name, spec);
+            this.save();
+            entry.dnsWrite = syncDns(spec.discovery, spec);
+            try {
+              await entry.dnsWrite;
+            } finally {
+              entry.dnsWrite = undefined;
+            }
+          }
+          await checkDiscovery(entry);
+          if (entry.closing || this.entries.get(name) !== entry || entry.status !== 'listening')
+            throw new DiscoveryError('Endpoint unavailable during DNS configuration.');
+          this.pendingDeletes.delete(name);
+        }
         entry.committed = true;
         this.save();
       }
@@ -322,6 +518,7 @@ export class DatabaseGateway {
         // Retain a blocked reservation for explicit revocation if rollback cannot be confirmed.
         if (entry.committed) {
           entry.committed = false;
+          if (spec.discovery?.mode === 'cloudflare') this.pendingDeletes.set(name, spec);
           try {
             this.save();
           } catch {
@@ -335,6 +532,12 @@ export class DatabaseGateway {
           }
         }
         this.entries.delete(name);
+        if (this.pendingDeletes.has(name))
+          await this.cleanup(name).catch(() => {
+            throw new DiscoveryError(
+              'Publication failed. Managed SRV cleanup is pending and will retry automatically.'
+            );
+          });
       }
       throw error;
     }
@@ -343,23 +546,32 @@ export class DatabaseGateway {
   async revoke(nodeId: string, id: string, drainMs = 0) {
     const name = key({ nodeId, id });
     const entry = this.entries.get(name);
-    if (!entry) return;
+    if (!entry) return this.cleanup(name);
     if (entry.closing) {
       if (!drainMs) deny(entry);
       return entry.closing;
     }
+    if (entry.policy.discovery?.mode === 'cloudflare') this.pendingDeletes.set(name, entry.policy);
     entry.status = 'draining';
     entry.committed = false;
     const closed = new Promise<void>((resolve) => entry.server.close(() => resolve()));
     if (!drainMs) deny(entry);
     const timer = setTimeout(() => deny(entry), Math.min(drainMs, 30_000));
-    entry.closing = closed.then(() => {
+    entry.closing = closed.then(async () => {
       clearTimeout(timer);
       if (!saved) {
         entry.closing = undefined;
         throw new Error('Listener stopped but could not persist revocation. Retry before restart.');
       }
+      await entry.dnsWrite?.catch(() => {});
       if (this.entries.get(name) === entry) this.entries.delete(name);
+      try {
+        await this.cleanup(name);
+      } catch {
+        throw new DiscoveryError(
+          'Listener stopped. Managed SRV deletion is pending and will retry automatically.'
+        );
+      }
     });
     // Remove durable intent before waiting for existing sessions to drain.
     let saved = false;
@@ -504,10 +716,20 @@ export async function remoteDatabase(nodeId: string, op: unknown): Promise<unkno
 export function listEndpoints() {
   return runtime.databaseNetwork?.gateway?.list() ?? [];
 }
-export async function publishEndpoint(input: Policy) {
+export async function configureEndpointSrv(
+  nodeId: string,
+  id: string,
+  engine: DatabaseTemplateId,
+  mode: SrvMode
+) {
   const gateway = runtime.databaseNetwork?.gateway;
   if (!gateway) throw new Error('Database gateway disabled');
-  return gateway.reserve(input);
+  return gateway.configureSrv(nodeId, id, engine, mode);
+}
+export async function publishEndpoint(input: Publish) {
+  const gateway = runtime.databaseNetwork?.gateway;
+  if (!gateway) throw new Error('Database gateway disabled');
+  return gateway.publish(input);
 }
 export async function revokeEndpoint(nodeId: string, id: string, drainMs = 0) {
   const gateway = runtime.databaseNetwork?.gateway;

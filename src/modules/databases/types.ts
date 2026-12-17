@@ -76,7 +76,14 @@ export interface ManagedDatabaseDTO {
   restoring?: boolean;
   memoryMb?: number;
   cpus?: number;
-  endpoint?: { host: string; port: number; status: string; cidrs: string[]; connections: number };
+  endpoint?: {
+    srv?: import('./connections').SrvStatus;
+    host: string;
+    port: number;
+    status: string;
+    cidrs: string[];
+    connections: number;
+  };
   id: string;
   name: string;
   slug: string;

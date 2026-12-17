@@ -34,6 +34,8 @@ interface CliOptions {
   allow?: string[];
   wait?: boolean;
   caFile?: string;
+  serviceFile?: string;
+  srv?: string;
   context?: string;
   format?: 'table' | 'json';
   server?: string;
@@ -96,6 +98,8 @@ const commandTree: CommandTreeNode = {
 const knownCliOptions = [
   '--node',
   '--ca-file',
+  '--service-file',
+  '--srv',
   '--name',
   '--engine',
   '--memory',
@@ -487,6 +491,13 @@ Examples:
   addListOptions(list);
   const get = action(program, 'get <resource> [id]', 'Read a single resource record.');
   add(get, inputOption());
+  add(
+    get,
+    new Option(
+      '--service-file <path>',
+      'Export a PostgreSQL service profile to a new file. Use ca.crt in your working directory.'
+    )
+  );
   add(get, new Option('--ca-file <path>', 'Save a database CA to a new PEM file.'));
   add(get, new Option('--source', 'Show a saved script’s source. Requires Execute permission.'));
   const update = action(program, 'update <resource> [id]', 'Update an existing resource record.');
@@ -513,6 +524,7 @@ Examples:
   add(create, new Option('--cpus <count>', 'Database CPU limit.'));
   add(create, new Option('--username <name>', 'Database application user.'));
   add(create, new Option('--restart-policy <policy>', 'Database restart policy.'));
+  add(run, new Option('--srv <mode>', 'Database DNS discovery (manual or cloudflare).'));
   add(run, new Option('--bind <ip>', 'Hub gateway interface address.'));
   add(run, new Option('--backup-id <uuid>', 'Recovery point to restore.'));
   add(run, new Option('--revision <number>', 'Require this database revision.'));

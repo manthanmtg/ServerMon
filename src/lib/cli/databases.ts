@@ -1,3 +1,4 @@
+import { endpointConnections } from '@/modules/databases/connections';
 import { createHash } from 'node:crypto';
 import connectDB from '@/lib/db';
 import { z } from 'zod';
@@ -162,7 +163,17 @@ export async function handleDatabaseCli(
         includeSecret: false,
         password: '',
       });
-    return { data: { ...database, nodeId, backups, ca, endpoint, publicConnection } };
+    return {
+      data: {
+        ...database,
+        nodeId,
+        backups,
+        ca,
+        endpoint,
+        publicConnection,
+        connections: endpoint && endpointConnections(database, endpoint),
+      },
+    };
   }
   const aliases: Record<string, string> = {
     'rotate-password': 'rotate',

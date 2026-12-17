@@ -7,6 +7,7 @@ for (const width of [390, 1280]) {
       id,
       revision: 3,
       name: 'Orders',
+      databaseName: 'orders',
       templateId: 'postgres',
       version: '17',
       status: 'running',
@@ -28,7 +29,20 @@ for (const width of [390, 1280]) {
       dataPath: '/data/orders',
       username: 'orders',
     };
+    const browserErrors: string[] = [];
+    page.on('pageerror', (error) => browserErrors.push(error.message));
+    if (width === 390) {
+      await page.addInitScript(() => localStorage.setItem('servermon-theme', 'light-default'));
+    }
+    const actions: string[] = [];
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const checkWidth = async () => {
+      expect(await page.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1)).toBe(
+        true
+      );
+    };
     let published = false;
+    let discovery = false;
     let local = false;
     await page.route('**/api/modules/databases**', (route) => {
       const req = route.request();
@@ -43,6 +57,8 @@ for (const width of [390, 1280]) {
                 databases: [
                   {
                     ...instance,
+                    templateId: 'mongo',
+                    image: 'mongo:8',
                     managedBy: {
                       name: 'Ultron',
                       available: true,
@@ -55,6 +71,7 @@ for (const width of [390, 1280]) {
                       port: 15432,
                       status: 'listening',
                       connections: 1,
+                      srv: { mode: 'manual', state: 'verified' },
                       cidrs: [],
                     },
                   },
@@ -64,16 +81,27 @@ for (const width of [390, 1280]) {
       }
       if (url.pathname.endsWith('/action')) {
         expect(url.searchParams.get('nodeId')).toBe(nodeId);
+        expect(req.method()).toBe('POST');
+        expect(url.pathname).toBe('/api/modules/databases/' + id + '/action');
         const data = req.postDataJSON();
+        expect(data.revision).toBe(instance.revision);
+        actions.push(data.action);
         if (data.action === 'publish') {
           expect(data).toMatchObject({
             host: 'orders.example.com',
-            port: 15432,
+            ...(width === 1280 ? { port: 15432 } : {}),
             cidrs: ['192.0.2.1/32'],
             revision: 3,
           });
+          if (width === 390) expect(data).not.toHaveProperty('port');
           published = true;
+        } else if (data.action === 'configure-srv') {
+          expect(data.srv).toBe('manual');
+          discovery = true;
         } else if (data.action === 'revoke') published = false;
+        else if (data.action === 'stop') instance.status = 'stopped';
+        else if (data.action === 'start') instance.status = 'running';
+        instance.revision++;
         return route.fulfill({ json: {} });
       }
       if (url.pathname.endsWith('/' + id))
@@ -96,6 +124,7 @@ for (const width of [390, 1280]) {
                           status: 'listening',
                           cidrs: ['192.0.2.1/32'],
                           connections: 0,
+                          srv: discovery ? { mode: 'manual', state: 'pending' } : undefined,
                         }
                       : undefined,
                   },
@@ -115,21 +144,93 @@ for (const width of [390, 1280]) {
     if (width === 1280) await page.getByLabel('Deployment host').selectOption(nodeId);
     await page.getByRole('button', { name: 'Expand Orders' }).click();
     await page.getByRole('button', { name: 'Network & TLS' }).click();
-    await page.getByLabel('Hub TCP port').fill('15432');
+    if (width === 1280) await page.getByLabel('Hub TCP port').fill('15432');
     await page.getByLabel('Allowed client CIDRs').fill('192.0.2.1/32');
     await page.getByRole('button', { name: 'Publish through hub' }).click();
     await expect(page.getByText(/orders.example.com:15432/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Disable endpoint' }).click();
+    for (const name of ['Deploy Orders', 'Restart', 'Stop']) {
+      await expect(button(name)).toBeDisabled();
+      await expect(button(name)).toHaveAccessibleDescription(/Disable the public endpoint/);
+    }
+    const explore = page.getByRole('link', { name: 'Explore Orders' });
+    await expect(explore).toHaveAttribute('href', '/databases/explore/' + id + '?nodeId=' + nodeId);
+    await expect(page.getByText('Explorer auto-stop')).toHaveCount(0);
+    await checkWidth();
+    await button('Health').click();
+    await button('Open Network & TLS for Orders').click();
+    await expect(button('Network & TLS')).toBeFocused();
+    await button('Collapse Orders').click();
+    await button('Open Network & TLS for Orders').click();
+    await expect(button('Network & TLS')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button('Network & TLS')).toBeInViewport();
+    await expect(page.getByLabel('Direct connection')).toHaveValue(
+      'postgresql://orders@orders.example.com:15432/orders?sslmode=verify-full&sslrootcert=ca.crt'
+    );
+    await expect(page.getByRole('link', { name: 'Download pg_service.conf' })).toHaveAttribute(
+      'download',
+      'pg_service.conf'
+    );
+    await page.getByRole('button', { name: 'Enable SRV' }).click();
+    await expect(page.getByText(/_postgresql\._tcp\.srv-orders/)).toBeVisible();
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await button('Disable endpoint').click();
+    await expect(button('Disable endpoint')).toBeVisible();
+    expect(actions).not.toContain('revoke');
+    page.once('dialog', (dialog) => dialog.accept());
+    await button('Disable endpoint').click();
     await expect(page.getByRole('button', { name: 'Publish through hub' })).toBeVisible();
+    await expect(button('Open Network & TLS for Orders')).toHaveCount(0);
+    await expect(explore).toBeVisible();
+    await expect(page.getByLabel('Hub TCP port')).toHaveValue('15432');
+    await expect(page.getByLabel('Allowed client CIDRs')).toHaveValue('192.0.2.1/32');
+    await expect(page.getByLabel('DNS service discovery')).toHaveValue('manual');
+    for (const name of ['Deploy Orders', 'Restart', 'Stop'])
+      await expect(button(name)).toBeEnabled();
+    await button('Stop').click();
+    await button('Start').click();
+    await expect(button('Stop')).toBeEnabled();
+    await button('Restart').click();
+    await expect.poll(() => actions.at(-1)).toBe('restart');
+    await button('Deploy Orders').click();
+    await expect
+      .poll(() => actions)
+      .toEqual(['publish', 'configure-srv', 'revoke', 'stop', 'start', 'restart', 'deploy']);
     await page.getByRole('button', { name: 'Recovery', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Back up now' })).toBeVisible();
-    expect(await page.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1)).toBe(
-      true
-    );
+    await checkWidth();
+    await page.route('**/explore/preview**', (route) => {
+      const req = route.request();
+      expect(new URL(req.url()).searchParams.get('nodeId')).toBe(nodeId);
+      const { offset, table } = req.postDataJSON();
+      const name = 'order_lines';
+      return route.fulfill({
+        json: {
+          database: 'orders',
+          engine: 'postgres',
+          tables: table ? [] : [{ namespace: 'public', name }],
+          rows: table
+            ? [JSON.stringify({ value: offset ? 'second' : '<script>sample</script>' })]
+            : [],
+          more: !!table && !offset,
+        },
+      });
+    });
+    await explore.click();
+    await button('public.order_lines').click();
+    await expect(page.getByText(/<script>sample/)).toBeVisible();
+    await button('Next').click();
+    await expect(page.getByText(/second/)).toBeVisible();
+    await button('Previous').click();
+    await expect(page.getByText(/<script>sample/)).toBeVisible();
+    await checkWidth();
+    await button('Back to catalog').click();
+    await expect(button('public.order_lines')).toBeVisible();
+    await page.getByRole('link', { name: 'Databases', exact: true }).last().click();
+    await expect(page.getByLabel('Deployment host')).toHaveValue(nodeId);
     local = true;
-    await page.reload();
+    await page.goto('/databases');
     await expect(page.getByText('Managed by Ultron')).toBeVisible();
+    await expect(explore).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Manage on Ultron' })).toHaveAttribute(
       'href',
       'https://ultron.example.com/databases?nodeId=' + nodeId
@@ -139,14 +240,17 @@ for (const width of [390, 1280]) {
     await expect(page.getByText('/data/orders')).toBeVisible();
     await page.getByRole('button', { name: 'Expand Orders' }).click();
     await expect(page.getByText('256 MiB')).toBeVisible();
+    await expect(page.getByLabel('MongoDB SRV connection')).toHaveValue(
+      'mongodb+srv://orders@srv-orders.example.com/orders?authSource=admin&tls=true&tlsCAFile=ca.crt'
+    );
+    await expect(page.getByRole('button', { name: 'Recheck SRV' })).toHaveCount(0);
     await expect(page.getByText(/2.0 MiB/)).toBeVisible();
     await expect(
       page.getByRole('button', {
         name: /Deploy Orders|Restart|Stop|Explore|Lifecycle|Disable endpoint|Check now/i,
       })
     ).toHaveCount(0);
-    expect(await page.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1)).toBe(
-      true
-    );
+    await checkWidth();
+    expect(browserErrors).toEqual([]);
   });
 }

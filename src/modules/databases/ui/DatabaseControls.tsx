@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { DiscoverySelect, EndpointConnections } from './EndpointConnections';
+import { useEffect, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ManagedDatabaseDTO } from '../types';
 import type { BackupSummary } from '@/lib/databases/backup';
@@ -8,7 +9,15 @@ const date = (value?: string) => (value ? new Date(value).toLocaleString() : '�
 const bytes = (value?: number) =>
   value === undefined ? '—' : (value / 1048576).toFixed(1) + ' MiB';
 
+const sections = ['Health', 'Network & TLS', 'Users', 'Recovery', 'Lifecycle'] as const;
+export type DatabaseSection = (typeof sections)[number];
+
 export function DatabaseControls({
+  section,
+  setSection,
+  networkRef,
+  previousEndpoint,
+  rememberEndpoint,
   database: db,
   target,
   gateway,
@@ -16,6 +25,11 @@ export function DatabaseControls({
   busy,
   run,
 }: {
+  section: DatabaseSection;
+  setSection: (section: DatabaseSection) => void;
+  networkRef: Ref<HTMLButtonElement>;
+  previousEndpoint: ManagedDatabaseDTO['endpoint'];
+  rememberEndpoint: (endpoint: NonNullable<ManagedDatabaseDTO['endpoint']>) => void;
   database: ManagedDatabaseDTO;
   target: string;
   gateway: boolean;
@@ -23,7 +37,6 @@ export function DatabaseControls({
   busy: boolean;
   run: (id: string, body: Record<string, unknown>) => Promise<void>;
 }) {
-  const [section, setSection] = useState('Health');
   const [backups, setBackups] = useState<BackupSummary[]>([]);
   const [ca, setCa] = useState('');
   const [error, setError] = useState('');
@@ -52,6 +65,7 @@ export function DatabaseControls({
   const running = db.status === 'running' && !db.restoring;
   const host = db.certificateHost;
   const endpoint = db.endpoint;
+  const saved = previousEndpoint?.host === host ? previousEndpoint : undefined;
   const canPublish = gateway && !!host && host !== '127.0.0.1' && running && !!db.lastBackupAt;
   const overview = [
     ['Last probe', date(status?.checkedAt)],
@@ -106,6 +120,16 @@ export function DatabaseControls({
         className="space-y-4 rounded-lg border border-border p-4 text-sm"
       >
         {health}
+        {db.endpoint && ca && (
+          <a
+            className="underline"
+            download="ca.crt"
+            href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
+          >
+            Download CA certificate
+          </a>
+        )}
+        <EndpointConnections database={db} />
         <div>
           <h4 className="font-medium">
             Encrypted backups · {db.backupHours ? 'Every ' + db.backupHours + ' hours' : 'Manual'}
@@ -128,9 +152,10 @@ export function DatabaseControls({
   return (
     <section className="space-y-4 rounded-lg border border-border p-4 text-sm">
       <div className="flex flex-wrap gap-2">
-        {['Health', 'Network & TLS', 'Users', 'Recovery', 'Lifecycle'].map((label) => (
+        {sections.map((label) => (
           <Button
             key={label}
+            ref={label === 'Network & TLS' ? networkRef : undefined}
             type="button"
             variant={section === label ? 'secondary' : 'ghost'}
             aria-pressed={section === label}
@@ -156,7 +181,7 @@ export function DatabaseControls({
         )}
         {section === 'Network & TLS' && (
           <>
-            <p>
+            <p className="[overflow-wrap:anywhere]">
               Certificate host · {host} · expires {date(status?.expiresAt)}
             </p>
             <div className="flex flex-wrap items-center gap-3">
@@ -196,20 +221,36 @@ export function DatabaseControls({
                 </Button>
               </form>
             )}
-            <code className="block break-all rounded-lg bg-muted p-3">
+            <code className="block [overflow-wrap:anywhere] rounded-lg bg-muted p-3">
               {endpoint
                 ? db.connection.cli
                     .replace("'127.0.0.1'", "'" + endpoint.host + "'")
                     .replace('--port ' + db.port, '--port ' + endpoint.port)
                 : db.connection.cli}
             </code>
+            <EndpointConnections
+              database={db}
+              configure={(srv) => void op('configure-srv', { srv })}
+            />
             {endpoint ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span>
+                <span className="[overflow-wrap:anywhere]">
                   {endpoint.host}:{endpoint.port} · {endpoint.status} · {endpoint.connections}{' '}
                   connections · {endpoint.cidrs.join(', ')}
                 </span>
-                <Button variant="outline" onClick={() => op('revoke')}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `Disable ${endpoint.host}:${endpoint.port}? This disconnects clients. You must publish again after maintenance.`
+                      )
+                    )
+                      return;
+                    rememberEndpoint(endpoint);
+                    void op('revoke');
+                  }}
+                >
                   Disable endpoint
                 </Button>
               </div>
@@ -221,7 +262,8 @@ export function DatabaseControls({
                   const f = new FormData(e.currentTarget);
                   void op('publish', {
                     host,
-                    port: Number(f.get('port')),
+                    ...(f.get('port') ? { port: Number(f.get('port')) } : {}),
+                    ...(f.get('srv') ? { srv: f.get('srv') } : {}),
                     cidrs: String(f.get('cidrs'))
                       .split(',')
                       .map((s) => s.trim()),
@@ -232,8 +274,9 @@ export function DatabaseControls({
                   Hub TCP port
                   <input
                     className={field}
-                    required
+                    placeholder="Automatic"
                     name="port"
+                    defaultValue={saved?.port}
                     type="number"
                     min={1024}
                     max={65535}
@@ -241,8 +284,25 @@ export function DatabaseControls({
                 </label>
                 <label>
                   Allowed client CIDRs
-                  <input className={field} required name="cidrs" placeholder="203.0.113.20/32" />
+                  <input
+                    className={field}
+                    required
+                    name="cidrs"
+                    defaultValue={saved?.cidrs.join(', ')}
+                    placeholder="203.0.113.20/32"
+                  />
                 </label>
+                {db.templateId !== 'mysql' && <DiscoverySelect configured={saved?.srv?.mode} />}
+                {saved && (
+                  <p className="text-sm sm:col-span-2 lg:col-span-3">
+                    Previous endpoint settings were filled in for this page. Verify the port,
+                    allowed clients and DNS before publishing again.
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Leave the port blank for automatic allocation. Verify that your firewall allows
+                  the selected port. Managed SRV requires Cloudflare access on the hub.
+                </p>
                 <Button type="submit">Publish through hub</Button>
               </form>
             ) : (
@@ -342,7 +402,8 @@ export function DatabaseControls({
                     backupId: f.get('backupId'),
                     dataRoot: String(f.get('dataRoot') ?? '').trim() || undefined,
                     name: f.get('name'),
-                    port: Number(f.get('port')),
+                    ...(f.get('port') ? { port: Number(f.get('port')) } : {}),
+                    ...(f.get('srv') ? { srv: f.get('srv') } : {}),
                     password: f.get('password'),
                   });
                   e.currentTarget.reset();
@@ -398,9 +459,15 @@ export function DatabaseControls({
             <p>
               {db.cpus} CPUs · {db.memoryMb} MiB limit · revision {db.revision}
             </p>
+            {endpoint && (
+              <p>
+                Disable the public endpoint in Network &amp; TLS before changing lifecycle settings.
+              </p>
+            )}
             {canTransfer && running && (
               <Button
                 variant="outline"
+                disabled={!!endpoint}
                 onClick={() => {
                   if (
                     window.confirm(

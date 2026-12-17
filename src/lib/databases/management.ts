@@ -1,3 +1,6 @@
+import { executePreview } from './preview';
+import { DiscoveryError } from './discovery';
+import type { DatabaseTemplateId } from '@/modules/databases/types';
 import { fleetDatabaseView } from './hubInventory';
 import { requireDatabaseAccess } from './access';
 import { parseRemote } from './remoteResponse';
@@ -17,6 +20,7 @@ import {
   mapManagedDatabaseToDTO,
 } from './service';
 import {
+  configureEndpointSrv,
   connectedNodes,
   gatewayEnabled,
   listEndpoints,
@@ -131,6 +135,9 @@ export async function resolveTarget(id: string) {
 // Older nodes strip unknown fields. Use a separate envelope for custom storage
 // so an unupgraded node rejects it instead of writing to the default disk.
 export async function executeFleetOperation(input: unknown) {
+  // A separate envelope fails closed on nodes without preview support.
+  if (input && typeof input === 'object' && 'preview' in input)
+    return executePreview(input.preview, 'fleet');
   const custom = z.object({ storageOperation: envelope }).safeParse(input);
   if (!custom.success) return execute(input, 'fleet');
   try {
@@ -172,12 +179,14 @@ const networkAction = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('publish'),
     host: hostname,
-    port: z.number().int().min(1024).max(65535),
+    port: z.number().int().min(1024).max(65535).optional(),
+    srv: z.enum(['manual', 'cloudflare']).optional(),
     cidrs: z
       .array(z.union([z.cidrv4(), z.cidrv6()]))
       .min(1)
       .max(64),
   }),
+  z.object({ action: z.literal('configure-srv'), srv: z.enum(['manual', 'cloudflare']) }),
   z.object({ action: z.literal('revoke') }),
 ]);
 type Mode = 'list' | 'detail' | 'create' | 'action' | 'deploy' | 'retire' | 'configure';
@@ -190,6 +199,7 @@ async function checkForwarding(nodeId: string, id: string, actor: string) {
     !(await NodeModel.exists({ _id: nodeId, 'proxyRules.localPort': detail.database.port })),
     'Remove conflicting Fleet proxy rules before deployment or publication'
   );
+  return detail.database.templateId;
 }
 export async function manage(request: Request, mode: Mode, instance?: string, cliActor?: string) {
   try {
@@ -202,9 +212,11 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     const network = mode === 'action' ? networkAction.safeParse(body) : null;
     if (network?.success && id) {
       if (!cliActor) requireDatabaseAccess(actor, 'publish');
+      let localEngine: DatabaseTemplateId | undefined;
       if (nodeId === 'hub') {
         await connectDB();
         const local = await ManagedDatabase.findOne({ _id: id });
+        localEngine = local?.templateId;
         requireState(local?.owner !== 'fleet', 'Manage this database on its Fleet hub', 403);
       }
       if (network.data.action === 'revoke') {
@@ -216,8 +228,14 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
       requireState(gatewayEnabled(), 'Configure gateway bind address on hub', 503);
       if (nodeId !== 'hub')
         requireState(await authorizeNode(nodeId), 'Fleet target unavailable', 503);
-      await checkForwarding(nodeId, id, actor);
-      const endpoint = await publishEndpoint({ nodeId, id, ...network.data });
+      const engine = localEngine ?? (await checkForwarding(nodeId, id, actor));
+      requireState(engine, 'Database not found on this target', 404);
+      if (network.data.action === 'configure-srv') {
+        const endpoint = await configureEndpointSrv(nodeId, id, engine, network.data.srv);
+        log.info('Database discovery configured', { id, nodeId, actor, mode: network.data.srv });
+        return NextResponse.json({ endpoint });
+      }
+      const endpoint = await publishEndpoint({ nodeId, id, ...network.data, engine });
       log.info('Database endpoint published', { id, nodeId, actor });
       return NextResponse.json({ endpoint });
     }
@@ -359,6 +377,8 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
+    if (error instanceof DiscoveryError)
+      return NextResponse.json({ error: error.message }, { status: 409 });
     if (error instanceof DatabaseFault)
       return NextResponse.json({ error: error.message }, { status: error.status });
     if (

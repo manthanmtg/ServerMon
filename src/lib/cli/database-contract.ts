@@ -24,6 +24,7 @@ const password = z
   .regex(/^[^\x00-\x1f\x7f]+$/)
   .refine((v) => v.trim() === v);
 const hostname = z.hostname();
+const srv = z.enum(['manual', 'cloudflare']);
 const backupHours = z.number().int().min(0).max(168);
 const job = {
   ...instance,
@@ -179,18 +180,30 @@ export const databaseResources = [
         ' --confirm-name NAME'
       ),
       {
+        name: 'configure-srv',
+        key: 'database',
+        scope: 'execute',
+        confirmation: true,
+        idField: 'id',
+        description: 'Enable or recheck SRV discovery on a listening database endpoint',
+        usage: 'servermon run databases configure-srv ID --srv manual|cloudflare --yes',
+        schema: z.strictObject({ ...instance, ...confirm, srv }),
+      },
+      {
         name: 'publish',
         key: 'database',
         scope: 'execute',
         description: 'Expose a TLS database via the hub with an explicit CIDR allowlist',
         confirmation: true,
         idField: 'id',
-        usage: 'servermon run databases publish ID --hostname HOST --port PORT --allow CIDR --yes',
+        usage:
+          'servermon run databases publish ID --hostname HOST [--port PORT] [--srv manual|cloudflare] --allow CIDR --yes',
         schema: z.strictObject({
           ...instance,
           ...confirm,
           hostname,
-          port: port.min(1024),
+          port: port.min(1024).optional(),
+          srv: srv.optional(),
           allow: z.array(z.cidrv4().or(z.cidrv6())).min(1).max(64),
         }),
       },

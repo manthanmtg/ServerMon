@@ -9,12 +9,14 @@ import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import {
   type EngineInput,
+  queryApplication,
   prepareEngine,
   probeEngine,
   rotatePassword,
   engineMetrics,
   setReader,
 } from './engine';
+import { previewEngine } from './previewEngine';
 import { verifyListener } from './engineTls';
 import { getDatabaseTemplates } from './templates';
 
@@ -94,6 +96,26 @@ it
       await expect(probeEngine({ ...input, sslMode: 'disable' })).rejects.toThrow(
         'Database query failed'
       );
+      expect((await previewEngine(input, { offset: 0 })).tables).toEqual([]);
+      await queryApplication(
+        input,
+        template.id === 'mongo'
+          ? "app.getCollection('sample').insertMany(Array.from({length:11},(_,n)=>({value:'demo',n}))); void 0;"
+          : 'CREATE TABLE sample (value varchar(12)); INSERT INTO sample VALUES ' +
+              Array(11).fill("('demo')").join(',') +
+              ';'
+      );
+      const { tables } = await previewEngine(input, { offset: 0 });
+      expect(tables).toEqual([
+        template.id === 'postgres' ? { namespace: 'public', name: 'sample' } : { name: 'sample' },
+      ]);
+      const first = await previewEngine(input, { table: tables[0], offset: 0 });
+      expect(first.more).toBe(true);
+      expect(first.rows).toHaveLength(10);
+      expect(JSON.parse(first.rows[0])).toMatchObject({ value: 'demo' });
+      const last = await previewEngine(input, { table: tables[0], offset: 10 });
+      expect(last.rows).toHaveLength(1);
+      expect(last.more).toBe(false);
       await setReader(input, random());
       await setReader(input, null);
       const password = random() + "'\\$!";

@@ -4,6 +4,48 @@ Run one full ServerMon process on the hub. A remote database needs a full instal
 
 The hub accepts native TCP clients on one explicitly configured interface. Each database gets its own port. The database presents its own TLS certificate and enforces encrypted sessions. For a remote database the node opens both the control connection and each data stream to the hub over TLS 1.3 with mutual authentication. This uses separate sockets from FRP, terminal connections, HTTP routing and browser sessions. No database port needs to be exposed on a node.
 
+## Connect without typing a port
+
+Under **Databases → More → Network & TLS**, leave **Hub TCP port** blank to allocate a listener. ServerMon tries the normal client port first (5432 for PostgreSQL, 27017 for MongoDB and 3306 for MySQL), then 15432–15463 in order. To restrict automatic selection, set `SERVERMON_DB_PUBLIC_PORTS=5432,15432,15433` on the hub and restart ServerMon. This ordered list of up to 128 ports replaces the defaults for automatic selection. An explicit port always pins that exact port. Bound ports survive restarts. The allocator checks whether the hub can bind a port. It cannot determine if a firewall or upstream network allows traffic. Test from an allowed client before distributing the URI.
+
+Keep the published target hostname on the database certificate. Use **Download CA certificate** to save `ca.crt` in the client's working directory. Supply the application password separately. Changing DNS discovery on a listening instance does not require redeployment, password rotation or a new certificate. For manual certificate renewal, revoke the listener, renew TLS on the instance, and publish it again. Check the CA after renewal.
+
+### MongoDB
+
+Choose **Manual SRV record** when publishing or select **Enable SRV** on an existing listener. Copy the displayed record into the authoritative zone. For a target of `orders.db.example.com` on port 15432, publish the following record.
+
+```dns
+_mongodb._tcp.srv-orders.db.example.com. 60 IN SRV 0 0 15432 orders.db.example.com.
+```
+
+For a DNS form in the `example.com` zone, enter service `_mongodb`, protocol `_tcp`, host `srv-orders.db`, priority and weight 0, the actual port, and the fully qualified target. The seed and target are siblings so the SRV record does not shadow a wildcard A record at the TLS hostname. Use a unique seed, a single answer and no TXT options at the seed. ServerMon checks the answer periodically while the listener is healthy. **Recheck SRV** also runs verification. DNS caching can delay updates. A pending, conflicting or unavailable SRV record leaves the direct endpoint usable. Delete manual records at your provider when withdrawing a listener.
+
+Once verified, a [MongoDB SRV client](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) can discover the port. The driver validates the target against its own database CA.
+
+```sh
+mongosh 'mongodb+srv://orders_app@srv-orders.db.example.com/orders?authSource=admin&tls=true&tlsCAFile=ca.crt' --password
+```
+
+### PostgreSQL
+
+The direct URI omits the port on 5432. Standard libpq and psql clients use the configured port or their default. For other ports, download **pg_service.conf** and **ca.crt** to the same working directory, then run the command below. The [libpq service profile](https://www.postgresql.org/docs/current/libpq-pgservice.html) includes the target, port, application user, database and TLS verification settings. It contains no password. Export it again after host or port changes.
+
+```sh
+PGSERVICEFILE=./pg_service.conf psql "service=servermon" -W
+```
+
+The optional `_postgresql._tcp.srv-orders.db.example.com` record is for clients that explicitly support SRV discovery. The service file works independently of SRV.
+
+### Cloudflare-managed SRV
+
+For an authoritative Cloudflare zone, configure these hub service environment variables and restart ServerMon. Keep the token in the protected service environment. Give it DNS edit access only to the intended zone.
+
+- `SERVERMON_DB_DNS_ZONE` holds the authorized DNS suffix, such as `example.com`.
+- `SERVERMON_DB_CLOUDFLARE_ZONE_ID` holds the Cloudflare zone ID.
+- `SERVERMON_DB_CLOUDFLARE_TOKEN` holds a scoped API token.
+
+Select **Managed SRV · Cloudflare**. ServerMon uses the [DNS records API](https://developers.cloudflare.com/api/dns/records/methods/create/) to create the SRV record. You still control the target A or AAAA records. Existing unrelated records are never overwritten. Revocation stops the listener and removes the matching record only if the ownership comment and record contents still match. Keep the zone and credentials configured through cleanup. Failed cleanup is recorded in the gateway state, retried after restart and blocks republishing that host. Check the hub logs if a record was edited outside ServerMon. For other providers, use manual mode. [Namecheap's setHosts API](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/) does not list SRV as a supported type.
+
 ## Automatic transport
 
 Use [Enable database hosting from Fleet](databases.md#enable-database-hosting-from-fleet) for a standard installation. The manual certificate and dedicated port settings in the next section are unnecessary in this mode.

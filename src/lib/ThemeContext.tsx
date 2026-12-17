@@ -1,6 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useSyncExternalStore,
+} from 'react';
 import { Theme, themes } from './themes';
 
 interface ThemeContextType {
@@ -31,7 +38,14 @@ function applyTheme(theme: Theme) {
   root.setAttribute('data-theme', theme.type);
 }
 
+// The server cannot see the saved preference. Keep theme-dependent markup
+// identical through hydration while retaining the actual selection for storage.
+const subscribeToHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientSnapshot, serverSnapshot);
   const [currentTheme, setCurrentTheme] = useState<Theme>(getInitialTheme);
 
   useEffect(() => {
@@ -45,7 +59,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme: currentTheme, setTheme, availableThemes: themes }}>
+    <ThemeContext.Provider
+      value={{ theme: hydrated ? currentTheme : themes[1], setTheme, availableThemes: themes }}
+    >
       {children}
     </ThemeContext.Provider>
   );

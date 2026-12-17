@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -195,12 +195,68 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       [['list', 'databass'], 'list databases'],
       [['run', 'databases', 'renew-certificte'], 'renew-certificate'],
       [['run', 'fleet.nodes', 'enable-databse-hosting'], 'enable-database-hosting'],
+      [['run', 'databases', 'configure-srv', 'db', '--srrv'], '--srv'],
+      [['get', 'databases', 'db', '--service-fle'], '--service-file'],
       [['create', 'databases', '--engne'], '--engine'],
       [['create', 'databases', '--data-rot'], '--data-root'],
     ] as const) {
       const result = await cli([...args]);
       expect(JSON.parse(result.stderr).error.fields.join(' ')).toContain(match);
     }
+  });
+  it('publishes with automatic allocation, configures DNS and exports a safe service file', async () => {
+    const sent: unknown[] = [];
+    const server = await instance('hub', token, (_, body) => {
+      sent.push(body);
+      return {
+        templateId: 'postgres',
+        sslMode: 'require',
+        username: 'orders_app',
+        databaseName: 'orders',
+        endpoint: { host: 'db.example.org', port: 15432 },
+      };
+    });
+    const env = { SERVERMON_SERVER: server, SERVERMON_TOKEN: token };
+    expect(
+      (
+        await cli(
+          [
+            'run',
+            'databases',
+            'publish',
+            'db',
+            '--hostname',
+            'db.example.org',
+            '--allow',
+            '192.0.2.2/32',
+            '--srv',
+            'manual',
+            '--yes',
+          ],
+          '',
+          env
+        )
+      ).exit
+    ).toBe(0);
+    expect(sent[0]).toMatchObject({ id: 'db', srv: 'manual' });
+    expect(sent[0]).not.toHaveProperty('port');
+    expect(
+      (
+        await cli(
+          ['run', 'databases', 'configure-srv', 'db', '--srv', 'cloudflare', '--yes'],
+          '',
+          env
+        )
+      ).exit
+    ).toBe(0);
+    expect(sent[1]).toMatchObject({ id: 'db', srv: 'cloudflare' });
+    const file = join(config, 'pg_service.conf');
+    const get = ['get', 'databases', 'db', '--service-file', file];
+    expect((await cli(get, '', env)).exit).toBe(0);
+    expect(await readFile(file, 'utf8')).toEqual(
+      '[servermon]\nhost=db.example.org\nport=15432\ndbname=orders\nuser=orders_app\nsslmode=verify-full\nsslrootcert=ca.crt\n'
+    );
+    expect((await cli(get, '', env)).exit).not.toBe(0);
   });
   it('tracks enrollment generations and refuses to report a superseded job as successful', async () => {
     const operationId = '26c07a77-108f-48e2-8f6f-0335db88a6e0';

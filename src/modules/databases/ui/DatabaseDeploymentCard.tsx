@@ -1,4 +1,5 @@
-import { DatabaseControls } from './DatabaseControls';
+import { memo, useId, useRef, useState } from 'react';
+import { DatabaseControls, type DatabaseSection } from './DatabaseControls';
 import {
   ChevronDown,
   ChevronUp,
@@ -62,8 +63,6 @@ function formatDateTime(value: string | undefined): string {
   return new Date(value).toLocaleString();
 }
 
-import { memo } from 'react';
-
 export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
   database,
   target,
@@ -82,12 +81,25 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
 }: DatabaseDeploymentCardProps) {
   const published = database.publicRoute || !!database.endpoint;
   const unknown = database.managedBy?.available === false;
-  const blocked =
-    isWorking ||
-    database.legacy ||
-    !!database.retiredAt ||
-    database.restoring ||
-    !!database.endpoint;
+  const [section, setSection] = useState<DatabaseSection>('Health');
+  const [previousEndpoint, rememberEndpoint] = useState<ManagedDatabaseDTO['endpoint']>();
+  const networkRef = useRef<HTMLButtonElement>(null);
+  const lockId = useId();
+  const unavailable = isWorking || database.legacy || !!database.retiredAt || database.restoring;
+  const blocked = unavailable || !!database.endpoint;
+  const remote = target !== 'hub';
+  const showGuidance =
+    !database.managedBy && !database.legacy && !database.retiredAt && !database.restoring;
+  const lockDescription = showGuidance && database.endpoint ? lockId : undefined;
+  function openNetwork() {
+    setSection('Network & TLS');
+    if (!isExpanded) onToggleExpanded(database.id);
+    requestAnimationFrame(() => {
+      networkRef.current?.focus({ preventScroll: true });
+      networkRef.current?.scrollIntoView?.({ block: 'center' });
+    });
+  }
+
   const activityLines = [...(database.logs ?? []), ...operationLogs];
   const latestActivity = activityLines.at(-1) ?? 'No deployment activity yet.';
   const explorerIdleTimeoutMinutes = database.explorer?.idleTimeoutMinutes ?? 30;
@@ -149,9 +161,12 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
               </p>
             )}
             {database.endpoint && (!isExpanded || database.managedBy) && (
-              <p className="mt-1 break-all text-sm">
-                {database.endpoint.host}:{database.endpoint.port} · {database.endpoint.connections}{' '}
-                {database.endpoint.connections === 1 ? 'connection' : 'connections'}
+              <p className="mt-1 [overflow-wrap:anywhere] text-sm">
+                {database.endpoint.host}:{database.endpoint.port}{' '}
+                <span className="whitespace-nowrap">
+                  · {database.endpoint.connections}{' '}
+                  {database.endpoint.connections === 1 ? 'connection' : 'connections'}
+                </span>
               </p>
             )}
           </div>
@@ -163,6 +178,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                   size="sm"
                   className={mobileFriendlyActionClassName}
                   onClick={() => onDeploy(database)}
+                  aria-describedby={lockDescription}
                   disabled={blocked}
                   loading={isWorking}
                   aria-label={`Deploy ${database.name}`}
@@ -175,18 +191,16 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                   size="sm"
                   className={mobileFriendlyActionClassName}
                   onClick={() => onAction(database, 'restart')}
+                  aria-describedby={lockDescription}
                   disabled={blocked || database.status === 'draft'}
                 >
                   <RefreshCw className="h-4 w-4" />
                   Restart
                 </Button>
-                {target === 'hub' &&
-                !database.legacy &&
-                !isWorking &&
-                database.status === 'running' ? (
+                {!unavailable && database.status === 'running' ? (
                   <a
                     className={smallButtonLinkClassName}
-                    href={`/databases/explore/${database.id}`}
+                    href={`/databases/explore/${database.id}${remote ? '?nodeId=' + encodeURIComponent(target) : ''}`}
                     aria-label={`Explore ${database.name}`}
                   >
                     <Search className="h-4 w-4" />
@@ -208,6 +222,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                     variant="outline"
                     size="sm"
                     className={mobileFriendlyActionClassName}
+                    aria-describedby={lockDescription}
                     disabled={blocked}
                     onClick={() => onAction(database, 'stop')}
                   >
@@ -220,7 +235,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                     size="sm"
                     className={mobileFriendlyActionClassName}
                     onClick={() => onAction(database, 'start')}
-                    disabled={blocked || database.status === 'draft'}
+                    disabled={unavailable || database.status === 'draft'}
                   >
                     <Power className="h-4 w-4" />
                     Start
@@ -232,7 +247,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
               type="button"
               variant="outline"
               size="sm"
-              className={mobileFriendlyActionClassName}
+              className="col-span-2 h-11 w-full sm:h-8 sm:w-auto"
               aria-expanded={isExpanded}
               aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${database.name}`}
               onClick={() => onToggleExpanded(database.id)}
@@ -242,6 +257,27 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
             </Button>
           </div>
         </div>
+        {showGuidance && database.endpoint && (
+          <div className="flex flex-col gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <p id={lockId} className="flex items-start gap-2">
+              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                Disable the public endpoint before deploying, restarting or stopping. This
+                disconnects clients.
+              </span>
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-11 shrink-0 sm:h-8"
+              aria-label={`Open Network & TLS for ${database.name}`}
+              onClick={openNetwork}
+            >
+              Network &amp; TLS
+            </Button>
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
@@ -268,7 +304,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Copy className="h-3.5 w-3.5" />
-                  Connection
+                  Host-local connection
                 </div>
                 <code className="mt-1 block truncate text-xs text-foreground">
                   {database.connection.maskedUri}
@@ -306,6 +342,11 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
         )}
         {isExpanded && !database.legacy && (
           <DatabaseControls
+            previousEndpoint={previousEndpoint}
+            rememberEndpoint={rememberEndpoint}
+            section={section}
+            setSection={setSection}
+            networkRef={networkRef}
             database={database}
             target={target}
             gateway={gateway}
@@ -328,7 +369,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                     <Copy className="h-3.5 w-3.5" />
-                    Connection string
+                    Host-local connection string
                   </div>
                   <Button
                     type="button"
@@ -352,7 +393,7 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 </div>
                 <code className="break-all text-xs text-foreground">{latestActivity}</code>
               </div>
-              {!database.managedBy && (
+              {!database.managedBy && !remote && (
                 <div className="rounded-lg border border-border bg-muted/25 p-3">
                   <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                     <Power className="h-3.5 w-3.5" />

@@ -13,6 +13,13 @@ const inventory = z.object({
         host: z.hostname(),
         port: z.number().int().min(1024).max(65535),
         status: z.enum(['listening', 'offline', 'blocked', 'draining']),
+        srv: z
+          .object({
+            mode: z.enum(['manual', 'cloudflare']),
+            state: z.enum(['pending', 'verified', 'conflict', 'unavailable']),
+            checkedAt: z.iso.datetime().optional(),
+          })
+          .optional(),
         connections: z.number().int().nonnegative(),
       })
     )
@@ -26,7 +33,14 @@ export function hubInventory(nodeId: string, endpoints: GatewayEndpoint[]) {
     name: label ? label[0].toUpperCase() + label.slice(1, 64) : 'Fleet hub',
     endpoints: endpoints
       .filter((e) => e.nodeId === nodeId)
-      .map(({ id, host, port, status, connections }) => ({ id, host, port, status, connections })),
+      .map(({ id, host, port, status, connections, srv }) => ({
+        id,
+        host,
+        port,
+        status,
+        connections,
+        ...(srv ? { srv } : {}),
+      })),
   };
 }
 

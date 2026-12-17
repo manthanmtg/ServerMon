@@ -32,6 +32,17 @@ vi.mock('@/lib/session', () => ({
   }),
 }));
 vi.mock('node:dns/promises', () => ({
+  resolveSrv: async (name: string) =>
+    name === '_postgresql._tcp.srv-orders.example.com'
+      ? [
+          {
+            name: 'orders.example.com',
+            priority: 0,
+            weight: 0,
+            port: Number(process.env.SERVERMON_DB_PUBLIC_PORTS),
+          },
+        ]
+      : [],
   resolve4: async (host: string) => (host === 'orders.example.com' ? ['127.0.0.1'] : []),
   resolve6: async () => [],
 }));
@@ -476,6 +487,30 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       expect(await cli(['list', 'databases.backups', '--database', 'primary', ...target])).toEqual(
         await listBackups(dto.id)
       );
+      const { POST: preview } =
+        await import('@/app/api/modules/databases/[id]/explore/preview/route');
+      const browse = (nodeId: string, body: unknown) =>
+        preview(
+          new Request(
+            'http://localhost/api/modules/databases/' +
+              dto.id +
+              '/explore/preview?nodeId=' +
+              nodeId,
+            { method: 'POST', body: JSON.stringify(body) }
+          ),
+          { params: Promise.resolve({ id: dto.id }) }
+        );
+      expect((await browse('hub', {})).status).toBe(409);
+      const catalog = await browse(peer, {});
+      expect(catalog.status).toBe(200);
+      expect(catalog.headers.get('cache-control')).toContain('no-store');
+      const table = { namespace: 'public', name: 'sample' };
+      expect(await catalog.json()).toMatchObject({ tables: [table] });
+      const rows = await browse(peer, { table });
+      expect(rows.status).toBe(200);
+      expect(JSON.parse((await rows.json()).rows[0])).toMatchObject({ id: 1024 });
+      const publicPort = await freePort();
+      vi.stubEnv('SERVERMON_DB_PUBLIC_PORTS', String(publicPort));
       const published = await cli([
         'run',
         'databases',
@@ -484,19 +519,34 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         ...target,
         '--hostname',
         renewed.host,
-        '--port',
-        String(await freePort()),
         '--allow',
         '127.0.0.1/32',
         '--yes',
       ]);
+      expect(published.endpoint.port).toBe(publicPort);
+      expect(
+        await cli([
+          'run',
+          'databases',
+          'configure-srv',
+          'primary',
+          ...target,
+          '--srv',
+          'manual',
+          '--yes',
+        ])
+      ).toMatchObject({ endpoint: { srv: { state: 'verified' } } });
       expect(await cli(['list', 'databases.endpoints'])).toMatchObject([
         { id: dto.id, nodeId: peer },
       ]);
       const caFile = path.join(root, 'cli-ca.pem');
       const inspect = ['get', 'databases', 'primary', ...target, '--ca-file', caFile];
       expect(await cli(inspect)).toMatchObject({
-        endpoint: { host: renewed.host },
+        endpoint: { host: renewed.host, srv: { state: 'verified' } },
+        connections: {
+          service: { contents: expect.stringContaining('port=' + publicPort) },
+          record: { name: '_postgresql._tcp.srv-orders.example.com' },
+        },
         ca: expect.stringContaining('BEGIN CERTIFICATE'),
         observed: { healthy: true },
       });
@@ -514,6 +564,7 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
             endpoint: {
               host: renewed.host,
               port: published.endpoint.port,
+              srv: { state: 'verified' },
               status: 'listening',
               cidrs: [],
             },

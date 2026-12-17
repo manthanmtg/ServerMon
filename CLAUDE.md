@@ -374,9 +374,10 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/databases/management.ts`, `auth.ts` and `access.ts` — active admin checks, optional per-admin scopes, recent authentication and command dispatch
 - `src/lib/databases/jobs.ts`, `runtime.ts`, `engine*.ts` and `backup*.ts` — leased jobs, owned private Docker instances, verified native TLS and encrypted recovery
 - `src/lib/databases/hubInventory.ts` and `src/modules/databases/ui/inventory.ts` — peer-specific endpoint status and host-scoped database inventory
+- `src/lib/databases/discovery.ts`, `src/modules/databases/connections.ts` and `ui/EndpointConnections.tsx` — DNS SRV verification, Cloudflare record lifecycle and public client profiles
 - `src/lib/databases/gateway*.ts` — per-database TCP listeners with DNS and CIDR policy and outbound mTLS connections from paired nodes
 - `src/models/ManagedDatabase.ts` — host-local metadata, sealed credentials, jobs, observed state and legacy read-only records
-- `src/app/api/modules/databases/` — management API and isolated local Explorer
+- `src/app/api/modules/databases/` — management API, read-only Fleet previews and isolated local Explorer
 
 ### WAHA Instances
 

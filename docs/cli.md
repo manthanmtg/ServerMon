@@ -157,6 +157,26 @@ servermon run databases revoke orders --node fleet-01 --yes
 
 Use the `nodeId` and `id` from `list databases.endpoints` for revocation during a node outage. Withdraw a route before stopping, restarting, redeploying, renewing, transferring or retiring its database.
 
+### Automatic ports and database discovery
+
+Omit `--port` at publication for automatic allocation. Choose `--srv manual` for a DNS record you create yourself or `--srv cloudflare` on a hub with Cloudflare DNS configured. Leave out `--srv` to use a direct connection. Enable or retry discovery on an existing listener with `configure-srv`.
+
+```sh
+servermon run databases publish orders --node fleet-01 --hostname orders.db.example.com \
+  --allow 192.0.2.14/32 --srv manual --yes
+servermon run databases configure-srv orders --node fleet-01 --srv manual --yes
+servermon get databases orders --node fleet-01 --format json
+```
+
+Look for `data.connections.record.text` to configure DNS, `data.endpoint.srv.state` to check verification, and `data.connections.srvUri` for verified MongoDB connections. For PostgreSQL, export the client settings to new files and use libpq’s service name. Keep the working directory private.
+
+```sh
+servermon get databases orders --node fleet-01 --service-file pg_service.conf --ca-file ca.crt
+PGSERVICEFILE=./pg_service.conf psql "service=servermon" -W
+```
+
+See [gateway setup and verification](database-gateway.md#connect-without-typing-a-port) for port selection, provider setup, DNS cleanup and client compatibility.
+
 ### Recovery and maintenance
 
 ```sh

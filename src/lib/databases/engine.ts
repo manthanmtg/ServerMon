@@ -400,6 +400,16 @@ function query(
   );
 }
 
+// Internal fixed statements only. The preview always uses the application login.
+export function queryApplication(input: EngineInput, statement: string, parameter?: string) {
+  return query(
+    input,
+    { postgres: statement, mysql: statement, mongo: statement },
+    false,
+    parameter
+  );
+}
+
 export async function probeEngine(input: EngineInput) {
   const ok = await query(input, {
     postgres:

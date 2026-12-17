@@ -1,3 +1,4 @@
+import { postgresProfile } from '../modules/databases/connections';
 import { X509Certificate } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -21,7 +22,16 @@ async function readObject(file: string) {
 }
 
 const numeric = new Set(['memory', 'cpus', 'port', 'backupHours', 'revision', 'limit']);
-const local = new Set(['format', 'context', 'input', 'yes', 'wait', 'timeout', 'caFile']);
+const local = new Set([
+  'format',
+  'context',
+  'input',
+  'yes',
+  'wait',
+  'timeout',
+  'caFile',
+  'serviceFile',
+]);
 const operation = z.object({ id: z.uuid(), state: z.string(), stage: z.string() });
 const submission = z.object({ id: z.string(), nodeId: z.string(), operationId: z.uuid() });
 
@@ -47,6 +57,17 @@ export async function invokeDatabase(
     (!options.caFile || resource !== 'databases' || action !== 'get')
   )
     throw new CliError('INVALID_INPUT', 'Use --ca-file PATH with get databases.');
+  if (
+    options.serviceFile !== undefined &&
+    (!options.serviceFile ||
+      resource !== 'databases' ||
+      action !== 'get' ||
+      options.serviceFile === options.caFile)
+  )
+    throw new CliError(
+      'INVALID_INPUT',
+      'Use --service-file PATH with get databases. Choose a separate CA path.'
+    );
   const enrollment =
     resource === 'fleet.nodes' &&
     ['enable-database-hosting', 'retry-database-hosting'].includes(action);
@@ -54,7 +75,7 @@ export async function invokeDatabase(
     enrollment ||
     (resource === 'databases' &&
       confirmation &&
-      !['purge', 'publish', 'revoke', 'transfer'].includes(action));
+      !['purge', 'publish', 'configure-srv', 'revoke', 'transfer'].includes(action));
   const timeout = Number(options.timeout ?? 600);
   if (
     (options.wait && !waitable) ||
@@ -114,6 +135,23 @@ export async function invokeDatabase(
       throw new CliError('INSUFFICIENT_SCOPE', 'Waiting requires read access. No job submitted.');
   }
   const result = await cliRequest(credentials, '/resources/' + resource + '/' + action, input);
+  let profile: string | undefined;
+  if (options.serviceFile) {
+    const identifier = z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/i);
+    const parsed = z
+      .object({
+        templateId: z.literal('postgres'),
+        sslMode: z.literal('require'),
+        username: identifier,
+        databaseName: identifier,
+        endpoint: z.object({ host: z.hostname(), port: z.number().int().min(1024).max(65535) }),
+      })
+      .safeParse(result.data);
+    if (!parsed.success)
+      throw new CliError('CONFLICT', 'A published PostgreSQL database is required.');
+
+    profile = postgresProfile(parsed.data, parsed.data.endpoint).contents;
+  }
   if (options.caFile) {
     const parsed = z.object({ ca: z.string() }).safeParse(result.data);
     if (!parsed.success) throw new CliError('CONFLICT', 'CA unavailable. Check deployment status.');
@@ -126,6 +164,13 @@ export async function invokeDatabase(
         'INVALID_INPUT',
         'Could not export the CA. Check the certificate and choose a new, writable file path.'
       );
+    }
+  }
+  if (options.serviceFile && profile) {
+    try {
+      await writeFile(options.serviceFile, profile, { flag: 'wx', mode: 0o600 });
+    } catch {
+      throw new CliError('INVALID_INPUT', 'Could not export profile. Choose a new writable path.');
     }
   }
   if (!options.wait) return result;

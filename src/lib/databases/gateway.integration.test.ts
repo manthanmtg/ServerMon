@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { promises as dns, lookup } from 'node:dns';
+import { mongo } from 'mongoose';
+import { endpointConnections, postgresProfile } from '@/modules/databases/connections';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -17,6 +20,8 @@ import { startNode, TunnelHub } from './gatewayTunnel';
 // Keep the listener private and exercise the gateway's real DNS policy using
 // deterministic answers for the reserved test hostname.
 vi.mock('node:dns/promises', () => ({
+  resolveSrv: (name: string) => dns.resolveSrv(name),
+  resolveTxt: (name: string) => dns.resolveTxt(name),
   resolve4: async (host: string) => (host === 'orders.example.test' ? ['127.0.0.1'] : []),
   resolve6: async () => [],
 }));
@@ -199,6 +204,41 @@ it
         await expect(connect()).rejects.toThrow();
         await gateway.revoke(nodeId, id);
         expect((await gateway.reserve(endpoint)).status).toBe('listening');
+        if (template.id === 'mongo') {
+          // Supply only DNS answers. The stock driver performs SRV discovery,
+          // certificate verification and login against the real tunnel.
+          const records = vi.spyOn(dns, 'resolveSrv').mockImplementation(async (name) => {
+            expect(name).toBe('_mongodb._tcp.srv-orders.example.test');
+            return [{ name: db.host, port, priority: 0, weight: 0 }];
+          });
+          const txt = vi
+            .spyOn(dns, 'resolveTxt')
+            .mockRejectedValue(Object.assign(new Error('No TXT'), { code: 'ENODATA' }));
+          try {
+            const route = await gateway.configureSrv(nodeId, id, 'mongo', 'manual');
+            const { srvUri } = endpointConnections(db, route);
+            expect(srvUri).toMatch(/^mongodb\+srv:/);
+            const driver = new mongo.MongoClient(srvUri!, {
+              auth: { username: db.username, password: db.password },
+              tlsCAFile: caPath(db),
+              lookup: (_name, opts, cb) => lookup(bind, opts, cb),
+              serverSelectionTimeoutMS: 10000,
+            });
+            try {
+              await driver.connect();
+              expect(
+                (await driver.db().command({ connectionStatus: 1 })).authInfo.authenticatedUsers[0]
+                  .user
+              ).toBe(db.username);
+              expect(records.mock.calls.length).toBeGreaterThan(1);
+            } finally {
+              await driver.close();
+            }
+          } finally {
+            records.mockRestore();
+            txt.mockRestore();
+          }
+        }
         await expect(connect()).resolves.toMatch(/orders\s+orders_app/);
         await expect(connect('wrong.example.test')).rejects.toThrow();
         await expect(connect(db.host, '/tunnel.crt')).rejects.toThrow();
@@ -248,6 +288,24 @@ it
       await expect(query()).rejects.toThrow();
       await gateway.revoke(nodeId, id);
       expect((await gateway.reserve(endpoint)).status).toBe('listening');
+      const profile = postgresProfile(db, endpoint);
+      const service = run(
+        'docker',
+        [
+          'exec',
+          '-i',
+          client,
+          'bash',
+          '-ec',
+          'cd /tmp; cp /db.crt ca.crt; echo "$1" >pg_service.conf; IFS= read -r PGPASSWORD; export PGPASSWORD PGHOSTADDR="$2" PGSERVICEFILE=./pg_service.conf; exec psql -XqAtw service=servermon -c "select current_database(),current_user,ssl from pg_stat_ssl where pid=pg_backend_pid()"',
+          'psql',
+          profile.contents,
+          hostaddr,
+        ],
+        { timeout: 15000 }
+      );
+      service.child.stdin?.end(db.password + '\n');
+      expect((await service).stdout.trim()).toBe('orders|orders_app|t');
       await expect(query({ host: 'wrong.example.test' })).rejects.toThrow(
         /does not match host name/
       );
