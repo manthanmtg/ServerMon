@@ -17,6 +17,81 @@ describe('DatabasesPage', () => {
     } as Response);
   });
 
+  it.each([
+    ['check', 'succeeded', 'check succeeded', 'Health check passed'],
+    ['check', 'succeeded', 'check completed', 'Health check passed'],
+    ['check', 'running', 'Checking check', 'Health check in progress'],
+    ['backup', 'queued', 'backup queued', 'Backup queued'],
+    ['backup', 'succeeded', 'backup succeeded', 'Backup completed'],
+    ['renew', 'running', 'Preparing private listener', 'Preparing private listener'],
+    ['dropReader', 'failed', 'dropReader failed', 'Read-only account removal failed'],
+    ['restore', 'interrupted', 'restore interrupted', 'Restore interrupted'],
+    ['check', 'failed', 'Checking check failed. Login refused', 'Health check failed'],
+    ['deploy', 'failed', 'Preparing private listener failed. Port in use.', 'Deployment failed'],
+  ])(
+    'explains %s %s without repeating the worker stage %s',
+    async (action, state, stage, label) => {
+      const checkedAt = '2026-01-02T10:02:00Z';
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          databases: [
+            {
+              id: 'db-1',
+              name: 'Orders',
+              status: 'running',
+              connection: { maskedUri: 'mongodb://localhost' },
+              observed: { healthy: true, checkedAt },
+              operation: { action, state, stage, updatedAt: '2026-01-02T10:03:00Z' },
+            },
+          ],
+        })
+      );
+      render(<DatabasesPage />);
+      const result = await screen.findByRole(
+        state === 'failed' || state === 'interrupted' ? 'alert' : 'status'
+      );
+      expect(result).toHaveTextContent(label);
+      expect(result).not.toHaveTextContent(/succeeded|Checking check|dropReader| · /);
+      if (action === 'check' && state === 'succeeded')
+        expect(result.querySelector('time')).toHaveAttribute('datetime', checkedAt);
+      if (stage.includes('Login refused')) expect(result).toHaveTextContent('Login refused');
+      if (action === 'deploy') {
+        expect(result).toHaveTextContent('Preparing private listener — Port in use.');
+        expect(result.textContent?.match(/failed/g)).toHaveLength(1);
+      }
+    }
+  );
+
+  it.each(['stopped', 'unknown', 'failed'])(
+    'does not show a passed health check when the database is %s',
+    async (status) => {
+      global.fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          databases: [
+            {
+              id: 'db-1',
+              name: 'Orders',
+              status,
+              connection: { maskedUri: 'mongodb://localhost' },
+              observed: { healthy: status === 'unknown', checkedAt: '2026-01-02T10:04:00Z' },
+              operation: {
+                action: 'check',
+                state: 'succeeded',
+                stage: 'check succeeded',
+                updatedAt: '2026-01-02T10:03:00Z',
+              },
+            },
+          ],
+        })
+      );
+      render(<DatabasesPage />);
+      await screen.findByText('Orders');
+      expect(screen.queryByText(/succeeded|Health check passed/)).toBeNull();
+      if (status === 'failed')
+        expect(screen.getByRole('alert')).toHaveTextContent('Health check failed');
+    }
+  );
+
   it('opens a database creation modal with templates, credentials, storage, and exposure settings', async () => {
     render(<DatabasesPage />);
 
