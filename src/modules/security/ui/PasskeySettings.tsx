@@ -29,18 +29,38 @@ export default function PasskeySettings() {
   const { toast } = useToast();
   const [passkeys, setPasskeys] = useState<Passkey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadPasskeys = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetch('/api/auth/passkey/list');
-      if (res.ok) {
-        const data = await res.json();
-        setPasskeys(data.passkeys || []);
+      if (!res.ok) throw new Error('Passkey list request failed');
+      const data: unknown = await res.json();
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('passkeys' in data) ||
+        !Array.isArray(data.passkeys) ||
+        !data.passkeys.every(
+          (item: unknown) =>
+            item !== null &&
+            typeof item === 'object' &&
+            'id' in item &&
+            typeof item.id === 'string' &&
+            'createdAt' in item &&
+            typeof item.createdAt === 'string'
+        )
+      ) {
+        throw new Error('Invalid passkey list');
       }
+      setPasskeys(data.passkeys);
     } catch (err) {
       logger.error('Failed to load passkeys', err);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -175,6 +195,13 @@ export default function PasskeySettings() {
               aria-hidden="true"
             />
             <span>Loading registered passkeys...</span>
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="p-4 text-sm text-destructive">
+            <p>Could not load passkeys. Please try again.</p>
+            <Button type="button" variant="outline" onClick={loadPasskeys} className="mt-2">
+              Retry
+            </Button>
           </div>
         ) : passkeys.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center px-6">

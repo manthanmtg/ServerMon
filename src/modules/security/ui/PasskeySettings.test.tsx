@@ -105,8 +105,8 @@ describe('PasskeySettings', () => {
       render(<PasskeySettings />);
     });
     await waitFor(() => {
-      // Spinner should be gone after error; empty state or no passkeys shown
-      expect(document.querySelector('.animate-spin')).toBeNull();
+      expect(screen.getByRole('alert').textContent).toContain('Could not load passkeys');
+      expect(screen.queryByText('No passkeys registered')).toBeNull();
     });
   });
 
@@ -119,8 +119,19 @@ describe('PasskeySettings', () => {
       render(<PasskeySettings />);
     });
     await waitFor(() => {
-      expect(document.querySelector('.animate-spin')).toBeNull();
+      expect(screen.getByRole('alert').textContent).toContain('Could not load passkeys');
     });
+  });
+
+  it('allows retry after an invalid list response', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ passkeys: {} }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ passkeys: mockPasskeys }) });
+    render(<PasskeySettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findAllByText('Registered Passkey')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   describe('handleRegister', () => {
