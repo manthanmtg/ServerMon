@@ -171,12 +171,34 @@ export async function wahaQrImage(opts: WahaClientOptions, session: string): Pro
       `WAHA QR for session ${session} failed: HTTP ${response.status}`
     );
   }
-  // Best-effort size guard: refuse to buffer a huge QR body (when the upstream
-  // reports content-length). Without content-length we proceed — a
-  // streaming-read limit is out of scope here.
+  // Reject oversized responses even when Content-Length is absent or inaccurate.
   const contentLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > MAX_QR_BUFFER_BYTES) {
     throw new WahaHttpError(response.status, 'WAHA QR response too large');
   }
-  return new Uint8Array(await response.arrayBuffer());
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_QR_BUFFER_BYTES) {
+        await reader.cancel().catch(() => {});
+        throw new WahaHttpError(response.status, 'WAHA QR response too large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
 }

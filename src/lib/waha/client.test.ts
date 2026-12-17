@@ -196,6 +196,15 @@ describe('wahaQrImage size cap', () => {
     await expect(wahaQrImage(opts, 'default')).rejects.toThrow(/WAHA QR response too large/);
   });
 
+  it.each([undefined, '3'])('rejects an oversized body with content-length %s', async (length) => {
+    const headers = length ? { 'content-length': length } : undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(new Uint8Array(2_000_001), { headers }))
+    );
+    await expect(wahaQrImage(opts, 'default')).rejects.toThrow(/WAHA QR response too large/);
+  });
+
   it('buffers normally-sized QR responses', async () => {
     vi.stubGlobal(
       'fetch',
