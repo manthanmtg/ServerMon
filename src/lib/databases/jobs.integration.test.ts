@@ -14,6 +14,7 @@ import { expect, it, vi } from 'vitest';
 import { listBackups } from './backup';
 import { once } from 'node:events';
 import { issueTunnelCertificates } from './tunnelTestFixtures';
+import { hubInventory } from './hubInventory';
 import { TunnelHub } from './gatewayTunnel';
 import { ManagedTunnel } from './managedTunnel';
 import { connectManaged } from './managedClient';
@@ -134,7 +135,11 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       const peer = nodeId.toString();
       vi.stubEnv('SERVERMON_DB_NODE_ID', peer);
       const certs = issueTunnelCertificates(root, peer);
-      const tunnel = new TunnelHub(authorizeNode, (id) => gateway?.disconnect(id));
+      const tunnel = new TunnelHub(
+        authorizeNode,
+        (id) => gateway?.disconnect(id),
+        (id) => hubInventory(id, gateway?.list() ?? [])
+      );
       gateway = new DatabaseGateway('127.0.0.1', root, async () => null, tunnel);
       const hosting = new ManagedTunnel(tunnel);
       vi.stubGlobal('databaseNetwork', { tunnel, gateway, hosting });
@@ -343,7 +348,16 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       expect(await cli(['list', 'databases', ...target], undefined, read)).toMatchObject([
         { id: dto.id },
       ]);
-      expect(await cli(['list', 'databases'])).toEqual([]);
+      expect(await cli(['list', 'databases'], undefined, read)).toMatchObject([
+        { id: dto.id, managedBy: { available: true }, dataPath: dto.dataPath },
+      ]);
+      expect(dto).not.toHaveProperty('managedBy');
+      await expect(cli(['run', 'databases', 'deploy', dto.id, '--yes'])).rejects.toThrow(
+        'RECORD_NOT_FOUND'
+      );
+      await expect(cli(['run', 'databases', 'revoke', dto.id, '--yes'])).rejects.toThrow(
+        'INSUFFICIENT_SCOPE'
+      );
       expect((await request('list')).databases).toMatchObject([{ id: dto.id, status: 'draft' }]);
       const source = () => ManagedDatabase.findById(dto.id).orFail();
       function checkSecret(data: unknown) {
@@ -488,6 +502,28 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       });
       await expect(cli(inspect)).rejects.toThrow('new, writable file');
       expect(published.endpoint.status).toBe('listening');
+      await vi.waitFor(
+        async () => {
+          const local = await cli(['get', 'databases', 'primary'], undefined, read);
+          checkSecret(local);
+          expect(local).toMatchObject({
+            managedBy: {
+              available: true,
+              url: 'https://localhost:' + addr.port + '/databases?nodeId=' + peer,
+            },
+            endpoint: {
+              host: renewed.host,
+              port: published.endpoint.port,
+              status: 'listening',
+              cidrs: [],
+            },
+            observed: { healthy: true },
+            backups: expect.any(Array),
+            dataPath: dto.dataPath,
+          });
+        },
+        { timeout: 15000, interval: 1000 }
+      );
       // Verify a separate client can use the exported CA via the actual Hub listener.
       const linux = process.platform === 'linux';
       const client = await docker(

@@ -1,3 +1,4 @@
+import { hubInventory } from './hubInventory';
 import { resolve4, resolve6 } from 'node:dns/promises';
 import {
   closeSync,
@@ -420,8 +421,10 @@ export function startGateway(
       );
       return;
     }
-    const tunnel = (state.tunnel = new TunnelHub(authorize, (node) =>
-      state.gateway?.disconnect(node)
+    const tunnel = (state.tunnel = new TunnelHub(
+      authorize,
+      (node) => state.gateway?.disconnect(node),
+      (node) => hubInventory(node, state.gateway?.list() ?? [])
     ));
     state.resolve = resolve;
     state.hosting = new ManagedTunnel(tunnel);

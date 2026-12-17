@@ -150,7 +150,9 @@ export async function handleDatabaseCli(
       return page(backups, input);
     }
 
-    const endpoint = listEndpoints().find((e) => e.nodeId === nodeId && e.id === instance);
+    const endpoint = database.managedBy
+      ? database.endpoint
+      : listEndpoints().find((e) => e.nodeId === nodeId && e.id === instance);
     const publicConnection =
       endpoint &&
       buildDatabaseConnectionDetails({

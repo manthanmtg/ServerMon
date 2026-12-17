@@ -137,6 +137,9 @@ function randomPassword() {
 
 interface NewDatabaseFormModalProps {
   hostLabel: string;
+  hosts?: { id: string; name: string }[];
+  hostId?: string;
+  onHostChange?: (id: string) => void;
   defaultDataRoot?: string;
   error?: string | null;
   form: DatabaseFormState;
@@ -151,6 +154,9 @@ interface NewDatabaseFormModalProps {
 
 export function NewDatabaseFormModal({
   hostLabel,
+  hosts,
+  hostId,
+  onHostChange,
   defaultDataRoot,
   error,
   form,
@@ -201,6 +207,26 @@ export function NewDatabaseFormModal({
         )}
         <div className="grid gap-6 p-5 lg:grid-cols-[1fr_1fr]">
           <div className="space-y-4">
+            {hosts && (
+              <Field id="database-host" label="Create on">
+                <select
+                  id="database-host"
+                  className={fieldClassName()}
+                  value={hostId}
+                  disabled={submitting}
+                  onChange={(event) => onHostChange?.(event.target.value)}
+                >
+                  {hosts.map((host) => (
+                    <option key={host.id} value={host.id}>
+                      {host.name}
+                    </option>
+                  ))}
+                  {!hosts.some((host) => host.id === hostId) && (
+                    <option value={hostId}>Offline</option>
+                  )}
+                </select>
+              </Field>
+            )}
             <Field id="database-template" label="Template">
               <select
                 id="database-template"

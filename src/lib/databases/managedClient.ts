@@ -32,7 +32,8 @@ export function connectManaged(
       const stream = createWebSocketStream(ws);
       stream.on('error', () => ws.terminate());
       return stream;
-    }
+    },
+    'https://' + new URL(url).host
   );
 }
 export function watchManaged(

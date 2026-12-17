@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Database, Globe2, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { WidgetCardSkeleton } from '@/components/ui/skeleton';
+import { loadInventory, type Deployment } from './inventory';
 import type { ManagedDatabaseDTO } from '../types';
 
 type DatabaseWidgetSummary = {
@@ -30,29 +31,36 @@ export function deriveDatabaseWidgetSummary(
 }
 
 export default function DatabasesWidget() {
-  const [databases, setDatabases] = useState<ManagedDatabaseDTO[]>([]);
+  const [databases, setDatabases] = useState<Deployment[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch('/api/modules/databases', { cache: 'no-store' });
-      if (response.ok) {
-        const data = await response.json();
-        setDatabases(data.databases || []);
-      }
-    } catch {
-      // Keep dashboard widgets quiet when a module endpoint is unavailable.
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const [partial, setPartial] = useState(false);
   useEffect(() => {
-    load();
-    const interval = window.setInterval(load, 15000);
-    return () => window.clearInterval(interval);
-  }, [load]);
-
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number;
+    async function load() {
+      try {
+        const data = await loadInventory('all', signal);
+        if (signal.aborted) return;
+        setDatabases(data.databases);
+        setPartial(data.unavailable.length > 0);
+      } catch {
+        if (!signal.aborted) setPartial(true);
+      } finally {
+        if (!signal.aborted) {
+          setLoading(false);
+          timer = window.setTimeout(load, 30000);
+        }
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const unknownRoutes = databases.some((d) => d.managedBy?.available === false);
   const summary = useMemo(() => deriveDatabaseWidgetSummary(databases), [databases]);
   const visibleDatabases = useMemo(() => databases.slice(0, 3), [databases]);
 
@@ -87,21 +95,26 @@ export default function DatabasesWidget() {
             <div className="text-[10px] text-muted-foreground">Running</div>
           </div>
           <div className="rounded-lg bg-warning/5 p-2 text-center">
-            <div className="text-lg font-bold text-warning">{summary.publicCount}</div>
+            <div className="text-lg font-bold text-warning">
+              {unknownRoutes ? '—' : summary.publicCount}
+            </div>
             <div className="text-[10px] text-muted-foreground">public</div>
           </div>
         </div>
 
+        {partial && <p className="mt-2 text-xs text-warning">Some hosts are unavailable.</p>}
         <ul className="mt-3 space-y-1.5" aria-label="Database preview">
           {visibleDatabases.map((database) => (
             <li
-              key={database.id}
+              key={database.nodeId + ':' + database.id}
               aria-label={`${database.name} database, ${database.status}, ${
                 database.endpoint
                   ? 'hub endpoint'
                   : database.publicRoute
                     ? 'public route'
-                    : 'private'
+                    : database.managedBy?.available === false
+                      ? 'endpoint status unavailable'
+                      : 'private'
               }`}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs"
             >
@@ -113,6 +126,11 @@ export default function DatabasesWidget() {
                 <Database className="h-3 w-3 shrink-0 text-muted-foreground" />
               )}
               <span className="min-w-0 flex-1 truncate">{database.name}</span>
+              {database.managedBy && (
+                <span className="max-w-[50%] truncate text-muted-foreground">
+                  Managed by {database.managedBy.name}
+                </span>
+              )}
               {(database.publicRoute || database.endpoint) && (
                 <Badge variant="warning" className="text-[9px]">
                   <Globe2 className="h-3 w-3" />
@@ -121,7 +139,7 @@ export default function DatabasesWidget() {
               )}
             </li>
           ))}
-          {databases.length === 0 && (
+          {databases.length === 0 && !partial && (
             <li className="py-2 text-center text-xs text-muted-foreground">
               No databases deployed yet
             </li>

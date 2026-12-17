@@ -1,3 +1,4 @@
+import { openInventory } from './hubInventory';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import net from 'node:net';
@@ -121,14 +122,14 @@ async function readFrame(socket: tls.TLSSocket): Promise<unknown> {
   return JSON.parse((await read(length)).toString('utf8'));
 }
 
-function watch(socket: tls.TLSSocket) {
+function watch(socket: tls.TLSSocket, snapshot?: () => unknown) {
   const expiry = Date.parse(socket.getPeerCertificate().valid_to);
   socket.setTimeout(0);
   let lastSeen = Date.now();
   const timer = setInterval(() => {
     try {
       if (!(expiry > Date.now()) || Date.now() - lastSeen > heartbeat * 3) socket.destroy();
-      else send(socket, null);
+      else send(socket, snapshot?.() ?? null);
     } catch {
       socket.destroy();
     }
@@ -144,7 +145,8 @@ export class TunnelHub {
 
   constructor(
     private authorize: AuthorizeNode,
-    private disconnected: (nodeId: string) => void
+    private disconnected: (nodeId: string) => void,
+    private inventory?: (nodeId: string) => unknown
   ) {}
 
   disconnect(nodeId: string) {
@@ -183,7 +185,7 @@ export class TunnelHub {
     const cert = socket.getPeerCertificate();
     const nodeId = objectId.parse(cert.subject.CN);
     const hello = z
-      .object({ nodeId: objectId, stream: token.optional() })
+      .object({ nodeId: objectId, stream: token.optional(), inventory: z.boolean().optional() })
       .parse(await readFrame(socket));
     if (!socket.authorized || hello.nodeId !== nodeId) throw new Error('Invalid identity');
     if (allowed && !allowed(nodeId, cert.fingerprint256)) throw new Error('Revoked identity');
@@ -220,7 +222,9 @@ export class TunnelHub {
       for (const pending of peer.pending.values()) pending.finish();
       this.disconnected(nodeId);
     });
-    const seen = watch(socket);
+    const snapshot = hello.inventory && this.inventory ? () => this.inventory?.(nodeId) : undefined;
+    if (snapshot) send(socket, snapshot());
+    const seen = watch(socket, snapshot);
     while (!socket.destroyed) {
       const frame = await readFrame(socket);
       seen();
@@ -280,7 +284,8 @@ export function startNode(
   credentials: Credentials,
   handle: (operation: unknown) => Promise<unknown>,
   resolve: ResolveTarget,
-  transport?: () => import('node:stream').Duplex
+  transport?: () => import('node:stream').Duplex,
+  hubOrigin?: string
 ) {
   objectId.parse(nodeId);
   z.hostname()
@@ -350,12 +355,18 @@ export function startNode(
 
   async function serve(socket: tls.TLSSocket) {
     await once(socket, 'secureConnect');
-    send(socket, { nodeId });
+    const session = openInventory(nodeId, hubOrigin);
+    socket.once('close', session.close);
+    send(socket, { nodeId, inventory: true });
     const seen = watch(socket);
     while (!socket.destroyed) {
       const frame = await readFrame(socket);
       seen();
       if (frame === null) continue;
+      if (typeof frame === 'object' && 'type' in frame && frame.type === 'inventory') {
+        session.receive(frame);
+        continue;
+      }
       void processRequest(socket, request.parse(frame)).catch(() => socket.destroy());
     }
   }

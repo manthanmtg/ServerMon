@@ -1,3 +1,4 @@
+import { fleetDatabaseView } from './hubInventory';
 import { requireDatabaseAccess } from './access';
 import { parseRemote } from './remoteResponse';
 import { randomUUID } from 'node:crypto';
@@ -79,12 +80,19 @@ async function execute(input: unknown, owner: 'local' | 'fleet') {
   if (op.kind === 'list')
     return { databases: await listManagedDatabases(owner), defaultDataRoot: getDatabasesRoot() };
   if (op.kind === 'create') return { database: await createManagedDatabase(op.body, owner, actor) };
-  const db = await ManagedDatabase.findOne({ _id: op.id, owner });
+  const localDetail = owner === 'local' && op.kind === 'detail';
+  const db = await ManagedDatabase.findOne({
+    _id: op.id,
+    owner: localDetail ? { $in: ['local', 'fleet'] } : owner,
+  });
   requireState(db, 'No managed database on this target', 404);
   if (op.kind === 'job') return enqueue(db, op.command, actor, op.key, op.revision);
   const backups = await listBackups(op.id).catch(() => null);
   return {
-    database: mapManagedDatabaseToDTO(db),
+    database:
+      localDetail && db.owner === 'fleet'
+        ? fleetDatabaseView(mapManagedDatabaseToDTO(db))
+        : mapManagedDatabaseToDTO(db),
     backups,
     ca: db.lastDeployedAt ? await readCa(engineInput(db)).catch(() => null) : null,
   };
@@ -194,6 +202,11 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
     const network = mode === 'action' ? networkAction.safeParse(body) : null;
     if (network?.success && id) {
       if (!cliActor) requireDatabaseAccess(actor, 'publish');
+      if (nodeId === 'hub') {
+        await connectDB();
+        const local = await ManagedDatabase.findOne({ _id: id });
+        requireState(local?.owner !== 'fleet', 'Manage this database on its Fleet hub', 403);
+      }
       if (network.data.action === 'revoke') {
         await revokeEndpoint(nodeId, id);
         log.info('Database endpoint revoked', { id, nodeId, actor });
@@ -315,12 +328,23 @@ export async function manage(request: Request, mode: Mode, instance?: string, cl
             .select('_id name')
             .lean()
         : [];
+      const unavailable =
+        nodeId === 'hub' && new URL(request.url).searchParams.get('inventory') === 'all'
+          ? await NodeModel.find({
+              ...enrollmentFilter,
+              'databaseHosting.enabled': true,
+              _id: { $nin: targets.map((n) => n._id) },
+            })
+              .select('name')
+              .lean()
+          : [];
       return NextResponse.json(
         {
+          unavailable: unavailable.map((n) => n.name),
           defaultDataRoot,
           databases: databases.map((db) => ({
             ...db,
-            endpoint: endpoints.find((e) => e.id === db.id),
+            endpoint: db.managedBy ? db.endpoint : endpoints.find((e) => e.id === db.id),
           })),
           targets: targets.map((n) => ({ id: String(n._id), name: n.name })),
           endpoints: listEndpoints(),

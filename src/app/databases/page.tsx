@@ -7,7 +7,8 @@ import DatabasesPage from '@/modules/databases/ui/DatabasesPage';
 
 function TargetedDatabases() {
   const nodeId = useSearchParams()?.get('nodeId');
-  const target = nodeId && /^[a-f0-9]{24}$/.test(nodeId) ? nodeId : 'hub';
+  const target =
+    !nodeId || nodeId === 'all' ? 'all' : /^[a-f0-9]{24}$/.test(nodeId) ? nodeId : 'hub';
   return <DatabasesPage key={target} initialTarget={target} />;
 }
 

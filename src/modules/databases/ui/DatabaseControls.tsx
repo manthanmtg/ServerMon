@@ -28,7 +28,7 @@ export function DatabaseControls({
   const [ca, setCa] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!db.revision) return;
+    if (!db.revision && !db.managedBy?.name) return;
     let live = true;
     fetch('/api/modules/databases/' + db.id + '?nodeId=' + target, { cache: 'no-store' })
       .then(async (res) => {
@@ -45,7 +45,7 @@ export function DatabaseControls({
     return () => {
       live = false;
     };
-  }, [target, db.id, db.revision, db.operation?.updatedAt]);
+  }, [target, db.id, db.revision, db.managedBy?.name, db.lastBackupAt, db.operation?.updatedAt]);
   const op = (action: string, values: Record<string, unknown> = {}) =>
     run(db.id, { ...values, action });
   const status = db.observed;
@@ -69,6 +69,62 @@ export function DatabaseControls({
     ...(status?.slowQueries !== undefined ? [['Slow queries', status.slowQueries]] : []),
     ...(status?.lagSeconds !== undefined ? [['Replica lag', status.lagSeconds + ' s']] : []),
   ];
+  const health = (
+    <>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {overview.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-xs text-muted-foreground">{k}</dt>
+            <dd className="break-words font-medium">{v ?? '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      {status?.error && <p className="text-warning">{status.error}</p>}
+      {status?.diskFreeBytes !== undefined && status.diskFreeBytes < 512 * 1024 * 1024 && (
+        <p role="alert" className="text-warning">
+          Less than 512 MiB free on the database volume. Expand storage before redeploying.
+        </p>
+      )}
+      {status?.expiresAt &&
+        Date.parse(status.expiresAt) - Date.parse(status.checkedAt) < 30 * 86400000 && (
+          <p role="alert" className="text-warning">
+            TLS certificate expires within 30 days. Check renewal progress and CA validity.
+          </p>
+        )}
+      {!!db.backupHours &&
+        (!db.lastBackupAt ||
+          Date.parse(status?.checkedAt ?? '') - Date.parse(db.lastBackupAt) >
+            db.backupHours * 3600000) && (
+          <p className="text-warning">Backup due. Check storage and recent activity.</p>
+        )}
+    </>
+  );
+  if (db.managedBy)
+    return (
+      <section
+        aria-label="Database health and backups"
+        className="space-y-4 rounded-lg border border-border p-4 text-sm"
+      >
+        {health}
+        <div>
+          <h4 className="font-medium">
+            Encrypted backups · {db.backupHours ? 'Every ' + db.backupHours + ' hours' : 'Manual'}
+          </h4>
+          {error ? (
+            <p role="alert">{error}</p>
+          ) : (
+            <ul className="max-h-40 overflow-auto">
+              {backups.map((b) => (
+                <li key={b.id}>
+                  {date(b.completedAt)} · {bytes(b.bytes)}{' '}
+                  {b.restoredAt && '· tested ' + date(b.restoredAt)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    );
   return (
     <section className="space-y-4 rounded-lg border border-border p-4 text-sm">
       <div className="flex flex-wrap gap-2">
@@ -88,32 +144,7 @@ export function DatabaseControls({
       <fieldset disabled={busy || db.restoring} className="min-w-0 space-y-4">
         {section === 'Health' && (
           <>
-            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {overview.map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-xs text-muted-foreground">{k}</dt>
-                  <dd className="break-words font-medium">{v ?? '—'}</dd>
-                </div>
-              ))}
-            </dl>
-            {status?.error && <p className="text-warning">{status.error}</p>}
-            {status?.diskFreeBytes !== undefined && status.diskFreeBytes < 512 * 1024 * 1024 && (
-              <p role="alert" className="text-warning">
-                Less than 512 MiB free on the database volume. Expand storage before redeploying.
-              </p>
-            )}
-            {status?.expiresAt &&
-              Date.parse(status.expiresAt) - Date.parse(status.checkedAt) < 30 * 86400000 && (
-                <p role="alert" className="text-warning">
-                  TLS certificate expires within 30 days. Check renewal progress and CA validity.
-                </p>
-              )}
-            {!!db.backupHours &&
-              (!db.lastBackupAt ||
-                Date.parse(status?.checkedAt ?? '') - Date.parse(db.lastBackupAt) >
-                  db.backupHours * 3600000) && (
-                <p className="text-warning">Backup due. Check storage and recent activity.</p>
-              )}
+            {health}
             <Button
               variant="outline"
               disabled={!db.containerId || !!db.retiredAt}

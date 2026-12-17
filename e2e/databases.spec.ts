@@ -29,9 +29,39 @@ for (const width of [390, 1280]) {
       username: 'orders',
     };
     let published = false;
+    let local = false;
     await page.route('**/api/modules/databases**', (route) => {
       const req = route.request();
       const url = new URL(req.url());
+      if (local) {
+        expect(req.method()).toBe('GET');
+        expect(url.searchParams.get('nodeId')).toBe('hub');
+        return route.fulfill({
+          json: url.pathname.endsWith('/' + id)
+            ? { backups: [{ id: 'backup', completedAt: instance.lastBackupAt, bytes: 2097152 }] }
+            : {
+                databases: [
+                  {
+                    ...instance,
+                    managedBy: {
+                      name: 'Ultron',
+                      available: true,
+                      url: 'https://ultron.example.com/databases?nodeId=' + nodeId,
+                    },
+                    backupHours: 6,
+                    observed: { cpu: '4%', memory: '256 MiB' },
+                    endpoint: {
+                      host: 'orders.example.com',
+                      port: 15432,
+                      status: 'listening',
+                      connections: 1,
+                      cidrs: [],
+                    },
+                  },
+                ],
+              },
+        });
+      }
       if (url.pathname.endsWith('/action')) {
         expect(url.searchParams.get('nodeId')).toBe(nodeId);
         const data = req.postDataJSON();
@@ -52,6 +82,8 @@ for (const width of [390, 1280]) {
         json: {
           targets: [{ id: nodeId, name: 'Private node' }],
           gateway: true,
+          defaultDataRoot:
+            url.searchParams.get('nodeId') === nodeId ? '/data' : '/var/lib/servermon',
           databases:
             url.searchParams.get('nodeId') === nodeId
               ? [
@@ -74,7 +106,13 @@ for (const width of [390, 1280]) {
     });
     await page.setViewportSize({ width, height: 890 });
     await page.goto('/databases');
-    await page.getByLabel('Deployment host').selectOption(nodeId);
+    await expect(page.getByLabel('Deployment host')).toHaveValue('all');
+    await expect(page.getByText('Orders', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'New Database' }).click();
+    await page.getByLabel('Create on').selectOption(nodeId);
+    await expect(page.getByLabel('Data directory')).toHaveAttribute('placeholder', '/data');
+    await page.getByRole('button', { name: 'Close new database dialog' }).click();
+    if (width === 1280) await page.getByLabel('Deployment host').selectOption(nodeId);
     await page.getByRole('button', { name: 'Expand Orders' }).click();
     await page.getByRole('button', { name: 'Network & TLS' }).click();
     await page.getByLabel('Hub TCP port').fill('15432');
@@ -86,6 +124,27 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole('button', { name: 'Publish through hub' })).toBeVisible();
     await page.getByRole('button', { name: 'Recovery', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Back up now' })).toBeVisible();
+    expect(await page.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1)).toBe(
+      true
+    );
+    local = true;
+    await page.reload();
+    await expect(page.getByText('Managed by Ultron')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Manage on Ultron' })).toHaveAttribute(
+      'href',
+      'https://ultron.example.com/databases?nodeId=' + nodeId
+    );
+    await expect(page.getByLabel('Deployment host')).toHaveValue('hub');
+    await expect(page.getByText(/orders.example.com:15432/)).toBeVisible();
+    await expect(page.getByText('/data/orders')).toBeVisible();
+    await page.getByRole('button', { name: 'Expand Orders' }).click();
+    await expect(page.getByText('256 MiB')).toBeVisible();
+    await expect(page.getByText(/2.0 MiB/)).toBeVisible();
+    await expect(
+      page.getByRole('button', {
+        name: /Deploy Orders|Restart|Stop|Explore|Lifecycle|Disable endpoint|Check now/i,
+      })
+    ).toHaveCount(0);
     expect(await page.locator('main').evaluate((m) => m.scrollWidth <= m.clientWidth + 1)).toBe(
       true
     );

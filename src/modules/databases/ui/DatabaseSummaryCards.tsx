@@ -26,13 +26,18 @@ export function deriveDatabaseSummary(databases: DatabaseSummaryInput[]): Databa
 
 interface DatabaseSummaryCardsProps {
   summary: DatabaseSummary;
+  unknownRoutes?: boolean;
 }
 
-export function DatabaseSummaryCards({ summary }: DatabaseSummaryCardsProps) {
+export function DatabaseSummaryCards({ summary, unknownRoutes }: DatabaseSummaryCardsProps) {
   const cards = [
     { label: 'Instances', value: summary.total, icon: Database },
     { label: 'Running', value: summary.running, icon: CheckCircle2 },
-    { label: 'Public routes', value: summary.publicCount, icon: Globe2 },
+    {
+      label: 'Public routes',
+      value: unknownRoutes ? 'Unknown' : summary.publicCount,
+      icon: Globe2,
+    },
     { label: 'Failed', value: summary.failed, icon: XCircle },
   ];
 
@@ -43,7 +48,15 @@ export function DatabaseSummaryCards({ summary }: DatabaseSummaryCardsProps) {
           <CardContent className="flex items-center justify-between pt-5">
             <div>
               <p className="text-xs text-muted-foreground">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
+              <p
+                className={
+                  typeof value === 'string'
+                    ? 'mt-1 text-sm font-semibold'
+                    : 'mt-1 text-2xl font-semibold'
+                }
+              >
+                {value}
+              </p>
             </div>
             <Icon className="h-5 w-5 text-primary" />
           </CardContent>

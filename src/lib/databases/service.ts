@@ -1,3 +1,4 @@
+import { fleetDatabaseView } from './hubInventory';
 import { dataRootSchema } from '@/modules/databases/storage';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -389,11 +390,13 @@ export async function waitForExplorerHttpReady(
 }
 export async function listManagedDatabases(owner?: string) {
   await connectDB();
-  const filter =
-    owner === 'fleet' ? { owner } : owner === 'local' ? { owner: { $ne: 'fleet' } } : {};
+  const filter = owner === 'fleet' ? { owner } : {};
   return (
     await ManagedDatabase.find(filter).sort({ createdAt: -1 }).lean<IManagedDatabase[]>()
-  ).map(mapManagedDatabaseToDTO);
+  ).map((db) => {
+    const dto = mapManagedDatabaseToDTO(db);
+    return owner === 'local' && db.owner === 'fleet' ? fleetDatabaseView(dto) : dto;
+  });
 }
 export async function createManagedDatabase(
   input: CreateManagedDatabaseInput,

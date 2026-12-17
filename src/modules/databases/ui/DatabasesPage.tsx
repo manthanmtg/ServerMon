@@ -5,7 +5,8 @@ import { Database, LoaderCircle, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { resilientFetch } from '@/lib/fetch-utils';
-import { DatabaseDeploymentCard, type DatabaseAction } from './DatabaseDeploymentCard';
+import { loadInventory, type Deployment, type Target } from './inventory';
+import { DatabaseDeploymentCard } from './DatabaseDeploymentCard';
 import { DatabaseSummaryCards, deriveDatabaseSummary } from './DatabaseSummaryCards';
 import {
   databaseFormToPayload,
@@ -14,19 +15,23 @@ import {
   NewDatabaseFormModal,
   type DatabaseFormState,
 } from './NewDatabaseFormModal';
-import type { DatabaseTemplateId, ManagedDatabaseDTO } from '../types';
+import type { DatabaseTemplateId } from '../types';
 
-type Target = { id: string; name: string };
+const keyOf = (db: Deployment) => db.nodeId + ':' + db.id;
 type Listener = { id: string; nodeId: string; host: string; port: number; status: string };
-export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget?: string } = {}) {
+export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget?: string } = {}) {
   const [target, setTarget] = useState(initialTarget);
   const [defaultDataRoot, setDefaultDataRoot] = useState<string>();
   const [targets, setTargets] = useState<Target[]>([]);
   const [listeners, setListeners] = useState<Listener[]>([]);
   const [canTransfer, setCanTransfer] = useState(false);
   const [gateway, setGateway] = useState(false);
-  const query = '?nodeId=' + target;
-  const [databases, setDatabases] = useState<ManagedDatabaseDTO[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const all = target === 'all' && (targets.length > 0 || unavailable.length > 0);
+  const [createHost, setCreateHost] = useState('hub');
+  const hostName = (id: string) =>
+    id === 'hub' ? 'This machine' : (targets.find((t) => t.id === id)?.name ?? id);
+  const [databases, setDatabases] = useState<Deployment[]>([]);
   const [form, setForm] = useState<DatabaseFormState>(initialDatabaseForm);
   const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -38,34 +43,46 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
   const [revealedPassword, setRevealedPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const requestId = useRef(0);
+  const currentRequest = useRef<AbortController | null>(null);
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
-    const seq = ++requestId.current;
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
     try {
-      const response = await fetch('/api/modules/databases' + query, { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to load databases');
-      if (seq !== requestId.current) return;
-      setDatabases(data.databases || []);
-      setTargets(data.targets ?? []);
+      const data = await loadInventory(target, controller.signal);
+      if (controller.signal.aborted) return;
+      setLoadError('');
+      setUnavailable(data.unavailable);
+      setDatabases(data.databases);
+      setTargets(data.targets);
       setDefaultDataRoot(data.defaultDataRoot);
       setListeners(data.endpoints ?? []);
       setCanTransfer(!!data.canTransfer);
       setGateway(!!data.gateway);
     } catch (err: unknown) {
-      if (seq === requestId.current)
-        setError(err instanceof Error ? err.message : 'Failed to load databases');
+      if (!controller.signal.aborted)
+        setLoadError(err instanceof Error ? err.message : 'Failed to load databases');
     } finally {
-      if (seq === requestId.current) setLoading(false);
+      if (!controller.signal.aborted) {
+        currentRequest.current = null;
+        setLoading(false);
+      }
     }
-  }, [query]);
+  }, [target]);
   const pending = databases.some(
     (d) => d.operation?.state === 'queued' || d.operation?.state === 'running'
   );
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), pending ? 2500 : 30000);
+    const timer = setInterval(
+      () => {
+        if (!currentRequest.current) void load();
+      },
+      pending ? 2500 : 30000
+    );
     return () => {
+      currentRequest.current?.abort();
       clearInterval(timer);
     };
   }, [load, pending]);
@@ -112,10 +129,14 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (target === 'all' && createHost !== 'hub' && !targets.some((t) => t.id === createHost)) {
+      setError('The selected host is offline. Choose another host or wait for it to reconnect.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const response = await fetch('/api/modules/databases' + query, {
+      const response = await fetch('/api/modules/databases?nodeId=' + createHost, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(databaseFormToPayload(form)),
@@ -134,8 +155,8 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
   };
 
   const operate = useCallback(
-    async (id: string, body: Record<string, unknown>, node = target) => {
-      setWorkingId(id);
+    async (id: string, body: Record<string, unknown>, node: string) => {
+      setWorkingId(node + ':' + id);
       setError(null);
       try {
         const response = await resilientFetch(
@@ -150,7 +171,7 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
             },
             body: JSON.stringify({
               ...body,
-              revision: databases.find((d) => d.id === id)?.revision,
+              revision: databases.find((d) => d.id === id && d.nodeId === node)?.revision,
             }),
             timeout: 25000,
           }
@@ -165,15 +186,13 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
         await load();
       }
     },
-    [databases, load, target]
+    [databases, load]
   );
-  const deploy = (db: ManagedDatabaseDTO) => {
-    setExpandedDatabaseIds((ids) => new Set(ids).add(db.id));
-    setOperationLogs({ [db.id]: ['Deploy request sent to ServerMon.'] });
-    return operate(db.id, { action: 'deploy' });
+  const deploy = (db: Deployment) => {
+    setExpandedDatabaseIds((ids) => new Set(ids).add(keyOf(db)));
+    setOperationLogs({ [keyOf(db)]: ['Deploy request sent to ServerMon.'] });
+    return operate(db.id, { action: 'deploy' }, db.nodeId);
   };
-  const action = (db: ManagedDatabaseDTO, action: DatabaseAction) => operate(db.id, { action });
-
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -188,9 +207,12 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
           <select
             className="h-11 max-w-60 rounded-lg border border-border bg-background px-3"
             disabled={!!workingId}
-            value={target}
+            value={target === 'all' && !all ? 'hub' : target}
             onChange={(e) => {
+              currentRequest.current?.abort();
               setTarget(e.target.value);
+              setLoadError('');
+              setUnavailable([]);
               setDefaultDataRoot(undefined);
               setLoading(true);
               setDatabases([]);
@@ -198,13 +220,16 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
               setExpandedDatabaseIds(new Set());
             }}
           >
+            {(targets.length > 0 || unavailable.length > 0) && (
+              <option value="all">All machines</option>
+            )}
             <option value="hub">This machine</option>
             {targets.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
             ))}
-            {target !== 'hub' && !targets.some((t) => t.id === target) && (
+            {target !== 'all' && target !== 'hub' && !targets.some((t) => t.id === target) && (
               <option value={target}>Offline</option>
             )}
           </select>
@@ -212,6 +237,7 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
         <Button
           onClick={() => {
             setError(null);
+            setCreateHost(target === 'all' ? 'hub' : target);
             setFormOpen(true);
           }}
         >
@@ -226,9 +252,27 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
         </div>
       )}
 
-      <DatabaseSummaryCards summary={summary} />
+      {loadError && (
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      )}
+      {!!unavailable.length && (
+        <p role="status" className="text-sm text-warning">
+          Partial inventory. Could not load {unavailable.join(', ')}.
+        </p>
+      )}
+      {all && (
+        <p className="text-sm text-muted-foreground">
+          Showing this machine and connected Fleet hosts.
+        </p>
+      )}
+      <DatabaseSummaryCards
+        summary={summary}
+        unknownRoutes={databases.some((d) => d.managedBy?.available === false)}
+      />
       {listeners
-        .filter((l) => l.nodeId !== target || !databases.some((d) => d.id === l.id))
+        .filter((l) => !databases.some((d) => d.nodeId === l.nodeId && d.id === l.id))
         .map((l) => (
           <div
             className="flex flex-wrap items-center justify-between rounded-lg border border-border p-3 text-sm"
@@ -249,6 +293,10 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
               Loading databases
             </CardContent>
           </Card>
+        ) : !databases.length && (loadError || unavailable.length) ? (
+          <Button variant="outline" onClick={() => void load()}>
+            Retry inventory
+          </Button>
         ) : databases.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-14 text-center">
@@ -263,24 +311,25 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
         ) : (
           databases.map((database) => (
             <DatabaseDeploymentCard
-              key={database.id}
+              key={keyOf(database)}
               database={database}
-              target={target}
+              target={database.nodeId}
+              hostLabel={all ? hostName(database.nodeId) : undefined}
               gateway={gateway}
-              canTransfer={canTransfer}
-              onOperate={operate}
+              canTransfer={canTransfer && database.nodeId === 'hub'}
+              onOperate={(id, body) => operate(id, body, database.nodeId)}
               isWorking={
-                workingId === database.id ||
+                workingId === keyOf(database) ||
                 database.operation?.state === 'queued' ||
                 database.operation?.state === 'running'
               }
-              isExpanded={expandedDatabaseIds.has(database.id)}
-              copiedConnectionId={copiedConnectionId}
-              operationLogs={operationLogs[database.id] ?? []}
-              onDeploy={deploy}
-              onAction={action}
-              onCopyConnection={copyText}
-              onToggleExpanded={toggleDatabaseExpanded}
+              isExpanded={expandedDatabaseIds.has(keyOf(database))}
+              copiedConnectionId={copiedConnectionId === keyOf(database) ? database.id : null}
+              operationLogs={operationLogs[keyOf(database)] ?? []}
+              onDeploy={() => deploy(database)}
+              onAction={(_, action) => operate(database.id, { action }, database.nodeId)}
+              onCopyConnection={(value) => copyText(value, keyOf(database))}
+              onToggleExpanded={() => toggleDatabaseExpanded(keyOf(database))}
             />
           ))
         )}
@@ -288,12 +337,19 @@ export default function DatabasesPage({ initialTarget = 'hub' }: { initialTarget
 
       {formOpen && (
         <NewDatabaseFormModal
-          hostLabel={
-            target === 'hub'
-              ? 'This machine'
-              : (targets.find((t) => t.id === target)?.name ?? target)
+          hostLabel={hostName(createHost)}
+          hosts={
+            target === 'all' && (all || createHost !== 'hub')
+              ? [{ id: 'hub', name: 'This machine' }, ...targets]
+              : undefined
           }
-          defaultDataRoot={defaultDataRoot}
+          hostId={createHost}
+          onHostChange={setCreateHost}
+          defaultDataRoot={
+            target === 'all' && createHost !== 'hub'
+              ? targets.find((t) => t.id === createHost)?.defaultDataRoot
+              : defaultDataRoot
+          }
           error={error}
           form={form}
           submitting={submitting}

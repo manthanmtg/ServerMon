@@ -63,6 +63,7 @@ export interface DatabaseJob {
   updatedAt: string;
 }
 export interface ManagedDatabaseDTO {
+  managedBy?: { name: string; available: boolean; url?: string };
   revision?: number;
   backupHours?: number;
   certificateHost?: string;

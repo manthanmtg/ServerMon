@@ -29,6 +29,7 @@ const mobileFriendlyActionClassName = 'h-11 w-full sm:h-8 sm:w-auto';
 
 interface DatabaseDeploymentCardProps {
   target: string;
+  hostLabel?: string;
   gateway: boolean;
   canTransfer: boolean;
   onOperate: (id: string, action: Record<string, unknown>) => Promise<void>;
@@ -66,6 +67,7 @@ import { memo } from 'react';
 export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
   database,
   target,
+  hostLabel,
   gateway,
   canTransfer,
   onOperate,
@@ -78,6 +80,8 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
   onCopyConnection,
   onToggleExpanded,
 }: DatabaseDeploymentCardProps) {
+  const published = database.publicRoute || !!database.endpoint;
+  const unknown = database.managedBy?.available === false;
   const blocked =
     isWorking ||
     database.legacy ||
@@ -96,9 +100,15 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="break-all text-base">{database.name}</CardTitle>
               <StatusBadge status={database.status} />
+              {hostLabel && <Badge variant="outline">{hostLabel}</Badge>}
+              {database.managedBy && (
+                <Badge variant="secondary">Managed by {database.managedBy.name}</Badge>
+              )}
               <Badge variant="outline">{database.image}</Badge>
-              <Badge variant={database.publicRoute ? 'warning' : 'secondary'}>
-                {database.publicRoute ? (
+              <Badge variant={published ? 'warning' : 'secondary'}>
+                {unknown ? (
+                  <ShieldAlert className="h-3 w-3" />
+                ) : published ? (
                   <Globe2 className="h-3 w-3" />
                 ) : (
                   <Lock className="h-3 w-3" />
@@ -113,78 +123,110 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                         ? 'Hub · ' + database.endpoint.status
                         : database.publicRoute
                           ? 'Public'
-                          : 'Local only'}
+                          : unknown
+                            ? 'Endpoint status unavailable'
+                            : 'Local only'}
               </Badge>
             </div>
             <CardDescription className="mt-2">
               {database.bindAddress}:{database.port} to container {database.internalPort}
             </CardDescription>
+            {database.managedBy && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Read only ·{' '}
+                {database.managedBy.url ? (
+                  <a
+                    className="font-medium text-primary underline underline-offset-2"
+                    href={database.managedBy.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Manage on {database.managedBy.name}
+                  </a>
+                ) : (
+                  <>Manage this database on {database.managedBy.name}</>
+                )}
+              </p>
+            )}
+            {database.endpoint && (!isExpanded || database.managedBy) && (
+              <p className="mt-1 break-all text-sm">
+                {database.endpoint.host}:{database.endpoint.port} · {database.endpoint.connections}{' '}
+                {database.endpoint.connections === 1 ? 'connection' : 'connections'}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              className={mobileFriendlyActionClassName}
-              onClick={() => onDeploy(database)}
-              disabled={blocked}
-              loading={isWorking}
-              aria-label={`Deploy ${database.name}`}
-            >
-              <Play className="h-4 w-4" />
-              Deploy
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className={mobileFriendlyActionClassName}
-              onClick={() => onAction(database, 'restart')}
-              disabled={blocked || database.status === 'draft'}
-            >
-              <RefreshCw className="h-4 w-4" />
-              Restart
-            </Button>
-            {target === 'hub' && !database.legacy && !isWorking && database.status === 'running' ? (
-              <a
-                className={smallButtonLinkClassName}
-                href={`/databases/explore/${database.id}`}
-                aria-label={`Explore ${database.name}`}
-              >
-                <Search className="h-4 w-4" />
-                Explore
-              </a>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className={mobileFriendlyActionClassName}
-                disabled
-              >
-                <Search className="h-4 w-4" />
-                Explore
-              </Button>
-            )}
-            {database.status === 'running' ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className={mobileFriendlyActionClassName}
-                disabled={blocked}
-                onClick={() => onAction(database, 'stop')}
-              >
-                <Square className="h-4 w-4" />
-                Stop
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className={mobileFriendlyActionClassName}
-                onClick={() => onAction(database, 'start')}
-                disabled={blocked || database.status === 'draft'}
-              >
-                <Power className="h-4 w-4" />
-                Start
-              </Button>
+            {!database.managedBy && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className={mobileFriendlyActionClassName}
+                  onClick={() => onDeploy(database)}
+                  disabled={blocked}
+                  loading={isWorking}
+                  aria-label={`Deploy ${database.name}`}
+                >
+                  <Play className="h-4 w-4" />
+                  Deploy
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={mobileFriendlyActionClassName}
+                  onClick={() => onAction(database, 'restart')}
+                  disabled={blocked || database.status === 'draft'}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Restart
+                </Button>
+                {target === 'hub' &&
+                !database.legacy &&
+                !isWorking &&
+                database.status === 'running' ? (
+                  <a
+                    className={smallButtonLinkClassName}
+                    href={`/databases/explore/${database.id}`}
+                    aria-label={`Explore ${database.name}`}
+                  >
+                    <Search className="h-4 w-4" />
+                    Explore
+                  </a>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={mobileFriendlyActionClassName}
+                    disabled
+                  >
+                    <Search className="h-4 w-4" />
+                    Explore
+                  </Button>
+                )}
+                {database.status === 'running' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={mobileFriendlyActionClassName}
+                    disabled={blocked}
+                    onClick={() => onAction(database, 'stop')}
+                  >
+                    <Square className="h-4 w-4" />
+                    Stop
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={mobileFriendlyActionClassName}
+                    onClick={() => onAction(database, 'start')}
+                    disabled={blocked || database.status === 'draft'}
+                  >
+                    <Power className="h-4 w-4" />
+                    Start
+                  </Button>
+                )}
+              </>
             )}
             <Button
               type="button"
@@ -217,7 +259,9 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
               <HardDrive className="h-3.5 w-3.5" />
               Data path
             </div>
-            <code className="mt-1 block truncate text-xs text-foreground">{database.dataPath}</code>
+            <code className="mt-1 block break-all text-xs text-foreground">
+              {database.dataPath}
+            </code>
           </div>
           <div className="rounded-lg bg-muted/40 p-3">
             <div className="flex items-start justify-between gap-2">
@@ -308,21 +352,23 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
                 </div>
                 <code className="break-all text-xs text-foreground">{latestActivity}</code>
               </div>
-              <div className="rounded-lg border border-border bg-muted/25 p-3">
-                <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Power className="h-3.5 w-3.5" />
-                  Explorer auto-stop
-                </div>
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  <div>
-                    Stops after {explorerIdleTimeoutMinutes} minutes without explorer activity.
+              {!database.managedBy && (
+                <div className="rounded-lg border border-border bg-muted/25 p-3">
+                  <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    <Power className="h-3.5 w-3.5" />
+                    Explorer auto-stop
                   </div>
-                  <div>Last used {formatDateTime(database.explorer?.lastAccessedAt)}</div>
-                  {database.explorer?.status === 'running' && database.explorer.idleExpiresAt && (
-                    <div>Stops at {formatDateTime(database.explorer?.idleExpiresAt)}</div>
-                  )}
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <div>
+                      Stops after {explorerIdleTimeoutMinutes} minutes without explorer activity.
+                    </div>
+                    <div>Last used {formatDateTime(database.explorer?.lastAccessedAt)}</div>
+                    {database.explorer?.status === 'running' && database.explorer.idleExpiresAt && (
+                      <div>Stops at {formatDateTime(database.explorer?.idleExpiresAt)}</div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             <div className="space-y-2 rounded-lg border border-border bg-background p-3">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
