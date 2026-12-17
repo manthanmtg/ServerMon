@@ -37,6 +37,14 @@ Plan for a maintenance window. The client command timeout is one hour and the Mo
 4. Download the new CA and verify the marker, newest transaction, row counts, constraints, indexes and application permissions over TLS. Check that old credentials fail. Keep the original volume until the rollback window has passed.
 5. For cutover, stop writes, drain sessions, take and restore a final snapshot, verify it and switch clients explicitly. Keep the previous writer fenced. Reopening it after writes on the new instance requires reconciling those writes first. Retiring a running source takes another backup. Purge requires a successful restore of the newest point and a fresh integrity check.
 
+### Automatic purge verification
+
+For a retired deployment, the host worker checks the newest recovery point. If no restore has succeeded for that point, the worker starts a disposable container from the pinned image with fresh credentials, TLS, no network and no published port. The temporary data uses the same storage volume as the retired instance. Allow space for the restored database and resources for one extra container. No managed copy is created.
+
+The worker restores the archive, verifies login, removes the temporary container and files, and verifies the newest archive again before removing the original. A failed restore or cleanup blocks deletion. If a worker interruption leaves a `.purge-drill` directory, check the operation lease, container ID, ownership labels and mounts before cleaning up. Never delete the original data directory to clear this guard.
+
+Purge retains encrypted backups but removes the instance metadata needed by the restore UI. Preserve the metadata and keys separately if future recovery is needed. Update the database host before relying on automatic verification.
+
 If a host is lost, fence the old worker and restore its ServerMon metadata, host keys and backup mount on a replacement with the same ownership context before starting recovery. Restore from the original instance record into a fresh target. Automatic cross-node failover and importing an orphan archive through the UI are unavailable.
 
 ## Live checks

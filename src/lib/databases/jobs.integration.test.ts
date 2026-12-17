@@ -625,7 +625,15 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
       await job({ action: 'retire' });
       const [last] = await listBackups(dto.id);
       expect(last.restoredAt).toBeUndefined();
+      const archive = path.join(root, 'backups', dto.id, last.id + '.enc');
+      const saved = await readFile(archive);
+      await writeFile(archive, Buffer.from('corrupt'));
       await job({ action: 'purge', confirm: dto.name }, 'failed');
+      expect((await source()).operation?.stage).toContain('Testing newest backup');
+      expect(existsSync(path.join(path.dirname(primary.dataPath), '.purge-drill'))).toBe(false);
+      expect(await docker('ps', '-aq', '--filter', 'name=sm-drill-' + dto.id)).toBe('');
+      expect((await listBackups(dto.id))[0].restoredAt).toBeUndefined();
+      await writeFile(archive, saved);
       expect(existsSync(primary.dataPath)).toBe(true);
       const restore = {
         action: 'restore' as const,
@@ -664,6 +672,22 @@ it.skipIf(process.env.DATABASE_JOBS_DOCKER !== '1')(
         (await beat({ phase: 'configured', generation, publicKey, serial: grant.serial })).enabled
       ).toBe(false);
       await probeEngine(engineInput(copy));
+      // A restored deployment can itself be purged without creating a chain of managed copies.
+      const copyId = copy._id.toString();
+      await enqueue(copy, { action: 'retire' }, '0123456789abcdef01234567');
+      expect(await runNext()).toBe(true);
+      const retired = await ManagedDatabase.findById(copyId).orFail();
+      expect(retired.retiredAt).toBeTruthy();
+      await enqueue(
+        retired,
+        { action: 'purge', confirm: retired.name },
+        '0123456789abcdef01234567'
+      );
+      expect(await runNext()).toBe(true);
+      expect((await listBackups(copyId))[0].restoredAt).toBeTruthy();
+      expect(await ManagedDatabase.countDocuments()).toBe(0);
+      expect(existsSync(path.dirname(copy.dataPath))).toBe(false);
+      expect(await docker('ps', '-aq', '--filter', 'name=sm-drill-' + copyId)).toBe('');
     } finally {
       disconnect?.();
       gateway?.shutdown();

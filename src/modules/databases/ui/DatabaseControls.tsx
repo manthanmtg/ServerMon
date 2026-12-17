@@ -488,9 +488,15 @@ export function DatabaseControls({
                   void op('purge', { confirm: new FormData(e.currentTarget).get('confirm') });
                 }}
               >
+                {db.lastDeployedAt && (
+                  <p>
+                    ServerMon verifies the newest backup before deletion. If needed, the database
+                    host tests a restore in a temporary, isolated container. Encrypted backups are
+                    retained.
+                  </p>
+                )}
                 <label>
-                  To permanently erase stored data, restore the latest backup first and enter{' '}
-                  {db.name}
+                  To permanently erase the instance and its data, enter {db.name}
                   <input className={field} required name="confirm" />
                 </label>
                 <Button type="submit" variant="destructive">

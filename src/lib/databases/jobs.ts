@@ -35,6 +35,7 @@ import {
 } from './runtime';
 import { createManagedDatabase, idleFilter, passwordSchema, hostname } from './service';
 import { getDatabaseTemplate } from './templates';
+import { drillDirectory, runPurgeDrill } from './purgeDrill';
 
 const log = createLogger('databases:worker');
 export const actionSchema = z.discriminatedUnion('action', [
@@ -369,18 +370,41 @@ async function perform(db: IManagedDatabase, cmd: Action, step: Step) {
     return deploy(db, step, cmd.action === 'renew' ? cmd : undefined);
   if (cmd.action === 'restore') return restore(db, cmd, step);
   const info = await inspect(db);
-  if (action === 'purge') {
+  if (cmd.action === 'purge') {
     const id = instanceId(db);
+    requireState(db.retiredAt && cmd.confirm === db.name, 'Retired database confirmation changed');
     await step('Checking retained backup and container ownership');
     if (db.containerId || db.lastDeployedAt) {
-      const last = (await listBackups(id))[0];
-      requireState(last?.restoredAt, 'Newest recovery point needs a successful restore drill');
-      await verifyBackup(id, last.id);
-      await checkPath(db);
+      const folder = path.dirname(db.dataPath);
+      const free = await checkPath(db);
       requireState(!info?.State.Running, 'Stop before purge');
-      if (info) await docker(['rm', info.Id]);
+      requireState(
+        !(await readdir(folder)).includes(drillDirectory),
+        'Inspect the interrupted purge drill before retrying'
+      );
+      const [last] = await listBackups(id);
+      requireState(last, 'No recovery point available');
+      if (!last.restoredAt) {
+        requireState(free > 512 * 1024 * 1024, 'Insufficient free space for a restore drill');
+        await checkExclusiveMount(folder, info?.Id);
+        await step('Testing newest backup in a disposable database');
+        await runPurgeDrill(id, last.id, db);
+      }
+      await step('Rechecking verified backup before purge');
+      const verified = await verifyBackup(id, last.id);
+      requireState(
+        verified.restoredAt && (await listBackups(id))[0]?.id === last.id,
+        'Newest recovery point needs a successful restore drill'
+      );
+      await checkPath(db);
+      const current = await inspect(db);
+      requireState(
+        !current?.State.Running && current?.Id === info?.Id,
+        'Database changed during purge'
+      );
+      if (current) await docker(['rm', current.Id]);
       requireState(!(await inspect(db)), 'Container still exists');
-      await checkExclusiveMount(path.dirname(db.dataPath));
+      await checkExclusiveMount(folder);
       await network(db, true);
       if (db.dataRoot) await checkPath(db);
       await rm(path.dirname(db.dataPath), { recursive: true });

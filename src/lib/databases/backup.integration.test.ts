@@ -10,6 +10,7 @@ import { expect, it, vi } from 'vitest';
 import { createBackup, restoreBackup, verifyBackup } from './backup';
 import { prepareEngine, probeEngine, type EngineInput } from './engine';
 
+import { runPurgeDrill } from './purgeDrill';
 import { getDatabaseTemplates } from './templates';
 
 const docker = promisify(execFile);
@@ -101,11 +102,22 @@ it.skipIf(process.env.DATABASE_RECOVERY_DOCKER !== '1').each(versions)(
     try {
       const source = await launch();
       await marker(source, true);
+      const { stdout: image } = await docker('docker', [
+        'inspect',
+        '-f',
+        '{{.Image}}',
+        source.containerId!,
+      ]);
       const backup = await createBackup({ ...source, id: 'source' });
       // A MongoDB backup must release the write lock before it completes.
       if (templateId === 'mongo') await marker(source, true);
       await docker('docker', ['rm', '-fv', containers[0]]);
       containers.shift();
+      await runPurgeDrill('source', backup.id, { ...source, digest: image.trim() });
+      expect((await verifyBackup('source', backup.id)).restoredAt).toBeDefined();
+      expect(
+        (await docker('docker', ['ps', '-aq', '--filter', 'name=^/sm-drill-source$'])).stdout.trim()
+      ).toBe('');
       const target = await launch();
       await restoreBackup('source', backup.id, target);
       expect(await marker(target)).toContain('417');

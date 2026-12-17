@@ -188,7 +188,7 @@ servermon run databases rotate-password orders --node fleet-01 --yes --wait
 servermon run databases renew-certificate orders --node fleet-01 --yes --wait
 ```
 
-Restore creates a separate instance. Verify the recovered data and keep independent backups and escrowed keys. The same `run databases ACTION ID` syntax supports `set-reader`, `drop-reader`, `start`, `stop`, `restart`, `retire` and `purge`. Purge requires the exact `--confirm-name` and a successful restore drill of the newest recovery point. Run `transfer` against the local ServerMon context on an enrolled node to hand an existing local database to its Hub. Hosting also supports `retry-database-hosting` and `disable-database-hosting`. Disabling withdraws the node's routes and preserves its data. The interactive database Explorer requires a browser session.
+Restore creates a separate instance. Verify the recovered data and keep independent backups and escrowed keys. The same `run databases ACTION ID` syntax supports `set-reader`, `drop-reader`, `start`, `stop`, `restart`, `retire` and `purge`. Purge requires the exact `--confirm-name` and a successful restore drill of the newest recovery point. The database host automatically tests an unverified recovery point in a disposable container during purge. Check the instance status until the record disappears. Run `transfer` against the local ServerMon context on an enrolled node to hand an existing local database to its Hub. Hosting also supports `retry-database-hosting` and `disable-database-hosting`. Disabling withdraws the node's routes and preserves its data. The interactive database Explorer requires a browser session.
 
 ## Manage endpoints from the CLI
 
