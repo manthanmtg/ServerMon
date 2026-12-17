@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { ChevronRight, ListFilter, RefreshCcw, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -192,7 +192,10 @@ export function HistoryView({
   const mobile = useRunnerMobile();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const hasActiveRun = filteredHistoryRuns.some((run) => isLiveRunStatus(run.status));
+  const hasActiveRun = useMemo(
+    () => filteredHistoryRuns.some((run) => isLiveRunStatus(run.status)),
+    [filteredHistoryRuns]
+  );
 
   useEffect(() => {
     if (!hasActiveRun) return;
