@@ -112,7 +112,7 @@ servermon --context prod list python-environments
 servermon --context prod get python-environments "$environment_id" --format json
 ```
 
-Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments show the active Python version, latest build stage, and disk usage. The detail action includes revision history.
+Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments are limited to the ServerMon host and listed in name order. Each summary shows the active Python version, latest build stage, and total revision disk usage. The detail action includes revision history, newest first.
 
 ## Manage databases on a Fleet node
 
