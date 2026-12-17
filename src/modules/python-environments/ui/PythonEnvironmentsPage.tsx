@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Activity, Boxes, ChevronLeft, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -402,9 +402,10 @@ export default function PythonEnvironmentsPage() {
     };
   }, [selectedId, refresh]);
 
-  const results = overview?.environments.filter(({ name }) =>
-    name.toLowerCase().includes(search.trim().toLowerCase())
-  );
+  const results = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return overview?.environments.filter(({ name }) => name.toLowerCase().includes(query));
+  }, [overview?.environments, search]);
   const reload = () => setRefresh((value) => value + 1);
 
   return (
