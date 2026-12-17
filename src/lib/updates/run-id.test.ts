@@ -34,3 +34,41 @@ describe('update run IDs', () => {
     }
   });
 });
+
+describe('update run ID boundary cases', () => {
+  it('accepts and normalizes a prefixed uppercase UUID', () => {
+    expect(
+      normalizeUpdateRunId('servermon_update_ABCDEF12-3456-7890-ABCD-1234567890EF', {
+        allowPrefix: true,
+      })
+    ).toBe('abcdef12-3456-7890-abcd-1234567890ef');
+  });
+
+  it('rejects repeated prefixes even when prefixes are allowed', () => {
+    expect(
+      normalizeUpdateRunId('servermon_update_servermon_update_123', { allowPrefix: true })
+    ).toBeNull();
+  });
+
+  it('rejects a prefix with different capitalization', () => {
+    expect(normalizeUpdateRunId('SERVERMON_UPDATE_123', { allowPrefix: true })).toBeNull();
+  });
+
+  it('rejects non-ASCII and signed numeric IDs', () => {
+    for (const id of ['１２３', '+123', '-123', '1.0']) {
+      expect(isValidUpdateRunId(id)).toBe(false);
+      expect(normalizeUpdateRunId(id)).toBeNull();
+    }
+  });
+
+  it('rejects UUIDs with invalid characters or misplaced separators', () => {
+    for (const id of [
+      'gbcdef12-3456-7890-abcd-1234567890ef',
+      'abcdef123-456-7890-abcd-1234567890ef',
+      'abcdef12_3456_7890_abcd_1234567890ef',
+    ]) {
+      expect(isValidUpdateRunId(id)).toBe(false);
+      expect(normalizeUpdateRunId(id)).toBeNull();
+    }
+  });
+});
