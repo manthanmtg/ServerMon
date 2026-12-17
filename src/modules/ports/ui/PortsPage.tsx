@@ -239,7 +239,7 @@ export default function PortsPage() {
               <Radio className="w-4 h-4 text-primary" />
               Listening Ports
             </CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
