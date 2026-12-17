@@ -22,7 +22,7 @@ Generate a complete, standard-compliant ServerMon module based on a user-provide
     - `ui/[Name]Page.tsx`: Main view for the module.
 2.  **Registration**:
     - Register the widget in `src/components/modules/ModuleWidgetRegistry.tsx`.
-    - Add the nav entry in `navGroups` within `src/components/layout/ProShell.tsx`.
+    - Add the nav entry in `navGroups` within `src/components/layout/navigation.ts`.
 3.  **Route**: Create `src/app/[name]/page.tsx` wrapped in `<ProShell>`.
 4.  **Logging**: Use `createLogger('module:[name]')` for any backend or complex logic.
 5.  **API**: If an API is needed, follow the "New API Route Checklist" in `CLAUDE.md`. Use Zod for validation and `getSession()` for security.
