@@ -91,6 +91,17 @@ describe('wahaListSessions', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"x":1}', { status: 200 })));
     await expect(wahaListSessions(opts)).rejects.toThrow(/invalid response/i);
   });
+
+  it.each([[null], [{}], [{ name: 'default', status: 42 }]])(
+    'rejects malformed session entries',
+    async (entry) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(new Response(JSON.stringify([entry]), { status: 200 }))
+      );
+      await expect(wahaListSessions(opts)).rejects.toThrow(WahaHttpError);
+    }
+  );
 });
 
 describe('wahaSessionAction', () => {

@@ -120,8 +120,19 @@ export async function wahaHealth(opts: WahaClientOptions): Promise<WahaHealthRes
 
 export async function wahaListSessions(opts: WahaClientOptions): Promise<WahaSession[]> {
   if (isWahaMockMode()) return mockWahaListSessions();
-  const data = await wahaRequestJson<WahaApiSession[]>(opts, '/api/sessions');
-  if (!Array.isArray(data)) {
+  const data = await wahaRequestJson<unknown>(opts, '/api/sessions');
+  if (
+    !Array.isArray(data) ||
+    !data.every(
+      (item: unknown) =>
+        item !== null &&
+        typeof item === 'object' &&
+        'name' in item &&
+        typeof item.name === 'string' &&
+        'status' in item &&
+        typeof item.status === 'string'
+    )
+  ) {
     // 0 = non-HTTP validation failure
     throw new WahaHttpError(0, 'WAHA /api/sessions returned an invalid response');
   }
