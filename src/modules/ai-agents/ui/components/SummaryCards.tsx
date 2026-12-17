@@ -44,7 +44,7 @@ function SummaryCardsInner({ snapshot }: Props) {
                 <Icon className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-xl font-bold leading-none">{value}</p>
+                <p className="text-xl font-bold tabular-nums leading-none">{value}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{spec.label}</p>
               </div>
             </CardContent>
