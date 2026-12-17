@@ -5,7 +5,8 @@ import { DatabasePortInput } from './DatabasePortInput';
 import { DiscoverySelect } from './EndpointConnections';
 import { useDatabasePort } from './useDatabasePort';
 
-const field = 'min-h-11 rounded-md border border-border bg-background px-3 w-full';
+const field =
+  'mt-1.5 block min-h-11 w-full rounded-lg border border-input bg-background px-3 font-normal';
 
 export function PublishEndpointForm({
   database,
@@ -56,25 +57,27 @@ export function PublishEndpointForm({
         if (value) port.retry();
       }}
     >
-      <label className="block space-y-1">
-        Endpoint certificate
-        <select
-          className={field}
-          name="tlsMode"
-          value={tlsMode}
-          onChange={(e) => setTlsMode(e.target.value as typeof tlsMode)}
-        >
-          <option value="letsencrypt">Let’s Encrypt · automatic</option>
-          <option value="private">Private CA · download required</option>
-        </select>
-        {tlsMode === 'letsencrypt' && (
-          <span className="block text-xs text-muted-foreground">
-            Requires public DNS, Certbot with Nginx and inbound HTTP on port 80 at the hub.
-          </span>
-        )}
-      </label>
-      <div className="min-w-0 space-y-1">
-        <label htmlFor={id} className="block">
+      <div className="min-w-0">
+        <label className="block min-w-0 font-medium">
+          Endpoint certificate
+          <select
+            className={field}
+            name="tlsMode"
+            value={tlsMode}
+            onChange={(e) => setTlsMode(e.target.value as typeof tlsMode)}
+          >
+            <option value="letsencrypt">Let’s Encrypt · automatic</option>
+            <option value="private">Private CA · download required</option>
+          </select>
+        </label>
+        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+          {tlsMode === 'letsencrypt'
+            ? 'Automatic renewal. The hub needs public DNS, Certbot, Nginx and port 80.'
+            : 'Clients need the private CA certificate to verify this endpoint.'}
+        </p>
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        <label htmlFor={id} className="block font-medium">
           Hub TCP port
         </label>
         <DatabasePortInput
@@ -87,7 +90,7 @@ export function PublishEndpointForm({
         />
       </div>
       <div className="min-w-0 space-y-1">
-        <label className="block space-y-1">
+        <label className="block min-w-0 font-medium">
           Allowed client CIDRs
           <input
             className={field}
@@ -123,7 +126,7 @@ export function PublishEndpointForm({
       )}
       <Button
         type="submit"
-        className="sm:col-span-2 sm:justify-self-end"
+        className="h-11 sm:col-span-2 sm:justify-self-end"
         disabled={!validPort || (!allowAll && !cidrs.trim())}
       >
         Publish through hub

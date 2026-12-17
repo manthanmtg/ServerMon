@@ -1,5 +1,4 @@
-import { endpointCommand } from '../connections';
-import { PublishEndpointForm } from './PublishEndpointForm';
+import { DatabaseNetwork } from './DatabaseNetwork';
 import { EndpointConnections } from './EndpointConnections';
 import { useEffect, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
@@ -22,6 +21,7 @@ export function DatabaseControls({
   rememberEndpoint,
   database: db,
   target,
+  machine,
   gateway,
   canTransfer,
   busy,
@@ -34,6 +34,7 @@ export function DatabaseControls({
   rememberEndpoint: (endpoint: NonNullable<ManagedDatabaseDTO['endpoint']>) => void;
   database: ManagedDatabaseDTO;
   target: string;
+  machine: string;
   gateway: boolean;
   canTransfer: boolean;
   busy: boolean;
@@ -65,10 +66,7 @@ export function DatabaseControls({
     run(db.id, { ...values, action });
   const status = db.observed;
   const running = db.status === 'running' && !db.restoring;
-  const host = db.certificateHost;
   const endpoint = db.endpoint;
-  const saved = previousEndpoint?.host === host ? previousEndpoint : undefined;
-  const canPublish = gateway && !!host && host !== '127.0.0.1' && running && !!db.lastBackupAt;
   const overview = [
     ['Last probe', date(status?.checkedAt)],
     ['TLS expiry', date(status?.expiresAt)],
@@ -122,16 +120,7 @@ export function DatabaseControls({
         className="space-y-4 rounded-lg border border-border p-4 text-sm"
       >
         {health}
-        {db.endpoint && db.endpoint.tlsMode !== 'letsencrypt' && ca && (
-          <a
-            className="underline"
-            download="ca.crt"
-            href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
-          >
-            Download private CA certificate
-          </a>
-        )}
-        <EndpointConnections database={db} />
+        <EndpointConnections database={db} ca={ca} />
         <div>
           <h4 className="font-medium">
             Encrypted backups · {db.backupHours ? 'Every ' + db.backupHours + ' hours' : 'Manual'}
@@ -182,101 +171,16 @@ export function DatabaseControls({
           </>
         )}
         {section === 'Network & TLS' && (
-          <>
-            <p className="[overflow-wrap:anywhere]">
-              Private TLS · {host} · expires {date(status?.expiresAt)}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              {ca && (
-                <a
-                  className="underline"
-                  download="ca.crt"
-                  href={'data:application/x-pem-file;charset=utf-8,' + encodeURIComponent(ca)}
-                >
-                  Download private CA certificate
-                </a>
-              )}
-            </div>
-            {running && !endpoint && (
-              <form
-                className="flex flex-wrap items-end gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const name = String(new FormData(e.currentTarget).get('host')).trim();
-                  if (
-                    window.confirm('Back up and restart this database with a new TLS certificate?')
-                  )
-                    void op('renew', { host: name || undefined });
-                }}
-              >
-                <label>
-                  Certificate DNS name
-                  <input
-                    className={field}
-                    name="host"
-                    defaultValue={host === '127.0.0.1' ? '' : host}
-                    placeholder="orders.example.com"
-                  />
-                </label>
-                <Button variant="outline" type="submit">
-                  Renew TLS and restart
-                </Button>
-              </form>
-            )}
-            <code className="block [overflow-wrap:anywhere] rounded-lg bg-muted p-3">
-              {endpoint
-                ? endpointCommand(
-                    db.connection.cli,
-                    db.templateId,
-                    endpoint.tlsMode === 'letsencrypt'
-                  )
-                    .replace("'127.0.0.1'", "'" + endpoint.host + "'")
-                    .replace('--port ' + db.port, '--port ' + endpoint.port)
-                : db.connection.cli}
-            </code>
-            <EndpointConnections
-              database={db}
-              configure={(srv) => void op('configure-srv', { srv })}
-            />
-            {endpoint ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="[overflow-wrap:anywhere]">
-                  {endpoint.host}:{endpoint.port} · {endpoint.status} · {endpoint.connections}{' '}
-                  connections
-                  {!endpoint.allowAll && ' · ' + endpoint.cidrs.join(', ')}
-                </span>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        `Disable ${endpoint.host}:${endpoint.port}? This disconnects clients. You must publish again after maintenance.`
-                      )
-                    )
-                      return;
-                    rememberEndpoint(endpoint);
-                    void op('revoke');
-                  }}
-                >
-                  Disable endpoint
-                </Button>
-              </div>
-            ) : canPublish ? (
-              <PublishEndpointForm
-                key={host}
-                database={db}
-                target={target}
-                host={host}
-                saved={saved}
-                onPublish={(values) => op('publish', values)}
-              />
-            ) : (
-              <p className="text-muted-foreground">
-                Publishing requires a configured gateway, a DNS name in the certificate, a
-                successful backup and a healthy instance.
-              </p>
-            )}
-          </>
+          <DatabaseNetwork
+            database={db}
+            target={target}
+            machine={machine}
+            gateway={gateway}
+            ca={ca}
+            previousEndpoint={previousEndpoint}
+            rememberEndpoint={rememberEndpoint}
+            op={op}
+          />
         )}
         {section === 'Users' && (
           <>

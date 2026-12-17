@@ -319,7 +319,7 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
               key={keyOf(database)}
               database={database}
               target={database.nodeId}
-              hostLabel={all ? hostName(database.nodeId) : undefined}
+              hostLabel={all || database.nodeId !== 'hub' ? hostName(database.nodeId) : undefined}
               gateway={gateway}
               canTransfer={canTransfer && database.nodeId === 'hub'}
               onOperate={(id, body) => operate(id, body, database.nodeId)}

@@ -19,7 +19,7 @@ for (const width of [390, 1280]) {
       certificateHost: 'orders.example.com',
       connection: {
         maskedUri: 'postgresql://orders:********@127.0.0.1:55432/orders',
-        cli: 'psql -W',
+        cli: "PGSSLMODE=verify-full PGSSLROOTCERT=ca.crt psql --host '127.0.0.1' --port 55432 --username 'orders' --dbname 'orders' -W",
       },
       lastBackupAt: new Date().toISOString(),
       sslMode: 'require',
@@ -90,6 +90,11 @@ for (const width of [390, 1280]) {
         expect(req.method()).toBe('POST');
         expect(url.pathname).toBe('/api/modules/databases/' + id + '/action');
         const data = req.postDataJSON();
+        if (data.action === 'gateway-port') {
+          return route.fulfill({
+            json: { port: data.port ?? 15432, available: data.port !== 15431 },
+          });
+        }
         expect(data.revision).toBe(instance.revision);
         actions.push(data.action);
         if (data.action === 'publish') {
@@ -164,7 +169,32 @@ for (const width of [390, 1280]) {
     if (width === 1280) await page.getByLabel('Deployment host').selectOption(nodeId);
     await page.getByRole('button', { name: 'Expand Orders' }).click();
     await page.getByRole('button', { name: 'Network & TLS' }).click();
-    if (width === 1280) await page.getByLabel('Hub TCP port').fill('15432');
+    await expect(page.getByRole('heading', { name: 'Public endpoint' })).toBeVisible();
+    await expect(page.getByText('Not published')).toBeVisible();
+    await expect(page.getByText(instance.connection.cli)).toBeHidden();
+    const privateConnection = page.getByText('Private connection', { exact: true });
+    await privateConnection.click();
+    await expect(
+      page.getByText('Run this command on Private node', { exact: false })
+    ).toBeVisible();
+    await expect(page.getByText(instance.connection.cli)).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Download private CA certificate' })
+    ).toHaveAttribute('download', 'ca.crt');
+    await expect(button('Copy private command')).toBeVisible();
+    await checkWidth();
+    await privateConnection.click();
+    await expect(button('Renew TLS and restart')).toBeHidden();
+    await page.getByText('Private TLS certificate', { exact: true }).click();
+    await expect(page.getByLabel('Certificate DNS name')).toHaveValue(instance.certificateHost);
+    await expect(button('Renew TLS and restart')).toBeVisible();
+    await page.getByText('Private TLS certificate', { exact: true }).click();
+    if (width === 1280) {
+      await page.getByLabel('Hub TCP port').fill('15431');
+      await expect(page.getByText(/Port is in use/)).toBeVisible();
+      await button('Get a port').click();
+      await expect(page.getByText('Port 15432 is available on the hub.')).toBeVisible();
+    }
     await page.getByLabel('Allowed client CIDRs').fill('192.0.2.1/32');
     await expect(page.getByLabel('Endpoint certificate')).toHaveValue('letsencrypt');
     await page.getByRole('button', { name: 'Publish through hub' }).click();
@@ -189,10 +219,17 @@ for (const width of [390, 1280]) {
     await expect(page.getByLabel('Direct connection')).toHaveValue(
       'postgresql://orders@orders.example.com:15432/orders?sslmode=verify-full&sslrootcert=system&channel_binding=disable'
     );
+    await expect(button('Copy public connection string')).toBeVisible();
+    await page.getByText('Connect from a terminal').click();
+    await expect(button('Copy public command')).toBeVisible();
+    await expect(page.locator('code').filter({ hasText: /PGSSLROOTCERT=system/ })).toContainText(
+      "--host 'orders.example.com' --port 15432"
+    );
     await expect(page.getByRole('link', { name: 'Download pg_service.conf' })).toHaveAttribute(
       'download',
       'pg_service.conf'
     );
+    await page.getByText('DNS service discovery', { exact: true }).click();
     await page.getByRole('button', { name: 'Enable SRV' }).click();
     await expect(page.getByText(/_postgresql\._tcp\.srv-orders/)).toBeVisible();
     page.once('dialog', (dialog) => dialog.dismiss());

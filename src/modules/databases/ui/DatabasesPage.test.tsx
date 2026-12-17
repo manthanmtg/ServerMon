@@ -92,6 +92,67 @@ describe('DatabasesPage', () => {
     }
   );
 
+  it('keeps the private MongoDB shell command separate from the public URI and terminal command', async () => {
+    const nodeId = 'b'.repeat(24);
+    const cli =
+      "mongosh --host '127.0.0.1' --port 41369 --username 'servermon' --authenticationDatabase admin --tls --tlsCAFile ca.crt 'orders' --password";
+    const database = {
+      id: 'db-1',
+      name: 'Orders',
+      templateId: 'mongo',
+      databaseName: 'orders',
+      username: 'servermon',
+      status: 'running',
+      port: 41369,
+      revision: 1,
+      securityNotes: [],
+      logs: [],
+      connection: { maskedUri: 'mongodb://localhost', cli },
+      endpoint: {
+        host: 'orders.example.com',
+        port: 27017,
+        status: 'listening',
+        connections: 0,
+        tlsMode: 'letsencrypt',
+        cidrs: ['192.0.2.1/32'],
+      },
+    };
+    global.fetch = vi
+      .fn()
+      .mockImplementation(async (url: string) =>
+        Response.json(
+          url.includes('/db-1')
+            ? { ca: 'test-ca', backups: [] }
+            : { gateway: true, targets: [{ id: nodeId, name: 'Legion' }], databases: [database] }
+        )
+      );
+    render(<DatabasesPage initialTarget={nodeId} />);
+    await screen.findByText('Orders');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Orders' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Network & TLS' }));
+    const copy = (label: string) =>
+      fireEvent.click(screen.getByRole('button', { name: 'Copy ' + label }));
+    copy('public connection string');
+    expect(writeText).toHaveBeenLastCalledWith(
+      'mongodb://servermon@orders.example.com/orders?authSource=admin&tls=true'
+    );
+    const publicSection = screen.getByRole('region', { name: 'Public endpoint' });
+    expect(within(publicSection).queryByText(/Download private CA/)).toBeNull();
+    fireEvent.click(screen.getByText('Connect from a terminal'));
+    copy('public command');
+    expect(writeText).toHaveBeenLastCalledWith(
+      "mongosh --host 'orders.example.com' --port 27017 --username 'servermon' --authenticationDatabase admin --tls 'orders' --password"
+    );
+    fireEvent.click(screen.getByText('Private connection'));
+    expect(await screen.findByText(/Run this command on Legion/)).toBeVisible();
+    expect(
+      await screen.findByRole('link', { name: 'Download private CA certificate' })
+    ).toHaveAttribute('download', 'ca.crt');
+    copy('private command');
+    expect(writeText).toHaveBeenLastCalledWith(cli);
+    await waitFor(() => expect(screen.getAllByText('Copied')).toHaveLength(3));
+  });
+
   it('opens a database creation modal with templates, credentials, storage, and exposure settings', async () => {
     render(<DatabasesPage />);
 

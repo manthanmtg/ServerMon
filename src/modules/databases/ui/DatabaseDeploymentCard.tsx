@@ -443,13 +443,14 @@ export const DatabaseDeploymentCard = memo(function DatabaseDeploymentCard({
             networkRef={networkRef}
             database={database}
             target={target}
+            machine={hostLabel ?? (remote ? 'the Fleet machine' : 'this machine')}
             gateway={gateway}
             canTransfer={canTransfer}
             busy={isWorking}
             run={onOperate}
           />
         )}
-        {isExpanded && (
+        {isExpanded && (section !== 'Network & TLS' || database.managedBy || database.legacy) && (
           <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 lg:grid-cols-[1.2fr_0.8fr]">
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/25 p-3">
