@@ -561,6 +561,68 @@ describe('fetch-utils', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('returns the last retryable response when status retries are exhausted', async () => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(new Response('first', { status: 503 }))
+        .mockResolvedValueOnce(new Response('last', { status: 503 }));
+
+      const response = await resilientFetch('/api/test', {
+        retries: 1,
+        retryDelay: 1,
+        retryOnStatuses: [503],
+      });
+
+      expect(await response.text()).toBe('last');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses an explicit method over the method on a Request', async () => {
+      const request = new Request('https://example.com', { method: 'POST' });
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(new Response('ok'));
+
+      const response = await resilientFetch(request, {
+        method: 'get',
+        retries: 1,
+        retryDelay: 1,
+        retryOnStatuses: [503],
+      });
+
+      expect(response.ok).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('floors fractional retry counts', async () => {
+      vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+
+      await expect(resilientFetch('/api/test', { retries: 1.9, retryDelay: 1 })).rejects.toThrow(
+        'offline'
+      );
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([NaN, Infinity, -Infinity])(
+      'does not retry a non-finite count: %s',
+      async (retries) => {
+        vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+
+        await expect(resilientFetch('/api/test', { retries, retryDelay: 1 })).rejects.toThrow(
+          'offline'
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('does not retry a network failure when a Request uses a mutation method', async () => {
+      const request = new Request('https://example.com', { method: 'DELETE' });
+      const error = new Error('offline');
+      vi.mocked(fetch).mockRejectedValueOnce(error);
+
+      await expect(resilientFetch(request, { retries: 2, retryDelay: 1 })).rejects.toBe(error);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('handles empty options and uses defaults', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(new Response('ok'));
       const res = await resilientFetch('/api/test');
