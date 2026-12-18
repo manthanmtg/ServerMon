@@ -313,13 +313,13 @@ export function NewDatabaseFormModal({
               />
             </Field>
             <Field id="database-password" label="Password">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   id="database-password"
                   minLength={12}
                   maxLength={255}
                   autoComplete="new-password"
-                  className={fieldClassName() + ' min-w-0'}
+                  className={fieldClassName() + ' min-w-0 sm:flex-1'}
                   type={revealedPassword ? 'text' : 'password'}
                   value={form.password}
                   onChange={(event) => onUpdateForm('password', event.target.value)}
