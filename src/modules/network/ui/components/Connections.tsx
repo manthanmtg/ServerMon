@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search, Shield } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -8,19 +8,26 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
   const [query, setQuery] = useState('');
   const [state, setState] = useState('');
   const [limit, setLimit] = useState(50);
-  const counts = new Map<string, number>();
-  for (const conn of connections) counts.set(conn.state, (counts.get(conn.state) ?? 0) + 1);
+  const counts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const conn of connections) result.set(conn.state, (result.get(conn.state) ?? 0) + 1);
+    return result;
+  }, [connections]);
   const search = query.trim().toLowerCase();
-  const matches = connections.filter(
-    (c) =>
-      (!state || c.state === state) &&
-      (!search ||
-        [
-          c.process,
-          c.protocol,
-          `${c.localAddress}:${c.localPort}`,
-          `${c.peerAddress}:${c.peerPort}`,
-        ].some((value) => value.toLowerCase().includes(search)))
+  const matches = useMemo(
+    () =>
+      connections.filter(
+        (c) =>
+          (!state || c.state === state) &&
+          (!search ||
+            [
+              c.process,
+              c.protocol,
+              `${c.localAddress}:${c.localPort}`,
+              `${c.peerAddress}:${c.peerPort}`,
+            ].some((value) => value.toLowerCase().includes(search)))
+      ),
+    [connections, state, search]
   );
   const visibleConnections = matches.slice(0, limit);
   return (
