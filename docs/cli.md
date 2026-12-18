@@ -439,6 +439,31 @@ Use `--stream combined|stdout|stderr` to select run output and `--cursor` to res
 
 Use `-y` for launches, profile tests, deletes, and bundle import. Start a saved AutoFlow with `run ai-runner.autoflows start ID -y`. Use `--input FILE` or `--input -` for configuration changes, and use the attachment references returned by upload in task and AutoFlow inputs. Keep bundle exports private because profile environment values are included.
 
+To create and run an AutoFlow, save a JSON file such as `flow.json`, replacing the profile ID and working directory with values from your host:
+
+```json
+{
+  "name": "Review changes",
+  "items": [
+    {
+      "name": "Summarize",
+      "promptContent": "Summarize the changes in this repository.",
+      "agentProfileId": "PROFILE_ID",
+      "workingDirectory": "/srv/projects/app",
+      "timeout": 30
+    }
+  ]
+}
+```
+
+```sh
+servermon --context prod create ai-runner.autoflows --input flow.json --format json
+servermon --context prod run ai-runner.autoflows start "$flow_id" -y
+servermon --context prod run ai-runner.autoflows wait "$flow_id" --timeout 600 --format json
+```
+
+Read the saved flow ID from `data._id` in the create response. The item timeout is in minutes; the wait timeout is in seconds. To create and start in one request, use `run ai-runner.autoflows launch --input flow.json -y` instead.
+
 To preview bundle conflicts before importing, wrap the exported bundle with `selectedResources`:
 
 ```sh
