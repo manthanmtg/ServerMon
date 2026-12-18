@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { ArrowDown, ArrowUp, Copy, Play, Plus, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -83,11 +84,18 @@ export function AutoFlowView(props: AutoFlowViewProps) {
     editing,
     cancel,
   } = props;
-  const { enabledProfiles, enabledWorkspaces } = getEnabledRunnerOptions({ profiles, workspaces });
+  const { enabledProfiles, enabledWorkspaces } = useMemo(
+    () => getEnabledRunnerOptions({ profiles, workspaces }),
+    [profiles, workspaces]
+  );
   const multi = steps.length > 1;
   const sequential = mode === 'sequential';
-  const prepared = steps.map((step) =>
-    prepareStep(step, prompts, enabledProfiles, enabledWorkspaces, sequential)
+  const prepared = useMemo(
+    () =>
+      steps.map((step) =>
+        prepareStep(step, prompts, enabledProfiles, enabledWorkspaces, sequential)
+      ),
+    [steps, prompts, enabledProfiles, enabledWorkspaces, sequential]
   );
   const count = prepared.reduce((sum, step) => sum + step.count, 0);
   const busy = pending || uploading;
