@@ -22,7 +22,7 @@ export type SettingsSection =
   | 'updates'
   | 'about';
 
-export const SETTINGS_SECTIONS: SettingsSection[] = [
+const SETTINGS_SECTIONS: SettingsSection[] = [
   'appearance',
   'branding',
   'quick-access',
