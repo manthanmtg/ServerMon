@@ -256,7 +256,7 @@ function ServicesHeroSection({
           <label className="flex min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-3 py-2 text-xs uppercase tracking-[0.18em] text-muted-foreground">
             Filter
             <select
-              className="mt-1 bg-transparent text-sm font-semibold text-foreground outline-none"
+              className="mt-1 rounded-sm bg-transparent text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter}
               onChange={(event) => onFilterChange(event.target.value as FilterStatus)}
             >
@@ -270,7 +270,7 @@ function ServicesHeroSection({
           <label className="flex min-h-[44px] flex-col justify-center rounded-xl border border-border/60 bg-background/70 px-3 py-2 text-xs uppercase tracking-[0.18em] text-muted-foreground">
             Refresh
             <select
-              className="mt-1 bg-transparent text-sm font-semibold text-foreground outline-none"
+              className="mt-1 rounded-sm bg-transparent text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={String(refreshMs)}
               onChange={(event) => onRefreshMsChange(Number(event.target.value))}
             >
