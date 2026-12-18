@@ -53,7 +53,7 @@ export function EndpointTestConsole({
 }: EndpointTestConsoleProps) {
   return (
     <div className="border-t border-border/40 bg-[#1e1e2e] animate-in slide-in-from-bottom-4 duration-500 shadow-[0_-20px_50px_rgba(0,0,0,0.3)] backdrop-blur-2xl relative z-50">
-      <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-white/5">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-xl bg-primary/20 ring-1 ring-primary/20">
             <Terminal className="w-4 h-4 text-primary" />
