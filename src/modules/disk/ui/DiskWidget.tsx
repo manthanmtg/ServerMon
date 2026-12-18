@@ -63,7 +63,7 @@ export default function DiskWidget() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div>
-          <div className="flex items-end justify-between mb-1.5">
+          <div className="mb-1.5 flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
             <span className="text-2xl font-bold tracking-tight">{primaryDisk.use.toFixed(1)}%</span>
             <span className="text-[11px] font-medium text-muted-foreground">
               {formatBytes(primaryDisk.used, unitSystem)} /{' '}
