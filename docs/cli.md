@@ -334,7 +334,7 @@ servermon --context prod run script-runner.runs rerun "$run_id" -y
 
 Poll the run with Read access using `get script-runner.runs "$run_id" --format json` until `status` leaves the queued or running states. When the script worker is offline, the command exits with code 9 and nothing is queued. When the run id is already in use, the command exits with code 6.
 
-Manage a schedule with a token that has **Write**. Send the complete schedule as JSON input: either `intervalMinutes` in five-minute increments or a `calendar` with `frequency` (`daily` or `weekdays`), `time` as HH:MM, and a named `timeZone`.
+Read a script's schedule with **Read** access; updating or removing it requires **Write**. Send the complete schedule as JSON input: either `intervalMinutes` from 5 to 525600 in five-minute increments, or a `calendar` with `frequency` (`daily` or `weekdays`), `time` as HH:MM, and a named `timeZone`.
 
 ```sh
 printf '%s\n' '{"id":"'"$script_id"'","enabled":true,"intervalMinutes":30}' |
@@ -345,7 +345,7 @@ servermon --context prod run script-runner.scripts schedule "$script_id"
 servermon --context prod run script-runner.schedules delete "$script_id" -y
 ```
 
-`update script-runner.schedules` replaces the schedule timing and enabled state in one request. Removing a schedule with `delete` does not delete the script itself.
+`update script-runner.schedules` replaces the schedule timing and enabled state in one request. The schedule read returns `null` when the script has no schedule. Removing a schedule with `delete` requires confirmation and does not delete the script itself.
 
 ## Updating
 
