@@ -138,8 +138,12 @@ export default function PortsPage() {
 
   if (loading && !snapshot) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
+      <div
+        role="status"
+        className="flex items-center justify-center gap-2 py-24 text-muted-foreground"
+      >
+        <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin text-primary" />
+        <span>Loading ports…</span>
       </div>
     );
   }
