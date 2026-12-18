@@ -262,6 +262,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/metrics/` — real-time system metrics SSE streams
 - `src/app/api/terminal/` — host terminal session and command management
 - `src/components/` — shared UI (including `auth/`, `layout/`, `modules/`, `operations/`, `providers/`, `settings/`, `ui/`)
+- `src/components/operations/` — shared operation log dialog, viewer, copy and search controls, and tail viewport behavior
 - `src/lib/` — utilities, domain logic, fleet libraries, AI orchestration, and core context providers (`ThemeContext.tsx`, `BrandContext.tsx`, `MetricsContext.tsx`)
 - `src/lib/db.ts` — MongoDB connection management and lifecycle hooks
 - `src/lib/logger.ts` — structured logging utility with environment-aware levels
