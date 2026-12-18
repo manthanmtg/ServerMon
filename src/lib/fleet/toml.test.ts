@@ -91,12 +91,13 @@ describe('toml', () => {
           poolCount: 5,
           transportEncryptionEnabled: true,
           compressionEnabled: true,
+          advanced: {},
         },
       },
-    };
+    } satisfies FrpcRenderInput;
 
     it('should render basic frpc config with default rules', () => {
-      const rendered = renderFrpcToml(baseInput as unknown as FrpcRenderInput);
+      const rendered = renderFrpcToml(baseInput);
       expect(rendered).toContain('serverAddr = "hub.example.com"');
       expect(rendered).toContain('serverPort = 7000');
       expect(rendered).toContain('transport.protocol = "websocket"');
@@ -108,7 +109,7 @@ describe('toml', () => {
     });
 
     it('should render custom proxy rules', () => {
-      const input = {
+      const input: FrpcRenderInput = {
         ...baseInput,
         node: {
           ...baseInput.node,
@@ -121,11 +122,12 @@ describe('toml', () => {
               subdomain: 'app',
               customDomains: ['myapp.com'],
               enabled: true,
+              status: 'disabled',
             },
           ],
         },
       };
-      const rendered = renderFrpcToml(input as unknown as FrpcRenderInput);
+      const rendered = renderFrpcToml(input);
       expect(rendered).toContain('name = "my-node-web"');
       expect(rendered).toContain('type = "http"');
       expect(rendered).toContain('subdomain = "app"');
@@ -133,14 +135,23 @@ describe('toml', () => {
     });
 
     it('should respect terminal capability disabled', () => {
-      const input = {
+      const input: FrpcRenderInput = {
         ...baseInput,
         node: {
           ...baseInput.node,
-          capabilities: { terminal: false },
+          capabilities: {
+            terminal: false,
+            endpointRuns: true,
+            processes: true,
+            metrics: true,
+            publishRoutes: true,
+            tcpForward: true,
+            fileOps: false,
+            updates: true,
+          },
         },
       };
-      const rendered = renderFrpcToml(input as unknown as FrpcRenderInput);
+      const rendered = renderFrpcToml(input);
       expect(rendered).not.toContain('terminal-bridge');
     });
   });
