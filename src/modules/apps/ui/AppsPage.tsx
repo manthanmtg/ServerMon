@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  FormEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   FolderOpen,
@@ -56,6 +48,7 @@ import { AppsSummaryCards } from './AppsSummaryCards';
 import { AutomationHealthNotice } from './components/AutoUpdateStatus';
 import { AppsCollectionToolbar, type AppsCollectionView } from './components/AppsCollectionToolbar';
 import { AppCard } from './components/AppCard';
+import { Field, fieldClassName } from './components/AppsFormField';
 import {
   AppWorkspace,
   readWorkspaceLocation,
@@ -558,32 +551,6 @@ function terminalQueueOperationToLogOperation(
       ? ['Operation completed. Detailed execution logs are no longer retained.']
       : [],
   };
-}
-
-function fieldClassName() {
-  return 'min-h-[44px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20';
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-foreground">
-        {label}
-      </label>
-      {children}
-      {hint && <span className="block text-xs leading-5 text-muted-foreground">{hint}</span>}
-    </div>
-  );
 }
 
 export default function AppsPage() {
