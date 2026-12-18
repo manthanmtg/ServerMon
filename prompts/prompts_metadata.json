@@ -130,13 +130,13 @@
       "category": "maintenance",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 8,
+      "totalSelected": 9,
       "totalCompleted": 6,
       "totalNoop": 2,
-      "totalFailed": 0,
-      "lastSelectedAt": "2026-12-17T09:05:50.297Z",
-      "lastCompletedAt": "2026-12-17T09:06:46.321Z",
-      "lastOutcome": "noop",
+      "totalFailed": 1,
+      "lastSelectedAt": "2026-12-18T18:20:29.821Z",
+      "lastCompletedAt": "2026-12-18T18:21:09.488Z",
+      "lastOutcome": "failed",
       "updatedAt": "2026-12-17T09:06:46.321Z"
     },
     "mobile_view_optimizer.md": {
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-14T11:02:00.000Z"
     }
   },
-  "updatedAt": "2026-12-18T18:06:33.331Z",
+  "updatedAt": "2026-12-18T18:21:09.488Z",
   "stats": {}
 }
