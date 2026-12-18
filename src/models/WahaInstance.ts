@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 export const WAHA_DEPLOYMENT_STATUSES = ['pending', 'deploying', 'running', 'failed'] as const;
 
-export const WahaDeploymentZodSchema = z.object({
+const WahaDeploymentZodSchema = z.object({
   managed: z.boolean().default(true),
   bindAddress: z.enum(['127.0.0.1', '0.0.0.0']).optional(),
   port: z.number().int().min(1).max(65535).optional(),
