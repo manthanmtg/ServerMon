@@ -245,6 +245,9 @@ export function OperationLogViewer({
           )}
         </div>
       )}
+      <span className="sr-only" role="status">
+        {copied ? 'Logs copied to clipboard.' : ''}
+      </span>
       {copyError && (
         <p role="status" className="text-xs text-muted-foreground">
           Clipboard unavailable. Select the output to copy it.
