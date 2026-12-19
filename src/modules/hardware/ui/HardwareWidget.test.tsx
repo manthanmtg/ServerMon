@@ -60,7 +60,7 @@ describe('HardwareWidget', () => {
         })
     );
     render(<HardwareWidget />);
-    expect(document.querySelector('.animate-spin')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Loading hardware');
     await act(async () => {
       resolveFetch({ ok: true, json: async () => mockSnapshot } as Response);
     });
