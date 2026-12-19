@@ -1,8 +1,10 @@
 'use client';
 
+import { useState, type KeyboardEvent } from 'react';
 import { getBatteryStatus } from '@/lib/battery';
 
 import {
+  Activity,
   Battery,
   BatteryCharging,
   Cpu,
@@ -19,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn, formatBytes } from '@/lib/utils';
 import type { HardwareSnapshot } from '../types';
+import { DevicesPanel, MemoryPanel, StoragePanel } from './HardwareInventory';
 import { HardwareInfoCard, HardwareInfoRow } from './HardwareInfo';
 import { useSharedJsonPollingQuery } from '@/lib/polling/useSharedJsonPollingQuery';
 
@@ -44,11 +47,11 @@ function TempGauge({ value, label }: { value: number; label: string }) {
   const color = value > 80 ? 'bg-destructive' : value > 60 ? 'bg-warning' : 'bg-success';
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">{label}</span>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="min-w-0 wrap-anywhere text-muted-foreground">{label}</span>
         <span
           className={cn(
-            'font-semibold',
+            'shrink-0 font-semibold tabular-nums',
             value > 80 ? 'text-destructive' : value > 60 ? 'text-warning' : 'text-success'
           )}
         >
@@ -65,28 +68,7 @@ function TempGauge({ value, label }: { value: number; label: string }) {
   );
 }
 
-export default function HardwarePage() {
-  const {
-    data: snapshot,
-    loading,
-    refresh,
-  } = useSharedJsonPollingQuery<HardwareSnapshot>({
-    key: 'hardware:snapshot',
-    url: '/api/modules/hardware',
-    intervalMs: 15_000,
-    staleTimeMs: 0,
-  });
-
-  if (loading && !snapshot) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (!snapshot) return null;
-
+function SensorsPanel({ snapshot }: { snapshot: HardwareSnapshot }) {
   const { main, cores, max } = snapshot.cpuTemperature;
   const sensors = snapshot.temperatureSensors ?? [
     ...(main > 0 ? [{ label: 'CPU Main', value: main }] : []),
@@ -94,44 +76,62 @@ export default function HardwarePage() {
     ...(max > 0 && max !== main ? [{ label: 'CPU Max', value: max }] : []),
   ];
 
-  const memPct =
-    snapshot.memory.total > 0
-      ? ((snapshot.memory.used / snapshot.memory.total) * 100).toFixed(1)
-      : '0';
-
   return (
-    <div className="@container space-y-6">
-      {/* System Overview */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Badge
-            variant={snapshot.source === 'live' ? 'success' : 'warning'}
-            className="text-[10px]"
-          >
-            {snapshot.source}
-          </Badge>
-          <span className="text-xs text-muted-foreground">
-            Uptime: {formatUptime(snapshot.uptime)}
-          </span>
-        </div>
-        <button
-          onClick={() => void refresh()}
-          aria-label="Refresh hardware snapshot"
-          className="h-11 w-11 lg:h-8 lg:w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-          title="Refresh"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-        </button>
-      </div>
+    <Card className="border-border/60">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Thermometer className="w-4 h-4 text-primary" />
+          Temperature Sensors
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {sensors.length > 0 ? (
+          <div className="grid grid-cols-1 @min-[30rem]:grid-cols-2 @min-[50rem]:grid-cols-3 gap-4">
+            {sensors.map(({ label, value }, i) => (
+              <TempGauge key={`${label}-${i}`} value={value} label={label} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground text-center py-4">
+            Temperature sensors not available on this platform
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
-      {/* System / OS Info */}
+function SystemPanel({ snapshot }: { snapshot: HardwareSnapshot }) {
+  const { bios, baseboard, cpuTemperature, memory } = snapshot;
+  return (
+    <>
+      <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-muted/30 py-3 text-center">
+        {[
+          [
+            'CPU temp',
+            cpuTemperature.main > 0 ? `${Number(cpuTemperature.main.toFixed(1))}°C` : '—',
+          ],
+          ['RAM used', formatBytes(memory.used)],
+          ['Disks', snapshot.disks.length],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-semibold tracking-tight tabular-nums @min-[30rem]:text-xl">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <div
         className={cn(
-          'grid grid-cols-1 gap-4 @min-[30rem]:grid-cols-2',
-          snapshot.battery ? '@min-[60rem]:grid-cols-4' : '@min-[45rem]:grid-cols-3'
+          'grid gap-3 @min-[34rem]:grid-cols-2',
+          snapshot.battery && '@min-[60rem]:grid-cols-3'
         )}
       >
-        <HardwareInfoCard icon={<Monitor className="w-4 h-4 text-primary" />} title="System">
+        <HardwareInfoCard
+          icon={<Monitor className="w-4 h-4 text-primary" />}
+          title="System details"
+        >
           <HardwareInfoRow label="Hostname" value={snapshot.os.hostname} />
           <HardwareInfoRow label="Platform" value={snapshot.os.platform} />
           <HardwareInfoRow label="Kernel" value={snapshot.os.kernel} />
@@ -174,43 +174,6 @@ export default function HardwarePage() {
           )}
         </HardwareInfoCard>
 
-        {/* Memory */}
-        <HardwareInfoCard
-          icon={<MemoryStick className="w-4 h-4 text-primary" />}
-          title="Memory"
-          contentClassName="space-y-2 text-xs"
-        >
-          <HardwareInfoRow label="Total" value={formatBytes(snapshot.memory.total)} />
-          <HardwareInfoRow
-            label="Used"
-            value={
-              <>
-                {formatBytes(snapshot.memory.used)} ({memPct}%)
-              </>
-            }
-          />
-          <HardwareInfoRow label="Available" value={formatBytes(snapshot.memory.available)} />
-          {snapshot.memory.swaptotal > 0 && (
-            <>
-              <HardwareInfoRow label="Swap Total" value={formatBytes(snapshot.memory.swaptotal)} />
-              <HardwareInfoRow label="Swap Used" value={formatBytes(snapshot.memory.swapused)} />
-            </>
-          )}
-          <div className="h-2 rounded-full bg-secondary overflow-hidden">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all',
-                parseFloat(memPct) > 90
-                  ? 'bg-destructive'
-                  : parseFloat(memPct) > 70
-                    ? 'bg-warning'
-                    : 'bg-primary'
-              )}
-              style={{ width: `${memPct}%` }}
-            />
-          </div>
-        </HardwareInfoCard>
-
         {/* Battery (only shown on laptops / systems with a battery) */}
         {snapshot.battery && (
           <Card className="relative overflow-hidden border-border/60">
@@ -220,14 +183,14 @@ export default function HardwarePage() {
                 className="absolute inset-x-0 bottom-0 pointer-events-none transition-all duration-700"
                 style={{ height: `${Math.max(12, Math.min(100, snapshot.battery.percent))}%` }}
               >
-                <div className="absolute inset-0 bg-emerald-500/[0.07]" />
-                <div className="absolute inset-0 bg-gradient-to-t from-emerald-500/[0.10] via-emerald-500/[0.04] to-transparent animate-pulse" />
+                <div className="absolute inset-0 bg-success/[0.07]" />
+                <div className="absolute inset-0 bg-gradient-to-t from-success/[0.10] via-success/[0.04] to-transparent animate-pulse" />
               </div>
             )}
             <CardHeader className="pb-2 relative z-10">
               <CardTitle className="flex items-center gap-2 text-sm">
                 {snapshot.battery.isCharging ? (
-                  <BatteryCharging className="w-4 h-4 text-emerald-500" />
+                  <BatteryCharging className="w-4 h-4 text-success" />
                 ) : (
                   <Battery className="w-4 h-4 text-primary" />
                 )}
@@ -242,9 +205,7 @@ export default function HardwarePage() {
                 <div
                   className={cn(
                     'text-[11px] font-medium',
-                    snapshot.battery.isCharging
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-muted-foreground'
+                    snapshot.battery.isCharging ? 'text-success' : 'text-muted-foreground'
                   )}
                 >
                   {getBatteryStatus(snapshot.battery)}
@@ -278,323 +239,172 @@ export default function HardwarePage() {
             </CardContent>
           </Card>
         )}
+
+        {(bios.vendor || bios.version || bios.releaseDate) && (
+          <HardwareInfoCard icon={<Server className="size-4 text-primary" />} title="BIOS">
+            {bios.vendor && <HardwareInfoRow label="Vendor" value={bios.vendor} />}
+            {bios.version && <HardwareInfoRow label="Version" value={bios.version} />}
+            {bios.releaseDate && <HardwareInfoRow label="Date" value={bios.releaseDate} />}
+          </HardwareInfoCard>
+        )}
+        {(baseboard.manufacturer || baseboard.model || baseboard.memSlots > 0) && (
+          <HardwareInfoCard icon={<Server className="size-4 text-primary" />} title="Baseboard">
+            {baseboard.manufacturer && (
+              <HardwareInfoRow label="Manufacturer" value={baseboard.manufacturer} />
+            )}
+            {baseboard.model && <HardwareInfoRow label="Model" value={baseboard.model} />}
+            {baseboard.memSlots > 0 && (
+              <HardwareInfoRow label="Memory Slots" value={baseboard.memSlots} />
+            )}
+          </HardwareInfoCard>
+        )}
       </div>
+    </>
+  );
+}
 
-      {/* Temperature Sensors */}
-      <Card className="border-border/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Thermometer className="w-4 h-4 text-primary" />
-            Temperature Sensors
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {sensors.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {sensors.map(({ label, value }, i) => (
-                <TempGauge key={`${label}-${i}`} value={value} label={label} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center py-4">
-              Temperature sensors not available on this platform
-            </p>
-          )}
-        </CardContent>
+const tabs = [
+  { name: 'System', icon: Server },
+  { name: 'Sensors', icon: Activity },
+  { name: 'Memory', icon: MemoryStick },
+  { name: 'Storage', icon: HardDrive },
+  { name: 'Devices', icon: Usb },
+] as const;
+
+export default function HardwarePage() {
+  const [active, setActive] = useState<(typeof tabs)[number]['name']>('System');
+  const {
+    data: snapshot,
+    loading,
+    refreshing,
+    error,
+    refresh,
+  } = useSharedJsonPollingQuery<HardwareSnapshot>({
+    key: 'hardware:snapshot',
+    url: '/api/modules/hardware',
+    intervalMs: 15_000,
+    staleTimeMs: 0,
+  });
+
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = (index + tabs.length - 1) % tabs.length;
+        break;
+      case 'ArrowRight':
+        next = (index + 1) % tabs.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setActive(tabs[next].name);
+    document.getElementById(`hardware-tab-${next}`)?.focus();
+  }
+
+  if (!snapshot) {
+    return loading ? (
+      <div role="status" className="flex items-center justify-center gap-2 py-24 text-sm">
+        <LoaderCircle className="size-5 animate-spin text-primary" />
+        Loading hardware…
+      </div>
+    ) : (
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+        <p role="alert">Could not load hardware data.</p>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          className="min-h-11 rounded-lg border border-border px-4 hover:bg-accent"
+        >
+          Retry
+        </button>
       </Card>
+    );
+  }
 
-      {/* Memory Layout */}
-      {snapshot.memoryLayout.length > 0 && (
-        <Card className="border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <MemoryStick className="w-4 h-4 text-primary" />
-              Memory Modules
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-secondary/50">
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Bank
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Size
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Type
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Speed
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Manufacturer
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Part
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.memoryLayout.map((m, i) => (
-                    <tr
-                      key={i}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
-                    >
-                      <td className="px-4 py-2.5 font-medium">{m.bank || `Slot ${i}`}</td>
-                      <td className="px-4 py-2.5">{formatBytes(m.size)}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge variant="secondary" className="text-[10px]">
-                          {m.type}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {m.clockSpeed > 0 ? `${m.clockSpeed} MHz` : '-'}
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">{m.manufacturer || '-'}</td>
-                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
-                        {m.partNum || '-'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+  return (
+    <div className="@container min-w-0 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant={snapshot.source === 'live' && !error ? 'success' : 'warning'}>
+            {error ? (snapshot.source === 'mock' ? 'Stale mock' : 'Stale') : snapshot.source}
+          </Badge>
+          Uptime {formatUptime(snapshot.uptime)}
+        </div>
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          disabled={refreshing}
+          aria-label="Refresh hardware snapshot"
+          title="Refresh hardware snapshot"
+          className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-accent focus-visible:outline-primary"
+        >
+          <RefreshCw className={cn('size-4', refreshing && 'motion-safe:animate-spin')} />
+          <span className="@max-[30rem]:sr-only">Refresh</span>
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-warning">
+          Refresh failed. Showing the last available snapshot.
+        </p>
       )}
 
-      {/* Storage Devices */}
-      {snapshot.disks.length > 0 && (
-        <Card className="border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <HardDrive className="w-4 h-4 text-primary" />
-              Storage Devices
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-secondary/50">
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Device
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Name
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Type
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Size
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Interface
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      SMART
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Temp
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.disks.map((d, i) => (
-                    <tr
-                      key={i}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
-                    >
-                      <td className="px-4 py-2.5 font-mono">{d.device}</td>
-                      <td className="px-4 py-2.5 font-medium">{d.name}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge variant="secondary" className="text-[10px]">
-                          {d.type}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5">{d.size > 0 ? formatBytes(d.size) : '-'}</td>
-                      <td className="px-4 py-2.5 text-muted-foreground">
-                        {d.interfaceType || '-'}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          variant={
-                            d.smartStatus === 'OK'
-                              ? 'success'
-                              : d.smartStatus === 'unknown'
-                                ? 'secondary'
-                                : 'destructive'
-                          }
-                          className="text-[10px]"
-                        >
-                          {d.smartStatus}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {d.temperature > 0 ? `${d.temperature}°C` : '-'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* GPUs */}
-      {snapshot.gpus.length > 0 && (
-        <Card className="border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Monitor className="w-4 h-4 text-primary" />
-              GPU
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {snapshot.gpus.map((gpu, i) => (
-                <div key={i} className="p-3 rounded-lg border border-border/60 space-y-1.5 text-xs">
-                  <p className="font-medium">
-                    {gpu.vendor} {gpu.model}
-                  </p>
-                  {gpu.vram > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">VRAM</span>
-                      <span>{gpu.vram} MB</span>
-                    </div>
-                  )}
-                  {gpu.driver && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Driver</span>
-                      <span>{gpu.driver}</span>
-                    </div>
-                  )}
-                  {gpu.temperatureGpu > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Temperature</span>
-                      <span>{gpu.temperatureGpu}°C</span>
-                    </div>
-                  )}
-                  {gpu.utilizationGpu > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Utilization</span>
-                      <span>{gpu.utilizationGpu}%</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* USB Devices */}
-      {snapshot.usb.length > 0 && (
-        <Card className="border-border/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Usb className="w-4 h-4 text-primary" />
-              USB Devices
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-secondary/50">
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Name
-                    </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">Bus</th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
-                      Type
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.usb.map((u, i) => (
-                    <tr
-                      key={i}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
-                    >
-                      <td className="px-4 py-2.5 font-medium">{u.name}</td>
-                      <td className="px-4 py-2.5 text-muted-foreground">Bus {u.bus}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge variant="secondary" className="text-[10px]">
-                          {u.type || 'Device'}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* BIOS / Baseboard */}
-      {(snapshot.bios.vendor || snapshot.baseboard.manufacturer) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {snapshot.bios.vendor && (
-            <Card className="border-border/60">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Server className="w-4 h-4 text-primary" />
-                  BIOS
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Vendor</span>
-                  <span className="font-medium">{snapshot.bios.vendor}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Version</span>
-                  <span className="font-medium">{snapshot.bios.version}</span>
-                </div>
-                {snapshot.bios.releaseDate && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Date</span>
-                    <span className="font-medium">{snapshot.bios.releaseDate}</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-          {snapshot.baseboard.manufacturer && (
-            <Card className="border-border/60">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Server className="w-4 h-4 text-primary" />
-                  Baseboard
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Manufacturer</span>
-                  <span className="font-medium">{snapshot.baseboard.manufacturer}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Model</span>
-                  <span className="font-medium">{snapshot.baseboard.model}</span>
-                </div>
-                {snapshot.baseboard.memSlots > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Memory Slots</span>
-                    <span className="font-medium">{snapshot.baseboard.memSlots}</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+      <div
+        role="tablist"
+        aria-label="Hardware sections"
+        className="grid grid-cols-5 gap-1 rounded-xl border border-border bg-muted/50 p-1"
+      >
+        {tabs.map(({ name, icon: Icon }, index) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            id={`hardware-tab-${index}`}
+            aria-controls={`hardware-panel-${index}`}
+            aria-selected={active === name}
+            tabIndex={active === name ? 0 : -1}
+            onClick={() => setActive(name)}
+            onKeyDown={(event) => navigate(event, index)}
+            className={cn(
+              'flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-primary @min-[24rem]:text-xs @min-[34rem]:flex-row @min-[34rem]:gap-2 @min-[34rem]:text-sm',
+              active === name
+                ? 'bg-primary/15 text-foreground shadow-sm ring-1 ring-primary/60'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+            {name}
+          </button>
+        ))}
+      </div>
+      {tabs.map(({ name }, index) => (
+        <div
+          role="tabpanel"
+          key={name}
+          id={`hardware-panel-${index}`}
+          aria-labelledby={`hardware-tab-${index}`}
+          tabIndex={0}
+          hidden={active !== name}
+          className="space-y-3 rounded-xl focus-visible:outline-primary"
+        >
+          {active === name && (
+            <>
+              {name === 'System' && <SystemPanel snapshot={snapshot} />}
+              {name === 'Sensors' && <SensorsPanel snapshot={snapshot} />}
+              {name === 'Memory' && <MemoryPanel snapshot={snapshot} />}
+              {name === 'Storage' && <StoragePanel disks={snapshot.disks} />}
+              {name === 'Devices' && <DevicesPanel gpus={snapshot.gpus} usb={snapshot.usb} />}
+            </>
           )}
         </div>
-      )}
+      ))}
     </div>
   );
 }
