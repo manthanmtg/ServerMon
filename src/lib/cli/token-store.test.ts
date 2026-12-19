@@ -140,7 +140,7 @@ describe('CLI token store', () => {
         expiresAt: { $gt: NOW },
         revokedAt: null,
       });
-      expect(chain.select).toHaveBeenCalledWith('name expiresAt permissions');
+      expect(chain.select).toHaveBeenCalledWith('name expiresAt permissions revision');
       expect(chain.read).toHaveBeenCalledWith('primary');
       expect(result).toEqual({
         scope: 'read write',

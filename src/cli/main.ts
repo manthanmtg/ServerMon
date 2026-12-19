@@ -409,6 +409,16 @@ async function main(argv: string[]) {
     }
     machine = args.values.format ? args.values.format === 'json' : !process.stdout.isTTY;
     if (args.values.context !== undefined) validateContext(args.values.context);
+    if (args.positionals[0] === 'terminal') {
+      if (machine || !process.stdin.isTTY || !process.stdout.isTTY || process.env.TERM === 'dumb') {
+        throw new CliError(
+          'INVALID_INPUT',
+          'An interactive terminal is required. Remove --format json and run without pipes.'
+        );
+      }
+      const { openTerminal } = await import('./interactive-terminal.js');
+      return await openTerminal(await resolveCredentials(args.values.context), args.values.node);
+    }
     if (args.positionals[0] === 'tui') {
       if (machine || !process.stdin.isTTY || !process.stdout.isTTY || process.env.TERM === 'dumb') {
         throw new CliError(

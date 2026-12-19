@@ -439,6 +439,18 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(JSON.parse(piped.stderr).error.message).toMatch(/interactive terminal/i);
   });
 
+  it('documents shell targets, rejects pipes and suggests terminal commands and flags', async () => {
+    const help = await cli(['terminal', '--help', '--format=json']);
+    expect(JSON.parse(help.stdout).data.help).toContain('--node');
+    const piped = await cli(['--context', 'prod', 'terminal', '--node', 'web-01']);
+    expect(piped.exit).toBe(2);
+    expect(JSON.parse(piped.stderr).error.message).toMatch(/interactive terminal/i);
+    const typo = await cli(['terminla']);
+    expect(JSON.parse(typo.stderr).error.fields).toContain('servermon terminal');
+    const flag = await cli(['terminal', '--nide', 'web-01']);
+    expect(flag.stderr).toContain('--node');
+  });
+
   it('generates command-specific help and preserves JSON help and errors', async () => {
     const help = await cli(['auth', 'login', '--help', '--format=json']);
     expect(help.exit).toBe(0);

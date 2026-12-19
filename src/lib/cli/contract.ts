@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.32';
+export const CLI_CLIENT_VERSION = '0.1.33';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -274,7 +274,7 @@ export const cliPermissionContract = {
     read: 'Observe host and service state. Never changes anything.',
     write: 'Modify stored records such as runner configuration and schedules.',
     execute:
-      'Queue, trigger, or stop host work, manage runnable script definitions, and read protected code, captured output, or AI Runner details.',
+      'Open interactive shells on the instance or Fleet nodes, queue, trigger, or stop host work, manage runnable script definitions, and read protected code, captured output, or AI Runner details.',
   },
   confirmation:
     'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, script-runner.scripts start/delete, script-runner.runs rerun, schedule removal, database hosting and lifecycle changes, and AI Runner actions marked as requiring confirmation in discovery.',
@@ -1045,6 +1045,7 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   { usage: 'servermon auth logout', terms: ['auth logout', 'logout'] },
   { usage: 'servermon context list', terms: ['context list', 'context', 'contexts'] },
   { usage: 'servermon modules', terms: ['modules', 'resources'] },
+  { usage: 'servermon terminal', terms: ['terminal', 'shell', 'ssh', 'console', 'tty'] },
   { usage: 'servermon tui', terms: ['tui', 'dashboard'] },
   { usage: 'servermon describe RESOURCE [ACTION]', terms: ['describe'] },
   {

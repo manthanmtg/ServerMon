@@ -6,7 +6,9 @@ import next from 'next';
 import { Server } from 'socket.io';
 import * as pty from 'node-pty';
 import WebSocket from 'ws';
-import os from 'os';
+import { spawnTerminal } from './lib/terminal-pty';
+import { registerCliTerminal } from './lib/cli/terminal-server';
+import type { HubTtyBridge as FleetBridge } from './lib/fleet/hubTtyBridge';
 import { createLogger } from './lib/logger';
 import { decrypt } from './lib/session-core';
 import { resetAIRunnerLogSession, writeAIRunnerLogEntry } from './lib/ai-runner/logs';
@@ -349,60 +351,9 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
                 session.ptyProcess.write(options.initialCommand);
               }
             } else {
-              let shell = '';
-              let args: string[] = [];
-
-              // Fetch settings for loginAsUser
-              await connectDB().catch((e) => log.error('DB Connection failed in server.ts', e));
-              const settings = await TerminalSettings.findById('terminal-settings')
-                .lean()
-                .catch(() => null);
-              const loginAsUser = settings?.loginAsUser;
-              const defaultDirectory = settings?.defaultDirectory;
-
-              if (loginAsUser && os.platform() !== 'win32') {
-                shell = 'su';
-                args = ['-', loginAsUser];
-                log.info(`Spawning PTY for session ${sessionId} as user ${loginAsUser}`);
-              } else {
-                if (os.platform() === 'win32') {
-                  shell = 'powershell.exe';
-                } else {
-                  shell = process.env.SHELL || '';
-
-                  if (!shell) {
-                    const fs = await import('fs');
-                    const fallbacks = ['/bin/zsh', '/bin/bash', '/bin/sh'];
-                    for (const fb of fallbacks) {
-                      if (fs.existsSync(fb)) {
-                        shell = fb;
-                        break;
-                      }
-                    }
-                  }
-
-                  if (!shell) shell = 'sh';
-                }
-                log.info(`Spawning PTY for session ${sessionId} (shell: ${shell})`);
-              }
-
-              let cwd = process.cwd();
-              if (defaultDirectory) {
-                const fs = await import('fs');
-                if (fs.existsSync(defaultDirectory)) {
-                  cwd = defaultDirectory;
-                } else {
-                  log.warn(`Default directory "${defaultDirectory}" does not exist, using ${cwd}`);
-                }
-              }
-
-              const ptyProcess = pty.spawn(shell, args, {
-                name: 'xterm-color',
-                cols: options.cols || 80,
-                rows: options.rows || 24,
-                cwd,
-                env: process.env as Record<string, string>,
-              });
+              await connectDB();
+              const settings = await TerminalSettings.findById('terminal-settings').lean();
+              const ptyProcess = spawnTerminal(settings, options.cols || 80, options.rows || 24);
 
               // Log history entry and update session with PID
               const pid = ptyProcess.pid;
@@ -507,6 +458,7 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
       });
     });
 
+    let cliFleetBridge: FleetBridge | undefined;
     // Fleet Management (Phase 2): optional hub orchestrators + TTY namespace.
     if (process.env.FLEET_HUB_ORCHESTRATORS_ENABLED === 'true') {
       try {
@@ -580,12 +532,14 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
               FleetLogEvent,
             }),
         });
+        cliFleetBridge = bridge;
         log.info('Fleet TTY namespace registered');
       } catch (err) {
         log.error('Failed to register fleet TTY namespace', err);
       }
     }
 
+    registerCliTerminal(io, cliFleetBridge, () => ptySessions.size);
     server.listen(port, (err?: Error) => {
       if (err) throw err;
       log.info(`> Ready on http://localhost:${port}`);

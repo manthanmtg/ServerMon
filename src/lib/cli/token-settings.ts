@@ -8,6 +8,7 @@ export const cliTokenName = z
     'Use 1–60 letters, digits, spaces, dots, hyphens, or underscores. Start with a letter or digit.'
   );
 export const cliTokenLifetime = z.union([z.literal(30), z.literal(90)]);
+// Closed RWX contract. Map new CLI features to an existing permission.
 export const CLI_PERMISSIONS = ['read', 'write', 'execute'] as const;
 export const cliPermission = z.enum(CLI_PERMISSIONS);
 export type CliPermission = z.infer<typeof cliPermission>;

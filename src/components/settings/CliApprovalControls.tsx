@@ -124,6 +124,10 @@ export function CliTokenGrantFields({
             </label>
           ))}
         </div>
+        <p className="text-xs text-muted-foreground">
+          Execute grants full shell access on this server and terminal-enabled Fleet nodes,
+          potentially as root.
+        </p>
       </fieldset>
     </div>
   );

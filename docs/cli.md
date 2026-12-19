@@ -37,7 +37,7 @@ and actions run only when you enter a suggested command. JSON errors expose sugg
 
 On the instance you want to connect to, sign in as an administrator and open **Settings → CLI access**. Give the token a name, choose a 30- or 90-day expiry, select its permissions, and click **Create token**. Copy it when it appears and paste it at the CLI login prompt, or save it in your automation secret manager. Each token is revealed once.
 
-**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Managing script definitions, viewing script source or run output, running or stopping scripts, rebooting the host, and deploying, rolling back, or deleting apps require Execute.
+**Read**, **Write**, and **Execute** are independent permissions on one instance token. Select Read for read-only access, or combine it with Write and Execute. Each command requires its declared permission. Script metadata and schedule changes require Write. Opening interactive shells on the instance or Fleet nodes, managing script definitions, viewing script source or run output, running or stopping scripts, rebooting the host, and deploying, rolling back, or deleting apps require Execute.
 
 Use the same panel to check expiry and permissions, rotate a token, revoke access, or remove an expired or revoked entry. Rotating issues a replacement with the same lifetime and permissions. Rotation and revocation invalidate the previous credential on its next request. Tokens issued before permission selection retain their read access.
 
@@ -73,6 +73,22 @@ servermon auth logout --context staging
 Saved credentials live in separate mode-0600 files under `${XDG_CONFIG_HOME:-$HOME/.config}/servermon/contexts/`.
 
 An explicit `--context NAME` selects only that saved credential. Without `--context`, the CLI uses the `SERVERMON_SERVER` and `SERVERMON_TOKEN` environment pair when present, then the saved `default` context. Both environment values must be supplied together. Remote instances require HTTPS. Loopback HTTP works for local development.
+
+## Interactive shell
+
+Use CLI 0.1.33 or later with an updated ServerMon instance. Both the instance shell and Fleet shells require **Execute**. Existing tokens with Execute work immediately. Read is only needed to list nodes.
+
+```sh
+servermon auth login --browser --context prod --server https://servermon.example.com
+servermon --context prod terminal
+servermon --context prod terminal --node web-01
+```
+
+Without `--node`, the shell uses the instance's terminal settings, including the configured login user. Without a login user it runs as the service account. With `--node`, supply a Fleet slug or ID. The Hub must have Fleet orchestrators enabled and the agent's terminal bridge must be reachable through FRP. The shell runs as the agent account. Either account may be root. A failed node selection never opens a shell on the Hub.
+
+Run from an interactive terminal. Window resizes and Ctrl+C go to the remote shell. Use `exit` or Ctrl+D to close it. The CLI returns the shell exit status. Disconnecting ends the session. Use `tmux` on the target for work that needs to survive disconnects. The instance's terminal idle timeout applies to CLI sessions. Token expiry closes the connection and ServerMon checks for rotation and revocation every 15 seconds.
+
+The CLI exchanges the token at `POST /api/cli/v1/terminal` for a single-use ticket valid for 30 seconds. The proxy must forward WebSocket upgrades on `/api/socket/`. No SSH listener is required.
 
 ## Terminal dashboard
 
@@ -476,16 +492,16 @@ servermon --context prod run ai-runner.bundle export --format json |
 
 Every CLI action declares exactly one of three global permissions.
 
-| Scope       | Covers                                                                                                                                                                                                                                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Read**    | Observing host and service state: health, fleet nodes, databases, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything.                                                                                  |
-| **Write**   | Modifying stored records: database creation, script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                                                                                                       |
-| **Execute** | Queueing, triggering, or stopping host work: host reboot, database hosting and lifecycle changes, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, ServerMon app/agent update start, schedule set/disable, and reading captured run, update, or endpoint-execution output. |
+| Scope       | Covers                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Read**    | Observing host and service state: health, fleet nodes, databases, apps and their operations, endpoints, Python environments, disk, processes, Script Runner inventory, schedules, and run history. Never changes anything.                                                                                                                                              |
+| **Write**   | Modifying stored records: database creation, script title/folder, script schedules, and endpoint records (create, update, enable/disable, duplicate).                                                                                                                                                                                                                   |
+| **Execute** | Opening interactive shells on the instance and Fleet nodes. Queueing, triggering, or stopping host work: host reboot, database hosting and lifecycle changes, app deploy/rollback/delete, script start/rerun/delete, run stop, endpoint delete, ServerMon app/agent update start, schedule set/disable, and reading captured run, update, or endpoint-execution output. |
 
 The rules, as agents see them in `GET /capabilities` (`data.permissions`):
 
 - A token carries any subset of the three permissions; the server filters the catalog to actions the token can use and rejects anything else with `INSUFFICIENT_SCOPE` (HTTP 403, exit 4). Discovery hides disallowed actions entirely.
-- Actions that queue or trigger host work require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, schedule removal, and AI Runner actions marked with `confirmation` in discovery.
+- Interactive shells open directly. The following actions require explicit `--yes`/`-y`, including in automation: `system.reboot`, apps deploy/rollback/delete, `script-runner.scripts start/delete`, `script-runner.runs rerun`, `endpoints.delete`, schedule removal, and AI Runner actions marked with `confirmation` in discovery.
 
 ## Output and API
 

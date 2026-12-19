@@ -76,6 +76,7 @@ interface CommandTreeNode {
 }
 
 const commandTree: CommandTreeNode = {
+  terminal: null,
   run: {
     databases: Object.fromEntries(
       assertCliResource('databases')
@@ -340,6 +341,8 @@ Discovery:
   servermon --context prod describe ai-runner.runs start --format json
 
 Examples:
+  servermon --context prod terminal
+  servermon --context prod terminal --node web-01
   servermon --context prod list fleet.nodes --filter status offline
   servermon create databases --node fleet-01 --name orders --engine postgres --version 17
   servermon run databases deploy orders --node fleet-01 --wait --yes
@@ -375,6 +378,15 @@ Examples:
   });
   action(context, 'list', 'List saved instances.', 'context');
   action(program, 'modules', 'List resources and their actions.');
+  const terminal = action(
+    program,
+    'terminal',
+    'Open an interactive shell on this instance or a Fleet node. Requires Execute permission.'
+  );
+  add(
+    terminal,
+    new Option('--node <slug-or-id>', 'Connect to a Fleet node instead of the instance.')
+  );
   const tui = action(program, 'tui', 'Open the interactive ServerMon dashboard.');
   action(
     program,

@@ -13,6 +13,7 @@ const PUBLIC_API_ROUTES = [
   '/api/health',
   '/api/health/ping',
   '/api/cli/v1/session',
+  '/api/cli/v1/terminal',
   '/api/cli/v1/capabilities',
   '/api/cli/v1/device/start',
   '/api/cli/v1/device/poll',

@@ -216,8 +216,27 @@ Concise map of major directories, commands, and key files. Update this section w
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
+- `src/cli/interactive-terminal.ts`, `src/app/api/cli/v1/terminal/`, `src/lib/cli/terminal-{auth,protocol,server}.ts`, `src/models/CliTerminalTicket.ts` — single-use tickets and interactive CLI shells for the app and Fleet. `src/lib/terminal-pty.ts` shares shell settings and environment filtering. Run `CLI_TERMINAL_DOCKER=1 pnpm exec vitest run src/cli/terminal.integration.test.ts` after building the CLI for a real PTY and MongoDB check.
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, AI Runner and database reads
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
+
+### CLI token permissions (mandatory)
+
+`CLI_PERMISSIONS` in `src/lib/cli/token-settings.ts` is a closed set of exactly three independent
+permissions. Assign each new operation one existing permission according to what it does.
+
+- **Read** (`read`) inspects state and lists resources.
+- **Write** (`write`) changes stored configuration and metadata.
+- **Execute** (`execute`) runs or controls host work, including interactive shells on the app and Fleet.
+
+Never introduce a feature-specific token scope, alias, extra grant, or approval checkbox.
+Apply the same permission at every stage, including HTTP authorization, ticket redemption and
+live socket checks. For example, `servermon terminal` with or without `--node` requires Execute
+alone. Existing Execute tokens must work without reissuing them. Read and Write cannot authorize a shell.
+
+Keep token validation, storage, discovery, settings, browser/device approval, CLI help and docs
+consistent with the three scopes. Preserve the exact RWX contract assertion in
+`src/app/api/cli/v1/cli.test.ts`. Never expand or weaken it to accommodate a feature.
 
 **CLI release rule (mandatory):** When a change alters the shipped CLI bundle, bump the SemVer in
 `package.json` and `CLI_CLIENT_VERSION` in `src/lib/cli/contract.ts` together. Choose a version

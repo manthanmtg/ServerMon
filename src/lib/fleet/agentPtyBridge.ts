@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
+import { terminalEnvironment } from '../terminal-pty';
 import type * as Pty from 'node-pty';
 import type { IncomingMessage } from 'node:http';
 import { parseTtyMessage, parseTtyWireFrame, TTY_MSG } from './tty-bridge';
@@ -263,7 +264,7 @@ export class AgentPtyBridge {
         cols: data.cols,
         rows: data.rows,
         cwd: data.cwd ?? process.cwd(),
-        env: process.env as Record<string, string>,
+        env: terminalEnvironment(),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

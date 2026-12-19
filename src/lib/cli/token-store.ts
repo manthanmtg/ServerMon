@@ -57,7 +57,7 @@ export async function verifyCliToken(token: string) {
     expiresAt: { $gt: now },
     revokedAt: null,
   })
-    .select('name expiresAt permissions')
+    .select('name expiresAt permissions revision')
     .read('primary')
     .lean();
   if (!managed) return null;
@@ -67,6 +67,7 @@ export async function verifyCliToken(token: string) {
     scope: permissions.join(' '),
     permissions,
     tokenName: managed.name,
+    revision: managed.revision,
     expiresAt: managed.expiresAt.toISOString(),
   };
 }
