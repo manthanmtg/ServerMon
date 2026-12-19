@@ -87,7 +87,7 @@ describe('UsersPage', () => {
           resolveOS = resolve;
         });
       }
-      return Promise.resolve({ ok: true, json: async () => [] } as unknown as Response);
+      return Promise.resolve(Response.json([]));
     });
 
     await act(async () => {
@@ -101,7 +101,7 @@ describe('UsersPage', () => {
     expect(tableView().getByText(/Scanning identity records/i)).toBeDefined();
 
     await act(async () => {
-      resolveOS!({ ok: true, json: async () => mockOSUsers } as unknown as Response);
+      resolveOS!(Response.json(mockOSUsers));
     });
 
     await waitFor(() => expect(screen.queryByText(/Scanning identity records/i)).toBeNull());
