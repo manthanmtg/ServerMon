@@ -41,7 +41,11 @@ function MiniGauge({ score }: { score: number }) {
   const color =
     score >= 90 ? 'var(--success)' : score >= 70 ? 'var(--warning)' : 'var(--destructive)';
   return (
-    <div className="relative w-12 h-12">
+    <div
+      className="relative size-12 shrink-0"
+      role="img"
+      aria-label={`Health score ${score} out of 100`}
+    >
       <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44">
         <circle cx="22" cy="22" r="18" fill="none" stroke="var(--border)" strokeWidth="3" />
         <circle
@@ -151,7 +155,7 @@ export default function ServicesWidget() {
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="overflow-hidden">
+      <CardContent className="@container">
         {loadFailed && (
           <p role="status" className="mb-3 flex items-center gap-1.5 text-xs text-warning">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -160,7 +164,7 @@ export default function ServicesWidget() {
         )}
         <motion.div layout className="flex items-center gap-4">
           <MiniGauge score={s?.healthScore ?? 0} />
-          <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+          <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 text-xs @min-[18rem]:grid-cols-2">
             <div className="flex items-center gap-1.5">
               <Play className="w-3 h-3 text-success" />
               <span className="text-muted-foreground">Running</span>

@@ -9,6 +9,9 @@ vi.mock('recharts', async () => {
   const original = await vi.importActual('recharts');
   return {
     ...original,
+    LineChart: ({ data }: { data: unknown }) => (
+      <div data-testid="history">{JSON.stringify(data)}</div>
+    ),
     ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   };
 });
@@ -132,7 +135,7 @@ describe('ServicesPage', () => {
     await act(async () => {
       renderPage();
     });
-    await waitFor(() => expect(screen.queryByText('Services operations center')).not.toBeNull());
+    await screen.findByRole('tabpanel', { name: 'Services' });
     expect(screen.getByText('nginx.service')).toBeDefined();
     expect(screen.getByText('mongodb.service')).toBeDefined();
     expect(screen.getByText('Nginx HTTP Server')).toBeDefined();
@@ -144,7 +147,7 @@ describe('ServicesPage', () => {
     await act(async () => {
       renderPage();
     });
-    await waitFor(() => expect(screen.queryByText('Services operations center')).not.toBeNull());
+    await screen.findByRole('tabpanel', { name: 'Services' });
 
     const searchInput = screen.getByPlaceholderText('Search services...');
     fireEvent.change(searchInput, { target: { value: 'nginx' } });
@@ -157,7 +160,7 @@ describe('ServicesPage', () => {
     await act(async () => {
       renderPage();
     });
-    await waitFor(() => expect(screen.queryByText('Services operations center')).not.toBeNull());
+    await screen.findByRole('tabpanel', { name: 'Services' });
 
     const filterSelect = screen.getByLabelText(/Filter/i);
     fireEvent.change(filterSelect, { target: { value: 'inactive' } });
@@ -361,8 +364,8 @@ describe('ServicesPage', () => {
     await act(async () => {
       renderPage();
     });
-    await waitFor(() => expect(screen.queryByText('Services operations center')).not.toBeNull());
-    expect(screen.getByText(/No services match your filter/i)).toBeDefined();
+    await screen.findByRole('tabpanel', { name: 'Services' });
+    expect(screen.getByText(/No services reported by this host/i)).toBeDefined();
   });
 
   it('handles action failure', async () => {
@@ -441,8 +444,67 @@ describe('ServicesPage', () => {
       renderPage();
     });
     await waitFor(() => screen.getByText('45'));
-    const scoreBadge = screen.getByText('45').closest('div');
-    // Check for warning/destructive class or similar indicator
-    expect(scoreBadge).toBeDefined();
+    expect(screen.getByText('45')).toHaveClass('text-destructive');
+  });
+
+  it('keeps filters and sort across tabs and refresh interval changes without fetching again', async () => {
+    renderPage();
+    const input = await screen.findByLabelText('Search services');
+    fireEvent.change(input, { target: { value: 'nginx' } });
+    fireEvent.change(screen.getByLabelText('Filter services'), { target: { value: 'disabled' } });
+    expect(screen.getByText('No services match your filter.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'cpu' } });
+    fireEvent.change(screen.getByLabelText('Auto refresh'), { target: { value: '30000' } });
+    const tab = screen.getByRole('tab', { name: 'Services' });
+    fireEvent.keyDown(tab, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Alerts' })).toHaveFocus();
+    expect(screen.getByText('No active alerts.')).toBeVisible();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(screen.getByText('No timers reported by this host.')).toBeVisible();
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(tab).toHaveFocus();
+    expect(screen.getByLabelText('Search services')).toHaveValue('nginx');
+    expect(screen.getByLabelText('Filter services')).toHaveValue('disabled');
+    expect(screen.getByLabelText('Sort by')).toHaveValue('cpu');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('Showing 2 of 2 services')).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a successful action distinct from a malformed follow-up snapshot', async () => {
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Stop nginx.service' });
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce(mockFetchResponse({ message: 'Stopped nginx' }))
+      .mockResolvedValueOnce(
+        mockFetchResponse({ ...mockSnapshot, history: [{ services: [null] }] })
+      );
+    fireEvent.click(button);
+    expect(await screen.findByText('Stopped nginx')).toBeVisible();
+    expect(await screen.findByText(/Refresh failed/)).toBeVisible();
+    expect(screen.queryByText('stop failed')).toBeNull();
+    expect(screen.getByText('nginx.service')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh now' }));
+    await waitFor(() => expect(screen.queryByText(/Refresh failed/)).toBeNull());
+  });
+
+  it('keeps CPU lines attached to names when ranks change and leaves missing samples blank', async () => {
+    const history = [
+      [{ name: 'a', cpuPercent: 5 }],
+      [
+        { name: 'a', cpuPercent: 4 },
+        { name: 'b', cpuPercent: 3 },
+      ],
+      [
+        { name: 'b', cpuPercent: 6 },
+        { name: 'a', cpuPercent: 2 },
+      ],
+    ].map((services) => ({ timestamp: mockSnapshot.timestamp, services }));
+    vi.mocked(global.fetch).mockResolvedValueOnce(mockFetchResponse({ ...mockSnapshot, history }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Resources' }));
+    const points = JSON.parse(screen.getByTestId('history').textContent!);
+    expect(points).toMatchObject([{ cpu1: 5 }, { cpu0: 3, cpu1: 4 }, { cpu0: 6, cpu1: 2 }]);
+    expect(points[0]).not.toHaveProperty('cpu0');
   });
 });

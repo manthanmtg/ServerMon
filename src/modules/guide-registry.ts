@@ -244,8 +244,14 @@ export const moduleGuides: ModuleGuideItem[] = [
         {
           title: 'Service List',
           content:
-            'See status of systemd units (active, failed, etc.). Start, stop, or restart services from the UI when the app has the required permissions.',
+            'Search by name or description, filter by state or boot setting, and sort by resource use, uptime, or restarts. Select a service name to inspect its unit file, dependencies, and journal. Start, stop, restart, enable, or disable units when the app has permission.',
           icon: 'Cog',
+        },
+        {
+          title: 'Resources, Timers, and Alerts',
+          content:
+            'Resources shows service states, CPU history, and the busiest units. Timers lists scheduled units and their targets. Alerts shows current issues. Use the arrow keys, Home, or End to switch tabs. If a refresh fails, the last snapshot stays visible until the next successful refresh.',
+          icon: 'Activity',
         },
         {
           title: 'Safety',

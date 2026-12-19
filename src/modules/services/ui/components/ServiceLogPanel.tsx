@@ -70,7 +70,10 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
 
   if (loadError && logs === null) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
+      <div
+        role="alert"
+        className="rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive"
+      >
         <p className="mb-2">{loadError}</p>
         <Button
           type="button"
@@ -87,7 +90,8 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-4">
+      <div role="status" className="flex items-center justify-center py-4">
+        <span className="sr-only">Loading logs…</span>
         <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
       </div>
     );
@@ -114,7 +118,13 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
         maxHeightClassName="max-h-[240px]"
       />
       {loadError && (
-        <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-11"
+          onClick={() => void refresh()}
+        >
           Retry
         </Button>
       )}

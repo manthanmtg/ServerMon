@@ -1,64 +1,102 @@
-import { memo } from 'react';
-import { AlertTriangle, Cog, Search, Timer } from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Activity, AlertTriangle, Cog, Timer } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type ViewTab = 'services' | 'timers' | 'alerts';
+const tabs = [
+  { name: 'Services', icon: Cog },
+  { name: 'Resources', icon: Activity },
+  { name: 'Timers', icon: Timer },
+  { name: 'Alerts', icon: AlertTriangle },
+] as const;
 
-type ServicesViewTabsProps = {
+export type ViewTab = (typeof tabs)[number]['name'];
+
+interface ServicesViewTabsProps {
   alertsCount: number;
-  search: string;
   selectedTab: ViewTab;
   onTabChange: (tab: ViewTab) => void;
-  onSearchChange: (search: string) => void;
-};
+  children: ReactNode;
+}
 
-export const ServicesViewTabs = memo(function ServicesViewTabs({
+export function ServicesViewTabs({
   alertsCount,
-  search,
   selectedTab,
   onTabChange,
-  onSearchChange,
+  children,
 }: ServicesViewTabsProps) {
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = (index + tabs.length - 1) % tabs.length;
+        break;
+      case 'ArrowRight':
+        next = (index + 1) % tabs.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    onTabChange(tabs[next].name);
+    document.getElementById(`services-tab-${next}`)?.focus();
+  }
+
   return (
-    <div className="flex items-center gap-4 flex-wrap">
-      <div className="inline-flex rounded-xl border border-border bg-muted/30 p-1">
-        {(['services', 'timers', 'alerts'] as ViewTab[]).map((tab) => (
+    <>
+      <div
+        role="tablist"
+        aria-label="Service sections"
+        className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-muted/50 p-1"
+      >
+        {tabs.map(({ name, icon: Icon }, index) => (
           <button
-            key={tab}
+            key={name}
             type="button"
-            onClick={() => onTabChange(tab)}
+            role="tab"
+            id={`services-tab-${index}`}
+            aria-controls={`services-panel-${index}`}
+            aria-selected={selectedTab === name}
+            tabIndex={selectedTab === name ? 0 : -1}
+            onClick={() => onTabChange(name)}
+            onKeyDown={(event) => navigate(event, index)}
             className={cn(
-              'min-h-[44px] rounded-lg px-4 text-xs font-semibold uppercase tracking-[0.18em] transition-colors flex items-center gap-2',
-              selectedTab === tab
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
+              'flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium focus-visible:outline-2 focus-visible:outline-primary @min-[24rem]:text-xs @min-[34rem]:flex-row @min-[34rem]:gap-2 @min-[34rem]:text-sm',
+              selectedTab === name
+                ? 'bg-primary/15 text-foreground shadow-sm ring-1 ring-primary/60'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
-            {tab === 'services' && <Cog className="w-3.5 h-3.5" />}
-            {tab === 'timers' && <Timer className="w-3.5 h-3.5" />}
-            {tab === 'alerts' && <AlertTriangle className="w-3.5 h-3.5" />}
-            {tab}
-            {tab === 'alerts' && alertsCount > 0 && (
-              <span className="ml-1 rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
-                {alertsCount}
-              </span>
-            )}
+            <span className="flex items-center gap-1">
+              <Icon className="size-4" aria-hidden="true" />
+              {name === 'Alerts' && alertsCount > 0 && (
+                <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground">
+                  {alertsCount}
+                </span>
+              )}
+            </span>
+            {name}
           </button>
         ))}
       </div>
-      {selectedTab === 'services' && (
-        <div className="relative flex-1 min-w-0 sm:min-w-[200px] sm:max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search services..."
-            value={search}
-            aria-label="Search services"
-            onChange={(event) => onSearchChange(event.target.value)}
-            className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-border bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30"
-          />
+      {tabs.map(({ name }, index) => (
+        <div
+          key={name}
+          role="tabpanel"
+          id={`services-panel-${index}`}
+          aria-labelledby={`services-tab-${index}`}
+          tabIndex={0}
+          hidden={selectedTab !== name}
+          className="min-w-0 space-y-3 rounded-xl focus-visible:outline-primary"
+        >
+          {selectedTab === name && children}
         </div>
-      )}
-    </div>
+      ))}
+    </>
   );
-});
+}

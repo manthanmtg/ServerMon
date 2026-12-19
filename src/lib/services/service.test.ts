@@ -129,6 +129,38 @@ describe('servicesService', () => {
       expect(snapshot.services[0].name).toBe('test');
     });
 
+    it('reads the actual timer target and distinguishes missing next and last runs', async () => {
+      mockExec({
+        'systemctl --version': 'systemd 245',
+        'list-timers': [
+          'Sat 2026-12-19 13:00:00 UTC  2h 3min Sat 2026-12-19 09:00:00 UTC 1h 57min ago backup.timer archive.service',
+          '- - Fri 2026-12-18 07:00:00 UTC  1 day ago   old.timer old.service',
+          'Sun 2026-12-20 04:30:00 UTC 17h left - - fresh.timer  fresh.service',
+        ].join('\n'),
+      });
+      const { timers } = await servicesService.getSnapshot();
+      expect(timers).toMatchObject([
+        {
+          name: 'backup.timer',
+          activates: 'archive.service',
+          nextRun: '2026-12-19T13:00:00Z',
+          lastRun: '2026-12-19T09:00:00Z',
+        },
+        { name: 'old.timer', nextRun: '', lastRun: '2026-12-18T07:00:00Z' },
+        { name: 'fresh.timer', nextRun: '2026-12-20T04:30:00Z', lastRun: '' },
+      ]);
+    });
+
+    it('ranks CPU history by CPU even if another service uses more memory', async () => {
+      mockExec({
+        'systemctl --version': 'systemd 245',
+        'list-units': 'small.service loaded active running\nlarge.service loaded active running',
+        show: 'Id=large.service\nLoadState=loaded\nMemoryCurrent=500000\nCPUUsageNSec=100000000\n\nId=small.service\nLoadState=loaded\nMemoryCurrent=100\nCPUUsageNSec=900000000',
+      });
+      const { history } = await servicesService.getSnapshot();
+      expect(history.at(-1)?.services.map((sample) => sample.name)).toEqual(['small', 'large']);
+    });
+
     it('should fallback to mock data if systemd is unavailable', async () => {
       vi.mocked(execFile).mockImplementation((_command, _args, _options, callback) => {
         callback?.(new Error('command not found'), '', '');

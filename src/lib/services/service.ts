@@ -41,6 +41,7 @@ async function execCmd(cmd: string, args: string[], timeoutMs = 10000): Promise<
   try {
     const commandResult = (await execFileAsync(cmd, args, {
       timeout: timeoutMs,
+      env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
       maxBuffer: 10 * 1024 * 1024,
     })) as { stdout?: string | Buffer } | string;
 
@@ -227,6 +228,7 @@ async function listTimers(): Promise<ServiceTimerInfo[]> {
   try {
     const raw = await execCmd('systemctl', [
       'list-timers',
+      '--full',
       '--all',
       '--no-pager',
       '--no-legend',
@@ -234,18 +236,18 @@ async function listTimers(): Promise<ServiceTimerInfo[]> {
     ]);
     const timers: ServiceTimerInfo[] = [];
     for (const line of raw.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const parts = trimmed.split(/\s{2,}/);
-      if (parts.length >= 4) {
-        timers.push({
-          nextRun: parts[0] || '',
-          lastRun: parts[2] || '',
-          name: parts[3] || '',
-          activates: parts[3]?.replace(/\.timer$/, '.service') || '',
-          persistent: false,
-        });
-      }
+      // LEFT and PASSED are variable-width durations. Read UNIT and ACTIVATES
+      // from the right and match NEXT and LAST independently of column padding.
+      const columns = line.trim().split(/\s+/);
+      const activates = columns.pop();
+      const name = columns.pop();
+      if (!name?.endsWith('.timer') || !activates) continue;
+      const schedule = columns.join(' ');
+      const dates = [...schedule.matchAll(/(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) UTC/g)].map(
+        ([, date, time]) => `${date}T${time}Z`
+      );
+      const nextRun = /^(?:-|n\/a)\s/.test(schedule) ? '' : (dates.shift() ?? '');
+      timers.push({ name, activates, nextRun, lastRun: dates[0] ?? '', persistent: false });
     }
     return timers;
   } catch {
@@ -486,8 +488,9 @@ async function evaluateAlerts(services: ServiceUnit[]): Promise<ServiceAlertSumm
 }
 
 function recordHistory(services: ServiceUnit[]): void {
-  const top = [...services]
-    .sort((a, b) => b.cpuPercent + b.memoryBytes - (a.cpuPercent + a.memoryBytes))
+  const top = services
+    .filter((service) => service.loadState === 'loaded')
+    .sort((a, b) => b.cpuPercent - a.cpuPercent)
     .slice(0, 10);
 
   resourceHistory.push({

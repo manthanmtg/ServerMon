@@ -212,7 +212,7 @@ Concise map of major directories, commands, and key files. Update this section w
 ## Top-level Layout
 
 - `src/` — application source (see sub-index below)
-- `e2e/` — Playwright end-to-end specs. `e2e/fixtures.ts` gives the Apps, AI Runner, Hardware, and LLM navigation specs a test session and mock APIs on a dedicated loopback server. The live LLM smoke test is opt-in (see `docs/llm.md`).
+- `e2e/` — Playwright end-to-end specs. `e2e/fixtures.ts` gives the Apps, AI Runner, Hardware, Services, and LLM navigation specs a test session and mock APIs on a dedicated loopback server. The live LLM smoke test is opt-in (see `docs/llm.md`).
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
@@ -488,6 +488,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/models/ServiceAlert.ts` — persisted system service alerts and threshold metadata
 - `src/modules/services/`, `src/lib/services/` — System services module definition, UI, and service-layer logic for systemd service discovery, status monitoring, resource usage, and state control
+- `src/components/modules/Inventory.tsx` — responsive tables shared by Hardware and the Services timers and alerts panels. `e2e/services.spec.ts` covers responsive navigation, service actions, logs, and refresh recovery.
 - `src/modules/firewall/`, `src/lib/firewall/` — Firewall module definition, UI, and service-layer logic for monitoring host firewall posture, default policies, and rule exposure
 - `src/app/api/modules/services/`, `src/app/api/modules/firewall/` — API routes for host system services and firewall management
 
