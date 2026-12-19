@@ -48,17 +48,11 @@ function makeRequest(body: unknown): Request {
 const fetchMock = vi.fn();
 
 beforeEach(() => {
-  // Plain object stub: resilientFetch only needs ok/status/headers/arrayBuffer
-  // for this path. A minimal 4-byte fake PNG proves the byte-buffer → base64
-  // → DTO → route chain without mocking any real application layer.
-  const stub = {
-    ok: true,
-    status: 200,
-    headers: new Headers(),
-    arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer,
-  };
-  fetchMock.mockReset().mockResolvedValue(stub);
-  global.fetch = fetchMock as unknown as typeof fetch;
+  // Give the QR client a fresh, readable response body for each request.
+  fetchMock
+    .mockReset()
+    .mockImplementation(async () => new Response(new Uint8Array([137, 80, 78, 71])));
+  vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
