@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { PortCheckResult } from '../types';
 
-export function isValidPortValue(value: string): boolean {
+function isValidPortValue(value: string): boolean {
   if (!value) return false;
   const port = parseInt(value, 10);
   return Number.isInteger(port) && port >= 1 && port <= 65535;
