@@ -535,7 +535,7 @@ export default function CronsPage() {
               document.getElementById(`cron-view-tab-${next}`)?.focus();
             }}
             className={cn(
-              'flex min-h-11 items-center justify-center gap-1.5 border-b-2 text-sm font-medium transition-colors @xl:px-2',
+              'flex min-h-11 items-center justify-center gap-1.5 border-b-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @xl:px-2',
               viewTab === tab
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
