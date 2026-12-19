@@ -320,7 +320,7 @@ export const moduleGuides: ModuleGuideItem[] = [
         {
           title: 'System Info',
           content:
-            'View detailed hardware information: CPU model, cores, memory layout, and other system data. Helps with capacity planning and troubleshooting.',
+            'Open System for host and CPU details, firmware and battery status. Sensors shows current temperatures. Check RAM usage and installed modules under Memory, drives under Storage, and graphics and USB hardware under Devices.',
           icon: 'Activity',
         },
       ],

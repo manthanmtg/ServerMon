@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import { getTemperatures } from './temperatures';
@@ -31,6 +32,43 @@ async function execCmd(cmd: string, args: string[], timeoutMs = 10000): Promise<
     if (error.stdout) return error.stdout;
     throw err;
   }
+}
+
+async function getSystemDetails(): Promise<
+  Pick<HardwareSnapshot, 'system' | 'bios' | 'baseboard'>
+> {
+  // A VM or container may expose only some DMI fields. Keep identifiers private.
+  async function read(field: string) {
+    if (process.platform !== 'linux') return '';
+    return readFile(`/sys/class/dmi/id/${field}`, 'utf8')
+      .then((value) => value.trim())
+      .catch(() => '');
+  }
+
+  const [manufacturer, model, vendor, version, releaseDate, boardVendor, boardName] =
+    await Promise.all([
+      read('sys_vendor'),
+      read('product_name'),
+      read('bios_vendor'),
+      read('bios_version'),
+      read('bios_date'),
+      read('board_vendor'),
+      read('board_name'),
+    ]);
+
+  return {
+    system: { manufacturer, model, version: '', serial: '', uuid: '', sku: '' },
+    bios: { vendor, version, releaseDate, revision: '', serial: '' },
+    baseboard: {
+      manufacturer: boardVendor,
+      model: boardName,
+      version: '',
+      serial: '',
+      assetTag: '',
+      memMax: 0,
+      memSlots: 0,
+    },
+  };
 }
 
 async function getCpuInfo(): Promise<CpuInfo> {
@@ -438,15 +476,18 @@ async function getBatteryInfo(): Promise<BatteryInfo | null> {
 
 async function getSnapshot(): Promise<HardwareSnapshot> {
   try {
-    const [cpu, temperatures, memoryLayout, disks, gpus, usb, battery] = await Promise.all([
-      getCpuInfo(),
-      getTemperatures(),
-      getMemoryLayout(),
-      getDiskDevices(),
-      getGpuInfo(),
-      getUsbDevices(),
-      getBatteryInfo(),
-    ]);
+    const [cpu, temperatures, memoryLayout, disks, gpus, usb, battery, details] = await Promise.all(
+      [
+        getCpuInfo(),
+        getTemperatures(),
+        getMemoryLayout(),
+        getDiskDevices(),
+        getGpuInfo(),
+        getUsbDevices(),
+        getBatteryInfo(),
+        getSystemDetails(),
+      ]
+    );
 
     const memory = getMemoryInfo();
     const osInfo = getOsInfo();
@@ -459,17 +500,7 @@ async function getSnapshot(): Promise<HardwareSnapshot> {
     return {
       timestamp: new Date().toISOString(),
       source: 'live',
-      system: { manufacturer: '', model: '', version: '', serial: '', uuid: '', sku: '' },
-      bios: { vendor: '', version: '', releaseDate: '', revision: '', serial: '' },
-      baseboard: {
-        manufacturer: '',
-        model: '',
-        version: '',
-        serial: '',
-        assetTag: '',
-        memMax: 0,
-        memSlots: 0,
-      },
+      ...details,
       os: osInfo,
       cpu,
       ...temperatures,

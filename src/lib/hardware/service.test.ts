@@ -131,6 +131,24 @@ describe('HardwareService', () => {
       expect(snapshot.usb[0].name).toContain('Generic Keyboard');
     });
 
+    it('fills available DMI fields without requiring privileged identifiers', async () => {
+      mockExec({});
+      sysfs.set('/sys/class/dmi/id/sys_vendor', 'Example Systems\n');
+      sysfs.set('/sys/class/dmi/id/product_name', 'Rack 1');
+      sysfs.set('/sys/class/dmi/id/product_serial', 'private');
+      sysfs.set('/sys/class/dmi/id/board_name', 'Board A');
+      sysfs.set('/sys/class/dmi/id/bios_version', '2.3');
+      const snapshot = await hardwareService.getSnapshot();
+      expect(snapshot.source).toBe('live');
+      expect(snapshot.system).toMatchObject({
+        manufacturer: 'Example Systems',
+        model: 'Rack 1',
+        serial: '',
+      });
+      expect(snapshot.baseboard).toMatchObject({ manufacturer: '', model: 'Board A' });
+      expect(snapshot.bios).toMatchObject({ vendor: '', version: '2.3' });
+    });
+
     it('reports every temperature input and keeps device temperatures out of CPU stats', async () => {
       mockExec({});
       const add = (device: number, name: string, files: Record<string, string>) => {

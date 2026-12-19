@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import HardwarePage from './HardwarePage';
 
 const mockHardwareSnapshot = {
@@ -96,6 +96,61 @@ describe('HardwarePage', () => {
     });
   };
 
+  const selectTab = (name: string) => {
+    fireEvent.click(screen.getByRole('tab', { name }));
+    expect(screen.getByRole('tabpanel', { name })).toBeVisible();
+  };
+
+  it('navigates between panels by keyboard without refetching the snapshot', async () => {
+    await renderPage();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(5);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Storage Devices')).toBeNull();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
+    expect(tabs[4]).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: 'Devices' })).toBeVisible();
+    expect(screen.getByText('USB-C Keyboard')).toBeVisible();
+    expect(screen.getByText('GPU')).toBeVisible();
+    fireEvent.keyDown(tabs[4], { key: 'Home' });
+    expect(tabs[0]).toHaveFocus();
+    expect(screen.getByText('MacBookPro18,2')).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the selected panel and last reading on refresh failure, then recovers', async () => {
+    await renderPage();
+    selectTab('Storage');
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('Offline'));
+    const refresh = screen.getByRole('button', { name: 'Refresh hardware snapshot' });
+    fireEvent.click(refresh);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/last/i);
+    expect(screen.getByText('APPLE SSD')).toBeVisible();
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('tabpanel', { name: 'Storage' })).toBeVisible();
+  });
+
+  it('explains missing inventory on hosts without device details', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...mockHardwareSnapshot,
+        usb: [],
+        gpus: [],
+        disks: [],
+        memoryLayout: [],
+      }),
+    });
+    await renderPage();
+    selectTab('Devices');
+    expect(screen.getByText(/No GPU or USB/i)).toBeVisible();
+    selectTab('Memory');
+    expect(screen.getByText(/No memory modules/i)).toBeVisible();
+    selectTab('Storage');
+    expect(screen.getByText(/No storage devices/i)).toBeVisible();
+  });
+
   it('renders system information', async () => {
     await renderPage();
     await waitFor(() => expect(screen.getAllByText('server-1').length).toBeGreaterThan(0));
@@ -112,11 +167,13 @@ describe('HardwarePage', () => {
 
   it('renders memory information', async () => {
     await renderPage();
+    selectTab('Memory');
     await waitFor(() => expect(screen.getAllByText(/GiB/).length).toBeGreaterThan(0));
   });
 
   it('renders temperature sensors', async () => {
     await renderPage();
+    selectTab('Sensors');
     await waitFor(() => expect(screen.getByText('Temperature Sensors')).toBeDefined());
     expect(screen.getAllByText(/45°C/).length).toBeGreaterThan(0);
   });
@@ -131,6 +188,7 @@ describe('HardwarePage', () => {
       }),
     });
     await renderPage();
+    selectTab('Sensors');
     expect(await screen.findByText('nvme · Composite')).toBeDefined();
     expect(screen.getByText('37.9°C')).toBeDefined();
     expect(screen.queryByText('CPU Main')).toBeNull();
@@ -138,11 +196,13 @@ describe('HardwarePage', () => {
 
   it('renders hardware tables', async () => {
     await renderPage();
+    expect(screen.queryByText('Battery')).toBeNull();
+    selectTab('Memory');
     await waitFor(() => expect(screen.getByText('Memory Modules')).toBeDefined());
     expect(screen.getByText('BANK 0')).toBeDefined();
+    selectTab('Storage');
     expect(screen.getByText('Storage Devices')).toBeDefined();
     expect(screen.getByText('APPLE SSD')).toBeDefined();
-    expect(screen.queryByText('Battery')).toBeNull();
   });
 
   it('renders battery card conditionally when battery is present', async () => {
