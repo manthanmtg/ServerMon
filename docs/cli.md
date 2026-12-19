@@ -473,7 +473,8 @@ To create and run an AutoFlow, save a JSON file such as `flow.json`, replacing t
 ```
 
 ```sh
-servermon --context prod create ai-runner.autoflows --input flow.json --format json
+servermon --context prod create ai-runner.autoflows --input flow.json --format json > flow-result.json
+flow_id=$(node -p "JSON.parse(require('node:fs').readFileSync('flow-result.json', 'utf8')).data._id")
 servermon --context prod run ai-runner.autoflows start "$flow_id" -y
 servermon --context prod run ai-runner.autoflows wait "$flow_id" --timeout 600 --format json
 ```
