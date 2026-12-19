@@ -189,7 +189,7 @@ function LogsWidget() {
       </div>
       <Link
         href="/logs"
-        className="block text-center text-sm text-primary hover:text-primary/80 font-medium transition-colors py-2"
+        className="flex min-h-[44px] items-center justify-center text-center text-sm text-primary hover:text-primary/80 font-medium transition-colors py-2 sm:min-h-0"
       >
         View all logs
       </Link>
