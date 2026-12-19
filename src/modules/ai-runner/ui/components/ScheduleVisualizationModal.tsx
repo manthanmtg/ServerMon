@@ -45,6 +45,8 @@ export function ScheduleVisualizationModal({
   const mobile = useRunnerMobile();
 
   const filteredSchedules = useMemo(() => {
+    if (!isOpen) return [];
+
     const normalizedQuery = query.trim().toLowerCase();
 
     return schedules.filter((schedule) => {
@@ -70,22 +72,12 @@ export function ScheduleVisualizationModal({
 
       return searchText.includes(normalizedQuery);
     });
-  }, [profileMap, promptMap, query, schedules, showPaused]);
+  }, [isOpen, profileMap, promptMap, query, schedules, showPaused]);
 
   const visualization = useMemo(
-    () =>
-      buildScheduleVisualizationModel(filteredSchedules, {
-        profileMap,
-      }),
-    [filteredSchedules, profileMap]
+    () => (isOpen ? buildScheduleVisualizationModel(filteredSchedules, { profileMap }) : null),
+    [filteredSchedules, isOpen, profileMap]
   );
-
-  const activeGroups =
-    mode === 'workspace'
-      ? visualization.workspaces
-      : mode === 'profile'
-        ? visualization.profiles
-        : [];
 
   useEffect(() => {
     if (!isOpen || mobile) return;
@@ -100,9 +92,16 @@ export function ScheduleVisualizationModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, mobile, onClose]);
 
-  if (!isOpen) {
+  if (!visualization) {
     return null;
   }
+
+  const activeGroups =
+    mode === 'workspace'
+      ? visualization.workspaces
+      : mode === 'profile'
+        ? visualization.profiles
+        : [];
 
   if (mobile) {
     const upcoming = [...visualization.visualizedSchedules].sort(
