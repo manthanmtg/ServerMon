@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, Fragment, useState } from 'react';
+import { memo, Fragment, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Trash2, Search, Box } from 'lucide-react';
 import { DockerStats, matchesState, type ContainerFilter } from './DockerStats';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,8 @@ interface ContainerTableProps {
   onLogs: (id: string, name: string) => void;
   onExec: (id: string, name: string) => void;
 }
+
+const EMPTY_CONTAINERS: DockerContainerSummary[] = [];
 
 function statusVariant(state: string): 'success' | 'warning' | 'destructive' {
   if (state === 'running') return 'success';
@@ -259,12 +261,16 @@ export const ContainerTable = memo(function ContainerTable({
 }: ContainerTableProps) {
   const [filter, setFilter] = useState<ContainerFilter>('All');
   const [query, setQuery] = useState('');
-  const containers = snapshot?.containers ?? [];
+  const containers = snapshot?.containers ?? EMPTY_CONTAINERS;
   const search = query.trim().toLowerCase();
-  const rows = containers.filter(
-    (c) =>
-      matchesState(c.state, filter) &&
-      [c.name, c.id, c.image].some((text) => text.toLowerCase().includes(search))
+  const rows = useMemo(
+    () =>
+      containers.filter(
+        (c) =>
+          matchesState(c.state, filter) &&
+          [c.name, c.id, c.image].some((text) => text.toLowerCase().includes(search))
+      ),
+    [containers, filter, search]
   );
   return (
     <section
