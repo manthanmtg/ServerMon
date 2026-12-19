@@ -238,12 +238,25 @@ Keep token validation, storage, discovery, settings, browser/device approval, CL
 consistent with the three scopes. Preserve the exact RWX contract assertion in
 `src/app/api/cli/v1/cli.test.ts`. Never expand or weaken it to accommodate a feature.
 
-**CLI release rule (mandatory):** When a change alters the shipped CLI bundle, bump the SemVer in
-`package.json` and `CLI_CLIENT_VERSION` in `src/lib/cli/contract.ts` together. Choose a version
-higher than the current published version and existing release tags. Run `pnpm cli:build` and
-include the versioned bundle and checksum under `public/cli/` in the same change. Never replace
-published bundle bytes under the same version. `servermon update-self` downloads only a higher
-version, and the asset URL contains that version.
+### CLI release rule (mandatory)
+
+The agent making a change that affects the shipped CLI must build, commit, push, and verify
+the matching bundle as part of that work. This includes changes to shared imports, dependencies,
+and build settings that alter the bundle. Do not wait for a separate request to include the
+artifacts. If unsure whether the bundle changed, run `pnpm check:release-contract`.
+
+1. Bump `version` in `package.json` and `CLI_CLIENT_VERSION` in `src/lib/cli/contract.ts` to the
+   same SemVer, higher than the published version and existing release tags. Never overwrite
+   a published version. `servermon update-self` only installs a higher version.
+2. Run `pnpm cli:build` after the final source changes. Stage `public/cli/servermon-<version>.mjs`,
+   its `.mjs.sha256` file, and the old artifacts removed by the build. Check the staged diff
+   and run `pnpm check:release-contract` before committing.
+3. Commit the source, version bumps, bundle, and checksum together. Push that commit to the
+   target branch. Never push the source alone or leave the rebuild to the user or CI.
+4. Fetch the target branch and verify that the pushed commit contains both files. Compute
+   SHA-256 from the remote commit's bundle and compare it with the checksum in that commit.
+   Report the version and commit. If the push or verification is blocked, report the blocker
+   and mark the release incomplete.
 
 The release contract checks that the bundle matches the sources and rejects changed bundle bytes
 without a higher version. Locally it compares with `HEAD` by default. For already committed
