@@ -27,8 +27,12 @@ export default function HardwareWidget() {
   if (initialLoad && !snapshot) {
     return (
       <Card className="border-border/60">
-        <CardContent className="flex items-center justify-center py-12">
-          <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
+        <CardContent
+          role="status"
+          className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"
+        >
+          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin text-primary" />
+          Loading hardware…
         </CardContent>
       </Card>
     );
