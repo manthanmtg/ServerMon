@@ -1,0 +1,3 @@
+# Security auditor typecheck verification failure
+
+The security auditor proposed requiring an administrator session for the self-service template list, consistent with the template detail route. The focused route tests passed, but `pnpm typecheck` failed in generated `.next/types/validator.ts`: `/orca/fleet`, `/orca`, and `/api/modules/orca` did not satisfy their route constraints. A production build was running concurrently and regenerating Next.js types, so the failure may have resulted from competing generated files. The proposed code change was reverted under the selector's verification failure protocol. Recheck type generation without concurrent builds before revisiting the authorization change.
