@@ -22,10 +22,7 @@ export const configSchema = z
     app: origin,
     client: origin,
     owner: z.string().regex(/^[a-f\d]{24}$/),
-    user: z
-      .string()
-      .regex(/^[a-z_][a-z0-9_-]{0,31}$/)
-      .refine((s) => s !== 'root'),
+    user: z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/),
     mode: z.enum(['external', 'managed']),
     port,
     gateway: port,
@@ -38,6 +35,12 @@ export const configSchema = z
   })
   .refine(
     (c) =>
+      (c.user !== 'root' ||
+        (c.guided &&
+          c.mode === 'managed' &&
+          c.port === 6768 &&
+          c.gateway === 8919 &&
+          !(c.executable || c.profile || c.codexHome || c.claudeConfig || c.xdgData))) &&
       (c.mode === 'managed' || !(c.codexHome || c.claudeConfig || c.xdgData)) &&
       URL.canParse(c.app) &&
       URL.canParse(c.client) &&

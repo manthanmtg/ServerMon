@@ -28,6 +28,27 @@ it('requires account selection, explains the empty home and carries the boot pre
   expect(install).toHaveBeenCalledWith('developer', false);
 });
 
+it('never preselects root and clears its confirmation when changing accounts', () => {
+  const install = vi.fn();
+  const props = { busy: false, error: '', install, retry: vi.fn() };
+  const { rerender } = render(<OrcaSetup setup={{ users: ['root'], client }} {...props} />);
+  const account = screen.getByLabelText('Linux account');
+  const button = screen.getByRole('button', { name: 'Install & start Orca' });
+  expect(account).toHaveValue('');
+  expect(button).toBeDisabled();
+  rerender(<OrcaSetup setup={{ users: ['developer', 'root'], client }} {...props} />);
+  fireEvent.change(account, { target: { value: 'root' } });
+  expect(screen.getByText(/read secrets/)).toBeInTheDocument();
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/run Orca as root/));
+  fireEvent.change(account, { target: { value: 'developer' } });
+  fireEvent.change(account, { target: { value: 'root' } });
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/run Orca as root/));
+  fireEvent.click(button);
+  expect(install).toHaveBeenCalledWith('root', true, true);
+});
+
 it('offers a fresh check when the helper is unavailable', () => {
   const retry = vi.fn();
   render(

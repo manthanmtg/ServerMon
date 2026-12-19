@@ -26,6 +26,7 @@ const setupCommand = z
     confirmed: z.literal(true),
     user: z.string().max(32),
     boot: z.boolean(),
+    rootConfirmed: z.literal(true).optional(),
   })
   .strict();
 const devices = z
@@ -117,6 +118,8 @@ async function route(req: Request) {
     const setup = setupCommand.safeParse(body).data;
     if (setup) {
       audit.action = 'setup';
+      if (setup.user === 'root' && !setup.rootConfirmed)
+        return fail('Confirm full root access before installing Orca.', 400);
       const plan = guidedConfig({ host, user: setup.user, owner: actor.user.id });
       if (!plan || (c && (!c.guided || c.user !== setup.user)))
         return fail('This installation is already configured or the host is invalid.', 409);

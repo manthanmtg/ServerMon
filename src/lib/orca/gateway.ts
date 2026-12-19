@@ -9,6 +9,7 @@ import { inspect } from './runtime';
 import { counters } from './stats';
 import { proof, registerGateway } from './connection';
 import { currentConfig } from './setup';
+import { hostCommand } from './host';
 
 const log = createLogger('orca:gateway');
 export function staticPath(url: string) {
@@ -183,7 +184,15 @@ export function gateway(c: Config) {
     )
       return void deny();
     void (async () => {
-      const check = () => allowed(c, req.headers.cookie).catch(() => false);
+      const check = async () => {
+        if (!(await allowed(c, req.headers.cookie).catch(() => false))) return false;
+        // Recheck host delegation when opening a root session and while it stays open.
+        if (c.user !== 'root') return true;
+        return hostCommand('root', 'check', undefined, 3000).then(
+          () => true,
+          () => false
+        );
+      };
       if (!(await check()) || !(await ready()) || socket.destroyed || ws.clients.size >= 32)
         return deny();
       const backend = new WebSocket(

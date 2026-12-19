@@ -6,6 +6,7 @@ import { GET, POST } from './route';
 const fixture = vi.hoisted(() => ({
   session: vi.fn(),
   registered: vi.fn(),
+  accounts: vi.fn(),
   saved: vi.fn(),
   ensure: vi.fn(),
   after: vi.fn(),
@@ -18,7 +19,7 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock('next/server', () => ({ after: fixture.after }));
 vi.mock('@/lib/orca/host', () => ({
-  hostOptions: async () => ({ users: ['developer'] }),
+  hostOptions: fixture.accounts,
   fleetOrigin: async () => 'https://hub.example.org',
 }));
 vi.mock('@/lib/orca/connection', () => ({
@@ -151,6 +152,7 @@ describe('guided installation', () => {
     ])
       vi.stubEnv(key, undefined);
     vi.stubEnv('MONGO_URI', 'mongodb://localhost/test');
+    fixture.accounts.mockResolvedValue({ users: ['developer'] });
     fixture.ensure.mockResolvedValue(undefined);
     fixture.saved.mockResolvedValue(null);
     fixture.reserve.mockResolvedValue({ id: 'job' });
@@ -181,6 +183,30 @@ describe('guided installation', () => {
       true
     );
     expect(fixture.after).toHaveBeenCalledTimes(1);
+  });
+  it('requires both host approval and explicit root confirmation before creating a workspace', async () => {
+    const request = { user: 'root', boot: true, rootConfirmed: true };
+    expect((await post('setup', true, origin, request)).status).toBe(403);
+    fixture.accounts.mockResolvedValue({ users: ['developer', 'root'] });
+    expect((await post('setup', true, origin, { user: 'root', boot: true })).status).toBe(400);
+    expect((await post('setup', false, origin, request)).status).toBe(400);
+    expect(fixture.registered).not.toHaveBeenCalled();
+    expect((await post('setup', true, origin, request)).status).toBe(202);
+    expect(fixture.registered).toHaveBeenCalledWith({
+      _id: 'local',
+      owner,
+      user: 'root',
+      host: 'app.example.org',
+    });
+    expect(fixture.reserve).toHaveBeenCalledWith(
+      expect.objectContaining({ user: 'root', mode: 'managed', guided: true, owner }),
+      'install',
+      true
+    );
+    fixture.saved.mockResolvedValue({ host: 'app.example.org', user: 'root', owner });
+    expect((await get()).status).toBe(200);
+    fixture.saved.mockResolvedValue({ host: 'app.example.org', user: 'developer', owner });
+    expect((await post('setup', true, origin, request)).status).toBe(409);
   });
   it('fails closed for partial manual configs, disabled setups, and concurrent owners', async () => {
     vi.stubEnv('ORCA_PORT', '6769');

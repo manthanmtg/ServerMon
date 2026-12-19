@@ -87,10 +87,13 @@ export function OrcaSetup({
   setup: Setup;
   busy: boolean;
   error: string;
-  install: (user: string, boot: boolean) => void;
+  install: (user: string, boot: boolean, rootConfirmed?: true) => void;
   retry: () => void;
 }) {
-  const [user, choose] = useState(setup.users.length === 1 ? setup.users[0] : '');
+  const [user, choose] = useState(
+    setup.users.length === 1 && setup.users[0] !== 'root' ? setup.users[0] : ''
+  );
+  const [rootConfirmed, confirmRoot] = useState(false);
   const [boot, setBoot] = useState(true);
   return (
     <section className="mx-auto max-w-xl space-y-5 rounded-xl border bg-card p-6">
@@ -125,7 +128,10 @@ export function OrcaSetup({
               className="block h-10 w-full rounded-md border bg-background px-3 text-sm"
               disabled={busy}
               value={user}
-              onChange={(e) => choose(e.target.value)}
+              onChange={(e) => {
+                choose(e.target.value);
+                confirmRoot(false);
+              }}
             >
               <option value="" disabled>
                 Choose an account
@@ -133,16 +139,40 @@ export function OrcaSetup({
               {setup.users.map((name) => (
                 <option value={name} key={name}>
                   {name}
-                  {name === 'servermon-orca' ? ' (dedicated)' : ''}
+                  {name === 'servermon-orca'
+                    ? ' (dedicated)'
+                    : name === 'root'
+                      ? ' (full system access)'
+                      : ''}
                 </option>
               ))}
             </select>
-            <p className="text-sm text-muted-foreground">
-              {user === 'servermon-orca'
-                ? 'This is a separate home. Your existing developer histories will be unavailable.'
-                : 'Choose your development account to use its projects and agent histories.'}{' '}
-              A paired browser can run commands and access files as this account.
-            </p>
+            {user === 'root' ? (
+              <div className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                <p>
+                  <strong>Full system access.</strong> Orca will use /root. Agents and paired
+                  browsers can read secrets, change system files and run commands as root on this
+                  host.
+                </p>
+                <label className="flex items-start gap-2 font-medium">
+                  <input
+                    className="mt-1"
+                    type="checkbox"
+                    checked={rootConfirmed}
+                    disabled={busy}
+                    onChange={(e) => confirmRoot(e.target.checked)}
+                  />
+                  I understand and want to run Orca as root
+                </label>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {user === 'servermon-orca'
+                  ? 'This is a separate home. Your existing developer histories will be unavailable.'
+                  : 'Choose your development account to use its projects and agent histories.'}{' '}
+                A paired browser can run commands and access files as this account.
+              </p>
+            )}
             {setup.users.length === 1 && user === 'servermon-orca' && (
               <details className="text-sm">
                 <summary className="cursor-pointer">Use my existing account</summary>
@@ -150,6 +180,17 @@ export function OrcaSetup({
                   Have the host administrator approve your Linux username in the root-owned file
                   /etc/servermon/orca-users, one account per line, then reload this page before
                   installing.
+                </p>
+              </details>
+            )}
+            {!setup.users.includes('root') && (
+              <details className="text-sm">
+                <summary className="cursor-pointer">Why is root unavailable?</summary>
+                <p className="mt-2">
+                  Update ServerMon using the Linux installer. If ServerMon runs unprivileged, a host
+                  administrator must explicitly delegate full system access by adding{' '}
+                  <code>root:full-access</code> to the root-owned{' '}
+                  <code>/etc/servermon/orca-users</code> file. Reload before installing.
                 </p>
               </details>
             )}
@@ -172,8 +213,8 @@ export function OrcaSetup({
             </p>
           </div>
           <Button
-            disabled={busy || !setup.users.includes(user)}
-            onClick={() => install(user, boot)}
+            disabled={busy || !setup.users.includes(user) || (user === 'root' && !rootConfirmed)}
+            onClick={() => (user === 'root' ? install(user, boot, true) : install(user, boot))}
           >
             {busy ? 'Starting setup…' : 'Install & start Orca'}
           </Button>

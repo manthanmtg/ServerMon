@@ -44,6 +44,7 @@ export async function hostOptions() {
     .filter(
       ([name, , uid, , , home]) =>
         name === dedicated ||
+        (name === 'root' && uid === '0' && home === '/root') ||
         (Number(uid) >= 1000 &&
           Number(uid) < 60000 &&
           home.startsWith('/home/') &&
@@ -60,7 +61,8 @@ export async function hostOptions() {
     )
       users.push(user);
   }
-  users.sort((a, b) => Number(a === dedicated) - Number(b === dedicated));
+  const order = (name: string) => (name === 'root' ? 2 : name === dedicated ? 1 : 0);
+  users.sort((a, b) => order(a) - order(b));
   return {
     users,
     issue: users.length

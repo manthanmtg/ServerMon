@@ -56,7 +56,8 @@ const confirms: Record<string, string> = {
   stop: 'Stopping Orca may interrupt active terminals and agents. Save your work first.',
   revoke: 'Remove this device’s Orca access? It will need to pair again.',
 };
-async function api(action?: string, device?: string, setup?: { user: string; boot: boolean }) {
+type Installation = { user: string; boot: boolean; rootConfirmed?: true };
+async function api(action?: string, device?: string, setup?: Installation) {
   const response = await fetch(
     '/api/modules/orca',
     action
@@ -158,11 +159,7 @@ export default function OrcaPage() {
       clearInterval(timer);
     };
   }, [refresh, pollingFast, opened]);
-  async function perform(
-    action: string,
-    device?: string,
-    installation?: { user: string; boot: boolean }
-  ) {
+  async function perform(action: string, device?: string, installation?: Installation) {
     ask(undefined);
     setBusy(action);
     setError('');
@@ -247,7 +244,9 @@ export default function OrcaPage() {
         busy={!!busy}
         error={error}
         retry={() => void refresh()}
-        install={(user, boot) => void perform('setup', undefined, { user, boot })}
+        install={(user, boot, rootConfirmed) =>
+          void perform('setup', undefined, { user, boot, rootConfirmed })
+        }
       />
     );
   const last = state?.operations[0];
@@ -300,6 +299,11 @@ export default function OrcaPage() {
       {!state && !error && <p role="status">Checking Orca…</p>}
       {state && (
         <>
+          {state.user === 'root' && !(expanded && workspace) && (
+            <p className="rounded-md border border-destructive/40 p-3 text-sm font-medium text-destructive">
+              Root workspace · Agents and paired browsers have full system access on {state.host}.
+            </p>
+          )}
           {active && (
             <p role="status" className="text-sm text-primary">
               {active.stage}…
@@ -606,7 +610,11 @@ export default function OrcaPage() {
             confirm.action,
             confirm.device,
             confirm.action === 'setup' && state
-              ? { user: state.user, boot: last?.boot ?? false }
+              ? {
+                  user: state.user,
+                  boot: last?.boot ?? false,
+                  rootConfirmed: state.user === 'root' ? true : undefined,
+                }
               : undefined
           )
         }

@@ -9,19 +9,26 @@ cd /
 user=$1
 action=$2
 [[ $user =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || exit 64
-IFS=: read -r name _ uid _ _ home shell < <(getent passwd "$user")
-[[ $name == "$user" && $uid -gt 0 && $home =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 65
-if [[ $user == servermon-orca ]]; then
+IFS=: read -r name _ uid gid _ home shell < <(getent passwd "$user")
+[[ $name == "$user" && $home =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 65
+approved() {
+  local file=/etc/servermon/orca-users
+  [[ -d /etc/servermon && ! -L /etc/servermon && $(stat -c '%u:%a' /etc/servermon) =~ ^0:7[0145][0145]$ ]] || exit 65
+  [[ -f $file && ! -L $file && $(stat -c '%u:%a' "$file") =~ ^0:(600|640|644)$ ]] || exit 65
+  grep -Fxq -- "$1" "$file" || exit 65
+}
+if [[ $user == root || $uid == 0 ]]; then
+  # Never accept a UID-zero alias or an ordinary account delegation for root.
+  [[ $user == root && $uid == 0 && $gid == 0 && $home == /root ]] || exit 65
+  if [[ ${SUDO_UID:-1} != 0 ]]; then approved 'root:full-access'; fi
+elif [[ $user == servermon-orca ]]; then
   [[ $home == /var/lib/servermon-orca && $shell == /bin/bash ]] || exit 65
 else
   [[ $uid -ge 1000 && $uid -lt 60000 && $home == /home/* && $shell != */nologin && $shell != */false ]] || exit 65
-  if [[ ${SUDO_UID:-1} != 0 ]]; then
-    file=/etc/servermon/orca-users
-    [[ -f $file && ! -L $file && $(stat -c '%u:%a' "$file") =~ ^0:(600|640|644)$ ]] || exit 65
-    grep -Fxq -- "$user" "$file" || exit 65
-  fi
+  if [[ ${SUDO_UID:-1} != 0 ]]; then approved "$user"; fi
 fi
 [[ -d $home && ! -L $home && $(stat -c %u "$home") == "$uid" ]] || exit 65
+if [[ $user == root && ! $(stat -c %a "$home") =~ ^7[0145][0145]$ ]]; then exit 65; fi
 base=$home/.local/share/servermon-orca
 cli=$base/current/opt/Orca/resources/bin/orca-ide
 unit=servermon-orca.service
@@ -68,7 +75,7 @@ case "$action" in
   linger) loginctl enable-linger "$user"; systemctl start "user@$uid.service" ;;
   listener) as_user /usr/bin/lsof -w -nP -iTCP:6768 -sTCP:LISTEN -Fpun ;;
   stage|install|update|start|restart|stop|enable|disable|uninstall)
-    as_user /bin/bash /usr/local/libexec/servermon-orca-service "$action" 6768 "$base/profile" ;;
+    as_user /bin/bash /usr/local/libexec/servermon-orca-service "$action" 6768 "$base/profile" "$user" ;;
   version) as_user "$cli" --version ;;
   status) as_user "$cli" status --environment local --json ;;
   devices) as_user "$cli" pair devices --environment local --json ;;

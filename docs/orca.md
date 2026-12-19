@@ -18,6 +18,16 @@ For example, `legion-servermon.hub.example.org` automatically gets `legion-orca.
 
 **Fleet requirements** include an active systemd agent with a readable HTTPS hub address, a recent bridge heartbeat, and the standard enabled HTTPS route `<node>-servermon.<Fleet domain>` targeting the local ServerMon app. A wildcard or explicit DNS record must already point the new address at the same hub. Fleet checks IPv4 records. It cannot edit an external DNS zone. If DNS is missing, add the record and retry publication. If the agent is unavailable, configure the generated address using the [HTTPS proxy example](#route-https-and-wss). Existing conflicting routes are left intact.
 
+### Using an existing root development account
+
+**Root gives Orca terminals and agents full control of the machine, including credentials and system files.** A compromise of ServerMon or a trusted browser session can compromise the host. Prefer a dedicated account for projects that do not require this authority.
+
+For a new workspace, update the node with the Linux installer. Open **Orca**, select **root (full system access)**, acknowledge the warning and choose **Install & start Orca**. Root is never preselected. Setup uses Linux UID and GID 0, home `/root`, the normal provider homes there, and the separate Orca service profile `/root/.local/share/servermon-orca/profile`. The same ServerMon owner, browser pairing and loopback restrictions apply. This option cannot change an existing workspace’s account or attach to an external runtime.
+
+- If ServerMon already runs as root, the installed helper can offer this option directly.
+- If ServerMon runs unprivileged, the host administrator must deliberately grant it root-level Orca control. Add a line containing exactly `root:full-access` to `/etc/servermon/orca-users` and refresh setup. The file must be root-owned with mode 0600, 0640 or 0644. The parent directory and `/root` must be owned by root and deny group and other writes. Symlinks and plain `root` entries are rejected. Only grant this to a trusted service.
+- To retire a root workspace, close its terminals, revoke paired devices, uninstall the managed service and remove the Fleet route. For a delegated installation, remove the approval line afterward. Removing delegation alone blocks helper operations and ends gateway sockets on recheck. It leaves the user service and existing background jobs running.
+
 ## Manual setup for custom installations
 
 Use this path for an external runtime, custom ports or alternate profiles. A partial manual configuration blocks guided setup.

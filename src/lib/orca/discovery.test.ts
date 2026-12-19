@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { release, type Config } from './config';
-import { inspect } from './runtime';
+import { account, inspect, parseListener } from './runtime';
 
 vi.hoisted(() => {
   vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }));
@@ -11,6 +11,7 @@ const host = vi.hoisted(() => ({
   args: '',
   pid: 45,
   uid: 1000,
+  passwd: '',
   version: '1.4.314',
   calls: [] as string[],
 }));
@@ -26,7 +27,7 @@ vi.mock('node:child_process', () => ({
     callback: (error: null, output: { stdout: string; stderr: string }) => void
   ) => {
     const result = file.endsWith('/getent')
-      ? 'fixture:x:1000:1000::/home/fixture:/bin/bash'
+      ? host.passwd || 'fixture:x:1000:1000::/home/fixture:/bin/bash'
       : file.endsWith('/lsof')
         ? 'p45\nu' + host.uid + '\nf11\nn127.0.0.1:6768'
         : file.endsWith('/ps')
@@ -61,10 +62,28 @@ beforeEach(() => {
     '/opt/node /fixture/orcad-server.js --bind 127.0.0.1 --port 6768 --refuse-public --web-client-root /fixture';
   host.pid = 45;
   host.uid = 1000;
+  host.passwd = '';
   host.version = release;
   host.calls = [];
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('uses the exact Linux root home only for guided managed installations', async () => {
+  const config = { ...cfg, user: 'root', mode: 'managed' as const, guided: true as const };
+  host.passwd = 'root:x:0:0:root:/root:/bin/bash';
+  await expect(account(config)).resolves.toMatchObject({
+    uid: 0,
+    home: '/root',
+    profile: '/root/.local/share/servermon-orca/profile',
+  });
+  expect(parseListener('p45\nu0\nf11\nn127.0.0.1:6768', 6768, 0)).toBe(45);
+  await expect(account({ ...config, guided: undefined })).rejects.toThrow();
+  await expect(account({ ...config, mode: 'external' })).rejects.toThrow();
+  host.passwd = 'root:x:0:0:root:/home/fixture:/bin/bash';
+  await expect(account(config)).rejects.toThrow();
+  host.passwd = 'fixture:x:0:0:root:/root:/bin/bash';
+  await expect(account({ ...config, user: 'fixture' })).rejects.toThrow();
+});
 
 it('identifies a server-only runtime without attempting to forward', async () => {
   host.args = host.args.split(' --web-client-root')[0];

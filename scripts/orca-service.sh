@@ -3,7 +3,11 @@
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin
-[[ $EUID -gt 0 && $HOME =~ ^/[a-zA-Z0-9_./-]+$ ]]
+[[ $HOME =~ ^/[a-zA-Z0-9_./-]+$ ]]
+if [[ $EUID == 0 ]]; then
+  # Only the guided helper supplies this fixed identity and profile.
+  [[ ${4:-} == root && $HOME == /root && $2 == 6768 && $3 == /root/.local/share/servermon-orca/profile ]] || exit 65
+fi
 action=$1 port=$2 profile=$3
 [[ $port =~ ^[0-9]+$ && $profile =~ ^/[a-zA-Z0-9_./-]+$ ]]
 base=$HOME/.local/share/servermon-orca
@@ -44,7 +48,7 @@ stage() {
   fi
   echo "$digest  $deb" | sha256sum -c -
   [[ $(dpkg-deb -f "$deb" Package) == orca-ide && $(dpkg-deb -f "$deb" Version) == "$version" && $(dpkg-deb -f "$deb" Architecture) == "$arch" ]]
-  # Only a byte-for-byte pinned archive reaches unprivileged extraction. No maintainer scripts.
+  # Only a byte-for-byte pinned archive reaches extraction. No maintainer scripts.
   dpkg-deb -x "$deb" "$work/program"
   verify "$work/program"
   mv -T "$work/program" "$target"

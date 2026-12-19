@@ -7,7 +7,8 @@ import { challenge, registerGateway } from './connection';
 import { gateway, staticPath } from './gateway';
 import { entry, prefix, type Config } from './config';
 
-const access = vi.hoisted(() => ({ active: true, ready: true }));
+const access = vi.hoisted(() => ({ active: true, ready: true, host: vi.fn() }));
+vi.mock('./host', () => ({ hostCommand: access.host }));
 vi.mock('./access', () => ({
   allowed: async (_: unknown, header: string) => access.active && header?.includes('test=owner'),
   exchange: async (_: unknown, code: string) =>
@@ -190,6 +191,20 @@ it('proves a guided gateway to its parent only, without exchanging credentials',
     expect((await query(path, { ...headers, host: 'other.example.org' })).status).toBe(403);
     expect((await query(path + '/x', headers)).status).not.toBe(200);
     expect(last).toBeUndefined();
+  } finally {
+    c.gateway = original;
+  }
+});
+
+it('blocks a root socket if the host withdraws access, even with a valid browser grant', async () => {
+  const original = c.gateway;
+  c.gateway = await listen(gateway({ ...c, user: 'root', mode: 'managed', guided: true }));
+  try {
+    access.host.mockRejectedValueOnce(new Error('no longer approved'));
+    const [err] = await once(socket(), 'error');
+    expect(err.message).toContain('403');
+    expect(access.host).toHaveBeenCalledWith('root', 'check', undefined, 3000);
+    expect(upgrade).toBeUndefined();
   } finally {
     c.gateway = original;
   }

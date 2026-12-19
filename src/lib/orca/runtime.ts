@@ -28,11 +28,13 @@ export async function account(c: Config) {
   }
   if (
     username !== c.user ||
-    !(uid > 0) ||
+    (username === 'root'
+      ? !(linux && c.guided && c.mode === 'managed' && uid === 0 && home === '/root')
+      : !(uid > 0)) ||
     (!root && !c.guided && uid !== process.getuid?.()) ||
     !/^\/[\w./-]+$/.test(home)
   )
-    throw new OrcaError('Check the non-root Orca account and home directory.');
+    throw new OrcaError('Check the approved Orca account and home directory.');
   const base = home + '/.local/share/servermon-orca';
   const executable =
     c.mode === 'managed'
