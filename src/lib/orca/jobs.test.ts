@@ -5,11 +5,13 @@ import type { Config } from './config';
 
 const mock = vi.hoisted(() => ({
   run: vi.fn(),
+  host: vi.fn().mockResolvedValue(''),
   inspect: vi.fn(),
   claim: vi.fn(),
   updateOne: vi.fn(),
   log: vi.fn(),
 }));
+vi.mock('./host', () => ({ hostCommand: mock.host }));
 vi.mock('../logger', () => ({ createLogger: () => ({ info: mock.log }) }));
 vi.mock('../db', () => ({
   default: async () => ({
@@ -93,4 +95,28 @@ it('reports a failed post-update health check without starting an older binary',
   await execute(config, job!);
   expect(mock.run.mock.calls.map((call) => call[1].slice(-3)[0])).toEqual(['stage', 'update']);
   expect(JSON.stringify(mock.updateOne.mock.calls)).toContain('Readiness failed');
+});
+
+it.each([true, false])('prepares the host and respects the boot selection %s', async (boot) => {
+  const guided = { ...config, guided: true as const };
+  const job = await reserve(guided, 'install', boot);
+  await execute(guided, job!);
+  expect(mock.host.mock.calls.map(([, op, arg]) => [op, arg])).toEqual([
+    ['prepare', boot ? 'boot' : 'session'],
+    ['stage', undefined],
+    ['install', undefined],
+    ...(boot ? [['enable', undefined]] : []),
+  ]);
+  expect(mock.run).not.toHaveBeenCalled();
+});
+
+it('releases the lease after preparation fails without invoking the package', async () => {
+  const guided = { ...config, guided: true as const };
+  mock.host.mockRejectedValueOnce(new Error('private apt output'));
+  await execute(guided, (await reserve(guided, 'install'))!);
+  expect(mock.host).toHaveBeenCalledTimes(1);
+  expect(mock.updateOne).toHaveBeenLastCalledWith(expect.anything(), {
+    $set: { until: expect.any(Date), result: expect.stringContaining('Host preparation failed') },
+  });
+  expect(JSON.stringify(mock.updateOne.mock.calls)).not.toContain('private apt output');
 });

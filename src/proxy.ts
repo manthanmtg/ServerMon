@@ -56,7 +56,7 @@ export async function proxy(request: NextRequest) {
     }
 
     const loginUrl = new URL('/login', request.nextUrl);
-    if (pathname === '/cli/link' || pathname === '/cli/device') {
+    if (pathname === '/cli/link' || pathname === '/cli/device' || pathname === '/orca/fleet') {
       loginUrl.searchParams.set('next', pathname + request.nextUrl.search);
     }
     return NextResponse.redirect(loginUrl);

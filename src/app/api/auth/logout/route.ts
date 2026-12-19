@@ -9,8 +9,7 @@ const logger = createLogger('api:auth:logout');
 
 export async function POST(_req: NextRequest) {
   try {
-    const session =
-      process.env.NEXT_PUBLIC_SERVERMON_ORCA === '1' ? await getSession().catch(() => null) : null;
+    const session = await getSession().catch(() => null);
     await logout();
     if (session?.sid) {
       const { revoke } = await import('@/lib/orca/access');

@@ -4,9 +4,11 @@ import { pipeline } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createLogger } from '../logger';
 import { allowed, exchange } from './access';
-import { configuration, entry, prefix, type Config } from './config';
+import { entry, prefix, type Config } from './config';
 import { inspect } from './runtime';
 import { counters } from './stats';
+import { proof, registerGateway } from './connection';
+import { currentConfig } from './setup';
 
 const log = createLogger('orca:gateway');
 export function staticPath(url: string) {
@@ -116,6 +118,15 @@ export function gateway(c: Config) {
     };
     void (async () => {
       if (req.headers.host !== host) return fail(403);
+      // Prove this hostname reaches this exact ServerMon process before
+      // sending a one-time login ticket or pairing fragment to it.
+      const nonce = req.url?.match(/^\/verify\/([a-f0-9]{48})$/)?.[1];
+      if (c.guided && nonce && req.method === 'GET') {
+        if (req.headers.origin !== c.app) return fail(403);
+        res.setHeader('Access-Control-Allow-Origin', c.app);
+        res.end(proof(nonce));
+        return;
+      }
       if (req.method === 'POST' && req.url === '/exchange') {
         if (req.headers.origin !== c.app || req.headers['content-length'] !== '64')
           return fail(403);
@@ -219,9 +230,26 @@ export function gateway(c: Config) {
 }
 
 export function startGateway() {
-  const c = configuration();
-  if (!c) return;
-  const server = gateway(c);
-  server.on('error', () => log.error('Orca gateway unavailable. Check ORCA_GATEWAY_PORT.'));
-  server.listen(c.gateway, '127.0.0.1');
+  let active: { key: string; pending: Promise<void> } | undefined;
+  const start = (c: Config) => {
+    const key = JSON.stringify(c);
+    if (active)
+      return active.key === key
+        ? active.pending
+        : Promise.reject(new Error('Different gateway active'));
+    const server = gateway(c);
+    const pending = new Promise<void>((resolve, reject) => {
+      server.on('error', () => {
+        active = undefined;
+        reject(new Error('Gateway unavailable'));
+      });
+      server.listen(c.gateway, '127.0.0.1', resolve);
+    });
+    active = { key, pending };
+    return pending;
+  };
+  registerGateway(start);
+  void currentConfig()
+    .then((c) => c && start(c))
+    .catch(() => log.error('Orca gateway unavailable. Check the database and gateway port.'));
 }

@@ -31,7 +31,7 @@ async function grants() {
   const db = await connectDB();
   return db.connection.collection<Grant>('orcaGrants');
 }
-async function active(c: Config, sid: string) {
+async function active(c: Pick<Config, 'owner'>, sid: string) {
   const store = await grants();
   return (
     !(await store.findOne({ _id: 'logout-' + sid })) &&
@@ -39,7 +39,7 @@ async function active(c: Config, sid: string) {
   );
 }
 
-export async function authorize(c: Config, payload: unknown) {
+export async function authorize(c: Pick<Config, 'owner'>, payload: unknown) {
   const actor = identity.safeParse(payload).data;
   if (
     !actor ||
@@ -55,6 +55,8 @@ export async function authorize(c: Config, payload: unknown) {
 export async function revoke(sid: unknown) {
   if (typeof sid !== 'string' || !z.string().uuid().safeParse(sid).success) return;
   const store = await grants();
+  // Logout can precede the first ticket on hosts using guided setup.
+  await store.createIndex({ expires: 1 }, { expireAfterSeconds: 0 });
   await store.updateOne(
     { _id: 'logout-' + sid },
     { $set: { expires: new Date(Date.now() + 26 * 3600000) } },

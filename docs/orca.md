@@ -1,10 +1,28 @@
 # Orca in ServerMon
 
-Orca runs as one local development account. ServerMon presents the upstream browser client in **Orca → Workspace** and can supervise a dedicated installation. The module is off by default. A paired browser can execute commands as that account. Restrict it to a single trusted ServerMon administrator.
+Orca runs as one local development account. ServerMon presents the upstream browser client in **Orca → Workspace** and can supervise a dedicated installation. Setup is available by default. The Orca service and gateway stay off until configured. A paired browser can execute commands as that account. Restrict it to a single trusted ServerMon administrator.
 
 [Workspace screenshot](images/orca/workspace.png) · [Ubuntu terminal](images/orca/linux-terminal.png) · [Native history](images/orca/history.png) · [Synthetic resume](images/orca/resume.png) · [Beacon after a cold boot](images/orca/after-boot.png)
 
-## Prepare the host
+## Set up in ServerMon
+
+Update the Linux node and its Fleet hub with the normal ServerMon updater. The Linux installer stages two root-owned helpers and creates a dedicated, password-locked account. Guided setup works with a persistent ServerMon signing key, MongoDB and an AMD64 or ARM64 Linux node running systemd, cgroup v2 and apt. Leave the manual Orca variables below unset.
+
+1. Sign in as the intended administrator on the node’s HTTPS dashboard and open **Orca** at `/orca`. Select a Linux account and choose **Install & start Orca**. Leave auto-start selected to enable the account’s systemd user manager after logout and start Orca on boot. ServerMon prepares missing dependencies, downloads and verifies the pinned desktop release, installs the service and checks readiness.
+2. Choose **Approve in Fleet** and then **Publish Orca** on the hub. Sign in there if prompted. Fleet waits for the node to report its gateway, checks DNS and applies the proxy, certificate and Nginx changes. Approval applies these revisions immediately even when automatic application is off. Return to the original tab. ServerMon automatically checks that the workspace address reaches this gateway.
+3. Choose **Pair browser** on a trusted device. Use **Open workspace** on later visits.
+
+For example, `legion-servermon.hub.example.org` automatically gets `legion-orca.hub.example.org`. The second address isolates the workspace from dashboard cookies. No domain entry or separate build is needed. The gateway listens on loopback port 8919. Never forward the runtime port 6768.
+
+**Existing histories** belong to the selected Linux account. The dedicated `servermon-orca` account starts with an empty home. Choose your developer account before installation to use its existing histories. A non-root ServerMon installation requires host approval for each personal account in `/etc/servermon/orca-users` (root-owned regular file, mode 0600, 0640 or 0644, one username per line). A root installation can also select eligible interactive users under `/home`. Selecting an account gives the owner terminal access to it. The saved owner and account are retained across restarts and service uninstall.
+
+**Fleet requirements** include an active systemd agent with a readable HTTPS hub address, a recent bridge heartbeat, and the standard enabled HTTPS route `<node>-servermon.<Fleet domain>` targeting the local ServerMon app. A wildcard or explicit DNS record must already point the new address at the same hub. Fleet checks IPv4 records. It cannot edit an external DNS zone. If DNS is missing, add the record and retry publication. If the agent is unavailable, configure the generated address using the [HTTPS proxy example](#route-https-and-wss). Existing conflicting routes are left intact.
+
+## Manual setup for custom installations
+
+Use this path for an external runtime, custom ports or alternate profiles. A partial manual configuration blocks guided setup.
+
+### Prepare the host
 
 Use the [Orca 1.4.314 desktop distribution](https://github.com/stablyai/orca/releases/tag/v1.4.314). The module checks the CLI, the local runtime version, PID and owner, the renderer entry digest and a WebSocket upgrade. A server-only installation without the renderer cannot open Workspace. The runtime, profiles and provider credentials stay outside ServerMon. Review [Orca's remote server documentation](https://orca.dev/docs/remote-servers) and [license](https://github.com/stablyai/orca/blob/v1.4.314/LICENSE) before rollout.
 
@@ -16,7 +34,7 @@ sudo apt-get install ca-certificates curl dpkg git lsof procps util-linux libgtk
 
 For managed mode use a normal non-root developer with an active systemd user manager, cgroup v2 and a private persistent local home. Check `systemctl --user status` in that user's login session. Enable lingering only if the administrator approves running after logout. ServerMon must run as the same account or have its normal Linux root service identity with `runuser` available. The service starts Orca as the developer. Avoid environments that mask process ownership or the user bus.
 
-## Configure access
+### Configure access
 
 Set the public flag **before building** and keep it set at runtime. Set the other variables only on the server. Replace the example domains, user and Mongo user ID. Use two distinct HTTPS hostnames under the same site so the host-only cookies work in the iframe. Keep both origins dedicated. Omit trailing slashes and default ports.
 
@@ -31,7 +49,7 @@ ORCA_PORT=6768
 ORCA_GATEWAY_PORT=8919
 ```
 
-Use the normal private MongoDB and a strong `JWT_SECRET` of at least 32 characters. The browser cannot change the target, account, executable or profile. Choose one host and one profile per installation. Remote Fleet routing is unavailable. Keep the runtime and gateway ports distinct from the main ServerMon port.
+Use the normal private MongoDB and a strong `JWT_SECRET` of at least 32 characters. The browser cannot change the target, account, executable or profile. Choose one host and one profile per installation. Manual mode requires you to arrange routing. Keep the runtime and gateway ports distinct from the main ServerMon port.
 
 Build with `NEXT_PUBLIC_SERVERMON_ORCA=1 pnpm build` and start the custom server with `pnpm start` from the project directory. Include `scripts/orca-service.sh` in the deployment. A plain Next.js server lacks the gateway. Sign out and back in after enabling the module to obtain the new session ID.
 
@@ -67,7 +85,7 @@ server {
 
 Preserve Origin and cookies to the gateway. For a nonstandard public port include it in Host. Permit the client origin in any parent CSP frame-src and connect-src policies. Do not add a blanket same-origin frame restriction on the dedicated origin. Keep upstream security headers intact. Exclude request bodies, response bodies, cookies, URLs with fragments, and terminal traffic from tracing and analytics.
 
-## Install or attach
+### Install or attach
 
 - **Managed** — Select **Install Orca** and confirm. The installer uses the pinned architecture-specific SHA-256 recorded from the GitHub release, checks the Debian metadata and renderer, and extracts the package as the developer without executing maintainer scripts. Files live under `~/.local/share/servermon-orca/releases`. The `current` link selects one version. The default Orca profile is `~/.local/share/servermon-orca/profile`. An optional absolute `ORCA_PROFILE` overrides it. For an offline installation place the matching release package in `~/.cache/servermon-orca/orca-ide_1.4.314_amd64.deb` (use `arm64` on ARM). The same hash and metadata checks apply. A bad cache entry fails the operation. The generated user unit is `servermon-orca.service`. It uses upstream supervision and disables automatic pairing output. Auto-start is opt-in under Settings.
 - **External** — Set `ORCA_MODE=external` (the default), `ORCA_EXECUTABLE` to the absolute CLI path and `ORCA_PROFILE` to the server's exact `ORCA_USER_DATA_PATH` if customized. The Linux default CLI is `/opt/Orca/resources/bin/orca-ide`. Use the CLI wrapper, not the GUI binary. Start or restart this profile yourself only if needed. Existing processes must use an explicit loopback bind, port and public-address refusal. ServerMon never adopts or stops them.
@@ -101,7 +119,7 @@ export ORCA_SERVE_RUNTIME=orcad
 
 ## Security and operations
 
-The owner API at `/api/modules/orca` verifies the signed session and active admin in MongoDB. GET returns status and recent activity. POST accepts a small JSON command from the configured parent origin. Install, update, restart, stop, uninstall, pair and revoke require confirmation. Lifecycle requests return 202 with an operation ID or 409 for an active operation. The single local lease lasts 15 minutes and a per-user file lock protects service changes. Interrupted work is reported after lease expiry. Check the actual service before retrying.
+The owner API at `/api/modules/orca` verifies the signed session and active admin in MongoDB. GET returns status and recent activity. POST accepts a small JSON command from the configured parent origin. Install, update, restart, stop, uninstall, pair and revoke require confirmation. Lifecycle requests return 202 with an operation ID or 409 for an active operation. The single local lease lasts 25 minutes in guided setup and 15 minutes for manual configurations and a per-user file lock protects service changes. Interrupted work is reported after lease expiry. Check the actual service before retrying.
 
 The gateway exchanges a 30-second single-use ticket via POST for a Secure, HttpOnly, SameSite=Strict host-only grant tied to the login and configured instance. Only hashes of the random tokens are stored. The grant cannot exceed the signed session expiry at launch. Each asset request and WebSocket upgrade rechecks access. Sockets check again every 10 seconds. The fixed paths are `/orca/client/web-index.html`, approved static directories and the WebSocket path `/orca/client` with optional `?orca-client=web`. The gateway does not forward application cookies or authorization. It limits frames to 16 MiB per message, connections to 32 WebSockets and the owner API to 45 requests per minute per process. Configure additional rate limiting at the TLS edge if needed.
 
@@ -112,7 +130,7 @@ The gateway exchanges a 30-second single-use ticket via POST for a Secure, HttpO
 - **Service unavailable** — Check `systemctl --user status servermon-orca.service`, user bus availability, disk space, the home directory and profile locks. Orca handles bounded retries. Do not force-clear a profile lock or add a second restart loop. Save work before stopping or rebooting. The upstream terminal daemon can live in a separate user scope. Close sensitive agent jobs and shells explicitly. Stopping the web service alone may leave them running.
 - **403 or failed exchange** — Verify the exact two origins, host headers, owner ID, role and session. Confirm the gateway port is free and the custom server is running. An anonymous direct request for the web entry should return 403.
 - **Upgrade** — Check the upstream version in Settings. Only the release pinned in ServerMon is installable. Back up the private profile while stopped before changing versions. A maintainer must validate both packages, update hashes, the stylesheet preload and the version pin together, and repeat the browser test. The installer records the previous target in `previous`. If activation fails before the new program starts it restores that target. Once startup is attempted, check for data migrations before restoring the previous binary and compatible profile. Never roll back a migrated profile blindly.
-- **Uninstall** — Confirm **Uninstall service** under Settings to stop and disable the owned unit and remove its unit file and active link. The profile, staged releases, native histories and provider data remain. For changed ports or profiles uninstall the matching old unit before changing settings. To remove module access, remove the gateway virtual host, disable the flag at build and runtime, rebuild and restart ServerMon.
+- **Uninstall** — Confirm **Uninstall service** under Settings to stop and disable the owned unit and remove its unit file and active link. The profile, staged releases, native histories and provider data remain. For changed ports or profiles uninstall the matching old unit before changing settings. To remove module access, remove the Fleet route or gateway virtual host, set `SERVERMON_ORCA_DISABLED=1` and restart ServerMon. Disabling auto-start leaves the account’s linger setting intact since other user services may rely on it.
 
 ## Compatibility evidence and release checks
 

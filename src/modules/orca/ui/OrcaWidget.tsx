@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 export default function OrcaWidget() {
   const [state, setState] = useState('');
   useEffect(() => {
-    void fetch('/api/modules/orca')
+    void fetch('/api/modules/orca?widget=1')
       .then(async (r) => {
         if (r.ok) setState((await r.json()).status);
       })

@@ -70,7 +70,7 @@ export const coreModules: Module[] = [
   fleetModule,
   envVarsModule,
   firewallModule,
-  ...(process.env.NEXT_PUBLIC_SERVERMON_ORCA === '1' ? [orcaModule] : []),
+  orcaModule,
   llmModule,
   wahaModule,
 ];

@@ -101,6 +101,12 @@ vi.mock('@/lib/fleet/publicRouteLifecycle', () => ({
   shouldUseLetsEncrypt: mockShouldUseLetsEncrypt,
 }));
 
+import { offerGateway } from '@/lib/orca/fleet';
+import {
+  buildServerMonBridgeSnapshot,
+  ServerMonBridgeSnapshotZodSchema,
+} from '@/lib/fleet/servermonBridge';
+vi.mock('@/lib/orca/access', () => ({ authorize: async () => true }));
 import { GET, POST } from './route';
 
 function makeGetRequest(params: Record<string, string> = {}): NextRequest {
@@ -277,6 +283,77 @@ describe('POST /api/fleet/routes', () => {
         return { ...doc, _id: 'route-abc' };
       },
     }));
+  });
+
+  describe('Orca publication', () => {
+    const host = 'hub.example.com',
+      server = 'edge-01-servermon.' + host,
+      domain = 'edge-01-orca.' + host;
+    const publish = (extra = {}, origin = 'https://' + host) =>
+      POST(
+        new NextRequest('https://' + host + '/api/fleet/routes', {
+          method: 'POST',
+          headers: { host, origin, 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'publishOrca', confirmed: true, server, ...extra }),
+        })
+      );
+    const parent = {
+      target: { localIp: '127.0.0.1', protocol: 'http', localPort: 8912 },
+      nodeId: 'node-1',
+    };
+    beforeEach(async () => {
+      mockGetSession.mockResolvedValue({
+        user: { id: '1'.repeat(24), role: 'admin', username: 'admin' },
+      });
+      const node = await mockNodeFindById('node-1');
+      const bridge = buildServerMonBridgeSnapshot({ app: { port: 8912 }, databases: [] });
+      offerGateway(bridge, {
+        guided: true,
+        user: 'fixture',
+        owner: '1'.repeat(24),
+        app: 'https://' + server,
+        client: 'https://' + domain,
+        gateway: 8919,
+        port: 6768,
+        mode: 'managed',
+      });
+      node.servermonBridge = ServerMonBridgeSnapshotZodSchema.parse(bridge);
+      mockFindOne.mockImplementation(async (query) => (query.domain === server ? parent : null));
+      mockShouldUseLetsEncrypt.mockReturnValue(true);
+      mockApplyRevision.mockResolvedValue({ kind: 'nginx', reloaded: true });
+    });
+    it('publishes only the advertised gateway and retries a certificate failure in place', async () => {
+      mockEnsureLetsEncryptCertificate.mockResolvedValueOnce({ ok: false, tlsStatus: 'failed' });
+      expect((await publish()).status).toBe(409);
+      const saved = await mockCreate.mock.results[0].value;
+      expect(saved).toMatchObject({
+        domain,
+        templateId: 'servermon-orca',
+        target: { localIp: '127.0.0.1', protocol: 'http', localPort: 8919 },
+        tlsEnabled: true,
+        websocketEnabled: true,
+      });
+      mockFindOne.mockImplementation(async (query) => (query.domain === server ? parent : saved));
+      const response = await publish();
+      expect(await response.json()).toEqual({ domain });
+      expect(response.status).toBe(201);
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(mockApplyRevision).toHaveBeenCalledTimes(3);
+    });
+    it('rejects foreign requests, overrides, stale discovery, conflicts and missing DNS', async () => {
+      expect((await publish({}, 'https://external.test')).status).toBe(403);
+      expect((await publish({ target: { localPort: 6768 } })).status).toBe(400);
+      expect((await publish({ server: 'edge-01-servermon.other.test' })).status).toBe(409);
+      mockResolveDomain.mockResolvedValueOnce({ ips: ['192.0.2.1'] });
+      expect((await publish()).status).toBe(409);
+      mockFindOne.mockResolvedValueOnce(parent).mockResolvedValueOnce({ domain });
+      expect((await publish()).status).toBe(409);
+      const node = await mockNodeFindById('node-1');
+      node.servermonBridge.collectedAt = new Date(0).toISOString();
+      expect((await publish()).status).toBe(409);
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(node.save).not.toHaveBeenCalled();
+    });
   });
 
   it('returns 401 without a session', async () => {

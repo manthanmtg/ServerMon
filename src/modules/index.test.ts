@@ -105,8 +105,15 @@ describe('coreModules registry', () => {
     });
   });
 
-  it('includes exactly 34 modules', () => {
-    expect(coreModules).toHaveLength(34);
+  it('includes Orca setup without a client build flag', () => {
+    expect(coreModules.find((m) => m.id === 'orca')).toMatchObject({
+      routes: [{ path: '/orca' }],
+      widgets: [{ component: 'OrcaWidget' }],
+    });
+  });
+
+  it('includes exactly 35 modules', () => {
+    expect(coreModules).toHaveLength(35);
   });
 
   it('every module with widgets has valid widget objects', () => {

@@ -4,6 +4,7 @@ import { createConnection } from 'node:net';
 import { hostname, userInfo } from 'node:os';
 import { promisify } from 'node:util';
 import { WebSocket } from 'ws';
+import { hostCommand } from './host';
 import { advertised, entry, providerEnvironment, release, unit, type Config } from './config';
 
 const exec = promisify(execFile);
@@ -28,7 +29,7 @@ export async function account(c: Config) {
   if (
     username !== c.user ||
     !(uid > 0) ||
-    (!root && uid !== process.getuid?.()) ||
+    (!root && !c.guided && uid !== process.getuid?.()) ||
     !/^\/[\w./-]+$/.test(home)
   )
     throw new OrcaError('Check the non-root Orca account and home directory.');
@@ -55,6 +56,21 @@ export async function account(c: Config) {
       : {}),
   };
   async function run(file: string, args: string[], timeout = 15000) {
+    if (c.guided) {
+      const call = (op: string, arg?: string) => hostCommand(c.user, op, arg, timeout);
+      if (file === '/usr/bin/systemctl') return call(args[4]);
+      if (file === '/usr/bin/journalctl') return call('logs');
+      if (file === executable) {
+        if (args[0] === '--version') return call('version');
+        if (args[0] === 'status') return call('status');
+        if (args[0] === 'pair') {
+          if (args[1] === 'devices') return call('devices');
+          if (args[1] === 'revoke') return call('revoke', args[2]);
+          return call('pair', advertised(c));
+        }
+      }
+      throw new OrcaError('Unsupported service command.');
+    }
     const argv = root
       ? [
           '-u',
@@ -104,10 +120,14 @@ async function portFree(port: number) {
   });
 }
 async function listener(c: Config, uid: number) {
-  const { stdout } = await exec(
-    linux ? '/usr/bin/lsof' : '/usr/sbin/lsof',
-    ['-nP', '-iTCP:' + c.port, '-sTCP:LISTEN', '-Fpun'],
-    opts
+  const { stdout } = await (
+    c.guided
+      ? hostCommand(c.user, 'listener').then((stdout) => ({ stdout }))
+      : exec(
+          linux ? '/usr/bin/lsof' : '/usr/sbin/lsof',
+          ['-nP', '-iTCP:' + c.port, '-sTCP:LISTEN', '-Fpun'],
+          opts
+        )
   ).catch((e: unknown) => {
     if (e && typeof e === 'object' && 'code' in e && e.code === 1 && 'stderr' in e && !e.stderr)
       return { stdout: '' };

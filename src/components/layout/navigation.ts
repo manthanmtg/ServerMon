@@ -77,9 +77,7 @@ export const navGroups: NavGroup[] = [
       { label: 'Docker', href: '/docker', icon: Container },
       { label: 'Services', href: '/services', icon: Cog },
       { label: 'AI Agents', href: '/ai-agents', icon: Bot },
-      ...(process.env.NEXT_PUBLIC_SERVERMON_ORCA === '1'
-        ? [{ label: 'Orca', href: '/orca', icon: Waves }]
-        : []),
+      { label: 'Orca', href: '/orca', icon: Waves },
       { label: 'LLM', href: '/llm', icon: Orbit },
       { label: 'AI Runner', href: '/ai-runner', icon: Zap },
       { label: 'Scripts', href: '/scripts', icon: SquareTerminal },

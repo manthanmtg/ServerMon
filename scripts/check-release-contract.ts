@@ -427,6 +427,15 @@ function checkAppsWorkerContract(): void {
 
 function checkScriptRunnerContract(): void {
   const install = 'scripts/install.sh';
+  for (const script of ['servermon-orca-control.sh', 'orca-service.sh']) {
+    requireBashSyntax('scripts/' + script);
+    requireBefore(
+      install,
+      'scripts/' + script,
+      'chown -R "${SERVICE_USER}:${SERVICE_USER}" "$NEW_RELEASE_DIR"',
+      'stage Orca helpers before handing the release to the service user'
+    );
+  }
   requireBashSyntax('scripts/servermon-script-control.sh');
   requireBashSyntax('scripts/servermon-python-env-control.sh');
   for (const script of ['servermon-python-env-control.sh', 'servermon-python-env-build.py']) {

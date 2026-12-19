@@ -213,6 +213,7 @@ if [ "$UNINSTALL" = "true" ]; then
         /etc/sudoers.d/servermon-script-runner \
         /usr/local/libexec/servermon-script-control /usr/local/libexec/servermon-script-execute \
         /usr/local/libexec/servermon-python-env-control /usr/local/libexec/servermon-python-env-build \
+        /usr/local/libexec/servermon-orca-control /usr/local/libexec/servermon-orca-service \
         /usr/local/libexec/servermon-uv
     systemctl stop "$APPS_WORKER_SERVICE_NAME" 2>/dev/null || true
     systemctl disable "$APPS_WORKER_SERVICE_NAME" 2>/dev/null || true
@@ -565,6 +566,8 @@ fi
 install -d -m 0755 -o root -g root /usr/local/libexec
 SCRIPT_HELPERS_DIR=$(mktemp -d /usr/local/libexec/.servermon-scripts.XXXXXX)
 trap 'rm -rf -- "$SCRIPT_HELPERS_DIR"' EXIT
+install -o root -g root -m 0755 "${SOURCE_DIR}/scripts/servermon-orca-control.sh" "$SCRIPT_HELPERS_DIR/servermon-orca-control"
+install -o root -g root -m 0755 "${SOURCE_DIR}/scripts/orca-service.sh" "$SCRIPT_HELPERS_DIR/servermon-orca-service"
 install -o root -g root -m 0755 "${SOURCE_DIR}/scripts/servermon-script-control.sh" "$SCRIPT_HELPERS_DIR/servermon-script-control"
 install -o root -g root -m 0755 "${SOURCE_DIR}/scripts/servermon-script-execute.py" "$SCRIPT_HELPERS_DIR/servermon-script-execute"
 install -o root -g root -m 0755 "${SOURCE_DIR}/scripts/servermon-python-env-control.sh" "$SCRIPT_HELPERS_DIR/servermon-python-env-control"
@@ -867,6 +870,13 @@ if ! id servermon-python &>/dev/null; then
         --shell /usr/sbin/nologin servermon-python
 fi
 install -d -m 0755 -o root -g root /var/lib/servermon/python-environments /var/lib/servermon/python-interpreters
+# Locked account for opt-in Orca installations. No service runs until setup.
+if ! id servermon-orca &>/dev/null; then
+    useradd --system --user-group --create-home --home-dir /var/lib/servermon-orca --shell /bin/bash servermon-orca
+    chmod 0700 /var/lib/servermon-orca
+fi
+mv -fT "$SCRIPT_HELPERS_DIR/servermon-orca-service" /usr/local/libexec/servermon-orca-service
+mv -fT "$SCRIPT_HELPERS_DIR/servermon-orca-control" /usr/local/libexec/servermon-orca-control
 mv -fT "$SCRIPT_HELPERS_DIR/servermon-uv" /usr/local/libexec/servermon-uv
 mv -fT "$SCRIPT_HELPERS_DIR/servermon-python-env-control" /usr/local/libexec/servermon-python-env-control
 mv -fT "$SCRIPT_HELPERS_DIR/servermon-python-env-build" /usr/local/libexec/servermon-python-env-build
@@ -877,6 +887,8 @@ SCRIPT_SUDOERS_TMP=$(mktemp /etc/sudoers.d/.servermon-script-runner.XXXXXX)
 write_script_sudoers() {
     local defaults_flags="$1"
     cat > "$SCRIPT_SUDOERS_TMP" <<SCRIPTEOF
+Defaults!/usr/local/libexec/servermon-orca-control ${defaults_flags}
+${SERVICE_USER} ALL=(root) NOPASSWD: /usr/local/libexec/servermon-orca-control
 Defaults!/usr/local/libexec/servermon-script-control ${defaults_flags}
 ${SERVICE_USER} ALL=(root) NOPASSWD: /usr/local/libexec/servermon-script-control
 Defaults!/usr/local/libexec/servermon-python-env-control ${defaults_flags}

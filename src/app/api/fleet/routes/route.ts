@@ -1,6 +1,8 @@
 import { databasePortConflict, databaseConflictMessage } from '@/lib/fleet/databasePortGuard';
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
+import { fleetInput, orcaRoutePlan, RouteIssue } from '@/lib/orca/fleet';
+import { authorize } from '@/lib/orca/access';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import PublicRoute, { PublicRouteZodSchema } from '@/models/PublicRoute';
@@ -108,9 +110,24 @@ export async function POST(req: NextRequest) {
     await connectDB();
 
     const body = await req.json();
-    const parsed = CreateZ.parse(body);
-
+    const orca = body?.action === 'publishOrca';
+    if (
+      orca &&
+      (process.env.SERVERMON_ORCA_DISABLED === '1' ||
+        !session.user.id ||
+        req.headers.get('origin') !== 'https://' + req.headers.get('host') ||
+        !req.headers.get('content-type')?.startsWith('application/json') ||
+        !(await authorize({ owner: session.user.id }, session)))
+    )
+      return NextResponse.json(
+        { error: 'A current Fleet administrator login is required.' },
+        { status: 403 }
+      );
     const frpServer = await FrpServerState.findOne({ key: 'global' }).lean();
+    const plan = orca
+      ? await orcaRoutePlan(fleetInput.parse(body).server, frpServer?.subdomainHost)
+      : undefined;
+    const parsed = CreateZ.parse(plan?.input ?? body);
     const domainError = validatePublicRouteDomain(parsed.domain, {
       hubDomain: process.env.DOMAIN,
       subdomainHost: frpServer?.subdomainHost,
@@ -121,46 +138,47 @@ export async function POST(req: NextRequest) {
     const routeDomain = normalizeHostname(parsed.domain);
 
     // Uniqueness checks
-    const slugExists = await PublicRoute.findOne({ slug: parsed.slug });
-    if (slugExists) {
-      return NextResponse.json(
-        { error: `Slug "${parsed.slug}" is already taken` },
-        { status: 409 }
-      );
-    }
+    if (!plan?.existing) {
+      const slugExists = await PublicRoute.findOne({ slug: parsed.slug });
+      if (slugExists) {
+        return NextResponse.json(
+          { error: `Slug "${parsed.slug}" is already taken` },
+          { status: 409 }
+        );
+      }
 
-    const domainExists = await PublicRoute.findOne({ domain: routeDomain });
-    if (domainExists) {
-      return NextResponse.json(
-        { error: `Domain "${parsed.domain}" is already configured` },
-        { status: 409 }
-      );
-    }
+      const domainExists = await PublicRoute.findOne({ domain: routeDomain });
+      if (domainExists) {
+        return NextResponse.json(
+          { error: `Domain "${parsed.domain}" is already configured` },
+          { status: 409 }
+        );
+      }
 
-    const guard = await enforceResourceGuard({
-      key: 'maxPublicRoutes',
-      scope: 'global',
-      currentCounter: () => PublicRoute.countDocuments(),
-      ResourcePolicy,
-      FleetLogEvent,
-      actorUserId: session.user.username,
-    });
-    if (!guard.allowed) {
-      return NextResponse.json(
-        {
-          error: 'Resource limit exceeded',
-          limit: guard.limit,
-          current: guard.current,
-          message: guard.message,
-        },
-        { status: 429 }
-      );
+      const guard = await enforceResourceGuard({
+        key: 'maxPublicRoutes',
+        scope: 'global',
+        currentCounter: () => PublicRoute.countDocuments(),
+        ResourcePolicy,
+        FleetLogEvent,
+        actorUserId: session.user.username,
+      });
+      if (!guard.allowed) {
+        return NextResponse.json(
+          {
+            error: 'Resource limit exceeded',
+            limit: guard.limit,
+            current: guard.current,
+            message: guard.message,
+          },
+          { status: 429 }
+        );
+      }
     }
-
     // Ensure a matching proxy rule exists on the target Node. Auto-insert if
     // absent so the user can expose a service without first provisioning
     // an FRP proxy rule manually.
-    const node = await Node.findById(parsed.nodeId);
+    const node = plan?.node ?? (await Node.findById(parsed.nodeId));
     if (!node) {
       return NextResponse.json({ error: 'Node not found' }, { status: 400 });
     }
@@ -180,8 +198,8 @@ export async function POST(req: NextRequest) {
       routeConfig,
       frpServer?.subdomainHost
     );
-    if (proxyChanged) {
-      await node.save();
+    if (proxyChanged || orca) {
+      if (proxyChanged) await node.save();
 
       const authToken = await getOrCreateHubAuthToken();
       const serverAddr = resolveServerAddr(
@@ -226,15 +244,17 @@ export async function POST(req: NextRequest) {
 
     const frpsVhostPort = frpServer?.vhostHttpPort ?? 8080;
 
-    const created = await PublicRoute.create({
-      ...parsed,
-      domain: routeDomain,
-      status: 'pending_dns',
-      dnsStatus,
-      tlsStatus: 'unknown',
-      healthStatus: 'unknown',
-      createdBy: session.user.username,
-    });
+    const created =
+      plan?.existing ??
+      (await PublicRoute.create({
+        ...parsed,
+        domain: routeDomain,
+        status: 'pending_dns',
+        dnsStatus,
+        tlsStatus: 'unknown',
+        healthStatus: 'unknown',
+        createdBy: session.user.username,
+      }));
 
     const routeId = String(created._id);
 
@@ -274,7 +294,7 @@ export async function POST(req: NextRequest) {
       service: 'nginx',
     });
 
-    if (process.env.FLEET_AUTO_APPLY_REVISIONS === 'true') {
+    if (orca || process.env.FLEET_AUTO_APPLY_REVISIONS === 'true') {
       const { getFrpOrchestrator, getNginxOrchestrator } =
         await import('@/lib/fleet/orchestrators');
       const { applyRevision } = await import('@/lib/fleet/applyEngine');
@@ -290,9 +310,13 @@ export async function POST(req: NextRequest) {
       };
 
       if (frpcRevisionId) {
-        await applyRevision(frpcRevisionId, deps, 'sync-current').catch((err) =>
-          log.warn('frpc applyRevision failed post-save', err)
-        );
+        await applyRevision(frpcRevisionId, deps, 'sync-current').catch((err) => {
+          if (orca)
+            throw new RouteIssue(
+              'Fleet could not synchronize the proxy. Retry to reconcile the saved route.'
+            );
+          log.warn('frpc applyRevision failed post-save', err);
+        });
       }
 
       let canApplyNginx = true;
@@ -330,15 +354,19 @@ export async function POST(req: NextRequest) {
       }
 
       if (canApplyNginx) {
-        await applyRevision(revision.id, deps).catch(async (err) => {
-          log.warn('nginx applyRevision failed post-save', err);
-          created.status = 'nginx_reload_failed';
-          created.healthStatus = 'down';
-          created.lastError = err instanceof Error ? err.message : String(err);
-          created.lastCheckedAt = new Date();
-          await created.save();
-          canApplyNginx = false;
-        });
+        await applyRevision(revision.id, deps)
+          .then((result) => {
+            if (orca && !result.reloaded) throw new RouteIssue('The HTTPS proxy did not reload.');
+          })
+          .catch(async (err) => {
+            log.warn('nginx applyRevision failed post-save', err);
+            created.status = 'nginx_reload_failed';
+            created.healthStatus = 'down';
+            created.lastError = err instanceof Error ? err.message : String(err);
+            created.lastCheckedAt = new Date();
+            await created.save();
+            canApplyNginx = false;
+          });
       }
 
       if (canApplyNginx) {
@@ -360,8 +388,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (orca) {
+      if (['cert_failed', 'nginx_reload_failed'].includes(created.status))
+        throw new RouteIssue(
+          'Fleet could not activate HTTPS. Check DNS, certificate issuance and Nginx, then retry.'
+        );
+      return NextResponse.json({ domain: created.domain }, { status: 201 });
+    }
     return NextResponse.json({ route: created.toObject(), autoInsertedProxy }, { status: 201 });
   } catch (error) {
+    if (error instanceof RouteIssue)
+      return NextResponse.json({ error: error.message, waiting: error.waiting }, { status: 409 });
     if (error instanceof ZodError) {
       return NextResponse.json({ error: 'Invalid input', details: error.issues }, { status: 400 });
     }

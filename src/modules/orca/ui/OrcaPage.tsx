@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { OrcaSetup, GatewayStep, verifyGateway, type Setup, type GatewayStatus } from './OrcaSetup';
 import { flushSync } from 'react-dom';
 import {
   Activity,
@@ -27,11 +28,12 @@ const tabs = [
   ['Diagnostics', Activity],
   ['Settings', Settings2],
 ] as const;
-type State = Snapshot & {
-  connections: number;
-  errors: number;
-  operations: Awaited<ReturnType<typeof history>>;
-};
+type State = Snapshot &
+  GatewayStatus & {
+    connections: number;
+    errors: number;
+    operations: Awaited<ReturnType<typeof history>>;
+  };
 type Device = { deviceId: string; scope: string; lastSeenAt: number | null };
 const messages: Record<string, string> = {
   missing:
@@ -54,14 +56,19 @@ const confirms: Record<string, string> = {
   stop: 'Stopping Orca may interrupt active terminals and agents. Save your work first.',
   revoke: 'Remove this device’s Orca access? It will need to pair again.',
 };
-async function api(action?: string, device?: string) {
+async function api(action?: string, device?: string, setup?: { user: string; boot: boolean }) {
   const response = await fetch(
     '/api/modules/orca',
     action
       ? {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, device, confirmed: !!confirms[action] }),
+          body: JSON.stringify({
+            action,
+            device,
+            confirmed: !!confirms[action] || action === 'setup' || action === 'enable',
+            ...setup,
+          }),
         }
       : { cache: 'no-store' }
   );
@@ -85,6 +92,8 @@ function Fields({ items }: { items: Record<string, string | number | undefined |
 export default function OrcaPage() {
   const [tab, setTab] = useState<string>('Overview');
   const [state, set] = useState<State>();
+  const [setup, setSetup] = useState<Setup>();
+  const [verified, verify] = useState<boolean>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [confirm, ask] = useState<{ action: string; device?: string }>();
@@ -99,12 +108,34 @@ export default function OrcaPage() {
   const loading = useRef(false);
   const active = state?.operations.find((o) => !o.result);
   const ready = state?.status === 'ready';
-  const pollingFast = !!active;
+  const connected = ready && (!state.guided || (!!state.gateway && verified === true));
+  const pollingFast = !!active || (!!state?.guided && !state.gateway);
+  useEffect(() => {
+    if (!state?.guided || !state.gateway) return;
+    let ignore = false;
+    const test = async () => {
+      const ok = await verifyGateway(state);
+      if (!ignore) verify(ok);
+    };
+    void test();
+    const timer = setInterval(() => {
+      if (!document.hidden) void test();
+    }, 10000);
+    window.addEventListener('focus', test);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+      window.removeEventListener('focus', test);
+    };
+  }, [state]);
   const refresh = useCallback(async () => {
     if (loading.current) return;
     loading.current = true;
     try {
-      set(await api());
+      const data = await api();
+      setSetup(data.setup);
+      set(data.setup ? undefined : data);
+      if (data.setup) setError('');
     } catch (e) {
       set(undefined);
       open(false);
@@ -127,7 +158,11 @@ export default function OrcaPage() {
       clearInterval(timer);
     };
   }, [refresh, pollingFast, opened]);
-  async function perform(action: string, device?: string) {
+  async function perform(
+    action: string,
+    device?: string,
+    installation?: { user: string; boot: boolean }
+  ) {
     ask(undefined);
     setBusy(action);
     setError('');
@@ -137,12 +172,21 @@ export default function OrcaPage() {
     try {
       if (action === 'tab' && !popup)
         throw new Error('Allow pop-ups to open Orca in a separate tab.');
-      const result = await api(action === 'tab' ? 'launch' : action, device);
+      if (
+        state?.guided &&
+        ['pair', 'tab', 'launch'].includes(action) &&
+        !(await verifyGateway(state))
+      ) {
+        verify(false);
+        throw new Error('The workspace address could not be verified. Check Overview.');
+      }
+      const result = await api(action === 'tab' ? 'launch' : action, device, installation);
       if (result.code && state) {
         const r = await fetch(state.client + '/exchange', {
           method: 'POST',
           body: result.code,
           credentials: 'include',
+          redirect: 'error',
           referrerPolicy: 'no-referrer',
         });
         if (!r.ok)
@@ -178,7 +222,7 @@ export default function OrcaPage() {
     }
   }
   function act(action: string, device?: string) {
-    if (confirms[action]) ask({ action, device });
+    if (confirms[action] || (state?.guided && action === 'enable')) ask({ action, device });
     else void perform(action, device);
   }
   const disabled = !!busy || !!active;
@@ -195,6 +239,24 @@ export default function OrcaPage() {
   const workspace = tab === 'Workspace';
   const managed = state?.mode === 'managed';
   const p = state?.runtime;
+  if (setup)
+    return (
+      <OrcaSetup
+        key={setup.users.join(',')}
+        setup={setup}
+        busy={!!busy}
+        error={error}
+        retry={() => void refresh()}
+        install={(user, boot) => void perform('setup', undefined, { user, boot })}
+      />
+    );
+  const last = state?.operations[0];
+  const failed = !!last?.result && last.result !== 'Completed';
+  const retryInstall =
+    state?.guided &&
+    !ready &&
+    !active &&
+    ((failed && last.action === 'install') || state.status === 'missing');
   return (
     <section
       className={
@@ -243,7 +305,15 @@ export default function OrcaPage() {
               {active.stage}…
             </p>
           )}
-          {!ready && (
+          {state.guided && failed && (
+            <p className="text-sm text-destructive" role="alert">
+              {last.result}
+            </p>
+          )}
+          {state.guided && tab === 'Overview' && (!state.gateway || verified !== true) && (
+            <GatewayStep state={state} checking={verified === undefined} />
+          )}
+          {!ready && !active && !retryInstall && (
             <p className="rounded-xl border bg-muted p-4 text-sm" role="status">
               {state.error ?? messages[state.status]}
             </p>
@@ -278,12 +348,21 @@ export default function OrcaPage() {
                 />
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button
-                    disabled={!ready || disabled}
+                    disabled={!connected || disabled}
                     onClick={() => (opened ? setTab('Workspace') : act('launch'))}
                   >
                     Open workspace <ArrowUpRight size={16} />
                   </Button>
-                  {managed &&
+                  {retryInstall ? (
+                    <Button
+                      variant="outline"
+                      disabled={disabled}
+                      onClick={() => ask({ action: 'setup' })}
+                    >
+                      Retry installation
+                    </Button>
+                  ) : (
+                    managed &&
                     (state.status === 'missing' ? (
                       control('install', 'Install Orca')
                     ) : p ? (
@@ -293,7 +372,8 @@ export default function OrcaPage() {
                       </>
                     ) : (
                       control('start', 'Start')
-                    ))}
+                    ))
+                  )}
                 </div>
               </section>
               <section className="rounded-xl border bg-card p-5">
@@ -302,7 +382,11 @@ export default function OrcaPage() {
                   Pair once on a trusted browser to use Orca’s projects, agents and terminals as{' '}
                   <strong>{state.user}</strong>. Open the workspace directly on later visits.
                 </p>
-                <Button variant="outline" disabled={!ready || disabled} onClick={() => act('pair')}>
+                <Button
+                  variant="outline"
+                  disabled={!connected || disabled}
+                  onClick={() => act('pair')}
+                >
                   <KeyRound size={16} />
                   Pair browser
                 </Button>
@@ -326,19 +410,27 @@ export default function OrcaPage() {
                       ? 'No active connection yet. Check pairing or try a new tab.'
                       : 'Not connected'}
                 </span>
-                <Button variant="outline" disabled={!ready || disabled} onClick={() => act('pair')}>
+                <Button
+                  variant="outline"
+                  disabled={!connected || disabled}
+                  onClick={() => act('pair')}
+                >
                   <KeyRound size={15} />
                   Pair browser
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={!ready || disabled}
+                  disabled={!connected || disabled}
                   onClick={() => act('launch')}
                 >
                   <RefreshCw size={15} />
                   {opened ? 'Reload' : 'Connect'}
                 </Button>
-                <Button variant="ghost" disabled={!ready || disabled} onClick={() => act('tab')}>
+                <Button
+                  variant="ghost"
+                  disabled={!connected || disabled}
+                  onClick={() => act('tab')}
+                >
                   <ArrowUpRight size={16} />
                   New tab
                 </Button>
@@ -431,8 +523,9 @@ export default function OrcaPage() {
             <section className="rounded-xl border p-5">
               <h2 className="font-semibold">Host configuration</h2>
               <p className="my-2 text-sm text-muted-foreground">
-                The host administrator selects the account, installation and origins in the
-                ServerMon environment.
+                {state.guided
+                  ? 'ServerMon manages this installation using the approved Linux account.'
+                  : 'The host administrator selects the account, installation and origins in the ServerMon environment.'}
               </p>
               <Fields
                 items={{
@@ -497,9 +590,26 @@ export default function OrcaPage() {
       <ConfirmationModal
         isOpen={!!confirm}
         title="Confirm Orca action"
-        message={confirms[confirm?.action ?? ''] ?? ''}
+        message={
+          confirm?.action === 'setup'
+            ? 'Prepare Linux dependencies and install Orca again as ' +
+              state?.user +
+              (last?.boot ? ' with auto-start enabled?' : '?')
+            : confirm?.action === 'enable'
+              ? 'Enable auto-start and keep this account’s systemd user manager running after logout?'
+              : (confirms[confirm?.action ?? ''] ?? '')
+        }
         onCancel={() => ask(undefined)}
-        onConfirm={() => confirm && void perform(confirm.action, confirm.device)}
+        onConfirm={() =>
+          confirm &&
+          void perform(
+            confirm.action,
+            confirm.device,
+            confirm.action === 'setup' && state
+              ? { user: state.user, boot: last?.boot ?? false }
+              : undefined
+          )
+        }
         variant={confirm?.action === 'pair' ? 'info' : 'warning'}
       />
     </section>

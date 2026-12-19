@@ -17,7 +17,7 @@ const path = z
   .string()
   .regex(/^\/[a-zA-Z0-9_./-]+$/)
   .refine((s) => !s.split('/').includes('..'));
-const schema = z
+export const configSchema = z
   .object({
     app: origin,
     client: origin,
@@ -29,6 +29,7 @@ const schema = z
     mode: z.enum(['external', 'managed']),
     port,
     gateway: port,
+    guided: z.literal(true).optional(),
     executable: path.optional(),
     profile: path.optional(),
     codexHome: path.optional(),
@@ -43,12 +44,12 @@ const schema = z
       new URL(c.app).hostname !== new URL(c.client).hostname &&
       c.port !== c.gateway
   );
-export type Config = z.infer<typeof schema>;
+export type Config = z.infer<typeof configSchema>;
 
 export function configuration(env = process.env): Config | undefined {
   if (env.NEXT_PUBLIC_SERVERMON_ORCA !== '1' || !env.JWT_SECRET || env.JWT_SECRET.length < 32)
     return;
-  return schema.safeParse({
+  return configSchema.safeParse({
     app: env.SERVERMON_ORIGIN,
     client: env.ORCA_ORIGIN,
     owner: env.ORCA_OWNER_ID,

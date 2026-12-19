@@ -2,7 +2,10 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { getSession } from '@/lib/session';
 import { createLogger } from '@/lib/logger';
-import { configuration, entry } from '@/lib/orca/config';
+import { entry } from '@/lib/orca/config';
+import { currentConfig, guidedConfig, hubLink, register, setupAllowed } from '@/lib/orca/setup';
+import { hostOptions } from '@/lib/orca/host';
+import { challenge, ensureGateway } from '@/lib/orca/connection';
 import { authorize, ticket } from '@/lib/orca/access';
 import { inspect, OrcaError, pairing, account, serviceLogs } from '@/lib/orca/runtime';
 import { actions, execute, history, reserve } from '@/lib/orca/jobs';
@@ -15,6 +18,14 @@ const command = z
     action: z.enum([...actions, 'launch', 'pair', 'devices', 'revoke', 'updates', 'logs']),
     confirmed: z.boolean().optional(),
     device: z.string().uuid().optional(),
+  })
+  .strict();
+const setupCommand = z
+  .object({
+    action: z.literal('setup'),
+    confirmed: z.literal(true),
+    user: z.string().max(32),
+    boot: z.boolean(),
   })
   .strict();
 const devices = z
@@ -33,22 +44,24 @@ const fail = (error: string, status: number) => reply({ error }, status);
 let windowStart = 0;
 let count = 0;
 async function route(req: Request) {
-  const c = configuration();
-  if (!c)
-    return fail(
-      'Orca is not configured. Check the feature flag, origins, owner and run-as account.',
-      404
-    );
-  const audit = { actor: c.owner, target: 'local', action: 'status' };
+  const audit = { actor: '', target: 'local', action: 'status' };
   try {
-    if (
-      req.headers.get('host') !== new URL(c.app).host ||
-      (req.method === 'POST' && req.headers.get('origin') !== c.app)
-    )
-      return fail('Use the approved ServerMon origin.', 403);
+    if (process.env.SERVERMON_ORCA_DISABLED === '1')
+      return fail('Orca is disabled by the host administrator.', 404);
     const session = await getSession().catch(() => null);
     if (!session) return fail('Sign in to use Orca.', 401);
-    const actor = await authorize(c, session);
+    const c = await currentConfig();
+    const host = req.headers.get('host') ?? '';
+    if (
+      (c && host !== new URL(c.app).host) ||
+      (req.method === 'POST' && req.headers.get('origin') !== (c?.app ?? 'https://' + host))
+    )
+      return fail('Use the approved ServerMon origin.', 403);
+    const owner =
+      c?.owner ??
+      z.object({ user: z.object({ id: z.string().regex(/^[0-9a-f]{24}$/) }) }).safeParse(session)
+        .data?.user.id;
+    const actor = owner && (await authorize({ owner }, session));
     if (!actor)
       return fail(
         'Only the configured active administrator can use Orca. Sign in again if your session predates setup.',
@@ -59,19 +72,77 @@ async function route(req: Request) {
       count = 0;
     }
     if (++count > 45) return fail('Too many requests. Retry in a minute.', 429);
-    if (req.method === 'GET')
-      return reply({ ...(await inspect(c)), ...counters, operations: await history() });
+    audit.actor = actor.user.id;
+    if (!c && !setupAllowed())
+      return fail(
+        'Orca is disabled or has incomplete environment settings. Check the host configuration.',
+        404
+      );
+    if (!c && (process.env.JWT_SECRET?.length ?? 0) < 32)
+      return fail('ServerMon needs a persistent JWT_SECRET of at least 32 characters.', 503);
+    if (req.method === 'GET') {
+      if (!c) {
+        if (new URL(req.url).searchParams.has('widget')) return reply({ status: 'Set up' });
+        const suggested = guidedConfig({ host, user: 'developer', owner: actor.user.id });
+        if (!suggested) return fail('Open ServerMon using its HTTPS domain to set up Orca.', 400);
+        return reply({
+          setup: {
+            ...(await hostOptions()),
+            app: suggested.app,
+            client: suggested.client,
+            hub: await hubLink(suggested),
+            owner: actor.user.id,
+          },
+        });
+      }
+      const gateway = c.guided
+        ? await ensureGateway(c).then(
+            () => challenge(),
+            () => null
+          )
+        : undefined;
+      return reply({
+        ...(await inspect(c)),
+        ...counters,
+        operations: await history(),
+        ...(c.guided ? { guided: true, gateway, hub: await hubLink(c) } : {}),
+      });
+    }
     if (
       !req.headers.get('content-type')?.startsWith('application/json') ||
       Number(req.headers.get('content-length') ?? Infinity) > 1024
     )
       return fail('Expected a small JSON request.', 400);
-    const input = command.safeParse(await req.json().catch(() => null)).data;
+    const body: unknown = await req.json().catch(() => null);
+    const setup = setupCommand.safeParse(body).data;
+    if (setup) {
+      audit.action = 'setup';
+      const plan = guidedConfig({ host, user: setup.user, owner: actor.user.id });
+      if (!plan || (c && (!c.guided || c.user !== setup.user)))
+        return fail('This installation is already configured or the host is invalid.', 409);
+      if (!(await hostOptions()).users.includes(plan.user))
+        return fail('Select a developer account approved on this host.', 403);
+      if (!c && !(await register(plan)))
+        return fail('Setup already started. Refresh to check progress.', 409);
+      await ensureGateway(plan).catch(() => {
+        throw new OrcaError('The loopback gateway could not start. Check port 8919 and refresh.');
+      });
+      const job = await reserve(plan, 'install', setup.boot);
+      if (!job) return fail('Another operation is running.', 409);
+      logger.info('Orca setup approved', { ...audit, user: plan.user, boot: setup.boot });
+      after(async () => {
+        await execute(plan, job).catch(() => logger.error('Setup interrupted', audit));
+      });
+      return reply({ id: job.id }, 202);
+    }
+    if (!c) return fail('Complete Orca setup first.', 400);
+    const input = command.safeParse(body).data;
     if (!input) return fail('Invalid command.', 400);
     const { action, confirmed, device } = input;
     audit.action = action;
     if (
-      ['install', 'update', 'restart', 'stop', 'uninstall', 'pair', 'revoke'].includes(action) &&
+      ((c.guided && action === 'enable') ||
+        ['install', 'update', 'restart', 'stop', 'uninstall', 'pair', 'revoke'].includes(action)) &&
       !confirmed
     )
       return fail('Confirmation required.', 400);
@@ -110,6 +181,7 @@ async function route(req: Request) {
         logger.info('Revoked device', { ...audit, device });
         return reply({ ok: true });
       }
+      if (c.guided) await ensureGateway(c);
       const fragment = action === 'pair' ? await pairing(c) : '';
       const code = await ticket(c, actor);
       logger.info('Workspace authorized', audit);

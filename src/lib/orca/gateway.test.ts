@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server, request } from 'node:http';
 import { once } from 'node:events';
 import { WebSocketServer, WebSocket } from 'ws';
+import { challenge, registerGateway } from './connection';
 import { gateway, staticPath } from './gateway';
 import { entry, prefix, type Config } from './config';
 
@@ -168,4 +169,28 @@ describe('Orca restricted gateway', () => {
       client.terminate();
     }
   }, 15000);
+});
+
+it('proves a guided gateway to its parent only, without exchanging credentials', async () => {
+  registerGateway(async () => {});
+  const { nonce, expected } = challenge();
+  const original = c.gateway;
+  c.gateway = await listen(gateway({ ...c, guided: true }));
+  try {
+    const headers = { host: 'orca.example.org', origin: c.app };
+    const path = '/verify/' + nonce;
+    const result = await query(path, headers);
+    expect(result.status).toBe(200);
+    expect(result.body).toBe(expected);
+    expect(result.headers['access-control-allow-origin']).toBe(c.app);
+    expect(result.headers['set-cookie']).toBeUndefined();
+    expect((await query(path, { ...headers, origin: 'https://other.example.org' })).status).toBe(
+      403
+    );
+    expect((await query(path, { ...headers, host: 'other.example.org' })).status).toBe(403);
+    expect((await query(path + '/x', headers)).status).not.toBe(200);
+    expect(last).toBeUndefined();
+  } finally {
+    c.gateway = original;
+  }
 });

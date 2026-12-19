@@ -100,6 +100,19 @@ export async function GET(request: NextRequest) {
     if (process.env.SERVERMON_DB_NODE_ID && !process.env.SERVERMON_DB_MANAGED_CONNECTION)
       snapshot.modules.databases.manualTunnel = true;
     snapshot.modules.databases.hostingError = await checkHosting();
+    // Report the gateway only after its fixed loopback listener is active.
+    try {
+      const { currentConfig } = await import('@/lib/orca/setup');
+      const c = await currentConfig();
+      if (c?.guided) {
+        const { ensureGateway } = await import('@/lib/orca/connection');
+        await ensureGateway(c);
+        const { offerGateway } = await import('@/lib/orca/fleet');
+        offerGateway(snapshot, c);
+      }
+    } catch {
+      log.warn('Orca gateway not advertised');
+    }
     return NextResponse.json(snapshot);
   } catch (error) {
     log.error('Failed to build ServerMon bridge capabilities', error);
