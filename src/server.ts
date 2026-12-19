@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { startGateway } from './lib/orca/gateway';
 import { createServer } from 'http';
 import { EventEmitter } from 'node:events';
 import { parse } from 'url';
@@ -542,6 +543,7 @@ if (process.env.FLEET_AGENT_MODE === 'true') {
     registerCliTerminal(io, cliFleetBridge, () => ptySessions.size);
     server.listen(port, (err?: Error) => {
       if (err) throw err;
+      startGateway();
       log.info(`> Ready on http://localhost:${port}`);
     });
 

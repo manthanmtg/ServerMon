@@ -375,6 +375,7 @@ function DashboardContent() {
         </Card>
       </div>
 
+      {process.env.NEXT_PUBLIC_SERVERMON_ORCA === '1' && renderWidget('OrcaWidget')}
       {renderWidget('LLMWidget')}
 
       {/* Bottom Row */}

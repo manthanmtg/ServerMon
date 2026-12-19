@@ -1,3 +1,4 @@
+import { orcaModule } from './orca/module';
 import { llmModule } from './llm/module';
 import { browserModule } from './browser/module';
 import { pythonEnvironmentsModule } from './python-environments/module';
@@ -69,6 +70,7 @@ export const coreModules: Module[] = [
   fleetModule,
   envVarsModule,
   firewallModule,
+  ...(process.env.NEXT_PUBLIC_SERVERMON_ORCA === '1' ? [orcaModule] : []),
   llmModule,
   wahaModule,
 ];

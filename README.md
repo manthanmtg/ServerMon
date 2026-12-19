@@ -54,6 +54,7 @@ ServerMon ships with a rich set of modules out of the box:
 | **Databases**           | Deploy and operate Docker-based MongoDB, PostgreSQL, and MySQL databases                                |
 | **Fleet**               | Centralized management of remote nodes, public routes, and reverse proxies                              |
 | **AI Agents**           | Monitor AI coding agent sessions running on the server                                                  |
+| **Orca**                | Pair a browser, open native Orca, and manage its local service. [Setup and checks](docs/orca.md)        |
 | **LLM**                 | Host Ollama models, issue keys and benchmark inference. [Setup and API](docs/llm.md)                    |
 | **AI Runner**           | AI automation with profiles, prompts, workspaces, schedules, schedule visualization, and run history    |
 | **Script Runner**       | Save, schedule, and run Bash, Python, and Node.js scripts in the background                             |

@@ -9,7 +9,12 @@ function getSessionExpiry() {
 
 export async function login(user: { id: string; username: string; role: string }) {
   const expires = getSessionExpiry();
-  const session = await encrypt({ user, expires, auth_time: Math.floor(Date.now() / 1000) });
+  const session = await encrypt({
+    user,
+    expires,
+    sid: crypto.randomUUID(),
+    auth_time: Math.floor(Date.now() / 1000),
+  });
 
   (await cookies()).set('session', session, { expires, httpOnly: true });
 }
