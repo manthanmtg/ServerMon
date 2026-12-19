@@ -32,6 +32,8 @@ export function AppsRuntimeLogsDialog({
       title="Runtime logs"
       description={app.name}
       size="lg"
+      headerClassName="[&_h2+div]:truncate"
+      bodyClassName="wrap-anywhere overscroll-contain"
     >
       {loading ? (
         <div className="flex items-center justify-center py-12" role="status">
@@ -59,7 +61,7 @@ export function AppsRuntimeLogsDialog({
                 </Badge>
                 {entry.pid && <span>PID {entry.pid}</span>}
               </div>
-              <pre className="whitespace-pre-wrap break-words font-mono text-foreground">
+              <pre className="whitespace-pre-wrap wrap-anywhere font-mono text-foreground">
                 {entry.message}
               </pre>
             </article>

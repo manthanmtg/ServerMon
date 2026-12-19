@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import {
+  ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
@@ -59,7 +60,7 @@ export function readWorkspaceLocation() {
 }
 
 const panelClasses =
-  'space-y-4 max-lg:min-h-0 max-lg:flex-1 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:wrap-anywhere max-lg:bg-background max-lg:p-4';
+  'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain wrap-anywhere bg-background p-3 sm:space-y-4 sm:p-4 lg:p-5';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -121,14 +122,14 @@ export function AppWorkspace({
       onOpenChange={(open) => !open && onClose()}
       title={app.name}
       description={
-        <span className="flex items-center gap-2 max-lg:justify-between">
+        <span className="flex min-w-0 items-center justify-between gap-2">
           <a
             href={getAppPublicUrl(app)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-primary hover:underline max-lg:min-w-0 max-lg:min-h-11 max-lg:text-muted-foreground"
+            className="inline-flex min-h-11 min-w-0 items-center gap-1 text-muted-foreground hover:underline"
           >
-            <span className="max-lg:truncate">{app.domain}</span>
+            <span className="truncate">{app.domain}</span>
             <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           </a>
           {snapshotUnavailable ? (
@@ -137,7 +138,7 @@ export function AppWorkspace({
             </Badge>
           ) : (
             <Badge
-              className="shrink-0 capitalize lg:hidden"
+              className="shrink-0 capitalize"
               variant={
                 app.status === 'running'
                   ? 'success'
@@ -152,14 +153,14 @@ export function AppWorkspace({
         </span>
       }
       className="max-lg:absolute! max-lg:inset-0 max-lg:w-screen! max-lg:max-w-none! max-lg:border-0 max-lg:pl-[env(safe-area-inset-left)] max-lg:pr-[env(safe-area-inset-right)] lg:[&]:w-[min(92vw,64rem)]"
-      headerClassName="max-lg:justify-start max-lg:gap-2 max-lg:px-3! max-lg:pt-[max(0.75rem,env(safe-area-inset-top))] max-lg:pb-0 max-lg:[&>div]:flex-1 max-lg:[&_h2]:truncate max-lg:[&_h2+div]:-mt-2"
-      bodyClassName="max-lg:overflow-hidden max-lg:p-0!"
+      headerClassName="gap-2! pb-0! max-lg:px-3! max-lg:pt-[max(0.75rem,env(safe-area-inset-top))] [&>div]:flex-1 [&_h2]:line-clamp-2 [&_h2]:wrap-anywhere [&_h2+div]:-mt-2"
+      bodyClassName="overflow-hidden! p-0!"
     >
-      <div className="max-lg:flex max-lg:h-full max-lg:flex-col lg:space-y-5">
+      <div className="flex h-full flex-col">
         <div
           role="tablist"
           aria-label={`${app.name} workspace`}
-          className="grid shrink-0 grid-cols-[1fr_1.3fr_0.75fr_1fr] border-t border-border bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] max-lg:order-last sm:grid-cols-4 lg:flex lg:overflow-x-auto lg:rounded-xl lg:border lg:bg-muted/20 lg:p-1"
+          className="grid shrink-0 grid-cols-[1fr_1.3fr_0.75fr_1fr] border-t border-border bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] max-sm:order-last sm:grid-cols-4 sm:border-t-0 sm:border-b sm:p-2"
           onKeyDown={(event) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
@@ -184,17 +185,17 @@ export function AppWorkspace({
               tabIndex={tab === id ? 0 : -1}
               aria-controls={`${tabsId}-${id}-panel`}
               className={cn(
-                'flex min-h-14 min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted lg:min-h-11 lg:flex-none lg:px-3 lg:text-sm',
+                'flex min-h-14 min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted sm:min-h-11 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm',
                 tab === id
-                  ? 'text-foreground max-lg:font-semibold lg:bg-card lg:shadow-sm'
+                  ? 'text-foreground font-semibold sm:bg-primary/15'
                   : 'text-muted-foreground hover:text-foreground'
               )}
               onClick={() => selectTab(id)}
             >
               <span
                 className={cn(
-                  'rounded-full px-4 py-1 motion-safe:transition-colors lg:hidden',
-                  tab === id && 'bg-primary/20'
+                  'rounded-full px-4 py-1 motion-safe:transition-colors sm:p-0',
+                  tab === id && 'max-sm:bg-primary/20'
                 )}
               >
                 <Icon
@@ -218,14 +219,24 @@ export function AppWorkspace({
             <div className="grid gap-3 sm:grid-cols-2">
               <Section title="Current release">
                 <p className="font-mono text-sm">{app.currentReleaseId ?? 'Not deployed'}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {app.git?.deployedSha?.slice(0, 7) ?? 'Deployed commit unavailable'}
-                </p>
+                {app.git && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {app.git.branch} ·{' '}
+                    {app.git.deployedSha?.slice(0, 7) ?? 'Deployed commit unavailable'}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => selectTab('deployments')}
+                  className="mt-2 flex min-h-11 w-full items-center justify-between rounded-lg text-left text-sm font-medium hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  Deployment history <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
               </Section>
               <Section title="Runtime">
-                <div className="flex items-center justify-between max-lg:gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm text-muted-foreground">
-                    {app.runtime?.available ? app.runtime.serviceName : 'Runtime unavailable'}
+                    {app.runtime?.serviceName ?? 'Service status'}
                   </span>
                   <Badge
                     className="max-lg:shrink-0"
@@ -234,37 +245,39 @@ export function AppWorkspace({
                     {app.runtime?.available ? (app.runtime.activeState ?? 'active') : 'Unavailable'}
                   </Badge>
                 </div>
-                <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <dt className="text-muted-foreground">CPU</dt>
-                    <dd className="mt-1 tabular-nums">
-                      {app.runtime?.cpuPercent === undefined
-                        ? '—'
-                        : `${app.runtime.cpuPercent.toFixed(1)}%`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Memory</dt>
-                    <dd className="mt-1 tabular-nums">
-                      {formatAppBytes(app.runtime?.memoryBytes)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Uptime</dt>
-                    <dd className="mt-1">{formatUptime(app.runtime?.uptimeSeconds)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Restarts</dt>
-                    <dd className="mt-1 tabular-nums">{app.runtime?.restartCount ?? '—'}</dd>
-                  </div>
-                </dl>
+                {app.runtime?.available && (
+                  <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <dt className="text-muted-foreground">CPU</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {app.runtime?.cpuPercent === undefined
+                          ? '—'
+                          : `${app.runtime.cpuPercent.toFixed(1)}%`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Memory</dt>
+                      <dd className="mt-1 tabular-nums">
+                        {formatAppBytes(app.runtime?.memoryBytes)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Uptime</dt>
+                      <dd className="mt-1">{formatUptime(app.runtime?.uptimeSeconds)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Restarts</dt>
+                      <dd className="mt-1 tabular-nums">{app.runtime?.restartCount ?? '—'}</dd>
+                    </div>
+                  </dl>
+                )}
               </Section>
             </div>
             {activeOperation && (
               <Section title="Current operation">
                 <button
                   type="button"
-                  className="text-left text-sm font-medium text-primary hover:underline max-lg:min-h-11"
+                  className="text-left text-sm font-medium text-primary hover:underline min-h-11"
                   onClick={() => selectTab('deployments')}
                 >
                   {snapshotUnavailable
@@ -315,7 +328,7 @@ export function AppWorkspace({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="min-h-11"
+                    className="h-11!"
                     onClick={() => onOpenDeploymentLogs(activeOperation)}
                   >
                     <FileText aria-hidden="true" className="size-4" />
@@ -345,7 +358,12 @@ export function AppWorkspace({
               <p className="text-sm text-muted-foreground">
                 Open the latest journal entries for this app&apos;s service.
               </p>
-              <Button type="button" size="sm" className="mt-4" onClick={onOpenRuntimeLogs}>
+              <Button
+                type="button"
+                size="sm"
+                className="mt-4 h-11! max-sm:w-full"
+                onClick={onOpenRuntimeLogs}
+              >
                 <FileText className="h-3.5 w-3.5" />
                 View runtime logs
               </Button>
@@ -361,7 +379,7 @@ export function AppWorkspace({
             className={panelClasses}
           >
             <Section title="Runtime settings">
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <dl className="grid gap-3 text-sm min-[375px]:grid-cols-2">
                 <div>
                   <dt className="text-muted-foreground">Source</dt>
                   <dd className="mt-1 break-all">
@@ -393,7 +411,13 @@ export function AppWorkspace({
                   </dd>
                 </div>
               </dl>
-              <Button type="button" size="sm" variant="outline" className="mt-4" onClick={onEdit}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="mt-4 h-11! max-sm:w-full"
+                onClick={onEdit}
+              >
                 <Pencil className="h-3.5 w-3.5" />
                 Edit configuration
               </Button>
@@ -404,34 +428,33 @@ export function AppWorkspace({
                   {Object.entries(app.envVars).map(([key, value]) => (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 p-3"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                     >
-                      <code className="min-w-0 truncate text-xs">{key}</code>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <code className="truncate text-xs text-muted-foreground">
-                          {revealed.has(key) ? value || '(empty)' : '••••••••••••'}
-                        </code>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`${revealed.has(key) ? 'Hide' : 'Show'} ${key}`}
-                          onClick={() =>
-                            setRevealed((current) => {
-                              const next = new Set(current);
-                              if (next.has(key)) next.delete(key);
-                              else next.add(key);
-                              return next;
-                            })
-                          }
-                        >
-                          {revealed.has(key) ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </div>
+                      <code className="wrap-anywhere text-xs">{key}</code>
+                      <code className="select-text whitespace-pre-wrap wrap-anywhere text-xs text-muted-foreground max-sm:col-start-1">
+                        {revealed.has(key) ? value || '(empty)' : '••••••••••••'}
+                      </code>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-11! w-11! max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1"
+                        aria-label={`${revealed.has(key) ? 'Hide' : 'Show'} ${key}`}
+                        onClick={() =>
+                          setRevealed((current) => {
+                            const next = new Set(current);
+                            if (next.has(key)) next.delete(key);
+                            else next.add(key);
+                            return next;
+                          })
+                        }
+                      >
+                        {revealed.has(key) ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -450,7 +473,7 @@ export function AppWorkspace({
                 type="button"
                 size="sm"
                 variant="destructive"
-                className="mt-4"
+                className="mt-4 h-11! max-sm:w-full"
                 onClick={onDelete}
               >
                 <Trash2 className="h-3.5 w-3.5" />

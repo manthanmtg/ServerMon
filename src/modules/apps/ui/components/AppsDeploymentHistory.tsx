@@ -82,7 +82,7 @@ function ReleaseRow({
             type="button"
             size="sm"
             variant="ghost"
-            className="min-h-11"
+            className="h-11!"
             aria-label={`${open ? 'Hide' : 'View'} logs for ${release.id}`}
             aria-expanded={open}
             aria-controls={outputId}
@@ -96,7 +96,7 @@ function ReleaseRow({
               type="button"
               size="sm"
               variant="outline"
-              className="min-h-11"
+              className="h-11!"
               aria-label={`Rollback to ${release.id}`}
               disabled={rollbackDisabled}
               loading={rollbackReleaseId === release.id}
