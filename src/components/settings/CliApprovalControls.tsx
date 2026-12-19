@@ -48,7 +48,11 @@ export function CliApprovalShell({
 export function CliApprovalLoadingFallback() {
   return (
     <main className="min-h-screen flex items-center justify-center p-6 bg-background">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <Loader2
+        role="status"
+        aria-label="Loading"
+        className="h-6 w-6 animate-spin text-muted-foreground"
+      />
     </main>
   );
 }
