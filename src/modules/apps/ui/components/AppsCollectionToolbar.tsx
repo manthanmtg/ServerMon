@@ -35,58 +35,62 @@ export function AppsCollectionToolbar({
   onViewChange,
 }: AppsCollectionToolbarProps) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card/60 p-3 sm:p-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative min-w-0 flex-1 lg:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+    <div className="flex flex-col gap-2 sm:rounded-xl sm:border sm:border-border sm:bg-card/60 sm:p-3 xl:flex-row xl:items-center xl:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
           <input
             type="search"
             role="searchbox"
             aria-label="Search apps"
-            placeholder="Search apps, domains, or source…"
+            placeholder="Search apps…"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            className="min-h-11 w-full rounded-lg border border-input bg-background py-2 pl-10 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20"
+            className="min-h-11 w-full rounded-lg border border-input bg-background py-2 pl-10 pr-2 text-base outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 xl:text-sm"
           />
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-            {resultCount} of {totalCount} apps
-          </p>
-          <div
-            className="flex rounded-lg border border-border bg-muted/30 p-1"
-            aria-label="Apps view"
-          >
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Grid view"
-              aria-pressed={view === 'grid'}
-              onClick={() => onViewChange('grid')}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="List view"
-              aria-pressed={view === 'list'}
-              onClick={() => onViewChange('list')}
-            >
-              <List className="h-4 w-4" />
-            </Button>
-          </div>
+        <p className="text-xs tabular-nums text-muted-foreground max-sm:sr-only" aria-live="polite">
+          {resultCount} of {totalCount} apps
+        </p>
+        <div
+          role="group"
+          className="flex rounded-lg bg-muted/50 ring-1 ring-border"
+          aria-label="Apps view"
+        >
+          {(['grid', 'list'] as const).map((mode) => {
+            const Icon = mode === 'grid' ? LayoutGrid : List;
+            return (
+              <Button
+                key={mode}
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-11! w-11!"
+                aria-label={mode === 'grid' ? 'Grid view' : 'List view'}
+                aria-pressed={view === mode}
+                onClick={() => onViewChange(mode)}
+              >
+                <Icon className="size-4" />
+              </Button>
+            );
+          })}
         </div>
       </div>
-      <div className="flex flex-wrap gap-2" aria-label="Filter apps">
+      <div
+        className="grid grid-cols-[1fr_1.6fr_2.4fr_1.2fr] rounded-lg bg-muted/40 sm:flex sm:gap-1 sm:bg-transparent"
+        role="group"
+        aria-label="Filter apps"
+      >
         {filters.map((entry) => (
           <Button
             key={entry.id}
             type="button"
             size="sm"
             variant="ghost"
+            className="h-auto! min-h-11! min-w-11! max-sm:px-1 sm:text-sm"
             aria-pressed={filter === entry.id}
             onClick={() => onFilterChange(entry.id)}
           >

@@ -13,9 +13,9 @@ import {
   Rocket,
   Settings2,
   Trash2,
-  XCircle,
 } from 'lucide-react';
 import { resilientFetch } from '@/lib/fetch-utils';
+import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
@@ -558,6 +558,7 @@ export default function AppsPage() {
   const [form, setForm] = useState<FormState>(initialForm);
   const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
   const [loading, setLoading] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deployingId, setDeployingId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -958,7 +959,7 @@ export default function AppsPage() {
   const submitAppForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
-    setError(null);
+    setFormError(null);
     setNotice(null);
     try {
       const payload = formToPayload(form);
@@ -994,7 +995,7 @@ export default function AppsPage() {
       setEditingApp(null);
       await load();
     } catch (err: unknown) {
-      setError(
+      setFormError(
         err instanceof Error ? err.message : `Failed to ${editingApp ? 'update' : 'create'} app`
       );
     } finally {
@@ -1009,14 +1010,14 @@ export default function AppsPage() {
     setForm({ ...initialForm, port: String(port) });
     setEditingApp(null);
     setFormMode('create');
-    setError(null);
+    setFormError(null);
   };
 
   const startEditing = (app: ManagedAppDTO) => {
     setEditingApp(app);
     setForm(appToForm(app));
     setFormMode('edit');
-    setError(null);
+    setFormError(null);
   };
 
   const closeForm = () => {
@@ -1301,7 +1302,7 @@ export default function AppsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 wrap-anywhere sm:space-y-4 xl:space-y-6">
       {(error || snapshotError) && (
         <div
           role="alert"
@@ -1330,495 +1331,517 @@ export default function AppsPage() {
         <AutomationHealthNotice health={automationHealth} />
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold text-foreground">Registered Apps</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h2 className="text-base font-semibold tracking-tight max-[360px]:text-sm sm:text-lg">
+            Registered Apps
+          </h2>
+          <p className="mt-1 hidden text-sm text-muted-foreground xl:block">
             Deploy, update, inspect history, and tune runtime settings for managed apps.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex shrink-0 gap-2">
           <Button
             type="button"
-            className="w-full sm:w-auto"
+            size="lg"
+            className="max-sm:w-11 max-sm:px-0"
             variant="outline"
             aria-label="Apps settings"
             onClick={() => void openAppsSettings()}
           >
-            <Settings2 className="h-4 w-4" />
-            Settings
+            <Settings2 className="size-4" />
+            <span className="max-sm:hidden">Settings</span>
           </Button>
-          <Button type="button" className="w-full sm:w-auto" onClick={openCreateForm}>
-            <Plus className="h-4 w-4" />
+          <Button type="button" size="lg" className="max-sm:px-2" onClick={openCreateForm}>
+            <Plus className="size-4" />
             New App
           </Button>
         </div>
       </div>
 
       {formMode && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="app-form-title"
-            className="w-full max-w-4xl overflow-hidden rounded-lg border border-border bg-card shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-border p-5">
-              <div>
-                <h2 id="app-form-title" className="flex items-center gap-2 text-lg font-semibold">
-                  {editingApp ? (
-                    <Pencil className="h-4 w-4 text-primary" />
-                  ) : (
-                    <Rocket className="h-4 w-4 text-primary" />
-                  )}
-                  {editingApp ? 'Edit App' : 'New App'}
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {editingApp
-                    ? form.currentDomain
-                      ? 'Access changes take effect on save. Deploy again after changing the app configuration.'
-                      : `Update ${editingApp.name}. Saved changes apply on the next deploy or update.`
-                    : 'Pick a template, point ServerMon at the source repo, and configure how it should run.'}
+        <Dialog
+          open
+          onOpenChange={(open) => !open && closeForm()}
+          title={editingApp ? 'Edit App' : 'New App'}
+          closeLabel="Close app form"
+          dismissible={!submitting}
+          size="lg"
+          className="max-sm:p-0!"
+          contentClassName="wrap-anywhere max-sm:h-dvh max-sm:max-h-dvh! max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] [&>footer]:p-3!"
+          headerClassName="items-center! py-2!"
+          bodyClassName="overscroll-contain"
+          footer={
+            <div className="flex w-full flex-col gap-2">
+              {formError && (
+                <p role="alert" className="max-h-[18dvh] overflow-auto text-sm text-destructive">
+                  {formError}
                 </p>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Close app form"
-                onClick={closeForm}
-              >
-                <XCircle className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="max-h-[78vh] overflow-auto p-5">
-              <form onSubmit={submitAppForm} className="space-y-4">
-                <Field
-                  id="app-template"
-                  label="Template"
-                  hint={templates.find((template) => template.id === form.templateId)?.description}
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={closeForm}
                 >
-                  <select
-                    id="app-template"
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  form="app-form"
+                  size="lg"
+                  className="max-sm:flex-1 max-sm:px-2"
+                  loading={submitting}
+                >
+                  {editingApp ? <Pencil className="size-4" /> : <Rocket className="size-4" />}
+                  {editingApp ? 'Save Changes' : 'Create App'}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <form
+            id="app-form"
+            onSubmit={submitAppForm}
+            className="space-y-5"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          >
+            {editingApp && (
+              <p className="text-sm text-muted-foreground">
+                {form.currentDomain
+                  ? 'Access changes take effect on save. Deploy again after changing the app configuration.'
+                  : `Update ${editingApp.name}. Saved changes apply on the next deploy or update.`}
+              </p>
+            )}
+            <fieldset className="min-w-0 space-y-3">
+              <legend className="mb-3 font-semibold">App and source</legend>
+              <Field
+                id="app-template"
+                label="Template"
+                hint={templates.find((template) => template.id === form.templateId)?.description}
+              >
+                <select
+                  id="app-template"
+                  className={fieldClassName()}
+                  disabled={Boolean(editingApp?.currentReleaseId)}
+                  value={form.templateId}
+                  onChange={(event) =>
+                    updateForm('templateId', event.target.value as AppTemplateId)
+                  }
+                  required
+                >
+                  {templates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <div className="space-y-2">
+                <div className="text-sm font-medium text-foreground">Source</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label
+                    htmlFor="source-local"
+                    className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-2 py-2 text-sm sm:gap-3 sm:px-3 transition-colors ${
+                      form.sourceType === 'local'
+                        ? 'border-primary bg-primary/5 text-foreground'
+                        : 'border-border bg-muted/10 text-muted-foreground'
+                    }`}
+                  >
+                    <input
+                      id="source-local"
+                      type="radio"
+                      name="source-type"
+                      aria-label="Local folder"
+                      checked={form.sourceType === 'local'}
+                      onChange={() => updateForm('sourceType', 'local')}
+                    />
+                    <FolderOpen className="hidden size-4 sm:block" />
+                    Local folder
+                  </label>
+                  <label
+                    htmlFor="source-git"
+                    className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-2 py-2 text-sm sm:gap-3 sm:px-3 transition-colors ${
+                      form.sourceType === 'git'
+                        ? 'border-primary bg-primary/5 text-foreground'
+                        : 'border-border bg-muted/10 text-muted-foreground'
+                    }`}
+                  >
+                    <input
+                      id="source-git"
+                      type="radio"
+                      name="source-type"
+                      aria-label="Git repository"
+                      checked={form.sourceType === 'git'}
+                      onChange={() => updateForm('sourceType', 'git')}
+                    />
+                    <GitBranch className="hidden size-4 sm:block" />
+                    Git repository
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field id="app-name" label="App name">
+                  <input
+                    id="app-name"
                     className={fieldClassName()}
-                    disabled={Boolean(editingApp?.currentReleaseId)}
-                    value={form.templateId}
-                    onChange={(event) =>
-                      updateForm('templateId', event.target.value as AppTemplateId)
-                    }
+                    placeholder="Inventory Portal"
+                    value={form.name}
+                    onChange={(event) => updateForm('name', event.target.value)}
                     required
-                  >
-                    {templates.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </Field>
-
-                <div className="space-y-2">
-                  <div className="text-sm font-medium text-foreground">Source</div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label
-                      htmlFor="source-local"
-                      className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                        form.sourceType === 'local'
-                          ? 'border-primary bg-primary/5 text-foreground'
-                          : 'border-border bg-muted/10 text-muted-foreground'
-                      }`}
-                    >
-                      <input
-                        id="source-local"
-                        type="radio"
-                        name="source-type"
-                        aria-label="Local folder"
-                        checked={form.sourceType === 'local'}
-                        onChange={() => updateForm('sourceType', 'local')}
-                      />
-                      <FolderOpen className="h-4 w-4" />
-                      Local folder
-                    </label>
-                    <label
-                      htmlFor="source-git"
-                      className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                        form.sourceType === 'git'
-                          ? 'border-primary bg-primary/5 text-foreground'
-                          : 'border-border bg-muted/10 text-muted-foreground'
-                      }`}
-                    >
-                      <input
-                        id="source-git"
-                        type="radio"
-                        name="source-type"
-                        aria-label="Git repository"
-                        checked={form.sourceType === 'git'}
-                        onChange={() => updateForm('sourceType', 'git')}
-                      />
-                      <GitBranch className="h-4 w-4" />
-                      Git repository
-                    </label>
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field id="app-name" label="App name">
+                {form.sourceType === 'local' ? (
+                  <Field id="source-path" label="Source path">
                     <input
-                      id="app-name"
+                      id="source-path"
                       className={fieldClassName()}
-                      placeholder="Inventory Portal"
-                      value={form.name}
-                      onChange={(event) => updateForm('name', event.target.value)}
+                      placeholder="/srv/apps/inventory-portal"
+                      value={form.sourcePath}
+                      onChange={(event) => updateForm('sourcePath', event.target.value)}
                       required
                     />
                   </Field>
-                  {form.sourceType === 'local' ? (
-                    <Field id="source-path" label="Source path">
-                      <input
-                        id="source-path"
-                        className={fieldClassName()}
-                        placeholder="/srv/apps/inventory-portal"
-                        value={form.sourcePath}
-                        onChange={(event) => updateForm('sourcePath', event.target.value)}
-                        required
-                      />
-                    </Field>
-                  ) : (
-                    <Field id="git-url" label="Git HTTPS URL">
-                      <input
-                        id="git-url"
-                        className={fieldClassName()}
-                        placeholder="https://github.com/acme/app.git"
-                        value={form.gitUrl}
-                        onChange={(event) => updateForm('gitUrl', event.target.value)}
-                        required
-                      />
-                    </Field>
-                  )}
-                </div>
-
-                {form.sourceType === 'git' && (
-                  <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
-                    <Field
-                      id="git-subfolder"
-                      label="Git subfolder (optional)"
-                      hint="Enter a path relative to the repository root, or leave blank to use the root."
-                    >
-                      <input
-                        id="git-subfolder"
-                        className={fieldClassName()}
-                        placeholder={form.templateId === 'static' ? 'docs/dist' : 'apps/web'}
-                        value={form.gitSubfolder}
-                        onChange={(event) => updateForm('gitSubfolder', event.target.value)}
-                      />
-                    </Field>
-                    <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
-                      <Field id="git-branch" label="Git branch">
-                        <input
-                          id="git-branch"
-                          className={fieldClassName()}
-                          placeholder="main"
-                          value={form.gitBranch}
-                          onChange={(event) => updateForm('gitBranch', event.target.value)}
-                          required
-                        />
-                      </Field>
-                      <Field id="auto-update-interval" label="Auto update interval">
-                        <select
-                          id="auto-update-interval"
-                          className={fieldClassName()}
-                          value={form.autoUpdateInterval}
-                          onChange={(event) => updateForm('autoUpdateInterval', event.target.value)}
-                          disabled={!form.autoUpdateEnabled}
-                        >
-                          {autoUpdateIntervals.map((interval) => (
-                            <option key={interval.value} value={interval.value}>
-                              {interval.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
-                    <label
-                      htmlFor="auto-update"
-                      className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-background px-3 py-3 text-sm"
-                    >
-                      <input
-                        id="auto-update"
-                        type="checkbox"
-                        aria-label="Auto update"
-                        className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                        checked={form.autoUpdateEnabled}
-                        onChange={(event) => updateForm('autoUpdateEnabled', event.target.checked)}
-                      />
-                      <span className="space-y-1">
-                        <span className="flex items-center gap-2 font-medium text-foreground">
-                          <RefreshCw className="h-4 w-4 text-primary" />
-                          Auto update from upstream
-                        </span>
-                        <span className="block text-xs leading-5 text-muted-foreground">
-                          The first check starts immediately after saving. Later checks deploy
-                          upstream changes on this interval. Daily means every 24 hours.
-                        </span>
-                      </span>
-                    </label>
-                  </div>
+                ) : (
+                  <Field id="git-url" label="Git HTTPS URL">
+                    <input
+                      id="git-url"
+                      inputMode="url"
+                      className={fieldClassName()}
+                      placeholder="https://github.com/acme/app.git"
+                      value={form.gitUrl}
+                      onChange={(event) => updateForm('gitUrl', event.target.value)}
+                      required
+                    />
+                  </Field>
                 )}
+              </div>
 
-                <Field id="deployment-target" label="Deploy to">
-                  <select
-                    id="deployment-target"
-                    className={fieldClassName()}
-                    disabled={Boolean(editingApp?.currentReleaseId)}
-                    value={form.currentDomain ? 'current' : 'custom'}
-                    onChange={(event) => changeDeploymentTarget(event.target.value === 'current')}
+              {form.sourceType === 'git' && (
+                <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
+                  <Field
+                    id="git-subfolder"
+                    label="Git subfolder (optional)"
+                    hint="Enter a path relative to the repository root, or leave blank to use the root."
                   >
-                    <option value="custom">Custom domain</option>
-                    <option value="current">Current domain</option>
-                  </select>
-                </Field>
-                <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-                  {form.currentDomain ? (
-                    <Field
-                      id="deployment-slug"
-                      label="URL slug"
-                      hint="Leave blank to use the app name. Use lowercase letters, numbers and hyphens."
-                    >
+                    <input
+                      id="git-subfolder"
+                      className={fieldClassName()}
+                      placeholder={form.templateId === 'static' ? 'docs/dist' : 'apps/web'}
+                      value={form.gitSubfolder}
+                      onChange={(event) => updateForm('gitSubfolder', event.target.value)}
+                    />
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
+                    <Field id="git-branch" label="Git branch">
                       <input
-                        id="deployment-slug"
+                        id="git-branch"
                         className={fieldClassName()}
-                        maxLength={63}
-                        pattern={DEPLOYMENT_SLUG.source}
-                        placeholder={suggestedDeploymentSlug(form.name) || 'my-app'}
-                        required={!suggestedDeploymentSlug(form.name)}
-                        value={form.deploymentSlug}
-                        onChange={(event) =>
-                          updateForm('deploymentSlug', event.target.value.toLowerCase())
-                        }
-                      />
-                    </Field>
-                  ) : (
-                    <Field id="app-domain" label="Domain">
-                      <input
-                        id="app-domain"
-                        className={fieldClassName()}
-                        placeholder="app.example.com"
-                        value={form.domain}
-                        onChange={(event) => updateForm('domain', event.target.value)}
+                        placeholder="main"
+                        value={form.gitBranch}
+                        onChange={(event) => updateForm('gitBranch', event.target.value)}
                         required
                       />
                     </Field>
-                  )}
-                  <Field id="local-port" label="Local port">
-                    <input
-                      id="local-port"
-                      className={fieldClassName()}
-                      placeholder="3010"
-                      type="number"
-                      min="1"
-                      max="65535"
-                      value={form.port}
-                      onChange={(event) => updateForm('port', event.target.value)}
-                      required
-                    />
-                  </Field>
-                </div>
-
-                {form.currentDomain && (
-                  <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3 text-xs text-muted-foreground">
-                    <p className="break-all font-mono text-foreground">
-                      {typeof window !== 'undefined' ? window.location.origin : ''}
-                      {deploymentPath(form)}
-                    </p>
-                    <Field
-                      id="deployment-access"
-                      label="Access"
-                      hint={
-                        form.visibility === 'public'
-                          ? 'Anyone with the link can open this app.'
-                          : 'Only signed-in ServerMon users can open this app.'
-                      }
-                    >
+                    <Field id="auto-update-interval" label="Auto update interval">
                       <select
-                        id="deployment-access"
+                        id="auto-update-interval"
                         className={fieldClassName()}
-                        value={form.visibility}
-                        onChange={(event) =>
-                          updateForm(
-                            'visibility',
-                            event.target.value === 'public' ? 'public' : 'private'
-                          )
-                        }
+                        value={form.autoUpdateInterval}
+                        onChange={(event) => updateForm('autoUpdateInterval', event.target.value)}
+                        disabled={!form.autoUpdateEnabled}
                       >
-                        <option value="private">Private</option>
-                        <option value="public">Public</option>
+                        {autoUpdateIntervals.map((interval) => (
+                          <option key={interval.value} value={interval.value}>
+                            {interval.label}
+                          </option>
+                        ))}
                       </select>
                     </Field>
-                    <p>
-                      Only deploy trusted code here. This app shares ServerMon’s browser origin.
-                    </p>
-                    {form.templateId === 'nextjs' ? (
-                      <p>
-                        Set <code>basePath</code> in your Next.js config to{' '}
-                        <code>{deploymentPath(form)}</code> and bind the server to 127.0.0.1. The
-                        service can only connect to localhost.
-                      </p>
-                    ) : (
-                      <p>Use relative links for assets so they load under this path.</p>
-                    )}
                   </div>
-                )}
-                {form.templateId === 'nextjs' && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field id="install-command" label="Install command">
-                      <input
-                        id="install-command"
-                        className={fieldClassName()}
-                        placeholder="pnpm install --frozen-lockfile"
-                        value={form.install}
-                        onChange={(event) => updateForm('install', event.target.value)}
-                        required
-                      />
-                    </Field>
-                    <Field id="build-command" label="Build command">
-                      <input
-                        id="build-command"
-                        className={fieldClassName()}
-                        placeholder="pnpm build"
-                        value={form.build}
-                        onChange={(event) => updateForm('build', event.target.value)}
-                        required
-                      />
-                    </Field>
-                  </div>
-                )}
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {form.templateId === 'nextjs' && (
-                    <Field id="start-command" label="Start command">
-                      <input
-                        id="start-command"
-                        className={fieldClassName()}
-                        placeholder="pnpm start"
-                        value={form.start}
-                        onChange={(event) => updateForm('start', event.target.value)}
-                        required
-                      />
-                    </Field>
-                  )}
-                  <Field id="health-check-path" label="Health check path">
-                    <input
-                      id="health-check-path"
-                      className={fieldClassName()}
-                      placeholder="/"
-                      value={form.healthCheckPath}
-                      onChange={(event) => updateForm('healthCheckPath', event.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                {!form.currentDomain && (
                   <label
-                    htmlFor="enable-ssl"
-                    className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm"
+                    htmlFor="auto-update"
+                    className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-background px-3 py-3 text-sm"
                   >
                     <input
-                      id="enable-ssl"
+                      id="auto-update"
                       type="checkbox"
-                      aria-label="Enable SSL"
+                      aria-label="Auto update"
                       className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
-                      checked={form.tlsEnabled}
-                      onChange={(event) => updateForm('tlsEnabled', event.target.checked)}
+                      checked={form.autoUpdateEnabled}
+                      onChange={(event) => updateForm('autoUpdateEnabled', event.target.checked)}
                     />
                     <span className="space-y-1">
                       <span className="flex items-center gap-2 font-medium text-foreground">
-                        <Lock className="h-4 w-4 text-primary" />
-                        Enable SSL
+                        <RefreshCw className="h-4 w-4 text-primary" />
+                        Auto update from upstream
                       </span>
                       <span className="block text-xs leading-5 text-muted-foreground">
-                        Uses Certbot to issue a Let&apos;s Encrypt certificate and redirect HTTP to
-                        HTTPS during deployment.
+                        The first check starts immediately after saving. Later checks deploy
+                        upstream changes on this interval. Daily means every 24 hours.
                       </span>
                     </span>
                   </label>
-                )}
-
-                {form.templateId === 'nextjs' && (
-                  <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-medium text-foreground">
-                          Environment variables
-                        </div>
-                        <div className="mt-1 text-xs leading-5 text-muted-foreground">
-                          Add one variable per row. Values are hidden by default after saving.
-                        </div>
-                      </div>
-                      <Button type="button" size="sm" variant="outline" onClick={addEnvRow}>
-                        <Plus className="h-3.5 w-3.5" />
-                        Add
-                      </Button>
-                    </div>
-
-                    {form.envVars.length > 0 && (
-                      <div className="space-y-2">
-                        {form.envVars.map((row, index) => (
-                          <div key={row.id} className="grid gap-2 sm:grid-cols-[1fr_1fr_44px]">
-                            <input
-                              className={fieldClassName()}
-                              aria-label={`Environment variable ${index + 1} key`}
-                              placeholder="NEXT_PUBLIC_APP_URL"
-                              value={row.key}
-                              onChange={(event) => updateEnvRow(row.id, 'key', event.target.value)}
-                            />
-                            <input
-                              className={fieldClassName()}
-                              aria-label={`Environment variable ${index + 1} value`}
-                              placeholder="https://app.example.com"
-                              value={row.value}
-                              onChange={(event) =>
-                                updateEnvRow(row.id, 'value', event.target.value)
-                              }
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Remove environment variable ${index + 1}`}
-                              onClick={() => removeEnvRow(row.id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {form.envVars.length === 0 && (
-                      <div className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                        No environment variables added.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button
-                    type="button"
-                    className="w-full sm:w-auto"
-                    variant="outline"
-                    onClick={closeForm}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" className="w-full sm:w-auto" loading={submitting}>
-                    {editingApp ? <Pencil className="h-4 w-4" /> : <Rocket className="h-4 w-4" />}
-                    {editingApp ? 'Save Changes' : 'Create App'}
-                  </Button>
                 </div>
-              </form>
-            </div>
-          </div>
-        </div>
+              )}
+            </fieldset>
+            <fieldset className="min-w-0 space-y-3 border-t border-border">
+              <legend className="mb-3 pr-3 font-semibold">Routing</legend>
+              <Field id="deployment-target" label="Deploy to">
+                <select
+                  id="deployment-target"
+                  className={fieldClassName()}
+                  disabled={Boolean(editingApp?.currentReleaseId)}
+                  value={form.currentDomain ? 'current' : 'custom'}
+                  onChange={(event) => changeDeploymentTarget(event.target.value === 'current')}
+                >
+                  <option value="custom">Custom domain</option>
+                  <option value="current">Current domain</option>
+                </select>
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
+                {form.currentDomain ? (
+                  <Field
+                    id="deployment-slug"
+                    label="URL slug"
+                    hint="Leave blank to use the app name. Use lowercase letters, numbers and hyphens."
+                  >
+                    <input
+                      id="deployment-slug"
+                      className={fieldClassName()}
+                      maxLength={63}
+                      pattern={DEPLOYMENT_SLUG.source}
+                      placeholder={suggestedDeploymentSlug(form.name) || 'my-app'}
+                      required={!suggestedDeploymentSlug(form.name)}
+                      value={form.deploymentSlug}
+                      onChange={(event) =>
+                        updateForm('deploymentSlug', event.target.value.toLowerCase())
+                      }
+                    />
+                  </Field>
+                ) : (
+                  <Field id="app-domain" label="Domain">
+                    <input
+                      id="app-domain"
+                      className={fieldClassName()}
+                      placeholder="app.example.com"
+                      inputMode="url"
+                      value={form.domain}
+                      onChange={(event) => updateForm('domain', event.target.value)}
+                      required
+                    />
+                  </Field>
+                )}
+                <Field id="local-port" label="Local port">
+                  <input
+                    id="local-port"
+                    className={fieldClassName()}
+                    placeholder="3010"
+                    inputMode="numeric"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    value={form.port}
+                    onChange={(event) => updateForm('port', event.target.value)}
+                    required
+                  />
+                </Field>
+              </div>
+
+              {form.currentDomain && (
+                <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3 text-xs text-muted-foreground">
+                  <p className="break-all font-mono text-foreground">
+                    {typeof window !== 'undefined' ? window.location.origin : ''}
+                    {deploymentPath(form)}
+                  </p>
+                  <Field
+                    id="deployment-access"
+                    label="Access"
+                    hint={
+                      form.visibility === 'public'
+                        ? 'Anyone with the link can open this app.'
+                        : 'Only signed-in ServerMon users can open this app.'
+                    }
+                  >
+                    <select
+                      id="deployment-access"
+                      className={fieldClassName()}
+                      value={form.visibility}
+                      onChange={(event) =>
+                        updateForm(
+                          'visibility',
+                          event.target.value === 'public' ? 'public' : 'private'
+                        )
+                      }
+                    >
+                      <option value="private">Private</option>
+                      <option value="public">Public</option>
+                    </select>
+                  </Field>
+                  <p>Only deploy trusted code here. This app shares ServerMon’s browser origin.</p>
+                  {form.templateId === 'nextjs' ? (
+                    <p>
+                      Set <code>basePath</code> in your Next.js config to{' '}
+                      <code>{deploymentPath(form)}</code> and bind the server to 127.0.0.1. The
+                      service can only connect to localhost.
+                    </p>
+                  ) : (
+                    <p>Use relative links for assets so they load under this path.</p>
+                  )}
+                </div>
+              )}
+              {!form.currentDomain && (
+                <label
+                  htmlFor="enable-ssl"
+                  className="flex min-h-[44px] items-start gap-3 rounded-lg border border-border bg-muted/20 px-3 py-3 text-sm"
+                >
+                  <input
+                    id="enable-ssl"
+                    type="checkbox"
+                    aria-label="Enable SSL"
+                    className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                    checked={form.tlsEnabled}
+                    onChange={(event) => updateForm('tlsEnabled', event.target.checked)}
+                  />
+                  <span className="space-y-1">
+                    <span className="flex items-center gap-2 font-medium text-foreground">
+                      <Lock className="h-4 w-4 text-primary" />
+                      Enable SSL
+                    </span>
+                    <span className="block text-xs leading-5 text-muted-foreground">
+                      Uses Certbot to issue a Let&apos;s Encrypt certificate and redirect HTTP to
+                      HTTPS during deployment.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </fieldset>
+            <fieldset className="min-w-0 space-y-3 border-t border-border">
+              <legend className="mb-3 pr-3 font-semibold">Runtime</legend>
+              {form.templateId === 'nextjs' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field id="install-command" label="Install command">
+                    <input
+                      id="install-command"
+                      className={fieldClassName()}
+                      placeholder="pnpm install --frozen-lockfile"
+                      value={form.install}
+                      onChange={(event) => updateForm('install', event.target.value)}
+                      required
+                    />
+                  </Field>
+                  <Field id="build-command" label="Build command">
+                    <input
+                      id="build-command"
+                      className={fieldClassName()}
+                      placeholder="pnpm build"
+                      value={form.build}
+                      onChange={(event) => updateForm('build', event.target.value)}
+                      required
+                    />
+                  </Field>
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {form.templateId === 'nextjs' && (
+                  <Field id="start-command" label="Start command">
+                    <input
+                      id="start-command"
+                      className={fieldClassName()}
+                      placeholder="pnpm start"
+                      value={form.start}
+                      onChange={(event) => updateForm('start', event.target.value)}
+                      required
+                    />
+                  </Field>
+                )}
+                <Field id="health-check-path" label="Health check path">
+                  <input
+                    id="health-check-path"
+                    className={fieldClassName()}
+                    placeholder="/"
+                    value={form.healthCheckPath}
+                    onChange={(event) => updateForm('healthCheckPath', event.target.value)}
+                  />
+                </Field>
+              </div>
+
+              {form.templateId === 'nextjs' && (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium text-foreground">
+                        Environment variables
+                      </div>
+                      <div className="mt-1 text-xs leading-5 text-muted-foreground">
+                        Add one variable per row. Values are hidden by default after saving.
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="lg"
+                      className="shrink-0 px-3!"
+                      variant="outline"
+                      onClick={addEnvRow}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  </div>
+
+                  {form.envVars.length > 0 && (
+                    <div className="space-y-2">
+                      {form.envVars.map((row, index) => (
+                        <div
+                          key={row.id}
+                          className="grid grid-cols-[minmax(0,1fr)_44px] gap-2 border-t border-border pt-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px]"
+                        >
+                          <input
+                            className={fieldClassName()}
+                            aria-label={`Environment variable ${index + 1} key`}
+                            placeholder="NEXT_PUBLIC_APP_URL"
+                            value={row.key}
+                            onChange={(event) => updateEnvRow(row.id, 'key', event.target.value)}
+                          />
+                          <input
+                            className={fieldClassName()}
+                            aria-label={`Environment variable ${index + 1} value`}
+                            placeholder="https://app.example.com"
+                            value={row.value}
+                            onChange={(event) => updateEnvRow(row.id, 'value', event.target.value)}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="col-start-2 row-start-1 h-11! w-11! sm:col-start-3"
+                            aria-label={`Remove environment variable ${index + 1}`}
+                            onClick={() => removeEnvRow(row.id)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {form.envVars.length === 0 && (
+                    <div className="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                      No environment variables added.
+                    </div>
+                  )}
+                </div>
+              )}
+            </fieldset>
+          </form>
+        </Dialog>
       )}
 
       <AppsCollectionToolbar
@@ -1834,7 +1857,11 @@ export default function AppsPage() {
 
       {visibleApps.length > 0 ? (
         <div
-          className={collectionView === 'grid' ? 'grid gap-4 min-[960px]:grid-cols-2' : 'space-y-3'}
+          className={
+            collectionView === 'grid'
+              ? 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:gap-4'
+              : 'space-y-2'
+          }
         >
           {visibleApps.map((app) => {
             const acceptedOperation = acceptedOperationLocks[app.id];
@@ -1887,7 +1914,7 @@ export default function AppsPage() {
             No apps match the current search or filter.{' '}
             <Button
               type="button"
-              size="sm"
+              size="lg"
               variant="ghost"
               onClick={() => {
                 setCollectionQuery('');

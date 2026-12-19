@@ -81,9 +81,20 @@ export default function AppsSettingsModal({ settings, onClose, onSaved }: Props)
       closeLabel="Close apps settings"
       contentClassName="animate-slide-up"
       footer={
-        <Button variant="outline" onClick={onClose} disabled={saving}>
-          Cancel
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="lg" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button
+            size="lg"
+            className="max-sm:flex-1 max-sm:px-2"
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={saving || !hasChanges}
+          >
+            Save settings
+          </Button>
+        </div>
       }
     >
       <fieldset className="space-y-3">
@@ -103,7 +114,8 @@ export default function AppsSettingsModal({ settings, onClose, onSaved }: Props)
             value={retentionDraft}
             disabled={saving}
             onChange={(event) => setRetentionDraft(event.target.value)}
-            className="w-32 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            inputMode="numeric"
+            className="w-32 min-h-11 rounded-md border border-border bg-background px-3 py-2 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <span className="block text-xs text-muted-foreground">
             Older releases are pruned from the database and from disk after each deploy, update, or
@@ -131,12 +143,6 @@ export default function AppsSettingsModal({ settings, onClose, onSaved }: Props)
           Saving apps settings...
         </div>
       )}
-
-      <div className="mt-4 flex justify-end">
-        <Button type="button" onClick={() => void handleSave()} disabled={saving || !hasChanges}>
-          Save settings
-        </Button>
-      </div>
     </Dialog>
   );
 }

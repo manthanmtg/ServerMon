@@ -1,10 +1,24 @@
 'use client';
 
-import { CheckCircle2, CircleAlert, Ellipsis, ExternalLink, Play, RefreshCw } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import {
+  ChevronRight,
+  CircleAlert,
+  Ellipsis,
+  ExternalLink,
+  Folder,
+  GitBranch,
+  History,
+  Play,
+  RefreshCw,
+  Settings2,
+  Terminal,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/Dialog';
+import { cn } from '@/lib/utils';
 import { isCurrentDomain } from '../../routing';
 import type { AppsAutomationHealth, ManagedAppDTO } from '../../types';
 import {
@@ -44,7 +58,7 @@ function automationLabel(
   health: AppsAutomationHealth | undefined,
   stale: boolean
 ) {
-  if (!app.git) return 'Local source · Manual deployments';
+  if (!app.git) return null;
   if (stale) return 'Updates: status unavailable';
   const state = app.git.autoUpdate;
   if (!state.enabled)
@@ -75,217 +89,228 @@ export function AppCard({
   onUpdate,
 }: AppCardProps) {
   const [actionsOpen, setActionsOpen] = useState(false);
-  const actionsId = useId();
+  const list = view === 'list';
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
   const status = appStatus(app, snapshotUnavailable);
   const activeOperation = app.operations.find((operation) => operation.status === 'running');
-  const deployedAt = app.lastDeployedAt ?? app.releases.at(-1)?.activatedAt;
+  const deployedAt =
+    app.lastDeployedAt ??
+    app.releases.find((release) => release.id === app.currentReleaseId)?.activatedAt;
+  const version = app.git?.deployedSha?.slice(0, 7) ?? app.currentReleaseId;
 
-  useEffect(() => {
-    if (!actionsOpen) return;
-    const close = (event: MouseEvent) => {
-      if (!actionsRef.current?.contains(event.target as Node)) setActionsOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActionsOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [actionsOpen]);
-
-  function openFromActions(tab: 'deployments' | 'logs' | 'settings') {
+  function openFromActions(tab: AppWorkspaceTab) {
     setActionsOpen(false);
     onOpenWorkspace(tab, actionsButtonRef.current);
   }
 
-  return (
-    <Card
-      className={
-        view === 'list'
-          ? 'transition-colors hover:border-primary/40'
-          : 'transition-all hover:border-primary/40 hover:shadow-md'
-      }
-    >
-      <CardContent
-        className={
-          view === 'list'
-            ? 'grid gap-4 p-5 lg:grid-cols-[minmax(16rem,1.3fr)_minmax(12rem,1fr)_minmax(14rem,1fr)_auto] lg:items-center'
-            : 'space-y-4 p-5'
-        }
+  const primaryActions = (
+    <>
+      <a
+        href={getAppPublicUrl(app)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center justify-center gap-2 max-[360px]:gap-1 max-[360px]:text-xs rounded-lg border border-border px-2 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring sm:px-4"
       >
-        <div className="min-w-0">
-          <div className="flex items-start gap-3">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
-              aria-hidden="true"
+        Open app <ExternalLink className="size-4" aria-hidden="true" />
+      </a>
+      <Button
+        type="button"
+        size="lg"
+        loading={deploying}
+        disabled={busy}
+        className="whitespace-nowrap px-2! max-[360px]:gap-1 max-[360px]:px-1! max-[360px]:text-xs"
+        onClick={() => {
+          setActionsOpen(false);
+          onDeploy();
+        }}
+      >
+        {!deploying && <Play className="size-4" aria-hidden="true" />}
+        {deploying ? 'Deploying…' : 'Deploy'}
+      </Button>
+    </>
+  );
+
+  return (
+    <Card className="min-w-0 transition-colors hover:border-primary/40">
+      <div
+        className={cn(
+          'grid h-full items-center gap-3 p-3 sm:p-4',
+          list
+            ? 'grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_auto]'
+            : 'grid-cols-1 grid-rows-[auto_1fr_auto]'
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 aria-label={app.name} className="min-w-0 flex-1">
+            <button
+              type="button"
+              className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-ring"
+              aria-label={`Open ${app.name} workspace`}
+              onClick={(event) => onOpenWorkspace('overview', event.currentTarget)}
             >
-              {getAppMonogram(app)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="min-w-0 truncate text-base font-semibold">
-                  <button
-                    type="button"
-                    className="max-lg:min-h-11 max-lg:max-w-full truncate text-left text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={`Open ${app.name} workspace`}
-                    onClick={(event) => onOpenWorkspace('overview', event.currentTarget)}
-                  >
-                    {app.name}
-                  </button>
-                </h3>
-                <Badge variant={status.variant}>{status.label}</Badge>
-                {isCurrentDomain(app.domain) && (
-                  <Badge variant="outline">
-                    {app.visibility === 'public' ? 'Public' : 'Private'}
-                  </Badge>
+              <span
+                className={cn(
+                  'flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary',
+                  list && 'max-sm:hidden'
                 )}
-              </div>
-              <a
-                href={getAppPublicUrl(app)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-sm text-primary hover:underline"
+                aria-hidden="true"
               >
-                <span className="truncate">{app.domain}</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              </a>
-            </div>
+                {getAppMonogram(app)}
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-1 font-semibold group-hover:text-primary max-[360px]:text-sm">
+                  <span className="line-clamp-2 wrap-anywhere">{app.name}</span>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground max-[360px]:hidden"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">{app.domain}</span>
+              </span>
+            </button>
+          </h3>
+          <div className="flex max-w-[42%] flex-col items-end gap-1 text-right">
+            <Badge variant={status.variant} className="capitalize">
+              {status.label}
+            </Badge>
+            {isCurrentDomain(app.domain) && (
+              <Badge variant="outline">{app.visibility === 'public' ? 'Public' : 'Private'}</Badge>
+            )}
           </div>
         </div>
 
-        <div className="min-w-0 text-sm">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {app.sourceType === 'git'
-              ? `Git · ${app.git?.branch ?? 'Unknown branch'}`
-              : 'Local source'}
+        <div
+          className={cn(
+            'min-w-0 space-y-2 self-start text-xs text-muted-foreground',
+            list && 'max-xl:hidden xl:self-center'
+          )}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {app.sourceType === 'git' ? (
+                <GitBranch className="size-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Folder className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {app.sourceType === 'git' ? (app.git?.branch ?? 'Unknown branch') : 'Local source'}
+              </span>
+            </span>
+            {version && <code className="max-w-[55%] truncate text-foreground">{version}</code>}
           </div>
-          <div className="mt-2 font-mono text-xs text-foreground">
-            {app.git?.deployedSha?.slice(0, 7) ?? app.currentReleaseId ?? 'Not deployed'}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            Deployed {formatAppRelativeTime(deployedAt, now, 'not yet')}
-          </div>
-        </div>
-
-        <div className="min-w-0 text-sm">
-          <button
-            type="button"
-            className="max-lg:min-h-11 max-w-full text-left text-xs leading-5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={(event) => onOpenWorkspace('overview', event.currentTarget)}
-          >
-            {automationLabel(app, automationHealth, snapshotUnavailable)}
-          </button>
-          {app.runtime?.available && (
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
-              <span>
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
+            <span>
+              {deployedAt
+                ? `Deployed ${formatAppRelativeTime(deployedAt, now)}`
+                : version
+                  ? 'Deployment time unknown'
+                  : 'Not deployed'}
+            </span>
+            {app.runtime?.available && (
+              <span className="tabular-nums">
                 CPU{' '}
                 {app.runtime.cpuPercent === undefined || !Number.isFinite(app.runtime.cpuPercent)
                   ? '—'
-                  : `${app.runtime.cpuPercent.toFixed(1)}%`}
+                  : `${app.runtime.cpuPercent.toFixed(1)}%`}{' '}
+                · {formatAppBytes(app.runtime.memoryBytes)}
               </span>
-              <span>{formatAppBytes(app.runtime.memoryBytes)}</span>
-            </div>
-          )}
-          {(activeOperation || busy) && (
-            <button
-              type="button"
-              className="mt-2 max-lg:min-h-11 inline-flex items-center gap-1 text-xs font-medium text-warning hover:underline"
-              onClick={(event) => onOpenWorkspace('deployments', event.currentTarget)}
-            >
-              <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-              {activeOperation
-                ? snapshotUnavailable
-                  ? `Last observed: ${activeOperation.step}`
-                  : activeOperation.step
-                : 'Operation queued'}
-            </button>
-          )}
+            )}
+          </div>
+          {app.git && <p>{automationLabel(app, automationHealth, snapshotUnavailable)}</p>}
         </div>
 
-        <div className="relative flex flex-wrap items-center gap-2" ref={actionsRef}>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => window.open(getAppPublicUrl(app), '_blank', 'noopener,noreferrer')}
-          >
-            Open app
-          </Button>
-          <Button type="button" size="sm" loading={deploying} disabled={busy} onClick={onDeploy}>
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            {deploying ? 'Deploying…' : 'Deploy'}
-          </Button>
+        <div
+          className={cn(
+            'items-center gap-2',
+            list
+              ? 'flex'
+              : 'order-last grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] border-t border-border pt-3'
+          )}
+        >
+          {list ? <div className="hidden gap-2 sm:flex">{primaryActions}</div> : primaryActions}
           <Button
             type="button"
             size="icon"
             variant="ghost"
+            className="h-11! w-11! border border-border"
             ref={actionsButtonRef}
             aria-label={`Actions for ${app.name}`}
+            aria-haspopup="dialog"
             aria-expanded={actionsOpen}
-            aria-controls={actionsId}
-            onClick={() => setActionsOpen((open) => !open)}
+            onClick={() => setActionsOpen(true)}
           >
-            <Ellipsis className="h-4 w-4" />
+            <Ellipsis className="size-5" />
           </Button>
-          {actionsOpen && (
-            <div
-              id={actionsId}
-              className="absolute right-0 top-full z-20 mt-2 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-2 shadow-xl"
-            >
-              {app.sourceType === 'git' && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="justify-start"
-                  disabled={busy}
-                  loading={updating}
-                  onClick={() => {
-                    setActionsOpen(false);
-                    onUpdate();
-                  }}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Check & deploy
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="justify-start"
-                onClick={() => openFromActions('deployments')}
-              >
-                Deployment history
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="justify-start"
-                onClick={() => openFromActions('logs')}
-              >
-                Runtime logs
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="justify-start"
-                onClick={() => openFromActions('settings')}
-              >
-                Settings
-              </Button>
-            </div>
-          )}
         </div>
-      </CardContent>
+        {(activeOperation || busy) && (
+          <button
+            type="button"
+            className="col-span-full flex min-h-11 items-center gap-2 rounded-lg bg-warning/10 px-3 text-left text-xs font-medium text-warning hover:underline"
+            onClick={(event) => onOpenWorkspace('deployments', event.currentTarget)}
+          >
+            <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+            {activeOperation
+              ? snapshotUnavailable
+                ? `Last observed: ${activeOperation.step}`
+                : activeOperation.step
+              : 'Operation queued'}
+          </button>
+        )}
+      </div>
+      {actionsOpen && (
+        <Dialog
+          open
+          onOpenChange={setActionsOpen}
+          title={
+            <>
+              <span className="sr-only">Actions for </span>
+              {app.name}
+            </>
+          }
+          closeLabel="Close app actions"
+          size="sm"
+          className="max-sm:items-end"
+          headerClassName="items-center! py-2! [&_h2]:line-clamp-2 [&_h2]:wrap-anywhere"
+          bodyClassName="space-y-2 overscroll-contain p-3!"
+        >
+          {list && <div className="grid grid-cols-2 gap-2 sm:hidden">{primaryActions}</div>}
+          {app.sourceType === 'git' && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11! w-full justify-start!"
+              disabled={busy}
+              loading={updating}
+              onClick={() => {
+                setActionsOpen(false);
+                onUpdate();
+              }}
+            >
+              <RefreshCw className="size-4" />
+              Check & deploy
+            </Button>
+          )}
+          {(
+            [
+              ['deployments', 'Deployment history', History],
+              ['logs', 'Runtime logs', Terminal],
+              ['settings', 'Settings', Settings2],
+            ] as const
+          ).map(([tab, label, Icon]) => (
+            <Button
+              key={tab}
+              type="button"
+              variant="ghost"
+              className="h-11! w-full justify-start!"
+              onClick={() => openFromActions(tab)}
+            >
+              <Icon aria-hidden="true" className="size-4" />
+              {label}
+              <ChevronRight aria-hidden="true" className="ml-auto size-4 text-muted-foreground" />
+            </Button>
+          ))}
+        </Dialog>
+      )}
     </Card>
   );
 }

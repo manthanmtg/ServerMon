@@ -194,3 +194,98 @@ test('explains overdue automatic checks and opens linked logs on a narrow screen
     true
   );
 });
+
+test('keeps the collection and app actions within reach on a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/apps');
+  const workspace = page.getByRole('button', { name: 'Open Inventory Portal workspace' });
+  await expect(workspace).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.getByRole('button', { name: 'List view' }).click();
+  const actions = page.getByRole('button', { name: 'Actions for Inventory Portal' });
+  await actions.click();
+  const sheet = page.getByRole('dialog', { name: 'Actions for Inventory Portal' });
+  await expect(sheet.getByRole('button', { name: 'Deploy', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await sheet.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('tab', { name: 'Settings', selected: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.getByRole('button', { name: 'Show NEXT_PUBLIC_APP_URL' }).click();
+  await expect(page.getByText('https://inventory.example.com', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit configuration' }).click();
+  const form = page.getByRole('dialog', { name: 'Edit App' });
+  await expect(form.getByRole('button', { name: 'Save Changes' })).toBeInViewport({ ratio: 1 });
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Close Inventory Portal' }).click();
+  await expect(actions).toBeFocused();
+});
+
+test('keeps form controls and save errors visible on short screens', async ({ page, context }) => {
+  await context.route('**/api/modules/apps', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: 'Domain already in use' } })
+      : route.fallback()
+  );
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto('/apps');
+  await page.getByRole('button', { name: 'New App' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New App' });
+  const submit = dialog.getByRole('button', { name: 'Create App' });
+  await expect(dialog.getByRole('button', { name: 'Close app form' })).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await dialog.getByLabel('App name').fill('Docs');
+  await dialog.getByLabel('Source path').fill('/srv/docs');
+  await dialog.getByLabel('Domain').fill('example.com');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.getByLabel('Environment variable 1 key').fill('PUBLIC_URL');
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Domain already in use');
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByLabel('App name')).toHaveValue('Docs');
+});
+
+test('uses available tablet space without horizontal scrolling in either view', async ({
+  page,
+  context,
+}) => {
+  const second = {
+    ...appFixture,
+    id: 'app-2',
+    name: 'Portal'.repeat(10),
+    domain: 'example'.repeat(10) + '.com',
+    currentReleaseId: 'release'.repeat(12),
+    status: 'failed',
+  };
+  await context.route('**/api/modules/apps', (route) =>
+    route.fulfill({ json: { apps: [appFixture, second] } })
+  );
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/apps');
+  const first = page.getByRole('button', { name: 'Open Inventory Portal workspace' });
+  const next = page.getByRole('button', { name: `Open ${second.name} workspace` });
+  await expect(next).toBeVisible();
+  expect((await first.boundingBox())?.y).toEqual((await next.boundingBox())?.y);
+  for (const width of [768, 1024, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const view of ['Grid view', 'List view']) {
+      await page.getByRole('button', { name: view }).click();
+      await expect(next).toBeVisible();
+      expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true
+      );
+      for (const button of await page.getByRole('main').getByRole('button').all()) {
+        const box = await button.boundingBox();
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
+  await page.getByRole('button', { name: 'Needs attention' }).click();
+  await expect(first).toHaveCount(0);
+  await expect(next).toBeVisible();
+});

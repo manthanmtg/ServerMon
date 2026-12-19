@@ -124,7 +124,10 @@ export function AutoUpdateStatus({
   }
 
   return (
-    <section aria-label="Automatic updates" className="rounded-lg border border-border p-3 text-sm">
+    <section
+      aria-label="Automatic updates"
+      className="rounded-xl border border-border bg-card p-4 text-sm"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">
           Auto update ·{' '}
@@ -149,7 +152,7 @@ export function AutoUpdateStatus({
       {state.lastError && (
         <p className="mt-2 break-words text-xs text-destructive">{state.lastError}</p>
       )}
-      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="mt-3 grid gap-3 text-xs min-[375px]:grid-cols-2 md:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Latest outcome</dt>
           <dd className="mt-1">
@@ -216,7 +219,7 @@ export function AutoUpdateStatus({
           type="button"
           variant="outline"
           size="sm"
-          className="mt-3 min-h-[44px]"
+          className="mt-3 h-11! max-sm:w-full"
           onClick={() => onOpenLogs(state.lastOperationId!)}
         >
           View latest update logs
