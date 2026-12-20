@@ -74,6 +74,8 @@ describe('CertificatesPage', () => {
     );
 
     const { container } = render(<CertificatesPage />);
+    expect(screen.getByRole('status')).toBeDefined();
+    expect(screen.getByText('Loading certificates...')).toBeDefined();
     expect(container.querySelector('.animate-spin')).toBeDefined();
 
     await act(async () => {
@@ -159,6 +161,8 @@ describe('CertificatesPage', () => {
     );
 
     await waitFor(() => {
+      const status = screen.getByRole('status');
+      expect(status.getAttribute('aria-live')).toBe('polite');
       expect(screen.getByText('Renewal successful for example.com')).toBeDefined();
       expect(screen.getByText('Renewed successfully')).toBeDefined();
     });
@@ -186,6 +190,8 @@ describe('CertificatesPage', () => {
     });
 
     await waitFor(() => {
+      const alert = screen.getByRole('alert');
+      expect(alert.getAttribute('aria-live')).toBe('assertive');
       expect(screen.getByText('Renewal failed for example.com')).toBeDefined();
       expect(screen.getByText('Renewal failed with error code 1')).toBeDefined();
     });
@@ -237,6 +243,7 @@ describe('CertificatesPage', () => {
     });
 
     await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeDefined();
       expect(screen.getByText('Failed to load certificates')).toBeDefined();
     });
 
@@ -265,6 +272,7 @@ describe('CertificatesPage', () => {
     await renderPage();
 
     await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeDefined();
       expect(screen.getByText(/Refresh failed:/)).toBeDefined();
       expect(screen.getByText('Total Certs')).toBeDefined();
     });

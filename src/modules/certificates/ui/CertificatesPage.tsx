@@ -112,17 +112,18 @@ export default function CertificatesPage() {
 
   if (loading && !snapshot) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <LoaderCircle className="h-6 w-6 animate-spin text-primary" />
+      <div role="status" aria-live="polite" className="flex items-center justify-center py-24">
+        <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin text-primary" />
+        <span className="sr-only">Loading certificates...</span>
       </div>
     );
   }
 
   if (!snapshot) {
     return (
-      <Card className="border-destructive/30 bg-destructive/5">
+      <Card role="alert" className="border-destructive/30 bg-destructive/5">
         <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-          <AlertTriangle className="h-6 w-6 text-destructive" />
+          <AlertTriangle aria-hidden="true" className="h-6 w-6 text-destructive" />
           <div className="space-y-1">
             <p className="text-sm font-medium">Failed to load certificates</p>
             <p className="text-xs text-muted-foreground">
@@ -130,7 +131,7 @@ export default function CertificatesPage() {
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={() => void refresh()}>
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
             Retry
           </Button>
         </CardContent>
@@ -141,16 +142,16 @@ export default function CertificatesPage() {
   return (
     <div className="space-y-6">
       {error && (
-        <Card className="border-warning/30 bg-warning/5">
+        <Card role="alert" className="border-warning/30 bg-warning/5">
           <CardContent className="flex items-center justify-between flex-wrap gap-3 py-3">
             <div className="flex items-center gap-2 text-xs text-warning min-w-0">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
               <span className="truncate">
                 Refresh failed: {error.message}. Showing last known status.
               </span>
             </div>
             <Button variant="outline" size="sm" onClick={() => void refresh()}>
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
               Retry
             </Button>
           </CardContent>
@@ -253,6 +254,8 @@ export default function CertificatesPage() {
       {/* Renewal Result */}
       {renewResult && (
         <Card
+          role={renewResult.success ? 'status' : 'alert'}
+          aria-live={renewResult.success ? 'polite' : 'assertive'}
           className={cn(
             'border',
             renewResult.success
@@ -264,9 +267,9 @@ export default function CertificatesPage() {
             <div className="flex items-start justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
                 {renewResult.success ? (
-                  <CheckCircle className="w-4 h-4 text-success shrink-0" />
+                  <CheckCircle aria-hidden="true" className="w-4 h-4 text-success shrink-0" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-destructive shrink-0" />
+                  <XCircle aria-hidden="true" className="w-4 h-4 text-destructive shrink-0" />
                 )}
                 <span className="text-sm font-medium break-words">
                   {renewResult.success ? 'Renewal successful' : 'Renewal failed'} for{' '}
@@ -279,9 +282,9 @@ export default function CertificatesPage() {
                 size="icon"
                 onClick={() => setRenewResult(null)}
                 aria-label="Dismiss renewal result"
-                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                className="h-11 w-11 sm:h-7 sm:w-7 shrink-0 text-muted-foreground hover:text-foreground"
               >
-                <X className="w-3.5 h-3.5" />
+                <X aria-hidden="true" className="w-3.5 h-3.5" />
               </Button>
             </div>
             <pre className="text-xs text-muted-foreground whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
@@ -320,9 +323,12 @@ export default function CertificatesPage() {
                 disabled={refreshing}
                 aria-label="Refresh certificates"
                 title="Refresh"
-                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                className="h-11 w-11 sm:h-8 sm:w-8 text-muted-foreground hover:text-foreground"
               >
-                <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')}
+                />
               </Button>
             </div>
           </div>
