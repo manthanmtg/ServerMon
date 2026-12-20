@@ -79,6 +79,21 @@ export function ScheduleVisualizationModal({
     [filteredSchedules, isOpen, profileMap]
   );
 
+  const mobileSchedules = useMemo(() => {
+    if (!mobile || !visualization) return null;
+
+    return {
+      upcoming: [...visualization.visualizedSchedules].sort(
+        (a, b) => (a.occurrences[0]?.startMs ?? Infinity) - (b.occurrences[0]?.startMs ?? Infinity)
+      ),
+      overlapSchedules: new Set(
+        visualization.workspaces.flatMap(({ conflicts }) =>
+          conflicts.flatMap(({ scheduleIds }) => scheduleIds)
+        )
+      ),
+    };
+  }, [mobile, visualization]);
+
   useEffect(() => {
     if (!isOpen || mobile) return;
 
@@ -103,15 +118,8 @@ export function ScheduleVisualizationModal({
         ? visualization.profiles
         : [];
 
-  if (mobile) {
-    const upcoming = [...visualization.visualizedSchedules].sort(
-      (a, b) => (a.occurrences[0]?.startMs ?? Infinity) - (b.occurrences[0]?.startMs ?? Infinity)
-    );
-    const overlapSchedules = new Set(
-      visualization.workspaces.flatMap(({ conflicts }) =>
-        conflicts.flatMap(({ scheduleIds }) => scheduleIds)
-      )
-    );
+  if (mobileSchedules) {
+    const { upcoming, overlapSchedules } = mobileSchedules;
     return (
       <Dialog
         open
