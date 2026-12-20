@@ -1540,11 +1540,126 @@ describe('servermon executable', { timeout: 30_000 }, () => {
 
 describe('cron CLI', () => {
   it('requires confirmation before running or deleting jobs and suggests cron resources', async () => {
+    const startMissingId = await cli(['run', 'crons', 'start', '--format=json']);
+    expect(startMissingId.exit).toBe(2);
+    expect(JSON.parse(startMissingId.stderr).error.fields).toEqual([
+      'servermon run crons start ID -y',
+    ]);
+
     const start = await cli(['run', 'crons', 'start', 'job-id', '--format=json']);
     expect(start.exit).toBe(2);
     expect(start.stderr).toContain('confirm');
+    expect(JSON.parse(start.stderr).error.fields).toEqual(['servermon run crons start job-id -y']);
+
+    const runsMissingId = await cli(['run', 'crons', 'runs', '--format=json']);
+    expect(runsMissingId.exit).toBe(2);
+    expect(JSON.parse(runsMissingId.stderr).error.fields).toEqual(['servermon run crons runs ID']);
+
+    const getMissingId = await cli(['get', 'crons', '--format=json']);
+    expect(getMissingId.exit).toBe(2);
+    expect(JSON.parse(getMissingId.stderr).error.fields).toEqual(['servermon get crons ID']);
+
+    const updateMissingId = await cli(['update', 'crons', '--format=json']);
+    expect(updateMissingId.exit).toBe(2);
+    expect(JSON.parse(updateMissingId.stderr).error.fields).toEqual([
+      'servermon update crons ID --input FILE',
+    ]);
+
     const typo = await cli(['list', 'cron', '--format=json']);
     expect(typo.exit).toBe(2);
     expect(typo.stderr).toContain('crons');
+  });
+
+  it('formats cron snapshot, job, runs, and start output cleanly while preserving JSON', async () => {
+    const job = {
+      id: 'job-1',
+      minute: '0',
+      hour: '2',
+      dayOfMonth: '*',
+      month: '*',
+      dayOfWeek: '*',
+      command: '/usr/local/bin/backup.sh',
+      expression: '0 2 * * *',
+      user: 'root',
+      source: 'user',
+      enabled: true,
+      nextRuns: ['2026-12-21T02:00:00.000Z'],
+    };
+    const snapshot = {
+      source: 'crontab',
+      crontabAvailable: true,
+      summary: {
+        total: 1,
+        active: 1,
+        disabled: 0,
+        userCrons: 1,
+        systemCrons: 0,
+        nextRunJob: 'job-1',
+        nextRunTime: '2026-12-21T02:00:00.000Z',
+      },
+      jobs: [job],
+      systemDirs: [],
+      recentLogs: [],
+      timestamp: '2026-12-20T07:00:00.000Z',
+    };
+    const run = {
+      runId: 'run-1',
+      jobId: 'job-1',
+      command: '/usr/local/bin/backup.sh',
+      pid: 123,
+      status: 'running',
+      exitCode: null,
+      stdout: '',
+      stderr: '',
+      startedAt: '2026-12-20T07:00:00.000Z',
+    };
+    const origin = await instance('cron-render-test', token, (url) => {
+      if (url === '/api/cli/v1/resources/crons/list') return snapshot;
+      if (url === '/api/cli/v1/resources/crons/get') return job;
+      if (url === '/api/cli/v1/resources/crons/runs') return [run];
+      if (url === '/api/cli/v1/resources/crons/start') return run;
+      if (url === '/api/cli/v1/resources/crons/delete')
+        return { success: true, message: 'Cron job deleted successfully' };
+      return {};
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const listTable = await cli(['list', 'crons', '--format=table'], '', env);
+    expect(listTable.exit, listTable.stderr).toBe(0);
+    expect(listTable.stdout).toContain('Jobs (1):');
+    expect(listTable.stdout).toContain('0 2 * * *');
+    expect(listTable.stdout).not.toContain('[{"id":');
+
+    const listJson = await cli(['list', 'crons', '--format=json'], '', env);
+    expect(listJson.exit, listJson.stderr).toBe(0);
+    expect(JSON.parse(listJson.stdout).data).toEqual(snapshot);
+
+    const getTable = await cli(['get', 'crons', 'job-1', '--format=table'], '', env);
+    expect(getTable.exit, getTable.stderr).toBe(0);
+    expect(getTable.stdout).toContain('Enabled');
+    expect(getTable.stdout).not.toContain('["2026-');
+
+    const runsTable = await cli(['run', 'crons', 'runs', 'job-1', '--format=table'], '', env);
+    expect(runsTable.exit, runsTable.stderr).toBe(0);
+    expect(runsTable.stdout).toContain('Job: job-1 (1 run)');
+    expect(runsTable.stdout).toContain('Running');
+
+    const startTable = await cli(
+      ['run', 'crons', 'start', 'job-1', '-y', '--format=table'],
+      '',
+      env
+    );
+    expect(startTable.exit, startTable.stderr).toBe(0);
+    expect(startTable.stdout).toContain('run-1');
+    expect(startTable.stdout).toContain('Running');
+
+    const deleteTable = await cli(
+      ['run', 'crons', 'delete', 'job-1', '-y', '--format=table'],
+      '',
+      env
+    );
+    expect(deleteTable.exit, deleteTable.stderr).toBe(0);
+    expect(deleteTable.stdout).toContain('Succeeded');
+    expect(deleteTable.stdout).toContain('Cron job deleted successfully');
   });
 });

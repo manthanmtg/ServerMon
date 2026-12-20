@@ -98,6 +98,10 @@ describe('CLI fuzzy matching', () => {
     expect(getCliCommandSuggestions(['runner', 'status'])).toContain(
       'servermon run ai-runner status'
     );
+  });
+
+  it('suggests list crons for crontab alias', () => {
+    expect(getCliCommandSuggestions(['crontab'])).toContain('servermon list crons');
     expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(
       'servermon run ai-runner status'
     );

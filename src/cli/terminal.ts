@@ -265,6 +265,93 @@ const systemRebootDetails: Record<'requested' | 'simulated', string> = {
   simulated: 'No host reboot was executed because the server is not in production mode.',
 };
 
+const cronSourceLabels: Record<string, string> = {
+  user: 'User',
+  system: 'System',
+  'etc-cron.d': 'cron.d',
+  'etc-cron.daily': 'daily',
+  'etc-cron.hourly': 'hourly',
+  'etc-cron.weekly': 'weekly',
+  'etc-cron.monthly': 'monthly',
+};
+
+const cronRunStatusLabels: Record<string, string> = {
+  running: 'Running',
+  completed: 'Completed',
+  failed: 'Failed',
+};
+
+const cronJobSchema = z
+  .object({
+    id: z.string(),
+    expression: z.string(),
+    command: z.string(),
+    user: z.string(),
+    source: z.string(),
+    sourceFile: z.string().optional(),
+    enabled: z.boolean(),
+    comment: z.string().optional(),
+    description: z.string().optional(),
+    lastRun: z.string().optional(),
+    nextRuns: z.array(z.string()).default([]),
+  })
+  .loose();
+
+const cronsSnapshotSchema = z
+  .object({
+    source: z.enum(['crontab', 'mock']),
+    crontabAvailable: z.boolean(),
+    crontabError: z.string().optional(),
+    summary: z
+      .object({
+        total: z.number(),
+        active: z.number(),
+        disabled: z.number(),
+        userCrons: z.number(),
+        systemCrons: z.number(),
+        nextRunJob: z.string().optional(),
+        nextRunTime: z.string().optional(),
+      })
+      .loose(),
+    jobs: z.array(cronJobSchema),
+    systemDirs: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            count: z.number(),
+          })
+          .loose()
+      )
+      .default([]),
+    recentLogs: z.array(z.unknown()).default([]),
+    timestamp: z.string().optional(),
+  })
+  .loose();
+
+const cronRunStatusSchema = z
+  .object({
+    runId: z.string(),
+    jobId: z.string(),
+    command: z.string(),
+    pid: z.number(),
+    status: z.string(),
+    exitCode: z.number().nullable(),
+    stdout: z.string().default(''),
+    stderr: z.string().default(''),
+    startedAt: z.string(),
+    finishedAt: z.string().optional(),
+  })
+  .loose();
+
+const cronMutationSchema = z
+  .object({
+    success: z.boolean(),
+    message: z.string(),
+    job: cronJobSchema.optional(),
+  })
+  .loose();
+
 export function renderAuthStatusHuman(data: unknown, columns?: number): string {
   const parsed = authStatusSchema.safeParse(data);
   if (!parsed.success) return renderResult(data, columns);
@@ -407,4 +494,128 @@ export function renderSystemRebootHuman(data: unknown, columns?: number): string
     },
     columns
   );
+}
+
+function cronJobFields(job: z.infer<typeof cronJobSchema>) {
+  return {
+    id: job.id,
+    schedule: job.expression,
+    user: job.user,
+    source: cronSourceLabels[job.source] ?? job.source,
+    ...(job.sourceFile ? { sourceFile: job.sourceFile } : {}),
+    status: job.enabled ? 'Enabled' : 'Disabled',
+    command: job.command,
+    ...(job.comment ? { comment: job.comment } : {}),
+    ...(job.description ? { description: job.description } : {}),
+    ...(job.lastRun ? { lastRun: job.lastRun } : {}),
+    nextRuns: job.nextRuns.length ? job.nextRuns.join(', ') : '—',
+  };
+}
+
+export function renderCronsSnapshotHuman(data: unknown, columns?: number): string {
+  const parsed = cronsSnapshotSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { source, crontabAvailable, crontabError, summary, jobs, systemDirs, recentLogs } =
+    parsed.data;
+  const header = renderResult(
+    {
+      source: source === 'crontab' ? 'Crontab' : 'Mock (demo)',
+      crontab: crontabAvailable ? 'Available' : 'Unavailable',
+      ...(crontabError ? { crontabError } : {}),
+      total: summary.total,
+      active: summary.active,
+      disabled: summary.disabled,
+      user: summary.userCrons,
+      system: summary.systemCrons,
+      nextRun: summary.nextRunJob ?? '—',
+      nextRunTime: summary.nextRunTime ?? '—',
+      recentLogs: recentLogs.length,
+    },
+    columns
+  );
+  const jobsSection = jobs.length
+    ? `Jobs (${jobs.length}):\n${renderResult(
+        jobs.map((job) => ({
+          id: job.id,
+          schedule: job.expression,
+          user: job.user,
+          source: cronSourceLabels[job.source] ?? job.source,
+          status: job.enabled ? 'Enabled' : 'Disabled',
+          nextRun: job.nextRuns[0] ?? '—',
+          command: job.command,
+        })),
+        columns
+      )}`
+    : 'Jobs:\n(no jobs)\n';
+  const dirsLine = systemDirs.length
+    ? `System directories: ${systemDirs
+        .map((dir) => `${escapeText(dir.name)} (${dir.count})`)
+        .join(', ')}\n`
+    : '';
+  return `${header}${jobsSection}${dirsLine}`;
+}
+
+export function renderCronJobHuman(data: unknown, columns?: number): string {
+  const parsed = cronJobSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  return renderResult(cronJobFields(parsed.data), columns);
+}
+
+export function renderCronRunsHuman(data: unknown, jobId?: string, columns?: number): string {
+  const parsed = z.array(cronRunStatusSchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const runs = parsed.data;
+  const header = jobId
+    ? `Job: ${escapeText(jobId)} (${runs.length} ${runs.length === 1 ? 'run' : 'runs'})\n`
+    : '';
+  if (!runs.length) return `${header}(no manual runs)\n`;
+  const rows = runs.map((run) => ({
+    runId: run.runId,
+    status: cronRunStatusLabels[run.status] ?? run.status,
+    exitCode: run.exitCode !== null ? String(run.exitCode) : '—',
+    pid: run.pid,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt ?? '—',
+  }));
+  return `${header}${renderResult(rows, columns)}`;
+}
+
+export function renderCronRunStatusHuman(data: unknown, columns?: number): string {
+  const parsed = cronRunStatusSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const run = parsed.data;
+  const tableOutput = renderResult(
+    {
+      runId: run.runId,
+      jobId: run.jobId,
+      status: cronRunStatusLabels[run.status] ?? run.status,
+      pid: run.pid,
+      exitCode: run.exitCode !== null ? String(run.exitCode) : '—',
+      command: run.command,
+      startedAt: run.startedAt,
+      ...(run.finishedAt ? { finishedAt: run.finishedAt } : {}),
+    },
+    columns
+  );
+  const stdout = run.stdout
+    ? `Output:\n${escapeMultilineText(run.stdout, { preserveTabs: true })}${run.stdout.endsWith('\n') ? '' : '\n'}`
+    : '';
+  const stderr = run.stderr
+    ? `Errors:\n${escapeMultilineText(run.stderr, { preserveTabs: true })}${run.stderr.endsWith('\n') ? '' : '\n'}`
+    : '';
+  return `${tableOutput}${stdout}${stderr}`;
+}
+
+export function renderCronMutationHuman(data: unknown, columns?: number): string {
+  const parsed = cronMutationSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { success, message, job } = parsed.data;
+  const summary = renderResult(
+    {
+      status: success ? 'Succeeded' : 'Failed',
+      message,
+    },
+    columns
+  );
+  return job ? `${summary}Job:\n${renderResult(cronJobFields(job), columns)}` : summary;
 }

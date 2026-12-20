@@ -3,6 +3,11 @@ import {
   renderAppDetailHuman,
   renderAppOperationHuman,
   renderAuthStatusHuman,
+  renderCronJobHuman,
+  renderCronMutationHuman,
+  renderCronRunsHuman,
+  renderCronRunStatusHuman,
+  renderCronsSnapshotHuman,
   renderEndpointLogsHuman,
   renderResult,
   renderScriptRunLaunchHuman,
@@ -352,5 +357,150 @@ describe('CLI table rendering', () => {
 
     const fallback = renderSystemRebootHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');
+  });
+
+  it('formats cron snapshots, jobs, runs, and mutations cleanly without raw JSON blobs', () => {
+    const job = {
+      id: 'abc123def456',
+      minute: '0',
+      hour: '3',
+      dayOfMonth: '*',
+      month: '*',
+      dayOfWeek: '*',
+      command: '/usr/local/bin/backup.sh\u001b[31m',
+      expression: '0 3 * * *',
+      user: 'root',
+      source: 'user',
+      enabled: true,
+      nextRuns: ['2026-12-21T03:00:00.000Z', '2026-12-22T03:00:00.000Z'],
+    };
+
+    const snapshot = renderCronsSnapshotHuman(
+      {
+        source: 'crontab',
+        crontabAvailable: true,
+        summary: {
+          total: 2,
+          active: 1,
+          disabled: 1,
+          userCrons: 1,
+          systemCrons: 1,
+          nextRunJob: 'abc123def456',
+          nextRunTime: '2026-12-21T03:00:00.000Z',
+        },
+        jobs: [
+          job,
+          {
+            ...job,
+            id: 'sys001',
+            source: 'etc-cron.d',
+            enabled: false,
+            nextRuns: [],
+          },
+        ],
+        systemDirs: [{ name: 'etc-cron.d', path: '/etc/cron.d', count: 1, scripts: ['sys'] }],
+        recentLogs: [{ timestamp: '2026-12-20T03:00:00.000Z' }],
+        timestamp: '2026-12-20T07:00:00.000Z',
+      },
+      120
+    );
+    expect(snapshot).toContain('Crontab');
+    expect(snapshot).toContain('Available');
+    expect(snapshot).toContain('Jobs (2):');
+    expect(snapshot).toContain('abc123def456');
+    expect(snapshot).toContain('0 3 * * *');
+    expect(snapshot).toContain('Enabled');
+    expect(snapshot).toContain('Disabled');
+    expect(snapshot).toContain('cron.d');
+    expect(snapshot).toContain('System directories: etc-cron.d (1)');
+    expect(snapshot).not.toContain('\u001b');
+    expect(snapshot).not.toContain('[{"id":');
+
+    const emptySnapshot = renderCronsSnapshotHuman(
+      {
+        source: 'mock',
+        crontabAvailable: false,
+        crontabError: 'crontab missing',
+        summary: { total: 0, active: 0, disabled: 0, userCrons: 0, systemCrons: 0 },
+        jobs: [],
+        systemDirs: [],
+        recentLogs: [],
+      },
+      80
+    );
+    expect(emptySnapshot).toContain('Mock (demo)');
+    expect(emptySnapshot).toContain('Unavailable');
+    expect(emptySnapshot).toContain('crontab missing');
+    expect(emptySnapshot).toContain('Jobs:\n(no jobs)\n');
+
+    const jobView = renderCronJobHuman(job, 100);
+    expect(jobView).toContain('abc123def456');
+    expect(jobView).toContain('2026-12-21T03:00:00.000Z, 2026-12-22T03:00:00.000Z');
+    expect(jobView).not.toContain('["2026-');
+    expect(jobView).not.toContain('\u001b');
+
+    const runsView = renderCronRunsHuman(
+      [
+        {
+          runId: 'run-1',
+          jobId: 'abc123def456',
+          command: '/bin/true',
+          pid: 42,
+          status: 'completed',
+          exitCode: 0,
+          stdout: '',
+          stderr: '',
+          startedAt: '2026-12-20T03:00:00.000Z',
+          finishedAt: '2026-12-20T03:00:02.000Z',
+        },
+      ],
+      'abc123def456',
+      110
+    );
+    expect(runsView).toContain('Job: abc123def456 (1 run)');
+    expect(runsView).toContain('Completed');
+    expect(runsView).not.toContain('FIELD');
+
+    const emptyRuns = renderCronRunsHuman([], 'abc123def456', 80);
+    expect(emptyRuns).toBe('Job: abc123def456 (0 runs)\n(no manual runs)\n');
+
+    const runStatus = renderCronRunStatusHuman(
+      {
+        runId: 'run-2',
+        jobId: 'abc123def456',
+        command: '/bin/echo hi',
+        pid: 99,
+        status: 'failed',
+        exitCode: 1,
+        stdout: 'line1\n\u001b[31mline2',
+        stderr: 'boom',
+        startedAt: '2026-12-20T03:00:00.000Z',
+        finishedAt: '2026-12-20T03:00:01.000Z',
+      },
+      80
+    );
+    expect(runStatus).toContain('Failed');
+    expect(runStatus).toContain('Output:\nline1\n [31mline2\n');
+    expect(runStatus).toContain('Errors:\nboom\n');
+    expect(runStatus).not.toContain('\u001b');
+
+    const mutation = renderCronMutationHuman(
+      { success: true, message: 'Cron job created successfully', job },
+      80
+    );
+    expect(mutation).toContain('Succeeded');
+    expect(mutation).toContain('Cron job created successfully');
+    expect(mutation).toContain('Job:\n');
+    expect(mutation).not.toContain('{"id":');
+
+    const narrowJob = renderCronJobHuman(job, 36);
+    expect(narrowJob).toContain('FIELD');
+    expect(narrowJob.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    expect(renderCronsSnapshotHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderCronJobHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderCronRunsHuman({ unexpected: true }, 'abc', 80)).toContain('unexpected');
+    expect(renderCronRunStatusHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderCronMutationHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });
