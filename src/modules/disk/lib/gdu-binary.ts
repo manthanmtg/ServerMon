@@ -16,7 +16,7 @@ export const GDU_RELEASE_VERSION = '5.39.0';
 export const GDU_INSTALL_HELP =
   'Install dundee/gdu v5.39.0 or newer, or set SERVERMON_GDU_PATH to its executable.';
 
-export const GDU_RELEASE_CHECKSUMS: Record<string, string> = {
+const GDU_RELEASE_CHECKSUMS: Record<string, string> = {
   'linux/x64': 'b2e519b7c9ef54013d6ab035222ddbb195fa275d8bb160ab5f9f085410fdb647',
   'linux/arm64': '95900a16b9f9dad97f975b667644ddc073a1b377e95a0b4dfdf50045bf556ad0',
   'darwin/x64': 'b3b966daaa18f743f4d25c194fe22b383c5232e437c39e3875712ef9a78115ec',

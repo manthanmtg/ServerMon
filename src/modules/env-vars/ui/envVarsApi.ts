@@ -34,7 +34,7 @@ function isEnvVarInstruction(value: unknown): value is EnvVarInstruction {
   );
 }
 
-export function isEnvVarsSnapshot(value: unknown): value is EnvVarsSnapshot {
+function isEnvVarsSnapshot(value: unknown): value is EnvVarsSnapshot {
   if (!isRecord(value)) {
     return false;
   }
@@ -54,11 +54,11 @@ export function isEnvVarsSnapshot(value: unknown): value is EnvVarsSnapshot {
   );
 }
 
-export function isEnvVarMutationResult(value: unknown): value is EnvVarMutationResult {
+function isEnvVarMutationResult(value: unknown): value is EnvVarMutationResult {
   return isRecord(value) && typeof value.applied === 'boolean' && typeof value.message === 'string';
 }
 
-export async function extractEnvVarsErrorMessage(res: Response, fallback: string): Promise<string> {
+async function extractEnvVarsErrorMessage(res: Response, fallback: string): Promise<string> {
   const payload = await safeJson<{ error?: unknown }>(res);
   if (typeof payload?.error === 'string' && payload.error.trim().length > 0) {
     return payload.error;
