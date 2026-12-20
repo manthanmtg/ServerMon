@@ -252,18 +252,22 @@ export default function PortsPage() {
                   placeholder="Search ports..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="h-8 pl-9 pr-3 w-48 bg-secondary border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/30"
+                  className="h-11 pl-9 pr-3 w-48 bg-secondary border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
-              <div className="flex items-center gap-1 text-xs">
-                <Filter className="w-3 h-3 text-muted-foreground" />
+              <div
+                role="group"
+                aria-label="Filter by protocol"
+                className="flex items-center gap-1 text-xs"
+              >
+                <Filter aria-hidden="true" className="w-3 h-3 text-muted-foreground" />
                 {(['all', 'tcp', 'udp'] as const).map((f) => (
                   <button
                     key={f}
                     onClick={() => setProtocolFilter(f)}
                     aria-pressed={protocolFilter === f}
                     className={cn(
-                      'px-2 py-1 rounded text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                      'min-h-[44px] min-w-[44px] px-2 py-1 rounded text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                       protocolFilter === f
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:text-foreground hover:bg-accent'
@@ -275,7 +279,7 @@ export default function PortsPage() {
               </div>
               <button
                 onClick={() => void refresh()}
-                className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="h-11 w-11 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 title="Refresh"
                 aria-label="Refresh listening ports"
               >
