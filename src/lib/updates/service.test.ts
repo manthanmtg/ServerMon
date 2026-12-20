@@ -215,6 +215,23 @@ describe('UpdateService', () => {
       expect((await updateService.getSnapshot()).osName).toBe('Debian');
     });
 
+    it('ignores unexpected npm and pip JSON shapes safely', async () => {
+      vi.mocked(si.osInfo).mockResolvedValue({
+        distro: 'Ubuntu',
+        release: '24.04',
+      } as unknown as si.Systeminformation.OsData);
+
+      mockExec({
+        'apt list --upgradable': 'Listing...\n',
+        'npm outdated -g --json': JSON.stringify([{ unexpected: true }]),
+        'pip list --outdated --format=json': JSON.stringify({ error: 'not-an-array' }),
+        'ls /var/run/reboot-required': '',
+      });
+
+      const snapshot = await updateService.getSnapshot(true);
+      expect(snapshot.updates).toEqual([]);
+    });
+
     it('should fallback to mock data if forced', async () => {
       vi.stubEnv('SERVERMON_UPDATES_MOCK', '1');
       const snapshot = await updateService.getSnapshot(true);

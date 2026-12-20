@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document } from 'mongoose';
+import mongoose, { Schema, Document, type Model } from 'mongoose';
 
 export interface IUpdateHistory extends Document {
   timestamp: Date;
@@ -9,7 +9,7 @@ export interface IUpdateHistory extends Document {
   osVersion?: string;
 }
 
-const UpdateHistorySchema: Schema = new Schema({
+const UpdateHistorySchema = new Schema<IUpdateHistory>({
   timestamp: { type: Date, default: Date.now, index: true },
   packages: [{ type: String }],
   count: { type: Number, required: true },
@@ -18,5 +18,8 @@ const UpdateHistorySchema: Schema = new Schema({
   osVersion: { type: String },
 });
 
-export default mongoose.models.UpdateHistory ||
+const UpdateHistory: Model<IUpdateHistory> =
+  (mongoose.models.UpdateHistory as Model<IUpdateHistory>) ||
   mongoose.model<IUpdateHistory>('UpdateHistory', UpdateHistorySchema);
+
+export default UpdateHistory;

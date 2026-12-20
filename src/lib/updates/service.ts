@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import si from 'systeminformation';
@@ -13,6 +14,22 @@ import {
 
 const execFileAsync = promisify(execFile);
 const log = createLogger('updates-service');
+
+const npmOutdatedSchema = z.record(
+  z.string(),
+  z.object({
+    current: z.string().nullish(),
+    latest: z.string().nullish(),
+  })
+);
+
+const pipOutdatedSchema = z.array(
+  z.object({
+    name: z.string(),
+    version: z.string(),
+    latest_version: z.string(),
+  })
+);
 
 class UpdateService {
   private static instance: UpdateService;
@@ -71,8 +88,12 @@ class UpdateService {
     const stdout = await this.runCommand('npm', ['outdated', '-g', '--json']);
     if (!stdout) return [];
     try {
-      const data = JSON.parse(stdout) as Record<string, { current: string; latest: string }>;
-      return Object.entries(data).map(([name, info]) => ({
+      const parsed = npmOutdatedSchema.safeParse(JSON.parse(stdout));
+      if (!parsed.success) {
+        log.warn('Unexpected npm outdated JSON output', parsed.error.issues);
+        return [];
+      }
+      return Object.entries(parsed.data).map(([name, info]) => ({
         name,
         currentVersion: info.current || 'unknown',
         newVersion: info.latest || 'unknown',
@@ -90,12 +111,12 @@ class UpdateService {
     const stdout = await this.runCommand('pip', ['list', '--outdated', '--format=json']);
     if (!stdout) return [];
     try {
-      const data = JSON.parse(stdout) as Array<{
-        name: string;
-        version: string;
-        latest_version: string;
-      }>;
-      return data.map((info) => ({
+      const parsed = pipOutdatedSchema.safeParse(JSON.parse(stdout));
+      if (!parsed.success) {
+        log.warn('Unexpected pip outdated JSON output', parsed.error.issues);
+        return [];
+      }
+      return parsed.data.map((info) => ({
         name: info.name,
         currentVersion: info.version,
         newVersion: info.latest_version,
@@ -112,15 +133,7 @@ class UpdateService {
   private async getHistory(): Promise<UpdateHistoryEntry[]> {
     try {
       await connectDB();
-      const docs = (await UpdateHistory.find().sort({ timestamp: -1 }).limit(20).lean()) as Array<{
-        _id: unknown;
-        timestamp: Date;
-        packages: string[];
-        count: number;
-        success: boolean;
-        error?: string;
-        osVersion?: string;
-      }>;
+      const docs = await UpdateHistory.find().sort({ timestamp: -1 }).limit(20).lean();
       return docs.map((d) => ({
         id: String(d._id),
         timestamp: d.timestamp.toISOString(),
