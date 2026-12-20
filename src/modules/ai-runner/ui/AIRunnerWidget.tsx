@@ -1,49 +1,160 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Bot, CalendarClock, CircleDot, Play, Zap } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, CalendarClock, CircleDot, Play, RefreshCw, Zap } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { WidgetCardSkeleton } from '@/components/ui/skeleton';
-import type {
-  AIRunnerRunDTO,
-  AIRunnerRunsResponse,
-  AIRunnerScheduleDTO,
-} from '@/modules/ai-runner/types';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
+import type { AIRunnerRunDTO, AIRunnerScheduleDTO } from '@/modules/ai-runner/types';
 
 import { formatRelative } from './utils';
 
+const REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: 8000,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object';
+}
+
+function isRunList(value: unknown): value is AIRunnerRunDTO[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item._id === 'string' &&
+        typeof item.promptContent === 'string' &&
+        typeof item.status === 'string'
+    )
+  );
+}
+
+function isScheduleList(value: unknown): value is AIRunnerScheduleDTO[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item._id === 'string' &&
+        (item.nextRunTime === undefined ||
+          item.nextRunTime === null ||
+          typeof item.nextRunTime === 'string')
+    )
+  );
+}
+
+interface FailedSection {
+  label: string;
+  hasData: boolean;
+}
+
+function formatLoadError(failedSections: FailedSection[], hasAnyData: boolean): string | null {
+  if (failedSections.length === 0) return null;
+  if (failedSections.length === 3) {
+    return hasAnyData
+      ? 'Unable to refresh AI runner data. Showing previous data.'
+      : 'Unable to load AI runner data.';
+  }
+  const label = failedSections.map((section) => section.label).join(', ');
+  const hasPreviousData = failedSections.some((section) => section.hasData);
+  return hasPreviousData
+    ? `Unable to refresh ${label}. Showing previous data.`
+    : `Unable to load ${label}.`;
+}
+
 export default function AIRunnerWidget() {
-  const [activeRuns, setActiveRuns] = useState<AIRunnerRunDTO[]>([]);
-  const [recentRuns, setRecentRuns] = useState<AIRunnerRunDTO[]>([]);
+  const [activeRuns, setActiveRuns] = useState<AIRunnerRunDTO[] | null>(null);
+  const [recentRuns, setRecentRuns] = useState<AIRunnerRunDTO[] | null>(null);
   const [nextSchedule, setNextSchedule] = useState<AIRunnerScheduleDTO | null>(null);
+  const [hasScheduleData, setHasScheduleData] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const hasActiveRef = useRef(false);
+  const hasRecentRef = useRef(false);
+  const hasScheduleRef = useRef(false);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const [activeRes, recentRes, scheduleRes] = await Promise.all([
-        fetch('/api/modules/ai-runner/runs/active', { cache: 'no-store' }),
-        fetch('/api/modules/ai-runner/runs?limit=5', { cache: 'no-store' }),
-        fetch('/api/modules/ai-runner/schedules?enabled=true&limit=1', { cache: 'no-store' }),
+      const [activeResult, recentResult, scheduleResult] = await Promise.allSettled([
+        resilientFetch('/api/modules/ai-runner/runs/active', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
+        resilientFetch('/api/modules/ai-runner/runs?limit=5', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
+        resilientFetch('/api/modules/ai-runner/schedules?enabled=true&limit=1', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
       ]);
 
-      if (activeRes.ok) {
-        setActiveRuns(await activeRes.json());
+      if (controller.signal.aborted) return;
+
+      const failedSections: FailedSection[] = [];
+
+      if (activeResult.status === 'fulfilled' && activeResult.value.ok) {
+        const payload = await safeJson<unknown>(activeResult.value);
+        if (controller.signal.aborted) return;
+        if (isRunList(payload)) {
+          setActiveRuns(payload);
+          hasActiveRef.current = true;
+        } else {
+          failedSections.push({ label: 'active runs', hasData: hasActiveRef.current });
+        }
+      } else {
+        failedSections.push({ label: 'active runs', hasData: hasActiveRef.current });
       }
 
-      if (recentRes.ok) {
-        const payload: AIRunnerRunsResponse = await recentRes.json();
-        setRecentRuns(payload.runs);
+      if (recentResult.status === 'fulfilled' && recentResult.value.ok) {
+        const payload = await safeJson<{ runs?: unknown }>(recentResult.value);
+        if (controller.signal.aborted) return;
+        if (isRunList(payload?.runs)) {
+          setRecentRuns(payload.runs);
+          hasRecentRef.current = true;
+        } else {
+          failedSections.push({ label: 'recent runs', hasData: hasRecentRef.current });
+        }
+      } else {
+        failedSections.push({ label: 'recent runs', hasData: hasRecentRef.current });
       }
 
-      if (scheduleRes.ok) {
-        const schedules: AIRunnerScheduleDTO[] = await scheduleRes.json();
-        setNextSchedule(schedules[0] ?? null);
+      if (scheduleResult.status === 'fulfilled' && scheduleResult.value.ok) {
+        const payload = await safeJson<unknown>(scheduleResult.value);
+        if (controller.signal.aborted) return;
+        if (isScheduleList(payload)) {
+          setNextSchedule(payload[0] ?? null);
+          setHasScheduleData(true);
+          hasScheduleRef.current = true;
+        } else {
+          failedSections.push({ label: 'schedules', hasData: hasScheduleRef.current });
+        }
+      } else {
+        failedSections.push({ label: 'schedules', hasData: hasScheduleRef.current });
       }
-    } catch {
-      // Keep widget resilient
+
+      const hasAnyData = hasActiveRef.current || hasRecentRef.current || hasScheduleRef.current;
+      setLoadError(formatLoadError(failedSections, hasAnyData));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
     }
   }, []);
 
@@ -52,12 +163,19 @@ export default function AIRunnerWidget() {
     const interval = window.setInterval(() => {
       void load();
     }, 10_000);
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   if (loading) {
     return <WidgetCardSkeleton />;
   }
+
+  const activeCount = activeRuns?.length ?? null;
+  const recentCount = recentRuns?.length ?? null;
+  const hasAnyData = activeRuns !== null || recentRuns !== null || hasScheduleData;
 
   return (
     <Card className="border-border/60">
@@ -67,33 +185,61 @@ export default function AIRunnerWidget() {
             <Zap className="w-4 h-4 text-primary" />
             AI Runner
           </CardTitle>
-          <Badge variant={activeRuns.length > 0 ? 'success' : 'secondary'} className="text-[10px]">
-            {activeRuns.length > 0 ? `${activeRuns.length} active` : 'idle'}
+          <Badge
+            variant={activeCount !== null && activeCount > 0 ? 'success' : 'secondary'}
+            className="text-[10px]"
+          >
+            {activeCount === null ? '—' : activeCount > 0 ? `${activeCount} active` : 'idle'}
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
-            <CircleDot className="w-3 h-3 text-success" />
-            <span className="text-muted-foreground">Running</span>
-            <span className="ml-auto font-semibold">{activeRuns.length}</span>
+        {loadError && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+          >
+            <span>{loadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] shrink-0"
+              onClick={() => void load()}
+            >
+              <RefreshCw className="w-3 h-3" />
+              Retry
+            </Button>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Play className="w-3 h-3 text-primary" />
-            <span className="text-muted-foreground">Recent</span>
-            <span className="ml-auto font-semibold">{recentRuns.length}</span>
-          </div>
-          <div className="flex items-center gap-1.5 col-span-2">
-            <CalendarClock className="w-3 h-3 text-warning" />
-            <span className="text-muted-foreground">Next Schedule</span>
-            <span className="ml-auto font-semibold truncate">
-              {nextSchedule?.nextRunTime ? formatRelative(nextSchedule.nextRunTime) : 'None'}
-            </span>
-          </div>
-        </div>
+        )}
 
-        {recentRuns.length > 0 ? (
+        {hasAnyData && (
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              <CircleDot className="w-3 h-3 text-success" />
+              <span className="text-muted-foreground">Running</span>
+              <span className="ml-auto font-semibold">{activeCount ?? '—'}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Play className="w-3 h-3 text-primary" />
+              <span className="text-muted-foreground">Recent</span>
+              <span className="ml-auto font-semibold">{recentCount ?? '—'}</span>
+            </div>
+            <div className="flex items-center gap-1.5 col-span-2">
+              <CalendarClock className="w-3 h-3 text-warning" />
+              <span className="text-muted-foreground">Next Schedule</span>
+              <span className="ml-auto font-semibold truncate">
+                {!hasScheduleData
+                  ? '—'
+                  : nextSchedule?.nextRunTime
+                    ? formatRelative(nextSchedule.nextRunTime)
+                    : 'None'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {recentRuns !== null && recentRuns.length > 0 && (
           <div className="space-y-1.5">
             {recentRuns.slice(0, 3).map((run) => (
               <div
@@ -121,7 +267,9 @@ export default function AIRunnerWidget() {
               </div>
             ))}
           </div>
-        ) : (
+        )}
+
+        {recentRuns !== null && recentRuns.length === 0 && (
           <div className="rounded-lg bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">
             No AI runner activity yet
           </div>
