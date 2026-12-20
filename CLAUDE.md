@@ -488,6 +488,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/models/ServiceAlert.ts` — persisted system service alerts and threshold metadata
 - `src/modules/services/`, `src/lib/services/` — System services module definition, UI, and service-layer logic for systemd service discovery, status monitoring, resource usage, and state control
+- `src/modules/services/ui/useServicesSnapshot.ts` and `ui/components/ServicesViewTabs.tsx` — Services snapshot refresh state and navigation between services, resources, timers, and alerts
 - `src/components/modules/Inventory.tsx` — responsive tables shared by Hardware and the Services timers and alerts panels. `e2e/services.spec.ts` covers responsive navigation, service actions, logs, and refresh recovery.
 - `src/modules/firewall/`, `src/lib/firewall/` — Firewall module definition, UI, and service-layer logic for monitoring host firewall posture, default policies, and rule exposure
 - `src/app/api/modules/services/`, `src/app/api/modules/firewall/` — API routes for host system services and firewall management
