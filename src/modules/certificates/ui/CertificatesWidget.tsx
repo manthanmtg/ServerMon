@@ -87,7 +87,7 @@ export default function CertificatesWidget() {
           >
             <span
               className={cn(
-                'font-medium',
+                'font-medium min-w-0 break-words',
                 s.nearestExpiry <= 7
                   ? 'text-destructive'
                   : s.nearestExpiry <= 30
