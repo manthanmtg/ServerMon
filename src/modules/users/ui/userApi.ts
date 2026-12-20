@@ -26,7 +26,7 @@ export function isWebUserPayload(payload: unknown): payload is WebUser[] {
   );
 }
 
-export async function extractApiErrorMessage(res: Response, fallback: string): Promise<string> {
+async function extractApiErrorMessage(res: Response, fallback: string): Promise<string> {
   const payload = await safeJson<{ error?: unknown }>(res);
   if (typeof payload?.error === 'string' && payload.error.trim().length > 0) {
     return payload.error;
