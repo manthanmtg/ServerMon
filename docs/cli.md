@@ -441,7 +441,7 @@ Use `--stream combined|stdout|stderr` to select run output and `--cursor` to res
 
 | Resource                                          | Actions                                                                          |
 | ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ai-runner`                                       | Runner status and queue counts                                                   |
+| `ai-runner`                                       | Runner `status` and queue counts (`servermon run ai-runner status`)              |
 | `ai-runner.runs`                                  | List, get, active, start, wait, output, cancel                                   |
 | `ai-runner.profiles`                              | List, get, details, create, update, lock, delete, validate, validate-saved, test |
 | `ai-runner.prompts`, `ai-runner.prompt-templates` | List, get, create, update, delete                                                |

@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
 import {
+  findCliAction,
   getCliActionSuggestions,
   getCliCommandSuggestions,
   getCliResourceSuggestions,
@@ -89,5 +90,27 @@ describe('CLI fuzzy matching', () => {
     );
     expect(getCliResourceSuggestions('restart', 'run')).toContain('servermon run system reboot -y');
     expect(getCliActionSuggestions('reboto', 'system')).toContain('servermon run system reboot -y');
+  });
+
+  it('suggests ai-runner status for bare ai-runner aliases, typos, and unavailable actions', () => {
+    expect(getCliCommandSuggestions(['ai-runner'])).toContain('servermon run ai-runner status');
+    expect(getCliCommandSuggestions(['ai-runer'])).toContain('servermon run ai-runner status');
+    expect(getCliCommandSuggestions(['runner', 'status'])).toContain(
+      'servermon run ai-runner status'
+    );
+    expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(
+      'servermon run ai-runner status'
+    );
+    expect(() => findCliAction('ai-runner', 'list')).toThrowError(
+      'Action "list" is unavailable for ai-runner. Run servermon describe ai-runner.'
+    );
+    try {
+      findCliAction('ai-runner', 'get');
+    } catch (error) {
+      expect(error).toMatchObject({
+        code: 'ACTION_UNKNOWN',
+        fields: ['servermon run ai-runner status'],
+      });
+    }
   });
 });

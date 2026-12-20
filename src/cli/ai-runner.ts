@@ -270,6 +270,11 @@ export async function invokeAiRunner(
   if (descriptor.key === 'ai.attachments.upload') allowed.push('file');
   if ('confirmation' in descriptor) allowed.push('yes');
   checkOptions(args, allowed);
+  if (resource === 'ai-runner' && action === 'status' && identifier !== undefined) {
+    throw new CliError('INVALID_INPUT', 'This action does not accept a positional identifier.', [
+      'servermon run ai-runner status',
+    ]);
+  }
   if ('confirmation' in descriptor && !args.values.yes) {
     const direct = ['list', 'get', 'create', 'update'].includes(action);
     const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;

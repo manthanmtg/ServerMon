@@ -585,6 +585,23 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(JSON.parse(actionTypoWithFlag.stderr).error.fields).toContain(
       'servermon run system reboot -y'
     );
+
+    const bareAiRunner = await cli(['ai-runner', '--format=json']);
+    expect(bareAiRunner.exit).toBe(2);
+    expect(JSON.parse(bareAiRunner.stderr).error.fields).toContain(
+      'servermon run ai-runner status'
+    );
+
+    const listAiRunner = await cli(['list', 'ai-runner', '--format=json']);
+    expect(listAiRunner.exit).toBe(2);
+    expect(JSON.parse(listAiRunner.stderr).error).toMatchObject({
+      code: 'ACTION_UNKNOWN',
+      fields: ['servermon run ai-runner status'],
+    });
+
+    const aiRunnerExtra = await cli(['run', 'ai-runner', 'status', 'extra', '--format=table']);
+    expect(aiRunnerExtra.exit).toBe(2);
+    expect(aiRunnerExtra.stderr).toContain('Try: servermon run ai-runner status');
   });
 
   it('shows the expected usage when a command is missing required arguments', async () => {

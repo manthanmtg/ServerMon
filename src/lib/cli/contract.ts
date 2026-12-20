@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.33';
+export const CLI_CLIENT_VERSION = '0.1.34';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -978,12 +978,23 @@ export function findCliAction(
   const entry = assertCliResource(resource, command, extraTokens);
   const descriptor = entry.actions.find((candidate) => candidate.name === action);
   if (!descriptor) {
-    const suggestions = getCliActionSuggestions(action, resource);
+    const fuzzy = getCliActionSuggestions(action, resource);
+    const suggestions = fuzzy.length
+      ? fuzzy
+      : entry.actions.slice(0, 3).map((candidate) => actionUsage(entry, candidate));
     throw new CliError(
       'ACTION_UNKNOWN',
-      suggestions.length
+      fuzzy.length
         ? 'Unknown action "' + action + '" for ' + resource + '. Did you mean one of these?'
-        : 'Unknown action "' + action + '". Run servermon describe ' + resource + '.',
+        : suggestions.length
+          ? 'Action "' +
+            action +
+            '" is unavailable for ' +
+            resource +
+            '. Run servermon describe ' +
+            resource +
+            '.'
+          : 'Unknown action "' + action + '". Run servermon describe ' + resource + '.',
       suggestions
     );
   }
@@ -1051,6 +1062,10 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon run system reboot -y',
     terms: ['system reboot', 'reboot', 'restart', 'host reboot', 'reboot host'],
+  },
+  {
+    usage: 'servermon run ai-runner status',
+    terms: ['ai-runner', 'ai-runner status', 'ai runner', 'ai runner status', 'runner status'],
   },
   {
     usage: 'servermon get script-runner.scripts ID --source',
