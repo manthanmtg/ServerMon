@@ -140,6 +140,9 @@ describe('MemoryPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Memory Breakdown')).toBeDefined();
     });
+    const refreshButton = screen.getByRole('button', { name: 'Refresh memory breakdown' });
+    expect(refreshButton).toHaveAttribute('type', 'button');
+    expect(refreshButton).toHaveClass('min-h-[44px]', 'min-w-[44px]');
   });
 
   it('does not report swap as disabled when memory details cannot be loaded', async () => {

@@ -430,10 +430,11 @@ export default function MemoryPage() {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={fetchData}
                 aria-label="Refresh memory breakdown"
                 disabled={isRefreshing}
-                className="p-2.5 rounded-xl bg-primary/5 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center p-2.5 rounded-xl bg-primary/5 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
               >
                 <RefreshCcw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
               </button>
