@@ -431,7 +431,7 @@ printf '%s\n' '{"path":"/srv/projects/app"}' | servermon --context prod run ai-r
 
 Both actions require read access. The directory check runs on the ServerMon host.
 
-To run in a disposable workspace, use `servermon update ai-runner.workspaces WORKSPACE_ID --input workspace.json` with `{"temporaryCopyEnabled":true,"gitWorktreesEnabled":false}`. Set `blocking` separately to control concurrent runs. Each attempt copies the directory, including standalone Git history, into `/tmp` and discards local changes afterward. See [Temporary Copy](ai-runner-module.md#temporary-copy).
+To run in a disposable workspace, use `servermon update ai-runner.workspaces WORKSPACE_ID --input workspace.json` with `{"temporaryCopyEnabled":true,"gitWorktreesEnabled":false}`. Set `blocking` separately to control concurrent runs. Each attempt copies the directory, including standalone Git history, into `/tmp` and discards local changes afterward. See [Temporary Copy](ai-runner-module.md#temporary-copy). To delete a workspace along with linked schedules, pass `{"force":true}` via `--input -` or a JSON file alongside `-y`.
 
 In `task.json`, set `agentProfileId` and either `workspaceId` or `workingDirectory`. Send a saved `promptId` or an inline `content` string. Optional fields include `timeout` in minutes and attachment references. Read the returned run ID from `data._id`. Pass `--idempotency-key KEY` on starts or schedule run-now requests and reuse the same key and payload after a transport failure. A different payload with the same key returns `CONFLICT`. Keys are retained with run history.
 

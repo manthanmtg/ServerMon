@@ -254,6 +254,76 @@ describe('AI Runner CLI helpers', () => {
     });
   });
 
+  it('validates positional identifiers with actionable suggestions for ai-runner.workspaces', async () => {
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.workspaces', 'directories', 'extra'],
+          values: {},
+        },
+        'ai-runner.workspaces',
+        'directories',
+        'extra'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('positional identifier'),
+      fields: ['servermon run ai-runner.workspaces directories'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.workspaces', 'detect-git', 'extra'],
+          values: { input: '-' },
+        },
+        'ai-runner.workspaces',
+        'detect-git',
+        'extra'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('positional identifier'),
+      fields: ['servermon run ai-runner.workspaces detect-git --input FILE'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['get', 'ai-runner.workspaces'], values: {} },
+        'ai-runner.workspaces',
+        'get'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon get ai-runner.workspaces ID'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['update', 'ai-runner.workspaces'], values: {} },
+        'ai-runner.workspaces',
+        'update'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon update ai-runner.workspaces ID --input FILE'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.workspaces', 'delete'], values: { yes: true } },
+        'ai-runner.workspaces',
+        'delete'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon run ai-runner.workspaces delete ID -y'],
+    } satisfies Partial<CliError>);
+  });
+
   it('validates disallowed options before confirmation and provides actionable -y hints', async () => {
     await expect(
       invokeAiRunner(

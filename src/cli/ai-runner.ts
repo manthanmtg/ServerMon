@@ -231,6 +231,20 @@ async function readUploads(paths: string[]) {
   return files;
 }
 
+function runnerActionUsage(
+  resource: string,
+  action: string,
+  descriptor: ReturnType<typeof findCliAction>,
+  options: { includeInput?: boolean; includeConfirm?: boolean } = {}
+) {
+  const direct = ['list', 'get', 'create', 'update'].includes(action);
+  const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
+  const id = 'idField' in descriptor ? ' ID' : '';
+  const inputFlag = options.includeInput ? ' --input FILE' : '';
+  const confirmFlag = options.includeConfirm ? ' -y' : '';
+  return 'servermon ' + command + id + inputFlag + confirmFlag;
+}
+
 export async function invokeAiRunner(
   args: CliArgs,
   resource: string,
@@ -270,19 +284,30 @@ export async function invokeAiRunner(
   if (descriptor.key === 'ai.attachments.upload') allowed.push('file');
   if ('confirmation' in descriptor) allowed.push('yes');
   checkOptions(args, allowed);
-  if (resource === 'ai-runner' && action === 'status' && identifier !== undefined) {
+  const needsInput = inputRequiredActions.has(action) || descriptor.key === 'ai.runs.start';
+  const needsConfirm = 'confirmation' in descriptor;
+  if (identifier !== undefined && !('idField' in descriptor)) {
     throw new CliError('INVALID_INPUT', 'This action does not accept a positional identifier.', [
-      'servermon run ai-runner status',
+      runnerActionUsage(resource, action, descriptor, {
+        includeInput: needsInput,
+        includeConfirm: needsConfirm,
+      }),
     ]);
   }
-  if ('confirmation' in descriptor && !args.values.yes) {
-    const direct = ['list', 'get', 'create', 'update'].includes(action);
-    const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
-    const id = 'idField' in descriptor ? ' ID' : '';
-    const inputFlag =
-      inputRequiredActions.has(action) || descriptor.key === 'ai.runs.start' ? ' --input FILE' : '';
+  if ('idField' in descriptor && identifier === undefined && args.values.input === undefined) {
+    throw new CliError('INVALID_INPUT', 'Provide the target ID.', [
+      runnerActionUsage(resource, action, descriptor, {
+        includeInput: needsInput,
+        includeConfirm: needsConfirm,
+      }),
+    ]);
+  }
+  if (needsConfirm && !args.values.yes) {
     throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.', [
-      'servermon ' + command + id + inputFlag + ' -y',
+      runnerActionUsage(resource, action, descriptor, {
+        includeInput: needsInput,
+        includeConfirm: true,
+      }),
     ]);
   }
   let input: unknown;
@@ -295,16 +320,12 @@ export async function invokeAiRunner(
     }
     input = parseCliInput(descriptor.schema, { files: await readUploads(args.values.file) });
   } else {
-    if (
-      args.values.input === undefined &&
-      (inputRequiredActions.has(action) || descriptor.key === 'ai.runs.start')
-    ) {
-      const direct = ['list', 'get', 'create', 'update'].includes(action);
-      const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
-      const id = 'idField' in descriptor ? ' ID' : '';
-      const confirm = 'confirmation' in descriptor ? ' -y' : '';
+    if (args.values.input === undefined && needsInput) {
       throw new CliError('INVALID_INPUT', 'Provide the JSON input as --input FILE or --input -.', [
-        'servermon ' + command + id + ' --input FILE' + confirm,
+        runnerActionUsage(resource, action, descriptor, {
+          includeInput: true,
+          includeConfirm: needsConfirm,
+        }),
       ]);
     }
     input = await buildCliInput(args, resource, action, identifier);

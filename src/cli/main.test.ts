@@ -1324,6 +1324,26 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     );
     expect(jsonDelete.exit, jsonDelete.stderr).toBe(0);
     expect(JSON.parse(jsonDelete.stdout).data).toEqual({ id, deleted: true });
+
+    const missingDeleteId = await cli(
+      ['run', 'ai-runner.workspaces', 'delete', '-y', '--format=json'],
+      '',
+      env
+    );
+    expect(missingDeleteId.exit).toBe(2);
+    expect(JSON.parse(missingDeleteId.stderr).error.fields).toContain(
+      'servermon run ai-runner.workspaces delete ID -y'
+    );
+
+    const extraDirId = await cli(
+      ['run', 'ai-runner.workspaces', 'directories', id, '--format=json'],
+      '',
+      env
+    );
+    expect(extraDirId.exit).toBe(2);
+    expect(JSON.parse(extraDirId.stderr).error.fields).toContain(
+      'servermon run ai-runner.workspaces directories'
+    );
   });
 
   it('renders endpoints logs cleanly in table mode while keeping json intact', async () => {

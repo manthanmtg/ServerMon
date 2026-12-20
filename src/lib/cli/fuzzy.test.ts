@@ -47,8 +47,14 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
-  it('suggests ai-runner.workspaces commands across bare commands, resource typos, and action typos', () => {
+  it('suggests ai-runner.workspaces commands across bare commands, aliases, resource typos, and action typos', () => {
     expect(getCliCommandSuggestions(['workspaces'])).toContain(
+      'servermon list ai-runner.workspaces'
+    );
+    expect(getCliCommandSuggestions(['worktrees'])).toContain(
+      'servermon list ai-runner.workspaces'
+    );
+    expect(getCliCommandSuggestions(['ai-runner', 'workspaces'])[0]).toBe(
       'servermon list ai-runner.workspaces'
     );
     expect(getCliResourceSuggestions('workspace', 'list')).toContain(
