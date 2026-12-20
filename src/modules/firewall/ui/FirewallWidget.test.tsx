@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import FirewallWidget from './FirewallWidget';
 import type { FirewallSnapshot } from '../types';
@@ -164,10 +164,37 @@ describe('FirewallWidget', () => {
     mockFetch({}, 500); // This will trigger the throw error in mockFetch
     render(<FirewallWidget />);
 
-    // A refresh error stops the loader and preserves any last-known snapshot.
+    // A refresh error stops the loader, preserves any last-known snapshot, and shows a retry alert.
     await waitFor(() => {
       expect(screen.queryByRole('status')).toBeNull(); // loader should be gone
       expect(screen.getByLabelText(/Firewall health score/)).toBeDefined();
+      expect(screen.getByRole('alert')).toBeDefined();
+      expect(
+        screen.getByText(/Unable to refresh firewall data\. Showing the last known values\./)
+      ).toBeDefined();
+    });
+
+    // Clicking Retry refetches and clears the alert on success.
+    mockFetch({ summary: { ...defaultSnapshot.summary, healthScore: 98 } });
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByLabelText('Firewall health score 98')).toBeDefined();
+    });
+  });
+
+  it('shows initial load error state honestly when no snapshot has loaded yet', async () => {
+    vi.resetModules();
+    const { default: FreshFirewallWidget } = await import('./FirewallWidget');
+    mockFetch({}, 500);
+    render(<FreshFirewallWidget />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeDefined();
+      expect(screen.getByText('Unable to load firewall data.')).toBeDefined();
+      expect(screen.getByText('Error')).toBeDefined();
+      expect(screen.getByLabelText('Firewall health score unavailable')).toBeDefined();
     });
   });
 });
