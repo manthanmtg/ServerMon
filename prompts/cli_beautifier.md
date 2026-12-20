@@ -36,7 +36,7 @@ Inspect all server and client CLI surfaces touching the target:
 
 Verify every rule from `CLAUDE.md`:
 
-1. **Single grammar & permissions**: Operations use `servermon` (`scripts/servermon`) with declared Read/Write/Execute scopes in `cliPermissionContract`. Never add a parallel binary or bypass scope checks.
+1. **Single grammar & permissions**: Operations use `servermon` (`scripts/servermon`) with exactly three independent scopes in `cliPermissionContract`: Read (`read`), Write (`write`), and Execute (`execute`). Never add a feature-specific scope or bypass scope checks. Both `servermon terminal` and `servermon terminal --node` require Execute alone; preserve the exact three-scope regression assertion in `src/app/api/cli/v1/cli.test.ts`. Never add a parallel binary.
 2. **Rich UX & Fuzzy Suggestions (mandatory)**:
    - Unknown or mistyped commands, subcommands, resources, actions, or flags **must** surface up to 2–3 fuzzy-matched suggestions (`Try: servermon ...` in human mode and `error.fields` in JSON mode) via `src/lib/cli/fuzzy.ts` and `src/lib/cli/contract.ts` (`getCliCommandSuggestions`, `getCliResourceSuggestions`, `getCliActionSuggestions`, `assertCliResource`).
    - Do not duplicate ad-hoc edit-distance logic or emit bare `"Unknown ..."` errors without fuzzy matching.
