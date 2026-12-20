@@ -8,7 +8,6 @@ export type ManagedDatabaseStatus =
   | 'unknown';
 export type DatabaseSslMode = 'disable' | 'prefer' | 'require';
 export type DatabaseRestartPolicy = 'unless-stopped' | 'always' | 'on-failure' | 'no';
-export type DatabaseRuntimeAction = 'start' | 'stop' | 'restart';
 export type DatabaseExplorerStatus = 'stopped' | 'starting' | 'running' | 'failed';
 export type DatabaseExplorerKind = 'mongo-express' | 'pgweb' | 'phpmyadmin';
 
