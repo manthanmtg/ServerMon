@@ -171,6 +171,7 @@ Required at runtime (set in `.env.local` or `/etc/servermon/env`):
 | `SERVERMON_LLM_TRUST_PROXY`           | No               | Set to `1` to trust `x-real-ip` for LLM endpoint IP allowlists                            |
 | `SERVERMON_LLM_USERS`                 | No               | Comma-separated user IDs granted LLM endpoint inference access                            |
 | `SERVERMON_LLM_OPERATORS`             | No               | Comma-separated user IDs granted direct LLM inference and model actions                   |
+| `SERVERMON_ORCA_DISABLED`             | No               | Set to `1` to disable the Orca page, API, Fleet publishing, and setup                     |
 
 ---
 
@@ -280,8 +281,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ## `src/` Layout
 
-- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, llm, logs, memory, network, nginx, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
-- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, llm, memory, network, nginx, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
+- `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, llm, logs, memory, network, nginx, orca, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
+- `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, llm, memory, network, nginx, orca, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)
 - `src/app/api/cli/bundle/`, `src/app/api/cli/install-info/`, `src/lib/cli/release.ts`, `scripts/build-cli.ts` — CLI release artifacts served by the app: bundle redirect, machine-readable install metadata with checksums, and the esbuild bundle build
@@ -313,7 +314,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/endpoints/` — executors for custom API logic (scripts, webhooks, logic handlers)
 - `src/lib/certificates/`, `src/lib/ports/`, `src/lib/memory/`, `src/lib/security/` — service-layer logic for certificates, ports, memory monitoring, and security management
 - `src/models/` — Mongoose schemas
-- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, llm, nginx, network, hardware, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
+- `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, llm, nginx, network, hardware, orca, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
 - `src/modules/orca/ui/Fields.tsx` — shared definition list for Orca page details
 - `src/modules/apps/ui/components/AppsOperationLogsDialog.tsx` — expanded live and historical Apps operation log viewer
 - `src/models/NetworkSpeedtestResult.ts`, `src/models/NetworkSpeedtestSettings.ts`, `src/models/NetworkAlert.ts`, `src/models/NetworkStatAggregate.ts` — persisted Network module data
