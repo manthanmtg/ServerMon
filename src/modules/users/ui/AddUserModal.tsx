@@ -140,7 +140,7 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
           type="button"
           aria-label="Close add user dialog"
           onClick={onClose}
-          className="absolute top-4 right-4 h-8 w-8 flex items-center justify-center rounded-full hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+          className="absolute top-2.5 right-2.5 h-11 w-11 sm:top-4 sm:right-4 sm:h-8 sm:w-8 flex items-center justify-center rounded-full hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
         >
           <X className="h-4 w-4" />
         </button>
