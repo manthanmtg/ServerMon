@@ -1,8 +1,16 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, LoaderCircle, LockKeyhole, Shield, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  LoaderCircle,
+  LockKeyhole,
+  RefreshCw,
+  Shield,
+  ShieldCheck,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { FirewallSnapshot } from '../types';
@@ -18,7 +26,12 @@ function scoreToneClasses(score: number): string {
 
 export default function FirewallWidget() {
   const reducedMotion = useReducedMotion() ?? false;
-  const { data: snapshot, loading: initialLoad } = useSharedJsonPollingQuery<FirewallSnapshot>({
+  const {
+    data: snapshot,
+    error,
+    loading: initialLoad,
+    refresh,
+  } = useSharedJsonPollingQuery<FirewallSnapshot>({
     key: 'firewall:rules',
     url: '/api/modules/firewall',
     intervalMs: 30_000,
@@ -39,6 +52,7 @@ export default function FirewallWidget() {
     );
   }
 
+  const hasInitialError = !snapshot && Boolean(error);
   const score = snapshot?.summary.healthScore ?? 0;
 
   return (
@@ -58,7 +72,13 @@ export default function FirewallWidget() {
             Firewall
           </CardTitle>
           <Badge variant={snapshot?.enabled ? 'success' : 'warning'} className="text-[10px]">
-            {snapshot?.enabled ? 'Active' : snapshot?.available ? 'Inactive' : 'Unavailable'}
+            {hasInitialError
+              ? 'Error'
+              : snapshot?.enabled
+                ? 'Active'
+                : snapshot?.available
+                  ? 'Inactive'
+                  : 'Unavailable'}
           </Badge>
         </div>
       </CardHeader>
@@ -67,11 +87,17 @@ export default function FirewallWidget() {
           <div
             className={cn(
               'flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border text-xl font-bold tabular-nums transition-colors duration-300',
-              scoreToneClasses(score)
+              hasInitialError
+                ? 'border-border/70 bg-muted/40 text-muted-foreground'
+                : scoreToneClasses(score)
             )}
-            aria-label={`Firewall health score ${score}`}
+            aria-label={
+              hasInitialError
+                ? 'Firewall health score unavailable'
+                : `Firewall health score ${score}`
+            }
           >
-            {score}
+            {hasInitialError ? '--' : score}
           </div>
           <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
             <div className="flex items-center gap-1.5">
@@ -107,6 +133,28 @@ export default function FirewallWidget() {
             </div>
           </div>
         </div>
+        {error && (
+          <div
+            role="alert"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning"
+          >
+            <span className="min-w-0 flex-1">
+              {snapshot
+                ? 'Unable to refresh firewall data. Showing the last known values.'
+                : 'Unable to load firewall data.'}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] shrink-0"
+              onClick={() => void refresh()}
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              Retry
+            </Button>
+          </div>
+        )}
       </CardContent>
     </MotionCard>
   );
