@@ -412,10 +412,12 @@ AI Runner uses the same ServerMon token and context as every other CLI resource.
 
 ### Run a task from an assistant or script
 
+This example uses `jq` to extract the run ID from the JSON response.
+
 ```sh
 servermon --context prod list ai-runner.profiles --format json
 servermon --context prod list ai-runner.workspaces --format json
-servermon --context prod run ai-runner.runs start --input task.json -y --format json
+run_id=$(servermon --context prod run ai-runner.runs start --input task.json -y --format json | jq -r '.data._id')
 servermon --context prod run ai-runner.runs wait "$run_id" --timeout 600 --format json
 servermon --context prod run ai-runner.runs output "$run_id" --format json
 ```
