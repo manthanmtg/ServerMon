@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
-import { CliError } from '../lib/cli/contract';
+import { CliError, getCliCommandSuggestions } from '../lib/cli/contract';
 import { describeRunnerResources, invokeAiRunner, renderAiRunnerHuman } from './ai-runner';
 
 describe('AI Runner CLI helpers', () => {
@@ -437,5 +437,187 @@ describe('AI Runner CLI helpers', () => {
       80
     );
     expect(fallback).toContain('unexpected');
+  });
+
+  it('adds exampleInput and usages when describing ai-runner.prompt-templates actions', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.prompt-templates',
+        description: 'Reusable AI Runner prompt templates',
+        actions: [
+          { name: 'list', scope: 'read', description: 'List prompt templates' },
+          { name: 'get', scope: 'read', description: 'Read a prompt template', idField: 'id' },
+          { name: 'create', scope: 'write', description: 'Create a prompt template' },
+          {
+            name: 'update',
+            scope: 'write',
+            description: 'Update a prompt template',
+            idField: 'id',
+          },
+          {
+            name: 'delete',
+            scope: 'write',
+            description: 'Delete a prompt template',
+            idField: 'id',
+            confirmation: true,
+          },
+        ],
+      },
+    ]);
+
+    expect(described[0].actions[2]).toMatchObject({
+      name: 'create',
+      usage: 'servermon create ai-runner.prompt-templates --input FILE',
+      exampleInput: {
+        name: 'Code review',
+        description: 'Review repository changes for safety and clarity.',
+        content: 'Review changes in <AREA> focusing on <FOCUS>.',
+        tags: ['review'],
+      },
+    });
+    expect(described[0].actions[3]).toMatchObject({
+      name: 'update',
+      usage: 'servermon update ai-runner.prompt-templates ID --input FILE',
+      exampleInput: {
+        description: 'Updated review instructions.',
+        tags: ['review', 'security'],
+      },
+    });
+    expect(described[0].actions[4]).toMatchObject({
+      name: 'delete',
+      usage: 'servermon run ai-runner.prompt-templates delete ID -y',
+    });
+  });
+
+  it('validates positional IDs, input, and confirmation for ai-runner.prompt-templates', async () => {
+    await expect(
+      invokeAiRunner(
+        { positionals: ['get', 'ai-runner.prompt-templates'], values: {} },
+        'ai-runner.prompt-templates',
+        'get'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon get ai-runner.prompt-templates ID'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['create', 'ai-runner.prompt-templates'], values: {} },
+        'ai-runner.prompt-templates',
+        'create'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--input FILE'),
+      fields: ['servermon create ai-runner.prompt-templates --input FILE'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.prompt-templates', 'delete', 'a'.repeat(24)],
+          values: {},
+        },
+        'ai-runner.prompt-templates',
+        'delete',
+        'a'.repeat(24)
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('-y'),
+      fields: ['servermon run ai-runner.prompt-templates delete ID -y'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders ai-runner.prompt-templates list, detail, and delete cleanly', () => {
+    const templates = [
+      {
+        _id: '507f1f77bcf86cd799439021',
+        name: 'Review\u001b[31m',
+        description: 'Inspect diff carefully',
+        content: 'Review <AREA>\nFocus on\t<FOCUS>\u001b[32m',
+        tags: ['review', 'security'],
+        createdAt: '2026-12-13T10:00:00.000Z',
+        updatedAt: '2026-12-13T12:00:00.000Z',
+      },
+      {
+        _id: '507f1f77bcf86cd799439022',
+        name: 'Simple',
+        content: 'Run tests and summarize.',
+        tags: [],
+      },
+    ];
+
+    const listOutput = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.prompt-templates'], values: {} },
+      templates,
+      120
+    );
+    expect(listOutput).toContain('AREA, FOCUS');
+    expect(listOutput).toContain('review, security');
+    expect(listOutput).toContain('Inspect diff carefully');
+    expect(listOutput).toContain('—');
+    expect(listOutput).not.toContain('Focus on');
+    expect(listOutput).not.toContain('["review"');
+    expect(listOutput).not.toContain('\u001b');
+    expect(listOutput.split('\n').every((line: string) => line.length <= 120)).toBe(true);
+
+    const emptyList = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.prompt-templates'], values: {} },
+      [],
+      80
+    );
+    expect(emptyList).toBe('(no results)\n');
+
+    const detailOutput = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.prompt-templates', templates[0]._id], values: {} },
+      templates[0],
+      80
+    );
+    expect(detailOutput).toContain('AREA, FOCUS');
+    expect(detailOutput).toContain('review, security');
+    expect(detailOutput).toContain('Content:\nReview <AREA>\nFocus on\t<FOCUS> [32m');
+    expect(detailOutput).not.toContain('\u001b');
+
+    const createOutput = renderAiRunnerHuman(
+      { positionals: ['create', 'ai-runner.prompt-templates'], values: {} },
+      templates[1],
+      40
+    );
+    expect(createOutput).toContain('Simple');
+    expect(createOutput).toContain('—');
+    expect(createOutput).toContain('Content:\nRun tests and summarize.\n');
+
+    const deleteOutput = renderAiRunnerHuman(
+      {
+        positionals: ['run', 'ai-runner.prompt-templates', 'delete', templates[0]._id],
+        values: {},
+      },
+      { id: templates[0]._id, deleted: true },
+      80
+    );
+    expect(deleteOutput).toContain(templates[0]._id);
+    expect(deleteOutput).toContain('Yes');
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.prompt-templates', templates[0]._id], values: {} },
+      { unexpected: true },
+      80
+    );
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('suggests ai-runner.prompt-templates for shorthand and mistyped commands', () => {
+    expect(getCliCommandSuggestions(['templates'])).toContain(
+      'servermon list ai-runner.prompt-templates'
+    );
+    expect(getCliCommandSuggestions(['prompt-templates'])).toContain(
+      'servermon list ai-runner.prompt-templates'
+    );
+    expect(getCliCommandSuggestions(['prompt-templtes'])).toContain(
+      'servermon list ai-runner.prompt-templates'
+    );
   });
 });
