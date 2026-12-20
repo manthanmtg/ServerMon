@@ -61,7 +61,18 @@ export async function GET(request: Request) {
       si.mem(),
     ]);
 
-    let list = procs.list.map((p) => ({
+    const q = search.toLowerCase();
+    const matchingProcesses = q
+      ? procs.list.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            (p.command || p.name).toLowerCase().includes(q) ||
+            String(p.pid).includes(q) ||
+            (p.user || 'system').toLowerCase().includes(q)
+        )
+      : procs.list;
+
+    let list = matchingProcesses.map((p) => ({
       pid: p.pid,
       parentPid: p.parentPid,
       name: p.name,
@@ -75,17 +86,6 @@ export async function GET(request: Request) {
       started: p.started || '',
       priority: p.priority,
     }));
-
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.command.toLowerCase().includes(q) ||
-          String(p.pid).includes(q) ||
-          p.user.toLowerCase().includes(q)
-      );
-    }
 
     list.sort((a, b) => {
       const aVal = a[sortKey];
