@@ -434,6 +434,12 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `docs/llm.md`, `docs/images/llm/`, `e2e/llm.spec.ts` — setup, operations, client examples and isolated browser smoke test.
 - `docs/qwen-3.5-9b-setup.md` — Qwen 3.5 9B setup on a Fleet node with a local or hub-hosted API endpoint.
 
+### Orca
+
+- `src/modules/orca/`, `src/app/orca/` — workspace, setup, Fleet view and dashboard widget
+- `src/app/api/modules/orca/`, `src/lib/orca/` — administrator API, runtime setup, gateway and Fleet integration
+- `scripts/servermon-orca-control.sh`, `scripts/orca-service.sh`, `docs/orca.md` — host helpers and operating guide
+
 ### AI & Automation
 
 - `src/modules/ai-agents/` — AI agent monitoring; `ui/AIAgentsPage.tsx` displays active sessions, tool catalog, and conversation history across multiple adapters (Claude Code, Codex, Gemini CLI, etc.)
