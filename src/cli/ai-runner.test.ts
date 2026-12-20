@@ -198,6 +198,21 @@ describe('AI Runner CLI helpers', () => {
     expect(fallback).toContain('unexpected');
   });
 
+  it('rejects positional identifiers on ai-runner status with an actionable suggestion', async () => {
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner', 'status', 'extra'], values: {} },
+        'ai-runner',
+        'status',
+        'extra'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('positional identifier'),
+      fields: ['servermon run ai-runner status'],
+    } satisfies Partial<CliError>);
+  });
+
   it('adds exampleInput and usages when describing ai-runner.workspaces actions', () => {
     const described = describeRunnerResources([
       {

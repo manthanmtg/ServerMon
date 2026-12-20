@@ -86,6 +86,9 @@ const commandTree: CommandTreeNode = {
     'fleet.nodes': Object.fromEntries(
       assertCliResource('fleet.nodes').actions.map((a) => [a.name, null])
     ),
+    'ai-runner': Object.fromEntries(
+      assertCliResource('ai-runner').actions.map((a) => [a.name, null])
+    ),
   },
   auth: { login: null, status: null, logout: null },
   context: { list: null },
