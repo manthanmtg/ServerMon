@@ -298,7 +298,7 @@ export const ProcessRow = React.memo(
       </tr>
       <AnimatePresence>
         {isExpanded && (
-          <tr className="bg-secondary/30">
+          <tr className="bg-secondary/30 border-b border-border last:border-0">
             <td colSpan={9} className="p-0">
               <motion.div
                 initial={{ height: 0, opacity: 0 }}

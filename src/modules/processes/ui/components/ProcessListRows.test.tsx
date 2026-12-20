@@ -40,5 +40,7 @@ describe('ProcessRow', () => {
     expect(
       screen.getByRole('button', { name: /Send SIGKILL to process node \(101\)/i })
     ).toBeInTheDocument();
+    const detailRow = screen.getByText('node server.js').closest('tr');
+    expect(detailRow).toHaveClass('border-b', 'border-border', 'last:border-0');
   });
 });
