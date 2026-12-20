@@ -34,7 +34,7 @@ describe('alert event flow: eventBus -> alertSubscriber -> dispatchAlert', () =>
 
   it('intercepts a node.reboot event and sends a webhook with the expected shape', async () => {
     const bus = new FakeBus();
-    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
 
     const channels: AlertChannelLike[] = [
       {
@@ -66,7 +66,7 @@ describe('alert event flow: eventBus -> alertSubscriber -> dispatchAlert', () =>
       },
       AlertSubscription: { find: () => queryableLean(subs) },
       FleetLogEvent: { create: vi.fn().mockResolvedValue(undefined) },
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
 
     bus.emit({
@@ -106,7 +106,7 @@ describe('alert event flow: eventBus -> alertSubscriber -> dispatchAlert', () =>
 
   it('skips dispatch when the subscription severity floor is higher than the event', async () => {
     const bus = new FakeBus();
-    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
 
     const channels: AlertChannelLike[] = [
       {
@@ -137,7 +137,7 @@ describe('alert event flow: eventBus -> alertSubscriber -> dispatchAlert', () =>
       },
       AlertSubscription: { find: () => queryableLean(subs) },
       FleetLogEvent: { create: vi.fn().mockResolvedValue(undefined) },
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
     });
 
     // node.heartbeat maps to severity 'info' -> below 'error' floor -> skipped.
