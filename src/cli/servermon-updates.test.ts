@@ -41,14 +41,44 @@ describe('servermon updates CLI', () => {
 
     const scheduleHelp = parseCliArguments(['updates', 'schedule', '--help']);
     expect('help' in scheduleHelp && scheduleHelp.help).toContain('set [options] <target>');
+    expect('help' in scheduleHelp && scheduleHelp.help).toContain(
+      'updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes'
+    );
+    expect(() => parseCliArguments(['updates', 'schedule', 'set'])).toThrow(
+      'servermon updates schedule set --help'
+    );
     expect(mockCliRequest).not.toHaveBeenCalled();
   });
 
-  it('rejects unknown targets, missing confirmation, and invalid timeouts locally with zero requests', async () => {
+  it('rejects unknown targets with fuzzy suggestions, missing confirmation, and invalid timeouts locally with zero requests', async () => {
+    const servermonTarget = parseCliArguments([
+      '--context',
+      'prod',
+      'updates',
+      'start',
+      'servermon',
+      '--yes',
+    ]);
+    if ('help' in servermonTarget) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(servermonTarget, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('Did you mean "app"?'),
+      fields: ['servermon --context prod updates start app --yes'],
+    });
+
+    const typoTarget = parseCliArguments(['updates', 'status', 'agnt']);
+    if ('help' in typoTarget) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(typoTarget, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('Did you mean "agent"?'),
+      fields: ['servermon updates status agent'],
+    });
+
     const badTarget = parseCliArguments(['updates', 'start', 'db', '--yes']);
     if ('help' in badTarget) throw new Error('Expected args');
     await expect(invokeServermonUpdates(badTarget, true)).rejects.toMatchObject({
       code: 'INVALID_INPUT',
+      fields: ['servermon updates start app --yes', 'servermon updates start agent --yes'],
     });
 
     const missingConfirm = parseCliArguments(['updates', 'start', 'app']);
@@ -137,6 +167,83 @@ describe('servermon updates CLI', () => {
     expect(output).toContain('ServerMon app');
     expect(output).toContain('Ready');
     expect(output).toContain('Completed (unverified)');
+  });
+
+  it('formats history triggers, failed exit codes, schedule statuses, and empty/truncated logs cleanly', () => {
+    const historyArgs = parseCliArguments(['updates', 'history']);
+    if ('help' in historyArgs) throw new Error('Expected args');
+    const historyOutput = renderUpdatesHuman(
+      historyArgs,
+      [
+        {
+          runId: '1712345678902',
+          target: 'agent',
+          trigger: 'scheduled',
+          status: 'failed',
+          startedAt: '2026-01-01T03:00:00.000Z',
+          finishedAt: '2026-01-01T03:01:00.000Z',
+          exitCode: 2,
+        },
+      ],
+      40
+    );
+    expect(historyOutput).toContain('Scheduled');
+    expect(historyOutput).toContain('Failed (exit 2)');
+
+    const showArgs = parseCliArguments(['updates', 'show', '1712345678902']);
+    if ('help' in showArgs) throw new Error('Expected args');
+    const showOutput = renderUpdatesHuman(
+      showArgs,
+      {
+        runId: '1712345678902',
+        target: 'agent',
+        trigger: 'manual',
+        status: 'failed',
+        startedAt: '2026-01-01T03:00:00.000Z',
+        finishedAt: '2026-01-01T03:01:00.000Z',
+        exitCode: 2,
+      },
+      60
+    );
+    expect(showOutput).toContain('Manual');
+
+    const scheduleArgs = parseCliArguments(['updates', 'schedule', 'show']);
+    if ('help' in scheduleArgs) throw new Error('Expected args');
+    const scheduleOutput = renderUpdatesHuman(
+      scheduleArgs,
+      [
+        {
+          target: 'servermon',
+          enabled: true,
+          time: '03:00',
+          timezone: 'UTC',
+          nextRunAt: '2026-01-02T03:00:00.000Z',
+          lastRunStatus: 'unknown',
+          lastRunAt: '2026-01-01T03:00:00.000Z',
+        },
+      ],
+      240
+    );
+    expect(scheduleOutput).toContain('Outcome unknown (2026-01-01T03:00:00.000Z)');
+
+    const logsArgs = parseCliArguments(['updates', 'logs', '1712345678902']);
+    if ('help' in logsArgs) throw new Error('Expected args');
+    expect(
+      renderUpdatesHuman(logsArgs, {
+        runId: '1712345678902',
+        status: 'running',
+        output: '',
+        truncated: false,
+      })
+    ).toBe('(no log output)\n');
+    expect(
+      renderUpdatesHuman(logsArgs, {
+        runId: '1712345678902',
+        status: 'completed',
+        output: 'line1\n',
+        truncated: true,
+      })
+    ).toBe('line1\n... [truncated]\n');
   });
 
   it('retries transient transport errors during wait and exits non-zero on failure', async () => {

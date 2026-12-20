@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { CliError, getCliCommandSuggestions } from '../lib/cli/contract';
+import { rankFuzzyMatches } from '../lib/cli/fuzzy';
 import { checkOptions, type CliArgs } from './arguments';
 import { cliRequest } from './client';
 import { defaultContext, resolveCredentials, type Credentials } from './contexts';
@@ -63,9 +64,26 @@ const logsResponseSchema = z.object({
 
 type RunSummary = z.infer<typeof runSummarySchema>;
 
-function parseTarget(raw: string | undefined, required: true): WireTarget;
-function parseTarget(raw: string | undefined, required: false): WireTarget | undefined;
-function parseTarget(raw: string | undefined, required: boolean): WireTarget | undefined {
+const UPDATE_TARGET_CANDIDATES = [
+  { item: 'app' as const, terms: ['app', 'servermon', 'hub', 'web', 'server'] },
+  { item: 'agent' as const, terms: ['agent', 'local-agent', 'fleet-agent'] },
+];
+
+function parseTarget(
+  raw: string | undefined,
+  required: true,
+  commandForTarget?: (target: 'app' | 'agent') => string
+): WireTarget;
+function parseTarget(
+  raw: string | undefined,
+  required: false,
+  commandForTarget?: (target: 'app' | 'agent') => string
+): WireTarget | undefined;
+function parseTarget(
+  raw: string | undefined,
+  required: boolean,
+  commandForTarget?: (target: 'app' | 'agent') => string
+): WireTarget | undefined {
   if (raw === undefined) {
     if (required) {
       throw new CliError('INVALID_INPUT', 'Target is required: specify "app" or "agent".');
@@ -75,7 +93,19 @@ function parseTarget(raw: string | undefined, required: boolean): WireTarget | u
   const normalized = raw.trim().toLowerCase();
   if (normalized === 'app') return 'servermon';
   if (normalized === 'agent') return 'agent';
-  throw new CliError('INVALID_INPUT', 'Unknown target "' + raw + '". Use "app" or "agent".');
+  const matches = rankFuzzyMatches(normalized, UPDATE_TARGET_CANDIDATES, {
+    limit: 2,
+    minScore: 0.48,
+    tieBreak: (a, b) => a.localeCompare(b),
+  }).map((match) => match.item);
+  const targets = matches.length ? matches : (['app', 'agent'] as const);
+  const suggestions = commandForTarget ? targets.map(commandForTarget) : [...targets];
+  const hint = matches.length ? ` Did you mean "${matches[0]}"?` : '';
+  throw new CliError(
+    'INVALID_INPUT',
+    `Unknown target "${raw}". Use "app" or "agent".${hint}`,
+    suggestions
+  );
 }
 
 function validateRunId(raw: string | undefined): string {
@@ -155,14 +185,22 @@ function formatStatusLabel(state: 'ready' | 'not-installed' | 'unavailable'): st
   }
 }
 
+function formatTriggerLabel(trigger: RunSummary['trigger']): string {
+  return trigger === 'scheduled' ? 'Scheduled' : 'Manual';
+}
+
+function formatStatusValueLabel(status: RunSummary['status']): string {
+  if (status === 'unknown') {
+    return 'Outcome unknown';
+  }
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 function formatRunStatusLabel(run: Pick<RunSummary, 'status' | 'exitCode'>): string {
   if (run.status === 'completed' && run.exitCode === null) {
     return 'Completed (unverified)';
   }
-  if (run.status === 'unknown') {
-    return 'Outcome unknown';
-  }
-  return run.status.charAt(0).toUpperCase() + run.status.slice(1);
+  return formatStatusValueLabel(run.status);
 }
 
 function handleLegacyHubError(error: unknown): never {
@@ -332,16 +370,25 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
 
   if (action === 'status') {
     checkOptions(args, []);
-    const target = parseTarget(third, false);
+    const ctxPrefix = contextFlag(args.values.context);
+    const target = parseTarget(
+      third,
+      false,
+      (candidate) => `servermon ${ctxPrefix}updates status ${candidate}`
+    );
     const credentials = await resolveCredentials(args.values.context);
     return requestUpdates(credentials, 'status', target ? { target } : {});
   }
 
   if (action === 'start') {
     checkOptions(args, ['yes']);
-    const target = parseTarget(third, true);
-    const argTarget = formatTargetArg(target);
     const ctxPrefix = contextFlag(args.values.context);
+    const target = parseTarget(
+      third,
+      true,
+      (candidate) => `servermon ${ctxPrefix}updates start ${candidate} --yes`
+    );
+    const argTarget = formatTargetArg(target);
     if (!args.values.yes) {
       throw new CliError(
         'INVALID_INPUT',
@@ -393,7 +440,12 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
 
   if (action === 'history') {
     checkOptions(args, ['limit', 'cursor']);
-    const target = parseTarget(third, false);
+    const ctxPrefix = contextFlag(args.values.context);
+    const target = parseTarget(
+      third,
+      false,
+      (candidate) => `servermon ${ctxPrefix}updates history ${candidate}`
+    );
     const limit = parseLimit(args.values.limit);
     const cursor = args.values.cursor;
     const credentials = await resolveCredentials(args.values.context);
@@ -427,19 +479,28 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
   }
 
   if (action === 'schedule') {
+    const ctxPrefix = contextFlag(args.values.context);
     if (third === 'show') {
       checkOptions(args, []);
-      const target = parseTarget(fourth, false);
+      const target = parseTarget(
+        fourth,
+        false,
+        (candidate) => `servermon ${ctxPrefix}updates schedule show ${candidate}`
+      );
       const credentials = await resolveCredentials(args.values.context);
       return requestUpdates(credentials, 'schedule-show', target ? { target } : {});
     }
 
     if (third === 'set') {
       checkOptions(args, ['time', 'timezone', 'yes']);
-      const target = parseTarget(fourth, true);
+      const target = parseTarget(
+        fourth,
+        true,
+        (candidate) =>
+          `servermon ${ctxPrefix}updates schedule set ${candidate} --time HH:mm --timezone ZONE --yes`
+      );
       const time = normalizeTimeInput(args.values.time);
       const timezone = validateTimezoneInput(args.values.timezone);
-      const ctxPrefix = contextFlag(args.values.context);
       const argTarget = formatTargetArg(target);
       if (!args.values.yes) {
         throw new CliError(
@@ -458,8 +519,11 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
 
     if (third === 'disable') {
       checkOptions(args, ['yes']);
-      const target = parseTarget(fourth, true);
-      const ctxPrefix = contextFlag(args.values.context);
+      const target = parseTarget(
+        fourth,
+        true,
+        (candidate) => `servermon ${ctxPrefix}updates schedule disable ${candidate} --yes`
+      );
       const argTarget = formatTargetArg(target);
       if (!args.values.yes) {
         throw new CliError(
@@ -533,13 +597,20 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
   if (action === 'history') {
     const rows = z.array(runSummarySchema).parse(data);
     return renderResult(
-      rows.map((row) => ({
-        target: formatTargetLabel(row.target),
-        source: row.trigger,
-        status: formatRunStatusLabel(row),
-        startedAt: row.startedAt,
-        runId: row.runId,
-      })),
+      rows.map((row) => {
+        const baseStatus = formatRunStatusLabel(row);
+        const status =
+          row.status === 'failed' && row.exitCode !== null
+            ? `${baseStatus} (exit ${row.exitCode})`
+            : baseStatus;
+        return {
+          target: formatTargetLabel(row.target),
+          source: formatTriggerLabel(row.trigger),
+          status,
+          startedAt: row.startedAt,
+          runId: row.runId,
+        };
+      }),
       columns
     );
   }
@@ -550,7 +621,7 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
       {
         runId: row.runId,
         target: formatTargetLabel(row.target),
-        trigger: row.trigger,
+        trigger: formatTriggerLabel(row.trigger),
         status: formatRunStatusLabel(row),
         startedAt: row.startedAt,
         finishedAt: row.finishedAt ?? '—',
@@ -563,12 +634,11 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
   if (action === 'logs') {
     const logs = logsResponseSchema.parse(data);
     const body = escapeMultilineText(logs.output);
-    const suffix = logs.truncated
-      ? '\n... [truncated]\n'
-      : body && !body.endsWith('\n')
-        ? '\n'
-        : '';
-    return body + suffix;
+    if (!body) {
+      return logs.truncated ? '... [truncated]\n' : '(no log output)\n';
+    }
+    const normalized = body.endsWith('\n') ? body : body + '\n';
+    return logs.truncated ? normalized + '... [truncated]\n' : normalized;
   }
 
   if (action === 'schedule') {
@@ -577,17 +647,20 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
         ? z.array(scheduleSummarySchema).parse(data)
         : [scheduleSummarySchema.parse(data)];
     return renderResult(
-      items.map((item) => ({
-        target: formatTargetLabel(item.target),
-        enabled: item.enabled ? 'Enabled' : 'Disabled',
-        time: item.time,
-        timezone: item.timezone,
-        nextRun: item.nextRunAt ?? '—',
-        lastScheduled:
-          item.lastRunStatus && item.lastRunAt
-            ? `${item.lastRunStatus} (${item.lastRunAt})`
-            : (item.lastRunStatus ?? '—'),
-      })),
+      items.map((item) => {
+        const lastStatus = item.lastRunStatus ? formatStatusValueLabel(item.lastRunStatus) : null;
+        return {
+          target: formatTargetLabel(item.target),
+          enabled: item.enabled ? 'Enabled' : 'Disabled',
+          time: item.time,
+          timezone: item.timezone,
+          nextRun: item.nextRunAt ?? '—',
+          lastScheduled:
+            lastStatus && item.lastRunAt
+              ? `${lastStatus} (${item.lastRunAt})`
+              : (lastStatus ?? '—'),
+        };
+      }),
       columns
     );
   }

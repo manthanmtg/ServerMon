@@ -238,7 +238,7 @@ function missingArgumentMessage(args: string[]) {
     if (arg.startsWith('--context=') || arg.startsWith('--format=')) continue;
     if (!arg.startsWith('-')) tokens.push(arg);
   }
-  const [command, subcommand] = tokens;
+  const [command, subcommand, third] = tokens;
   const usage: Record<string, string> = {
     list: 'servermon list RESOURCE',
     get: 'servermon get RESOURCE [ID]',
@@ -250,9 +250,11 @@ function missingArgumentMessage(args: string[]) {
   const path =
     command === 'auth' && subcommand
       ? 'servermon auth ' + subcommand + ' --help'
-      : command === 'updates' && subcommand
-        ? 'servermon updates ' + subcommand + ' --help'
-        : usage[command];
+      : command === 'updates' && subcommand === 'schedule' && third
+        ? 'servermon updates schedule ' + third + ' --help'
+        : command === 'updates' && subcommand
+          ? 'servermon updates ' + subcommand + ' --help'
+          : usage[command];
   return path
     ? 'A required argument is missing. Usage: ' + path
     : 'A required argument is missing. Run servermon COMMAND --help.';
@@ -467,6 +469,14 @@ Examples:
   const updatesSchedule = updates
     .command('schedule')
     .description('Inspect and manage daily auto-update schedules.');
+  updatesSchedule.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates schedule show
+  servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
+  servermon --context prod updates schedule disable agent --yes`
+  );
   action(updatesSchedule, 'show [target]', 'Show daily schedules.', 'updates', 'schedule');
   const scheduleSet = action(
     updatesSchedule,
