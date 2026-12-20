@@ -128,7 +128,7 @@ export function InstallHistory({ onViewJob, onRollback }: InstallHistoryProps) {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => onViewJob(job.id)}
-                    className="p-1.5 rounded hover:bg-accent transition-colors"
+                    className="p-1.5 rounded hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     title="View details"
                   >
                     <Eye className="w-3.5 h-3.5 text-muted-foreground" />
@@ -136,7 +136,7 @@ export function InstallHistory({ onViewJob, onRollback }: InstallHistoryProps) {
                   {(job.status === 'failed' || job.status === 'success') && (
                     <button
                       onClick={() => onRollback(job.id)}
-                      className="p-1.5 rounded hover:bg-destructive/10 transition-colors"
+                      className="p-1.5 rounded hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       title="Rollback"
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
