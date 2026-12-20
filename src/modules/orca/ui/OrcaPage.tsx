@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { OrcaSetup, GatewayStep, verifyGateway, type Setup, type GatewayStatus } from './OrcaSetup';
+import { Fields } from './Fields';
 import { flushSync } from 'react-dom';
 import {
   Activity,
@@ -78,18 +79,6 @@ async function api(action?: string, device?: string, setup?: Installation) {
   return data;
 }
 
-function Fields({ items }: { items: Record<string, string | number | undefined | null> }) {
-  return (
-    <dl className="divide-y">
-      {Object.entries(items).map(([name, value]) => (
-        <div key={name} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd className="break-all font-mono text-xs leading-5">{value ?? 'Unavailable'}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 export default function OrcaPage() {
   const [tab, setTab] = useState<string>('Overview');
   const [state, set] = useState<State>();
