@@ -314,6 +314,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/certificates/`, `src/lib/ports/`, `src/lib/memory/`, `src/lib/security/` — service-layer logic for certificates, ports, memory monitoring, and security management
 - `src/models/` — Mongoose schemas
 - `src/modules/` — feature modules (terminal, processes, logs, metrics, fleet, ai-agents, ai-runner, apps, browser, certificates, crons, databases, disk, firewall, health, llm, nginx, network, hardware, python-environments, script-runner, self-service, endpoints, users, services, security, ports, memory, waha, guide, etc.)
+- `src/modules/orca/ui/Fields.tsx` — shared definition list for Orca page details
 - `src/modules/apps/ui/components/AppsOperationLogsDialog.tsx` — expanded live and historical Apps operation log viewer
 - `src/models/NetworkSpeedtestResult.ts`, `src/models/NetworkSpeedtestSettings.ts`, `src/models/NetworkAlert.ts`, `src/models/NetworkStatAggregate.ts` — persisted Network module data
 - `src/models/CustomEndpoint.ts`, `src/models/EndpointExecutionLog.ts` — persisted endpoint configuration and execution history
