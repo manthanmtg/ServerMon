@@ -7,17 +7,19 @@ import {
   MAX_PROMPT_ATTACHMENTS,
   MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES,
 } from '../lib/ai-runner/limits';
+import { templateFields } from '../modules/ai-runner/promptTemplate';
 import { CliError, findCliAction, parseCliInput } from '../lib/cli/contract';
 import { buildCliInput, checkOptions, readCliBytes, type CliArgs } from './arguments';
 import { cliRequest, type CliCatalog } from './client';
 import { resolveCredentials } from './contexts';
-import { escapeText, renderResult } from './terminal';
+import { escapeMultilineText, escapeText, renderResult } from './terminal';
 
 const runResource = 'ai-runner.runs';
 const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
 const bundleResource = 'ai-runner.bundle';
 const workspacesResource = 'ai-runner.workspaces';
+const promptTemplatesResource = 'ai-runner.prompt-templates';
 const inputRequiredActions = new Set([
   'create',
   'update',
@@ -53,8 +55,19 @@ const workspaceItemSchema = z
     updatedAt: z.string().optional(),
   })
   .loose();
+const promptTemplateItemSchema = z
+  .object({
+    _id: z.string(),
+    name: z.string(),
+    content: z.string(),
+    description: z.string().nullable().optional(),
+    tags: z.array(z.string()).default([]),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .loose();
 const workspaceDetectGitSchema = z.object({ isGitRepo: z.boolean() }).loose();
-const workspaceDeletedSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
+const deletedResourceSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
 const aiRunnerStatusSchema = z.object({
   maxConcurrentRuns: z.number(),
   schedulesGloballyEnabled: z.boolean(),
@@ -117,6 +130,20 @@ function exampleRunnerInput(
   if (resourceName === workspacesResource && actionName === 'detect-git') {
     return {
       path: '/srv/projects/app',
+    };
+  }
+  if (resourceName === promptTemplatesResource && actionName === 'create') {
+    return {
+      name: 'Code review',
+      description: 'Review repository changes for safety and clarity.',
+      content: 'Review changes in <AREA> focusing on <FOCUS>.',
+      tags: ['review'],
+    };
+  }
+  if (resourceName === promptTemplatesResource && actionName === 'update') {
+    return {
+      description: 'Updated review instructions.',
+      tags: ['review', 'security'],
     };
   }
   if (resourceName === bundleResource && actionName === 'preview') {
@@ -482,7 +509,58 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
     );
   }
   if (resource === workspacesResource && action === 'delete') {
-    const parsed = workspaceDeletedSchema.safeParse(data);
+    const parsed = deletedResourceSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      {
+        id: parsed.data.id,
+        deleted: parsed.data.deleted ? 'Yes' : 'No',
+      },
+      columns
+    );
+  }
+  if (resource === promptTemplatesResource && action === 'list') {
+    const parsed = z.array(promptTemplateItemSchema).safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      parsed.data.map((template) => {
+        const variables = templateFields(template.content);
+        return {
+          id: template._id,
+          name: template.name,
+          variables: variables.length ? variables.join(', ') : '—',
+          tags: template.tags.length ? template.tags.join(', ') : '—',
+          description: template.description || '—',
+        };
+      }),
+      columns
+    );
+  }
+  if (
+    resource === promptTemplatesResource &&
+    (action === 'get' || action === 'create' || action === 'update')
+  ) {
+    const parsed = promptTemplateItemSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const template = parsed.data;
+    const variables = templateFields(template.content);
+    const summary = renderResult(
+      {
+        id: template._id,
+        name: template.name,
+        description: template.description || '—',
+        variables: variables.length ? variables.join(', ') : '—',
+        tags: template.tags.length ? template.tags.join(', ') : '—',
+        createdAt: template.createdAt || '—',
+        updatedAt: template.updatedAt || '—',
+      },
+      columns
+    );
+    const content = escapeMultilineText(template.content, { preserveTabs: true });
+    return `${summary}Content:\n${content}${template.content.endsWith('\n') ? '' : '\n'}`;
+  }
+  if (resource === promptTemplatesResource && action === 'delete') {
+    const parsed = deletedResourceSchema.safeParse(data);
     if (!parsed.success) return renderResult(data, columns);
     return renderResult(
       {
