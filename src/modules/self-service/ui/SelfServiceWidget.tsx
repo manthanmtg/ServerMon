@@ -1,53 +1,169 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Package, ArrowRight, CheckCircle2, XCircle, Loader2, Clock } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Package,
+  ArrowRight,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  Clock,
+  RefreshCw,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { WidgetCardSkeleton } from '@/components/ui/skeleton';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { cn } from '@/lib/utils';
 import type { InstallJob, TemplateListItem } from '../types';
 import { summarizeInstallJobs } from './widgetStats';
 
+const REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: 8000,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object';
+}
+
+function isTemplateList(value: unknown): value is TemplateListItem[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string'
+    )
+  );
+}
+
+function isInstallJobList(value: unknown): value is InstallJob[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === 'string' &&
+        typeof item.templateName === 'string' &&
+        typeof item.methodId === 'string' &&
+        typeof item.status === 'string'
+    )
+  );
+}
+
+function formatLoadError(
+  templatesFailed: boolean,
+  historyFailed: boolean,
+  hasTemplates: boolean,
+  hasJobs: boolean
+): string | null {
+  if (!templatesFailed && !historyFailed) return null;
+  if (templatesFailed && historyFailed) {
+    return hasTemplates || hasJobs
+      ? 'Unable to refresh self-service data. Showing previous data.'
+      : 'Unable to load self-service data.';
+  }
+  if (templatesFailed) {
+    return hasTemplates
+      ? 'Unable to refresh templates. Showing previous data.'
+      : 'Unable to load templates.';
+  }
+  return hasJobs
+    ? 'Unable to refresh install history. Showing previous data.'
+    : 'Unable to load install history.';
+}
+
 export default function SelfServiceWidget() {
-  const [templates, setTemplates] = useState<TemplateListItem[]>([]);
-  const [jobs, setJobs] = useState<InstallJob[]>([]);
+  const [templates, setTemplates] = useState<TemplateListItem[] | null>(null);
+  const [jobs, setJobs] = useState<InstallJob[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const hasTemplatesRef = useRef(false);
+  const hasJobsRef = useRef(false);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const [templatesRes, historyRes] = await Promise.all([
-        fetch('/api/modules/self-service/templates', { cache: 'no-store' }),
-        fetch('/api/modules/self-service/history', { cache: 'no-store' }),
+      const [templatesResult, historyResult] = await Promise.allSettled([
+        resilientFetch('/api/modules/self-service/templates', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
+        resilientFetch('/api/modules/self-service/history', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
       ]);
 
-      if (templatesRes.ok) {
-        const data = await templatesRes.json();
-        setTemplates(data.templates || []);
+      if (controller.signal.aborted) return;
+
+      let templatesFailed = false;
+      if (templatesResult.status === 'fulfilled' && templatesResult.value.ok) {
+        const data = await safeJson<{ templates?: unknown }>(templatesResult.value);
+        if (controller.signal.aborted) return;
+        if (isTemplateList(data?.templates)) {
+          setTemplates(data.templates);
+          hasTemplatesRef.current = true;
+        } else {
+          templatesFailed = true;
+        }
+      } else {
+        templatesFailed = true;
       }
-      if (historyRes.ok) {
-        const data = await historyRes.json();
-        setJobs(data.jobs || []);
+
+      let historyFailed = false;
+      if (historyResult.status === 'fulfilled' && historyResult.value.ok) {
+        const data = await safeJson<{ jobs?: unknown }>(historyResult.value);
+        if (controller.signal.aborted) return;
+        if (isInstallJobList(data?.jobs)) {
+          setJobs(data.jobs);
+          hasJobsRef.current = true;
+        } else {
+          historyFailed = true;
+        }
+      } else {
+        historyFailed = true;
       }
-    } catch {
-      // silent
+
+      setLoadError(
+        formatLoadError(templatesFailed, historyFailed, hasTemplatesRef.current, hasJobsRef.current)
+      );
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
     }
   }, []);
 
   useEffect(() => {
-    load();
-    const interval = setInterval(load, 15000);
-    return () => clearInterval(interval);
+    void load();
+    const interval = setInterval(() => {
+      void load();
+    }, 15000);
+    return () => {
+      clearInterval(interval);
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   const { recentJobs, successCount, failedCount, runningCount } = useMemo(
-    () => summarizeInstallJobs(jobs),
+    () => summarizeInstallJobs(jobs ?? []),
     [jobs]
   );
 
   if (loading) return <WidgetCardSkeleton />;
+
+  const hasAnyData = templates !== null || jobs !== null;
 
   return (
     <Card>
@@ -68,31 +184,56 @@ export default function SelfServiceWidget() {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-3 gap-2 mb-3">
-          <div className="text-center p-2 rounded-lg bg-muted/50">
-            <div className="text-lg font-bold">{templates.length}</div>
-            <div className="text-[10px] text-muted-foreground">Templates</div>
-          </div>
-          <div className="text-center p-2 rounded-lg bg-emerald-500/5">
-            <div className="text-lg font-bold text-emerald-500">{successCount}</div>
-            <div className="text-[10px] text-muted-foreground">Installed</div>
-          </div>
-          <div className="text-center p-2 rounded-lg bg-muted/50">
-            <div
-              className={cn(
-                'text-lg font-bold',
-                runningCount > 0 ? 'text-blue-500' : failedCount > 0 ? 'text-destructive' : ''
-              )}
+        {loadError && (
+          <div
+            role="status"
+            className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+          >
+            <span>{loadError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] shrink-0"
+              onClick={() => void load()}
             >
-              {runningCount > 0 ? runningCount : failedCount}
+              <RefreshCw className="w-3 h-3" />
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {hasAnyData && (
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div className="text-lg font-bold">{templates ? templates.length : '—'}</div>
+              <div className="text-[10px] text-muted-foreground">Templates</div>
             </div>
-            <div className="text-[10px] text-muted-foreground">
-              {runningCount > 0 ? 'Running' : 'Failed'}
+            <div className="text-center p-2 rounded-lg bg-emerald-500/5">
+              <div className="text-lg font-bold text-emerald-500">{jobs ? successCount : '—'}</div>
+              <div className="text-[10px] text-muted-foreground">Installed</div>
+            </div>
+            <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div
+                className={cn(
+                  'text-lg font-bold',
+                  jobs && runningCount > 0
+                    ? 'text-blue-500'
+                    : jobs && failedCount > 0
+                      ? 'text-destructive'
+                      : ''
+                )}
+              >
+                {jobs ? (runningCount > 0 ? runningCount : failedCount) : '—'}
+              </div>
+              <div className="text-[10px] text-muted-foreground">
+                {runningCount > 0 ? 'Running' : 'Failed'}
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {recentJobs.length > 0 ? (
+        {jobs !== null && recentJobs.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
               Recent
@@ -118,7 +259,9 @@ export default function SelfServiceWidget() {
               </div>
             ))}
           </div>
-        ) : (
+        )}
+
+        {jobs !== null && recentJobs.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-2">No installations yet</p>
         )}
       </CardContent>
