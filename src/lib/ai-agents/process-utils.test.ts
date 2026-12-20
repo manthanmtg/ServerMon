@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('child_process', () => ({
   exec: vi.fn(),
+  execFile: vi.fn(),
 }));
 
 vi.mock('fs', () => ({
@@ -15,7 +16,7 @@ vi.mock('os', () => ({
   userInfo: vi.fn().mockReturnValue({ username: 'testuser' }),
 }));
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import {
   getProcessResourceUsage,
@@ -24,11 +25,12 @@ import {
   discoverHomeDirs,
 } from './process-utils';
 
-function mockExec(stdout: string, error: Error | null = null) {
-  vi.mocked(exec).mockImplementation(
-    // Paired explanation: using unknown and casting for child_process.exec mock
+function mockExecFile(stdout: string, error: Error | null = null) {
+  vi.mocked(execFile).mockImplementation(
+    // Paired explanation: using unknown and casting for child_process.execFile mock
     ((
-      _cmd: string,
+      _file: string,
+      _args: string[],
       _opts: unknown,
       cb: (err: Error | null, stdout: string, stderr: string) => void
     ) => {
@@ -44,15 +46,45 @@ describe('process-utils', () => {
 
   describe('getProcessResourceUsage()', () => {
     it('parses ps output correctly', async () => {
-      mockExec('%CPU %MEM   RSS\n  2.5  1.2 102400');
+      mockExecFile('%CPU %MEM   RSS\n  2.5  1.2 102400');
       const usage = await getProcessResourceUsage(1234);
       expect(usage.cpuPercent).toBe(2.5);
       expect(usage.memoryPercent).toBe(1.2);
       expect(usage.memoryBytes).toBe(102400 * 1024);
+      expect(execFile).toHaveBeenCalledWith(
+        'ps',
+        ['-p', '1234', '-o', '%cpu,%mem,rss'],
+        { timeout: 5000 },
+        expect.any(Function)
+      );
+    });
+
+    it('rejects non-positive or non-integer pids without spawning ps', async () => {
+      expect(await getProcessResourceUsage(0)).toEqual({
+        cpuPercent: 0,
+        memoryPercent: 0,
+        memoryBytes: 0,
+      });
+      expect(await getProcessResourceUsage(-5)).toEqual({
+        cpuPercent: 0,
+        memoryPercent: 0,
+        memoryBytes: 0,
+      });
+      expect(await getProcessResourceUsage(Number.NaN)).toEqual({
+        cpuPercent: 0,
+        memoryPercent: 0,
+        memoryBytes: 0,
+      });
+      expect(await getProcessResourceUsage(12.5)).toEqual({
+        cpuPercent: 0,
+        memoryPercent: 0,
+        memoryBytes: 0,
+      });
+      expect(execFile).not.toHaveBeenCalled();
     });
 
     it('returns zeros when ps fails', async () => {
-      mockExec('', new Error('No such process'));
+      mockExecFile('', new Error('No such process'));
       const usage = await getProcessResourceUsage(99999);
       expect(usage.cpuPercent).toBe(0);
       expect(usage.memoryPercent).toBe(0);
@@ -60,14 +92,14 @@ describe('process-utils', () => {
     });
 
     it('returns zeros when output has insufficient lines', async () => {
-      mockExec('%CPU %MEM RSS');
+      mockExecFile('%CPU %MEM RSS');
       const usage = await getProcessResourceUsage(1234);
       expect(usage.cpuPercent).toBe(0);
       expect(usage.memoryPercent).toBe(0);
     });
 
     it('handles non-numeric values gracefully', async () => {
-      mockExec('%CPU %MEM   RSS\n  N/A  N/A   0');
+      mockExecFile('%CPU %MEM   RSS\n  N/A  N/A   0');
       const usage = await getProcessResourceUsage(1234);
       expect(usage.cpuPercent).toBe(0);
       expect(usage.memoryPercent).toBe(0);
@@ -85,12 +117,19 @@ describe('process-utils', () => {
       expect(info).toEqual({});
     });
 
+    it('returns empty object when cwd contains a null byte', async () => {
+      const info = await detectGitInfo('/tmp/repo\0evil');
+      expect(info).toEqual({});
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
     it('parses repository and branch from git output', async () => {
       let callCount = 0;
-      vi.mocked(exec).mockImplementation(
-        // Paired explanation: using unknown and casting for child_process.exec mock
+      vi.mocked(execFile).mockImplementation(
+        // Paired explanation: using unknown and casting for child_process.execFile mock
         ((
-          _cmd: string,
+          _file: string,
+          _args: string[],
           _opts: unknown,
           cb: (err: Error | null, stdout: string, stderr: string) => void
         ) => {
@@ -105,8 +144,27 @@ describe('process-utils', () => {
       expect(info.branch).toBe('feature/test');
     });
 
+    it('passes cwd with shell metacharacters directly to execFile without a shell', async () => {
+      mockExecFile('', new Error('not a git repo'));
+      const maliciousCwd = '/tmp/repo"; touch /tmp/pwned; $(id)';
+      const info = await detectGitInfo(maliciousCwd);
+      expect(info).toEqual({});
+      expect(execFile).toHaveBeenCalledWith(
+        'git',
+        ['-C', maliciousCwd, 'rev-parse', '--show-toplevel'],
+        { timeout: 5000 },
+        expect.any(Function)
+      );
+      expect(execFile).toHaveBeenCalledWith(
+        'git',
+        ['-C', maliciousCwd, 'rev-parse', '--abbrev-ref', 'HEAD'],
+        { timeout: 5000 },
+        expect.any(Function)
+      );
+    });
+
     it('returns empty object when git command fails', async () => {
-      mockExec('', new Error('not a git repo'));
+      mockExecFile('', new Error('not a git repo'));
       const info = await detectGitInfo('/tmp');
       expect(info).toEqual({});
     });

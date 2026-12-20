@@ -1,4 +1,4 @@
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -7,6 +7,21 @@ import type { SessionResourceUsage } from '@/modules/ai-agents/types';
 export function execPromise(cmd: string): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     exec(cmd, { timeout: 5000 }, (error, stdout, stderr) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve({ stdout: stdout ?? '', stderr: stderr ?? '' });
+    });
+  });
+}
+
+function execFilePromise(
+  file: string,
+  args: string[]
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { timeout: 5000 }, (error, stdout, stderr) => {
       if (error) {
         reject(error);
         return;
@@ -116,9 +131,12 @@ export function getHostnameCached(): string {
 }
 
 export async function getProcessResourceUsage(pid: number): Promise<SessionResourceUsage> {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return { cpuPercent: 0, memoryPercent: 0, memoryBytes: 0 };
+  }
   try {
     // macOS ps doesn't support --no-headers, so we fetch with headers and skip the first line
-    const { stdout } = await execPromise(`ps -p ${pid} -o %cpu,%mem,rss`);
+    const { stdout } = await execFilePromise('ps', ['-p', String(pid), '-o', '%cpu,%mem,rss']);
     const lines = stdout.trim().split('\n');
     if (lines.length < 2) return { cpuPercent: 0, memoryPercent: 0, memoryBytes: 0 };
 
@@ -142,7 +160,7 @@ const GIT_INFO_CACHE_TTL_MS = 30_000;
 const _gitInfoCache = new Map<string, { value: GitInfo; expiresAt: number }>();
 
 export async function detectGitInfo(cwd: string): Promise<GitInfo> {
-  if (!cwd || cwd === '~') return {};
+  if (!cwd || cwd === '~' || cwd.includes('\0')) return {};
   const now = Date.now();
   const cached = _gitInfoCache.get(cwd);
   if (cached && cached.expiresAt > now) {
@@ -151,8 +169,8 @@ export async function detectGitInfo(cwd: string): Promise<GitInfo> {
   let value: GitInfo = {};
   try {
     const [repoResult, branchResult] = await Promise.all([
-      execPromise(`git -C "${cwd}" rev-parse --show-toplevel 2>/dev/null`),
-      execPromise(`git -C "${cwd}" rev-parse --abbrev-ref HEAD 2>/dev/null`),
+      execFilePromise('git', ['-C', cwd, 'rev-parse', '--show-toplevel']),
+      execFilePromise('git', ['-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD']),
     ]);
     const repoPath = repoResult.stdout.trim();
     const repository = repoPath ? repoPath.split('/').pop() : undefined;
