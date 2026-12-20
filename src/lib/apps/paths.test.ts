@@ -1,6 +1,16 @@
 /** @vitest-environment node */
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAppRepositoryRoot, getAppRoot, getAppsRoot, getReleaseRoot } from './paths';
+import {
+  getAppRepositoryRoot,
+  getAppRoot,
+  getAppsRoot,
+  getReleaseRoot,
+  isGitSubfolder,
+  resolveGitSubfolder,
+} from './paths';
 
 describe('apps path helpers', () => {
   afterEach(() => {
@@ -78,6 +88,67 @@ describe('apps path helpers', () => {
     );
     expect(getReleaseRoot('My_Custom App!', 'r1', '/srv/apps')).toBe(
       '/srv/apps/my-custom-app/releases/r1'
+    );
+  });
+});
+
+describe('git subfolder paths', () => {
+  it.each([
+    '',
+    '/absolute',
+    '../outside',
+    'src/../outside',
+    'src/.',
+    'src//nested',
+    '.git/config',
+    String.raw`src\nested`,
+    'src/\0nested',
+  ])('rejects unsafe subfolder %j', (subfolder) => {
+    expect(isGitSubfolder(subfolder)).toBe(false);
+  });
+
+  it('accepts and resolves nested directories', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await mkdir(path.join(root, 'src', 'nested'), { recursive: true });
+      expect(isGitSubfolder('src/nested')).toBe(true);
+      await expect(resolveGitSubfolder(root, 'src/nested')).resolves.toBe(
+        path.join(root, 'src', 'nested')
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects symbolic links in intermediate directories', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await mkdir(path.join(root, 'real', 'nested'), { recursive: true });
+      await symlink(path.join(root, 'real'), path.join(root, 'link'));
+      await expect(resolveGitSubfolder(root, 'link/nested')).rejects.toThrow(
+        'Git subfolder must be a directory without symbolic links'
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects files and missing directories', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await writeFile(path.join(root, 'file'), 'content');
+      await expect(resolveGitSubfolder(root, 'file')).rejects.toThrow(
+        'Git subfolder must be a directory without symbolic links'
+      );
+      await expect(resolveGitSubfolder(root, 'missing')).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects invalid subfolders before accessing the filesystem', async () => {
+    await expect(resolveGitSubfolder('/missing-root', '../outside')).rejects.toThrow(
+      'Invalid Git subfolder'
     );
   });
 });
