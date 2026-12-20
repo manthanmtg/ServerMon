@@ -28,7 +28,9 @@ Security is proactive, not reactive. Eliminating XSS vectors, preventing token l
 Check for:
 
 - **XSS Vectors**: Usage of `dangerouslySetInnerHTML` without explicit sanitization.
+- **Command & Path Injection**: Shell strings passed to `exec`/`execSync` instead of `execFile`/argument arrays, or unvalidated filesystem paths that can escape their configured root.
 - **Missing Authentication**: API routes that access runtime state, database records, filesystem data, or credentials without `getSession()`.
+- **CLI Token Scope Drift**: CLI HTTP, ticket redemption, or socket handlers that bypass or expand the closed `read`, `write`, and `execute` permission contract in `src/lib/cli/token-settings.ts`.
 - **Missing Input Validation**: Request bodies or query params accepted without Zod or explicit validation.
 - **Sensitive Logs**: Authentication tokens, credentials, or PII exposed through logs or client-visible errors.
 - **Insecure Storage**: Sensitive parameters stored in `localStorage` or URL query params in plaintext.
