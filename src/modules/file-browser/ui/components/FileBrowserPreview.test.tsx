@@ -433,6 +433,24 @@ describe('FileBrowserPreview', () => {
     expect(screen.getByText('Live ON')).toBeDefined();
   });
 
+  it('shows an empty message when a log file has no lines and uses semantic surface tokens', () => {
+    const { container } = render(
+      <FileBrowserPreview
+        {...defaultProps}
+        entry={makeEntry({ kind: 'log' as FileKind })}
+        preview={makePreview({ kind: 'log', tailLines: [] })}
+        autoRefreshLogs={false}
+      />
+    );
+    expect(screen.getByText('No log lines yet.')).toBeDefined();
+    expect(container.querySelector('.bg-black\\/90')).toBeNull();
+    expect(container.querySelector('.text-zinc-100')).toBeNull();
+    expect(container.querySelector('.text-zinc-400')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Live log refresh' });
+    expect(toggle.className).toContain('min-h-[44px]');
+    expect(toggle.className).toContain('focus-visible:ring-2');
+  });
+
   // ── Edit mode (textarea) ──────────────────────────────────────────────────────
 
   it('renders textarea in editing mode', () => {

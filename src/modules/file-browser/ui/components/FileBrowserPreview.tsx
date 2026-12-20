@@ -145,8 +145,8 @@ export function FileBrowserPreview({
 
     if (preview.kind === 'log' && preview.tailLines) {
       return (
-        <div className="flex flex-col h-full bg-black/90 text-zinc-100 rounded-xl border border-white/5 overflow-hidden shadow-2xl">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 bg-white/5">
+        <div className="flex flex-col h-full bg-card text-card-foreground rounded-xl border border-border overflow-hidden shadow-sm">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-secondary/40">
             <div className="flex items-center gap-2">
               <Terminal className="w-4 h-4 text-primary" />
               <span className="text-xs font-mono font-medium">Log Viewer</span>
@@ -157,25 +157,31 @@ export function FileBrowserPreview({
               aria-pressed={autoRefreshLogs}
               onClick={() => onToggleAutoRefreshLogs(!autoRefreshLogs)}
               className={cn(
-                'text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded transition-colors',
+                'min-h-[44px] md:min-h-0 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 autoRefreshLogs
                   ? 'bg-primary text-primary-foreground'
-                  : 'bg-white/10 text-zinc-400 hover:bg-white/20'
+                  : 'bg-secondary text-muted-foreground hover:bg-accent hover:text-accent-foreground'
               )}
             >
               {autoRefreshLogs ? 'Live ON' : 'Live OFF'}
             </button>
           </div>
-          <pre className="flex-1 overflow-auto p-6 font-mono text-xs leading-relaxed selection:bg-primary/30">
-            {preview.tailLines.map((line, i) => (
-              <div
-                key={i}
-                className="whitespace-pre-wrap py-0.5 border-l-2 border-transparent hover:border-primary/40 hover:bg-white/5 px-2 transition-colors"
-              >
-                {line}
-              </div>
-            ))}
-          </pre>
+          {preview.tailLines.length > 0 ? (
+            <pre className="flex-1 overflow-auto p-4 md:p-6 font-mono text-xs leading-relaxed selection:bg-primary/30">
+              {preview.tailLines.map((line, i) => (
+                <div
+                  key={i}
+                  className="whitespace-pre-wrap break-words py-0.5 border-l-2 border-transparent hover:border-primary/40 hover:bg-secondary/50 px-2 transition-colors"
+                >
+                  {line}
+                </div>
+              ))}
+            </pre>
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground font-mono">
+              No log lines yet.
+            </div>
+          )}
         </div>
       );
     }
