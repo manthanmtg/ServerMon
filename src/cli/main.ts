@@ -38,6 +38,11 @@ import {
   renderAppDetailHuman,
   renderAppOperationHuman,
   renderAuthStatusHuman,
+  renderCronJobHuman,
+  renderCronMutationHuman,
+  renderCronRunsHuman,
+  renderCronRunStatusHuman,
+  renderCronsSnapshotHuman,
   renderEndpointLogsHuman,
   renderResult,
   renderScriptRunLaunchHuman,
@@ -293,12 +298,37 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, ['cursor']);
       } else if (resource === 'crons' && ['start', 'delete'].includes(action)) {
         checkOptions(args, ['yes']);
-        if (!identifier || !args.values.yes)
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide a cron job ID.', [
+            `servermon run crons ${action} ID -y`,
+          ]);
+        }
+        if (!args.values.yes) {
           throw new CliError(
             'INVALID_INPUT',
-            'Provide a cron job ID and confirm with -y or --yes.',
-            [`servermon run crons ${action} ID -y`]
+            `Please confirm ${action === 'delete' ? 'deleting' : 'running'} this cron job with -y or --yes.`,
+            [`servermon run crons ${action} ${identifier} -y`]
           );
+        }
+      } else if (resource === 'crons' && action === 'runs') {
+        checkOptions(args, []);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide a cron job ID.', [
+            'servermon run crons runs ID',
+          ]);
+        }
+      } else if (resource === 'crons' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide a cron job ID.', ['servermon get crons ID']);
+        }
+      } else if (resource === 'crons' && action === 'update') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide a cron job ID.', [
+            'servermon update crons ID --input FILE',
+          ]);
+        }
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
       } else if (resource === 'endpoints' && action === 'logs') {
@@ -472,6 +502,33 @@ async function main(argv: string[]) {
       );
     } else if (args.positionals[0] === 'auth' && args.positionals[1] === 'status') {
       process.stdout.write(renderAuthStatusHuman(result.data));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'crons') {
+      process.stdout.write(renderCronsSnapshotHuman(result.data));
+    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'crons') {
+      process.stdout.write(renderCronJobHuman(result.data));
+    } else if (
+      ['create', 'update'].includes(args.positionals[0]) &&
+      args.positionals[1] === 'crons'
+    ) {
+      process.stdout.write(renderCronMutationHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'crons' &&
+      args.positionals[2] === 'delete'
+    ) {
+      process.stdout.write(renderCronMutationHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'crons' &&
+      args.positionals[2] === 'start'
+    ) {
+      process.stdout.write(renderCronRunStatusHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'crons' &&
+      args.positionals[2] === 'runs'
+    ) {
+      process.stdout.write(renderCronRunsHuman(result.data, args.positionals[3]));
     } else if (
       args.positionals[0] === 'run' &&
       args.positionals[1] === 'system' &&

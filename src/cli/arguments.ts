@@ -623,6 +623,7 @@ Examples:
   servermon --context prod run apps deploy web -y
   servermon --context prod run apps rollback web --release "$release_id" -y
   servermon --context prod run script-runner.scripts start "$script_id" -y
+  servermon --context prod run crons start "$job_id" -y
   servermon --context prod run endpoints logs billing-hook --limit 20`
   );
 
