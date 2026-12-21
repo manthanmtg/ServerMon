@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  execPromise,
+  execFilePromise,
   detectGitInfo,
   discoverHomeDirs,
   getHostnameCached,
@@ -143,16 +143,20 @@ export class GeminiCLIAdapter implements AgentAdapter {
     if (isActive && projectPath) {
       try {
         // Find all gemini processes and check their CWD
-        const { stdout } = await execPromise(`pgrep -f "gemini"`);
+        const { stdout } = await execFilePromise('pgrep', ['-f', 'gemini']);
         const pids = stdout
           .trim()
           .split('\n')
-          .map((p) => parseInt(p, 10))
-          .filter((p) => !isNaN(p));
+          .map((p) => p.trim())
+          .filter((p) => /^\d+$/.test(p))
+          .map((p) => Number.parseInt(p, 10))
+          .filter((p) => Number.isInteger(p) && p > 0);
 
         for (const candidatePid of pids) {
           try {
-            const { stdout: cwd } = await execPromise(`readlink /proc/${candidatePid}/cwd`);
+            const { stdout: cwd } = await execFilePromise('readlink', [
+              `/proc/${candidatePid}/cwd`,
+            ]);
             if (cwd.trim() === projectPath) {
               pid = candidatePid;
               break;
@@ -167,11 +171,16 @@ export class GeminiCLIAdapter implements AgentAdapter {
     } else if (isActive) {
       // Fallback to broad search if no project path
       try {
-        const { stdout } = await execPromise(
-          `ps aux | grep "gemini" | grep -v grep | awk '{print $2}' | head -n 1`
-        );
-        if (stdout.trim()) {
-          pid = parseInt(stdout.trim(), 10);
+        const { stdout } = await execFilePromise('ps', ['aux']);
+        const line = stdout
+          .split('\n')
+          .slice(1)
+          .find((entry) => entry.includes('gemini'));
+        if (line) {
+          const parsedPid = Number.parseInt(line.trim().split(/\s+/)[1], 10);
+          if (Number.isInteger(parsedPid) && parsedPid > 0) {
+            pid = parsedPid;
+          }
         }
       } catch {
         /* ignore */
