@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 import { createJob } from '@/modules/self-service/engine/job-manager';
@@ -8,9 +9,34 @@ export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:self-service:install');
 
-async function requireAdmin() {
-  const session = (await getSession()) as { user?: { role?: string } } | null;
-  return session?.user?.role === 'admin';
+const InstallConfigValueSchema = z.union([z.string(), z.number().finite(), z.boolean()]);
+
+const InstallRequestSchema = z.object({
+  templateId: z.string().min(1),
+  methodId: z.string().min(1),
+  config: z.record(z.string(), InstallConfigValueSchema),
+});
+
+function isAdminSession(session: unknown): boolean {
+  if (!session || typeof session !== 'object' || !('user' in session)) {
+    return false;
+  }
+  const { user } = session;
+  return Boolean(user && typeof user === 'object' && 'role' in user && user.role === 'admin');
+}
+
+function hasMissingRequiredFields(rawBody: unknown): boolean {
+  if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+    return true;
+  }
+  const hasTemplateId = 'templateId' in rawBody && Boolean(rawBody.templateId);
+  const hasMethodId = 'methodId' in rawBody && Boolean(rawBody.methodId);
+  const hasConfig = 'config' in rawBody && Boolean(rawBody.config);
+  return !hasTemplateId || !hasMethodId || !hasConfig;
+}
+
+async function requireAdmin(): Promise<boolean> {
+  return isAdminSession(await getSession());
 }
 
 export async function POST(request: NextRequest) {
@@ -19,20 +45,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await request.json()) as Partial<InstallRequest>;
+    const rawBody: unknown = await request.json();
+    const parsed = InstallRequestSchema.safeParse(rawBody);
 
-    if (!body.templateId || !body.methodId || !body.config) {
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Missing required fields: templateId, methodId, config' },
+        {
+          error: hasMissingRequiredFields(rawBody)
+            ? 'Missing required fields: templateId, methodId, config'
+            : 'Invalid install request payload',
+        },
         { status: 400 }
       );
     }
 
-    const installRequest: InstallRequest = {
-      templateId: body.templateId,
-      methodId: body.methodId,
-      config: body.config,
-    };
+    const installRequest: InstallRequest = parsed.data;
 
     const result = createJob(installRequest);
 

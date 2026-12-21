@@ -78,6 +78,49 @@ describe('POST /api/modules/self-service/install', () => {
     expect(mockCreateJob).not.toHaveBeenCalled();
   });
 
+  it('rejects non-admin and malformed session payloads', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'viewer' } });
+    const viewerRes = await POST(
+      makeRequest({ templateId: 'node', methodId: 'apt', config: { version: '20' } })
+    );
+    expect(viewerRes.status).toBe(401);
+
+    mockGetSession.mockResolvedValue({ user: 'admin' });
+    const malformedRes = await POST(
+      makeRequest({ templateId: 'node', methodId: 'apt', config: { version: '20' } })
+    );
+    expect(malformedRes.status).toBe(401);
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when request fields fail schema validation', async () => {
+    const nonStringIdRes = await POST(
+      makeRequest({ templateId: 123, methodId: 'apt', config: { version: '20' } })
+    );
+    expect(nonStringIdRes.status).toBe(400);
+    await expect(nonStringIdRes.json()).resolves.toEqual({
+      error: 'Invalid install request payload',
+    });
+
+    const arrayConfigRes = await POST(
+      makeRequest({ templateId: 'node', methodId: 'apt', config: ['invalid'] })
+    );
+    expect(arrayConfigRes.status).toBe(400);
+    await expect(arrayConfigRes.json()).resolves.toEqual({
+      error: 'Invalid install request payload',
+    });
+
+    const nestedConfigRes = await POST(
+      makeRequest({ templateId: 'node', methodId: 'apt', config: { nested: { bad: true } } })
+    );
+    expect(nestedConfigRes.status).toBe(400);
+    await expect(nestedConfigRes.json()).resolves.toEqual({
+      error: 'Invalid install request payload',
+    });
+
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when createJob reports validation error', async () => {
     mockCreateJob.mockReturnValue({ error: 'Template not found: missing-template' });
 
