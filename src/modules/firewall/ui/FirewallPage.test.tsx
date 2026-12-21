@@ -106,4 +106,31 @@ describe('FirewallPage', () => {
       expect(screen.getByText('10.0.0.0/8')).toBeDefined();
     });
   });
+
+  it('uses responsive mobile cards without forcing table min-width below md', async () => {
+    await act(async () => render(<FirewallPage />));
+
+    const table = await screen.findByRole('table', { name: 'Firewall rules' });
+    expect(table.className).toContain('max-md:block');
+    expect(table.className).toContain('md:min-w-[720px]');
+    expect(table.className).not.toMatch(/(?<!md:)min-w-\[720px\]/);
+
+    const wrapper = table.parentElement;
+    expect(wrapper?.className).toContain('md:overflow-x-auto');
+    expect(wrapper?.className).not.toMatch(/(?<!md:)overflow-x-auto/);
+
+    const thead = table.querySelector('thead');
+    expect(thead?.className).toContain('max-md:sr-only');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers.length).toBe(6);
+    for (const header of headers) {
+      expect(header.getAttribute('scope')).toBe('col');
+    }
+
+    const bodyRows = table.querySelectorAll('tbody tr');
+    expect(bodyRows.length).toBe(2);
+    expect(bodyRows[0].className).toContain('max-md:grid');
+    expect(bodyRows[0].className).toContain('max-md:grid-cols-3');
+  });
 });
