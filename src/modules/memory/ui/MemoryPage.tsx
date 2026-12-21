@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import ProShell from '@/components/layout/ProShell';
 import { useMetrics } from '@/lib/MetricsContext';
 import {
@@ -12,22 +12,13 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import {
-  Activity,
-  AlertTriangle,
-  Zap,
-  Database,
-  Trash2,
-  Brain,
-  RefreshCcw,
-  List,
-  Terminal,
-} from 'lucide-react';
+import { Activity, Zap, Database, Brain, Terminal } from 'lucide-react';
 import { formatBytes } from '@/lib/utils';
-import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { MemoryStatusSummary, type MemoryStatCard } from './MemoryStatusSummary';
+import { MemoryBreakdownPanel, type MemoryBreakdownRow } from './MemoryBreakdownPanel';
+import { MemoryTopProcessesTable, type MemoryProcess } from './MemoryTopProcessesTable';
 
 interface MemoryStats {
   total: number;
@@ -42,159 +33,6 @@ interface MemoryStats {
   swapused: number;
   swapfree: number;
 }
-
-interface MemoryProcess {
-  pid: number;
-  name: string;
-  user: string;
-  mem: number;
-  memRss: number;
-  memVsz: number;
-}
-
-interface MemoryBreakdownRow {
-  label: string;
-  value: number | undefined;
-  total: number | undefined;
-  color: string;
-}
-
-interface MemoryTopProcessesProps {
-  topProcs: MemoryProcess[];
-  onKillProcess: (pid: number) => Promise<void>;
-}
-
-const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTable({
-  topProcs,
-  onKillProcess,
-}: MemoryTopProcessesProps) {
-  return (
-    <div className="p-6 rounded-3xl bg-card border border-border shadow-md">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center text-accent-foreground">
-            <List className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold tracking-tight">Top Memory Consumers</h3>
-            <p className="text-xs text-muted-foreground font-medium">
-              Sorted by RSS (Resident Set Size)
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="overflow-x-auto -mx-6 px-6">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-border/50">
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                Process
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                Owner
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider text-right">
-                PID
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider text-center px-4">
-                Usage
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider text-right">
-                RSS
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider text-right">
-                VMS
-              </th>
-              <th className="pb-3 text-[11px] font-bold text-muted-foreground uppercase tracking-wider text-right">
-                Action
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/30">
-            <AnimatePresence mode="popLayout">
-              {topProcs.map((proc) => (
-                <motion.tr
-                  key={proc.pid}
-                  layout
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.2 }}
-                  className="group hover:bg-accent/30 transition-colors"
-                >
-                  <td className="py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold">
-                        {(proc.name[0] || '?').toUpperCase()}
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold truncate max-w-[200px]">
-                          {proc.name || 'Unknown process'}
-                        </span>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-4">
-                    <span className="px-2 py-0.5 rounded-md bg-accent/40 text-[10px] font-mono font-bold text-muted-foreground">
-                      {proc.user}
-                    </span>
-                  </td>
-                  <td className="py-4 text-xs font-mono text-muted-foreground text-right">
-                    {proc.pid}
-                  </td>
-                  <td className="py-4 px-4 min-w-[160px]">
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between items-center text-[10px] font-bold px-0.5">
-                        <span className={cn(proc.mem > 5 ? 'text-primary' : 'text-emerald-500')}>
-                          {proc.mem.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-accent/20 overflow-hidden border border-border/10 p-[1px]">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.max(proc.mem * 2, 2)}%` }}
-                          className={cn(
-                            'h-full rounded-full transition-all duration-700 min-w-[2px]',
-                            proc.mem > 10 ? 'bg-primary' : 'bg-emerald-500'
-                          )}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-4 text-xs font-bold text-right text-foreground">
-                    {formatBytes(proc.memRss * 1024)}
-                  </td>
-                  <td className="py-4 text-xs text-muted-foreground text-right">
-                    {formatBytes(proc.memVsz * 1024)}
-                  </td>
-                  <td className="py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onKillProcess(proc.pid)}
-                      className="min-h-[44px] min-w-[44px] p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
-                      title="Terminate Process"
-                      aria-label={`Terminate process ${proc.name || proc.pid}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </motion.tr>
-              ))}
-            </AnimatePresence>
-            {topProcs.length === 0 && (
-              <tr>
-                <td colSpan={7} className="py-12 text-center text-sm text-muted-foreground">
-                  Scanning system for memory consumers...
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-});
 
 export function deriveMemoryStatCards({
   memTotal,
@@ -421,122 +259,15 @@ export default function MemoryPage() {
             </div>
           </div>
 
-          <div className="p-6 rounded-3xl bg-card border border-border shadow-md">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h3 className="text-lg font-bold tracking-tight">Memory Breakdown</h3>
-                <p className="text-xs text-muted-foreground font-medium">
-                  Internal allocation analysis
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={fetchData}
-                aria-label="Refresh memory breakdown"
-                disabled={isRefreshing}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center p-2.5 rounded-xl bg-primary/5 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
-              >
-                <RefreshCcw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
-              </button>
-            </div>
-
-            {!detailedStats ? (
-              detailsLoadFailed ? (
-                <div
-                  role="alert"
-                  className="flex gap-3 rounded-2xl border border-destructive/20 bg-destructive/5 p-4"
-                >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold text-foreground">
-                      Unable to load memory details
-                    </p>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Retrying automatically. Use refresh to try again now.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div role="status" className="py-12 text-center text-sm text-muted-foreground">
-                  Loading memory details…
-                </div>
-              )
-            ) : (
-              <>
-                {detailsLoadFailed && (
-                  <p role="status" className="mb-4 flex items-center gap-1.5 text-xs text-warning">
-                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                    Showing the last memory reading while retrying.
-                  </p>
-                )}
-                <div className="space-y-4">
-                  {breakdownRows.map((item) => {
-                    const ratio = ((item.value || 0) / (item.total || 1)) * 100;
-                    return (
-                      <div key={item.label} className="space-y-1.5">
-                        <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                          <span>{item.label}</span>
-                          <span className="text-foreground">{formatBytes(item.value || 0)}</span>
-                        </div>
-                        <div className="h-2 rounded-full bg-accent/30 overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${ratio}%` }}
-                            transition={{ duration: 1, ease: 'easeOut' }}
-                            className={cn('h-full', item.color)}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-8 pt-6 border-t border-border/50">
-                  <h4 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest mb-4">
-                    Swap Utilization
-                  </h4>
-                  {detailedStats.swaptotal > 0 ? (
-                    <div className="p-4 rounded-2xl bg-accent/20 border border-border/30">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="text-sm font-bold tracking-tight">
-                          {((detailedStats.swapused / detailedStats.swaptotal) * 100).toFixed(1)}%
-                          {' Used'}
-                        </div>
-                        <div className="text-[11px] font-medium text-muted-foreground">
-                          {formatBytes(detailedStats.swapused)} /{' '}
-                          {formatBytes(detailedStats.swaptotal)}
-                        </div>
-                      </div>
-                      <div className="h-3 rounded-full bg-background overflow-hidden p-0.5 border border-border/50">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{
-                            width: `${(detailedStats.swapused / detailedStats.swaptotal) * 100}%`,
-                          }}
-                          transition={{ duration: 1.2, ease: 'easeOut' }}
-                          className="h-full rounded-full bg-warning"
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10">
-                      <div className="flex gap-3">
-                        <Terminal className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                        <div className="space-y-1">
-                          <p className="text-sm font-bold text-amber-600">Swap is Disabled</p>
-                          <p className="text-xs text-muted-foreground leading-relaxed">
-                            Swap space is 0B. This usually means swap is disabled on this system,
-                            which is common in cloud instances and containerized environments to
-                            ensure predictable performance.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <MemoryBreakdownPanel
+            hasDetails={detailedStats !== null}
+            breakdownRows={breakdownRows}
+            swapTotal={detailedStats?.swaptotal ?? 0}
+            swapUsed={detailedStats?.swapused ?? 0}
+            isRefreshing={isRefreshing}
+            detailsLoadFailed={detailsLoadFailed}
+            onRefresh={fetchData}
+          />
         </div>
 
         <MemoryTopProcessesTable topProcs={topProcs} onKillProcess={handleKillProcess} />
