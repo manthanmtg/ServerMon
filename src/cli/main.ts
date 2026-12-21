@@ -47,6 +47,8 @@ import {
   renderResult,
   renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
+  renderScriptScheduleDeleteHuman,
+  renderScriptScheduleHuman,
   renderSystemRebootHuman,
 } from './terminal';
 import { invokeDatabase } from './databases';
@@ -291,6 +293,20 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, ['input']);
         if (args.values.input === undefined) {
           throw new CliError('INVALID_INPUT', 'Provide changes as --input FILE or --input -.');
+        }
+      } else if (resource === 'script-runner.schedules' && action === 'update') {
+        checkOptions(args, ['input']);
+        if (args.values.input === undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide the complete schedule as --input FILE or --input -.',
+            [
+              identifier
+                ? `servermon update script-runner.schedules ${identifier} --input FILE`
+                : 'servermon update script-runner.schedules ID --input FILE',
+              'servermon describe script-runner.schedules update --format json',
+            ]
+          );
         }
       } else if (isScriptSourceRequest(args)) {
         checkOptions(args, ['input', 'source']);
@@ -547,6 +563,19 @@ async function main(argv: string[]) {
         (args.positionals[1] === 'script-runner.runs' && args.positionals[2] === 'rerun'))
     ) {
       process.stdout.write(renderScriptRunLaunchHuman(result.data));
+    } else if (
+      (args.positionals[0] === 'run' &&
+        args.positionals[1] === 'script-runner.scripts' &&
+        args.positionals[2] === 'schedule') ||
+      (args.positionals[0] === 'update' && args.positionals[1] === 'script-runner.schedules')
+    ) {
+      process.stdout.write(renderScriptScheduleHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'script-runner.schedules' &&
+      args.positionals[2] === 'delete'
+    ) {
+      process.stdout.write(renderScriptScheduleDeleteHuman(result.data));
     } else if (
       args.positionals[0] === 'run' &&
       args.positionals[1] === 'endpoints' &&

@@ -77,6 +77,18 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
+  it('suggests script-runner schedule commands for natural aliases', () => {
+    expect(getCliCommandSuggestions(['script', 'schedule'])).toContain(
+      'servermon run script-runner.scripts schedule ID'
+    );
+    expect(getCliCommandSuggestions(['update', 'script', 'schedule'])).toContain(
+      'servermon update script-runner.schedules ID --input FILE'
+    );
+    expect(getCliCommandSuggestions(['delete', 'script', 'schedule'])).toContain(
+      'servermon run script-runner.schedules delete ID -y'
+    );
+  });
+
   it('suggests apps rollback with --release and -y across bare commands, resources, and actions', () => {
     expect(getCliCommandSuggestions(['rollback'])).toContain(
       'servermon run apps rollback SLUG --release RELEASE_ID -y'
