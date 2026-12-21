@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Download, RefreshCcw, Terminal, X, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,7 @@ export interface ToolModalProps {
 export function ToolModal({ tool, sessions, status, statusLabel, onClose }: ToolModalProps) {
   const [jobs, setJobs] = useState<AgentToolJob[]>([]);
   const [startingAction, setStartingAction] = useState<AgentToolAction | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const action = primaryActionFor(tool);
   const configuredAction = action ? getAgentToolAction(tool.type, action) : undefined;
   const activeJob = jobs.find((job) => job.toolType === tool.type);
@@ -60,11 +61,20 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
   }, [hasRunningJob, refreshJobs]);
 
   useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
   }, [onClose]);
 
   const startAction = useCallback(
@@ -90,7 +100,11 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        onClick={onClose}
+      />
       <section
         role="dialog"
         aria-modal="true"
@@ -99,7 +113,10 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
       >
         <div className="flex items-start justify-between gap-4 border-b border-border p-5">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="h-11 w-11 shrink-0 rounded-lg bg-secondary flex items-center justify-center font-bold">
+            <div
+              aria-hidden="true"
+              className="h-11 w-11 shrink-0 rounded-lg bg-secondary flex items-center justify-center font-bold"
+            >
               {agentIcons[tool.type]}
             </div>
             <div className="min-w-0">
@@ -117,8 +134,15 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
               </div>
             </div>
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-            <X className="h-4 w-4" />
+          <Button
+            ref={closeButtonRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label={`Close ${tool.name} details`}
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
           </Button>
         </div>
 
@@ -208,14 +232,18 @@ function ActionPanel({
             loading={loading}
             variant={tool.installed ? 'default' : 'secondary'}
           >
-            {tool.installed ? <RefreshCcw className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+            {tool.installed ? (
+              <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <Download aria-hidden="true" className="h-4 w-4" />
+            )}
             {tool.installed ? 'Update' : 'Install'}
           </Button>
         ) : null}
       </div>
       <div className="rounded-lg border border-border bg-background p-3">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Terminal className="h-3.5 w-3.5" />
+          <Terminal aria-hidden="true" className="h-3.5 w-3.5" />
           Command preview
         </div>
         <p className="mt-2 break-all font-mono text-xs">{commandText(command)}</p>
@@ -230,6 +258,8 @@ function ConsolePanel({ job }: { job?: AgentToolJob }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">Console</h4>
         <Badge
+          role="status"
+          aria-live="polite"
           variant={
             job?.status === 'succeeded'
               ? 'default'
@@ -241,7 +271,12 @@ function ConsolePanel({ job }: { job?: AgentToolJob }) {
           {job?.status ?? 'no jobs yet'}
         </Badge>
       </div>
-      <pre className="mt-3 min-h-[220px] max-h-[360px] overflow-auto rounded-lg border border-border bg-muted/30 p-3 text-xs whitespace-pre-wrap">
+      <pre
+        role="region"
+        aria-label="Console output"
+        tabIndex={0}
+        className="mt-3 min-h-[220px] max-h-[360px] overflow-auto rounded-lg border border-border bg-muted/30 p-3 text-xs whitespace-pre-wrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {job?.output ?? 'Start an install or update to stream output here.'}
       </pre>
       {job?.exitCode !== undefined ? (
@@ -294,9 +329,9 @@ function SessionsPanel({ tool, sessions }: { tool: AgentToolCardModel; sessions:
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {session.status === 'error' ? (
-                  <XCircle className="h-4 w-4 text-destructive" />
+                  <XCircle aria-hidden="true" className="h-4 w-4 text-destructive" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 text-success" />
+                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-success" />
                 )}
                 <Badge variant={session.status === 'running' ? 'default' : 'secondary'}>
                   {session.status}
