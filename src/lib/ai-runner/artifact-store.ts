@@ -1,15 +1,54 @@
 import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { z } from 'zod';
 import type {
   AIRunnerArtifactOutputDTO,
   AIRunnerArtifactPathsDTO,
   AIRunnerExecutionExitDTO,
   AIRunnerExecutionMetadataDTO,
+  AIRunnerRunAsUserAuthMode,
 } from '@/modules/ai-runner/types';
 import { DEFAULT_OUTPUT_LIMIT } from './shared';
 
 const RUNS_DIR = 'runs';
+
+const executionRefSchema = z.object({
+  pid: z.number().finite().optional(),
+  processGroupId: z.number().finite().optional(),
+  unitName: z.string().optional(),
+});
+
+const executionMetadataSchema = z.object({
+  jobId: z.string(),
+  runId: z.string(),
+  command: z.string(),
+  shell: z.string(),
+  workingDirectory: z.string(),
+  runAsUser: z.string().optional(),
+  runAsUserAuthMode: z
+    .enum(['passwordless-sudo'] satisfies readonly AIRunnerRunAsUserAuthMode[])
+    .optional(),
+  promptId: z.string().optional(),
+  scheduleId: z.string().optional(),
+  autoflowId: z.string().optional(),
+  autoflowItemId: z.string().optional(),
+  agentProfileId: z.string(),
+  workspaceId: z.string().optional(),
+  timeoutMinutes: z.number().finite(),
+  createdAt: z.string(),
+  executionRef: executionRefSchema.optional(),
+}) satisfies z.ZodType<AIRunnerExecutionMetadataDTO>;
+
+const executionExitSchema = z.object({
+  jobId: z.string().min(1),
+  runId: z.string().min(1),
+  exitCode: z.number().finite().nullable().optional(),
+  signal: z.string().nullable().optional(),
+  startedAt: z.string().min(1),
+  finishedAt: z.string().min(1),
+  durationSeconds: z.number().finite().optional(),
+});
 
 function sanitizePathSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_.:-]/g, '-').slice(0, 160) || 'run';
@@ -63,7 +102,8 @@ export async function readAIRunnerMetadata(
 ): Promise<AIRunnerExecutionMetadataDTO | null> {
   try {
     const raw = await readFile(paths.metadataPath, 'utf8');
-    return JSON.parse(raw) as AIRunnerExecutionMetadataDTO;
+    const parsed = executionMetadataSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -82,19 +122,18 @@ export async function readAIRunnerExit(
 ): Promise<AIRunnerExecutionExitDTO | null> {
   try {
     const raw = await readFile(paths.exitPath, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<AIRunnerExecutionExitDTO>;
-    if (!parsed.runId || !parsed.jobId || !parsed.startedAt || !parsed.finishedAt) {
+    const parsed = executionExitSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) {
       return null;
     }
     return {
-      jobId: String(parsed.jobId),
-      runId: String(parsed.runId),
-      exitCode: typeof parsed.exitCode === 'number' ? parsed.exitCode : null,
-      signal: parsed.signal ? String(parsed.signal) : null,
-      startedAt: String(parsed.startedAt),
-      finishedAt: String(parsed.finishedAt),
-      durationSeconds:
-        typeof parsed.durationSeconds === 'number' ? Number(parsed.durationSeconds) : 0,
+      jobId: parsed.data.jobId,
+      runId: parsed.data.runId,
+      exitCode: parsed.data.exitCode ?? null,
+      signal: parsed.data.signal || null,
+      startedAt: parsed.data.startedAt,
+      finishedAt: parsed.data.finishedAt,
+      durationSeconds: parsed.data.durationSeconds ?? 0,
     };
   } catch {
     return null;
