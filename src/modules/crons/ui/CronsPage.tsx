@@ -25,7 +25,7 @@ import type { CronJob, CronRunStatus, CronsSnapshot } from '../types';
 import { CronSummaryCards } from './components/CronSummaryCards';
 import { CronFormModal } from './components/CronFormModal';
 import { PastRunsPanel } from './components/PastRunsPanel';
-import { CronJobRow } from './components/CronJobRow';
+import { CronJobRow, type CronJobPendingAction } from './components/CronJobRow';
 import { SystemDirsPanel } from './components/SystemDirsPanel';
 import { SystemLogsPanel } from './components/SystemLogsPanel';
 import { RunOutputModal } from './components/RunOutputModal';
@@ -73,9 +73,13 @@ export default function CronsPage() {
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
   const [viewTab, setViewTab] = useState<ViewTab>('jobs');
-  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    jobId: string;
+    action: CronJobPendingAction;
+  } | null>(null);
   const [modal, setModal] = useState<{ mode: 'create' | 'edit'; job?: CronJob } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeRun, setActiveRun] = useState<CronRunStatus | null>(null);
   const [loadingRunOutput, setLoadingRunOutput] = useState(false);
   const [runPolling, setRunPolling] = useState(false);
@@ -249,12 +253,26 @@ export default function CronsPage() {
     setConfirmDelete(job);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const copyExpression = useCallback(
     async (job: CronJob) => {
       try {
         await navigator.clipboard.writeText(job.expression);
         setCopiedId(job.id);
-        setTimeout(() => setCopiedId((current) => (current === job.id ? null : current)), 1500);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedId((current) => (current === job.id ? null : current));
+        }, 1500);
       } catch {
         toast({
           title: 'Could not copy schedule',
@@ -268,7 +286,7 @@ export default function CronsPage() {
 
   async function toggleJob(job: CronJob) {
     setConfirmToggle(null);
-    setPendingAction(`${job.id}:toggle`);
+    setPendingAction({ jobId: job.id, action: 'toggle' });
     try {
       const response = await resilientFetch(`/api/modules/crons/${job.id}`, {
         method: 'PUT',
@@ -297,7 +315,7 @@ export default function CronsPage() {
 
   async function deleteJob(job: CronJob) {
     setConfirmDelete(null);
-    setPendingAction(`${job.id}:delete`);
+    setPendingAction({ jobId: job.id, action: 'delete' });
     try {
       const response = await resilientFetch(`/api/modules/crons/${job.id}`, {
         method: 'DELETE',
@@ -320,7 +338,7 @@ export default function CronsPage() {
 
   async function runJobNow(job: CronJob) {
     setConfirmRun(null);
-    setPendingAction(`${job.id}:run`);
+    setPendingAction({ jobId: job.id, action: 'run' });
     try {
       const response = await fetch(`/api/modules/crons/${job.id}/run`, { method: 'POST' });
       const data = await response.json();
@@ -735,8 +753,8 @@ export default function CronsPage() {
                     onRun={openRunModal}
                     onDelete={openDeleteModal}
                     onCopy={copyExpression}
-                    copiedId={copiedId}
-                    pendingAction={pendingAction}
+                    isCopied={copiedId === job.id}
+                    pendingAction={pendingAction?.jobId === job.id ? pendingAction.action : null}
                     onShowOutput={showRunOutput}
                   />
                 ))}

@@ -513,4 +513,67 @@ describe('CronsPage', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Run output' })).toBeNull();
   });
+
+  it('scopes copy state to the selected row only', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    await renderPage();
+    const firstRow = (await screen.findByText('echo "hello"')).closest('tr')!;
+    const secondRow = screen.getByText('php artisan schedule:run').closest('tr')!;
+
+    await act(async () => {
+      fireEvent.click(within(firstRow).getByRole('button', { name: 'Copy expression 0 0 * * *' }));
+    });
+
+    expect(writeText).toHaveBeenCalledWith('0 0 * * *');
+    expect(within(firstRow).getByRole('button', { name: 'Expression copied' })).toBeVisible();
+    expect(
+      within(secondRow).getByRole('button', { name: 'Copy expression */5 * * * *' })
+    ).toBeVisible();
+  });
+
+  it('disables only the row with an active pending action', async () => {
+    let resolveToggle!: (value: Response) => void;
+    const togglePromise = new Promise<Response>((resolve) => {
+      resolveToggle = resolve;
+    });
+
+    global.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      if (url === '/api/modules/crons/job1' && options?.method === 'PUT') {
+        return togglePromise;
+      }
+      if (url.includes('api/modules/crons')) {
+        return Promise.resolve(Response.json(mockCronsSnapshot));
+      }
+      return Promise.resolve(Response.json({}));
+    });
+
+    await renderPage();
+    const firstRow = (await screen.findByText('echo "hello"')).closest('tr')!;
+    const secondRow = screen.getByText('php artisan schedule:run').closest('tr')!;
+
+    fireEvent.click(within(firstRow).getByTitle('Disable'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Disable' })
+    );
+
+    await waitFor(() => {
+      expect(within(firstRow).getByTitle('Disable')).toBeDisabled();
+      expect(within(firstRow).getByTitle('Delete')).toBeDisabled();
+    });
+    expect(within(secondRow).getByTitle('Disable')).not.toBeDisabled();
+    expect(within(secondRow).getByTitle('Delete')).not.toBeDisabled();
+
+    await act(async () => {
+      resolveToggle(Response.json({ message: 'Job disabled' }));
+    });
+
+    await waitFor(() => {
+      expect(within(firstRow).getByTitle('Disable')).not.toBeDisabled();
+    });
+  });
 });
