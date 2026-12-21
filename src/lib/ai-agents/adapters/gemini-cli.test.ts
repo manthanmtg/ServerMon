@@ -12,7 +12,7 @@ const {
   mockReadFileSync,
   mockDiscoverHomeDirs,
   mockDetectGitInfo,
-  mockExecPromise,
+  mockExecFilePromise,
   mockReadFileTailSync,
   mockReadFileHeadAndTailSync,
 } = vi.hoisted(() => ({
@@ -22,7 +22,7 @@ const {
   mockReadFileSync: vi.fn(),
   mockDiscoverHomeDirs: vi.fn(),
   mockDetectGitInfo: vi.fn(),
-  mockExecPromise: vi.fn(),
+  mockExecFilePromise: vi.fn(),
   mockReadFileTailSync: vi.fn(),
   mockReadFileHeadAndTailSync: vi.fn(),
 }));
@@ -37,7 +37,7 @@ vi.mock('fs', () => ({
 vi.mock('../process-utils', () => ({
   discoverHomeDirs: mockDiscoverHomeDirs,
   detectGitInfo: mockDetectGitInfo,
-  execPromise: mockExecPromise,
+  execFilePromise: mockExecFilePromise,
   getHostnameCached: () => 'localhost',
   readFileTailSync: mockReadFileTailSync,
   readFileHeadAndTailSync: mockReadFileHeadAndTailSync,
@@ -67,7 +67,7 @@ describe('GeminiCLIAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDetectGitInfo.mockResolvedValue({});
-    mockExecPromise.mockResolvedValue({ stdout: 'localhost\n' });
+    mockExecFilePromise.mockResolvedValue({ stdout: '' });
     mockReadFileTailSync.mockImplementation((p: string) => mockReadFileSync(p, 'utf8'));
     mockReadFileHeadAndTailSync.mockImplementation((p: string) => mockReadFileSync(p, 'utf8'));
   });
@@ -334,6 +334,103 @@ describe('GeminiCLIAdapter', () => {
       expect(sessions[0].lifecycle.startTime).toBe(TIMESTAMP_START);
       expect(sessions[0].lifecycle.lastActivity).toBe(TIMESTAMP_UPDATE);
       expect(sessions[0].lifecycle.durationSeconds).toBe(300);
+    });
+
+    it('looks up active PID for projectPath via execFilePromise without shell execution', async () => {
+      const recentIso = new Date().toISOString();
+      const projectPath = '/home/user1/$(whoami)';
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
+      mockExistsSync.mockReturnValue(true);
+      mockReaddirSync.mockImplementation((p: string) => {
+        if (p === '/home/user1/.gemini/tmp') return ['proj'];
+        if (p === '/home/user1/.gemini/tmp/proj/chats') return ['session-active.json'];
+        return [];
+      });
+      mockStatSync.mockImplementation((p: string) => ({
+        isDirectory: () => !p.endsWith('.json'),
+        mtime: { getTime: () => Date.now() },
+      }));
+      mockReadFileSync.mockImplementation((p: string) => {
+        if (p === '/home/user1/.gemini/projects.json') {
+          return JSON.stringify({ projects: { [projectPath]: 'proj' } });
+        }
+        if (p.includes('session-active.json')) {
+          return JSON.stringify({
+            sessionId: 'active-1',
+            projectHash: 'hash',
+            startTime: recentIso,
+            lastUpdated: recentIso,
+            messages: [{ type: 'user', content: 'hi', timestamp: recentIso }],
+          });
+        }
+        return '[]';
+      });
+      mockExecFilePromise.mockImplementation(async (cmd: string, args: string[]) => {
+        if (cmd === 'pgrep' && args[0] === '-f' && args[1] === 'gemini') {
+          return { stdout: 'not-a-pid\n0\n-5\n12345;whoami\n4242\n9999\n' };
+        }
+        if (cmd === 'readlink' && args[0] === '/proc/4242/cwd') {
+          return { stdout: '/other/path\n' };
+        }
+        if (cmd === 'readlink' && args[0] === '/proc/9999/cwd') {
+          return { stdout: `${projectPath}\n` };
+        }
+        return { stdout: '' };
+      });
+
+      const adapter = new GeminiCLIAdapter();
+      const sessions = await adapter.detect();
+
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].owner.pid).toBe(9999);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('pgrep', ['-f', 'gemini']);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('readlink', ['/proc/4242/cwd']);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('readlink', ['/proc/9999/cwd']);
+      expect(mockExecFilePromise).not.toHaveBeenCalledWith('readlink', ['/proc/0/cwd']);
+      expect(mockExecFilePromise).not.toHaveBeenCalledWith('readlink', ['/proc/-5/cwd']);
+      expect(mockExecFilePromise).not.toHaveBeenCalledWith('readlink', ['/proc/12345;whoami/cwd']);
+    });
+
+    it('falls back to ps aux via execFilePromise when active session has no projectPath', async () => {
+      const recentIso = new Date().toISOString();
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
+      mockExistsSync.mockReturnValue(true);
+      mockReaddirSync.mockImplementation((p: string) => {
+        if (p === '/home/user1/.gemini/tmp') return ['proj'];
+        if (p === '/home/user1/.gemini/tmp/proj/chats') return ['session-active.json'];
+        return [];
+      });
+      mockStatSync.mockImplementation((p: string) => ({
+        isDirectory: () => !p.endsWith('.json'),
+        mtime: { getTime: () => Date.now() },
+      }));
+      mockReadFileSync.mockImplementation((p: string) => {
+        if (p.includes('projects.json')) return '{}';
+        if (p.includes('session-active.json')) {
+          return JSON.stringify({
+            sessionId: 'active-2',
+            projectHash: 'hash',
+            startTime: recentIso,
+            lastUpdated: recentIso,
+            messages: [{ type: 'user', content: 'hi', timestamp: recentIso }],
+          });
+        }
+        return '[]';
+      });
+      mockExecFilePromise.mockResolvedValue({
+        stdout: [
+          'USER PID %CPU %MEM COMMAND',
+          'user1 100 0.0 0.1 /usr/bin/bash',
+          'user1 7331 1.2 0.5 node /usr/bin/gemini',
+        ].join('\n'),
+      });
+
+      const adapter = new GeminiCLIAdapter();
+      const sessions = await adapter.detect();
+
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].owner.pid).toBe(7331);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('ps', ['aux']);
     });
   });
 });
