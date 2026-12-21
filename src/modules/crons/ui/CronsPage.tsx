@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { cn } from '@/lib/utils';
-import { resilientFetch } from '@/lib/fetch-utils';
+import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { CronJob, CronRunStatus, CronsSnapshot } from '../types';
 import { CronSummaryCards } from './components/CronSummaryCards';
 import { CronFormModal } from './components/CronFormModal';
@@ -77,34 +77,72 @@ export default function CronsPage() {
   const [modal, setModal] = useState<{ mode: 'create' | 'edit'; job?: CronJob } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeRun, setActiveRun] = useState<CronRunStatus | null>(null);
+  const [loadingRunOutput, setLoadingRunOutput] = useState(false);
   const [runPolling, setRunPolling] = useState(false);
+  const activeRunIdRef = useRef<string | null>(null);
 
   // Confirmation states
   const [confirmRun, setConfirmRun] = useState<CronJob | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<CronJob | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<CronJob | null>(null);
 
-  const showRunOutput = useCallback(async (run: CronRunStatus) => {
-    setActiveRun(run);
-    if (run.status === 'running') {
-      setRunPolling(true);
-    } else if (!run.stdout) {
-      // Fetch full details for completed runs that don't have stdout (from history list)
-      try {
-        const res = await resilientFetch(`/api/modules/crons/${run.jobId}/run?runId=${run.runId}`, {
-          timeout: 5000,
-          retries: 1,
-          retryDelay: 500,
-        });
-        if (res.ok) {
-          const fullRun = await res.json();
-          setActiveRun(fullRun);
-        }
-      } catch (error) {
-        console.error('Failed to fetch full run details', error);
-      }
-    }
+  const closeRunOutput = useCallback(() => {
+    activeRunIdRef.current = null;
+    setActiveRun(null);
+    setLoadingRunOutput(false);
+    setRunPolling(false);
   }, []);
+
+  const showRunOutput = useCallback(
+    async (run: CronRunStatus) => {
+      activeRunIdRef.current = run.runId;
+      setActiveRun(run);
+      if (run.status === 'running') {
+        setLoadingRunOutput(false);
+        setRunPolling(true);
+        return;
+      }
+
+      setRunPolling(false);
+      if (run.stdout || run.stderr) {
+        setLoadingRunOutput(false);
+        return;
+      }
+
+      // Fetch full details for completed runs that don't have output (from history list)
+      setLoadingRunOutput(true);
+      try {
+        const res = await resilientFetch(
+          `/api/modules/crons/${encodeURIComponent(run.jobId)}/run?runId=${encodeURIComponent(run.runId)}`,
+          {
+            timeout: 5000,
+            retries: 1,
+            retryDelay: 500,
+          }
+        );
+        const payload = await safeJson<CronRunStatus & { error?: string }>(res);
+        if (activeRunIdRef.current !== run.runId) return;
+        if (!res.ok) {
+          throw new Error(payload?.error || 'Unable to load run output');
+        }
+        if (payload) {
+          setActiveRun(payload);
+        }
+      } catch (error: unknown) {
+        if (activeRunIdRef.current !== run.runId) return;
+        toast({
+          title: 'Could not load run output',
+          description: error instanceof Error ? error.message : 'Unable to load run output',
+          variant: 'destructive',
+        });
+      } finally {
+        if (activeRunIdRef.current === run.runId) {
+          setLoadingRunOutput(false);
+        }
+      }
+    },
+    [toast]
+  );
 
   const loadSnapshot = useCallback(async () => {
     const response = await resilientFetch('/api/modules/crons', {
@@ -289,6 +327,8 @@ export default function CronsPage() {
       if (!response.ok) throw new Error(data.error || 'Failed');
       toast({ title: 'Run triggered', description: `PID ${data.run.pid}`, variant: 'success' });
       setActiveRun(data.run);
+      activeRunIdRef.current = data.run.runId;
+      setLoadingRunOutput(false);
       setRunPolling(true);
     } catch (error: unknown) {
       toast({
@@ -311,10 +351,10 @@ export default function CronsPage() {
     const interval = window.setInterval(async () => {
       try {
         const res = await resilientFetch(
-          `/api/modules/crons/${activeRun.jobId}/run?runId=${activeRun.runId}`,
+          `/api/modules/crons/${encodeURIComponent(activeRun.jobId)}/run?runId=${encodeURIComponent(activeRun.runId)}`,
           { timeout: 5000, retries: 1, retryDelay: 500 }
         );
-        if (res.ok) {
+        if (res.ok && activeRunIdRef.current === activeRun.runId) {
           const data: CronRunStatus = await res.json();
           setActiveRun(data);
           if (data.status !== 'running') {
@@ -737,7 +777,9 @@ export default function CronsPage() {
       )}
 
       {/* Run Output modal */}
-      {activeRun && <RunOutputModal activeRun={activeRun} onClose={() => setActiveRun(null)} />}
+      {activeRun && (
+        <RunOutputModal activeRun={activeRun} loading={loadingRunOutput} onClose={closeRunOutput} />
+      )}
 
       {/* Create/Edit modal */}
       {modal && (
