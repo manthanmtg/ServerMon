@@ -114,14 +114,14 @@
       "enabled": true,
       "autonomousSafe": true,
       "weight": 0.6,
-      "totalSelected": 52,
+      "totalSelected": 53,
       "totalCompleted": 38,
       "totalNoop": 14,
-      "totalFailed": 0,
-      "lastOutcome": "completed",
-      "lastCompletedAt": "2026-12-13T19:04:48.000Z",
+      "totalFailed": 1,
+      "lastOutcome": "failed",
+      "lastCompletedAt": "2026-12-21T14:20:59.755Z",
       "updatedAt": "2026-12-13T19:04:48.000Z",
-      "lastSelectedAt": "2026-12-13T19:00:57.000Z"
+      "lastSelectedAt": "2026-12-21T14:20:31.551Z"
     },
     "issue_resolver.md": {
       "id": "issue-resolver",
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-21T07:41:53.730Z"
     }
   },
-  "updatedAt": "2026-12-21T14:07:44.000Z",
+  "updatedAt": "2026-12-21T14:20:59.755Z",
   "stats": {}
 }
