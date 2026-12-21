@@ -374,7 +374,7 @@ export default function GitHistoryModal({ root, onClose }: Props) {
           <div
             className={cn(
               'flex flex-col min-h-0 transition-all duration-300 bg-muted/5',
-              selectedHash ? 'w-2/5' : 'w-full'
+              selectedHash ? 'hidden sm:flex sm:w-2/5' : 'w-full'
             )}
           >
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2 custom-scrollbar">
@@ -450,11 +450,11 @@ export default function GitHistoryModal({ root, onClose }: Props) {
 
           {/* Diff View */}
           {selectedHash && (
-            <div className="flex-1 flex flex-col min-h-0 bg-accent/5 animate-in slide-in-from-right-8 fade-in duration-500">
+            <div className="flex-1 min-w-0 flex flex-col min-h-0 bg-accent/5 animate-in slide-in-from-right-8 fade-in duration-500">
               {/* Commit Detailed Info Header */}
               <div className="px-6 py-5 border-b border-border bg-card/40 shrink-0 space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Button
                       variant="ghost"
                       size="sm"
@@ -470,11 +470,11 @@ export default function GitHistoryModal({ root, onClose }: Props) {
                     <button
                       type="button"
                       aria-label={`Copy commit hash ${selectedHash}`}
-                      className="flex items-center gap-2 group cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="flex min-w-0 items-center gap-2 group cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       onClick={() => copyToClipboard(selectedHash)}
                     >
                       <Hash className="w-4 h-4 text-primary" />
-                      <code className="text-xs font-mono font-bold text-primary bg-primary/5 px-2 py-0.5 rounded-lg border border-primary/10 transition-all group-hover:bg-primary/10">
+                      <code className="min-w-0 truncate text-xs font-mono font-bold text-primary bg-primary/5 px-2 py-0.5 rounded-lg border border-primary/10 transition-all group-hover:bg-primary/10">
                         {selectedHash}
                       </code>
                       {copied ? (
