@@ -2,7 +2,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('child_process', () => ({
-  exec: vi.fn(),
   execFile: vi.fn(),
 }));
 

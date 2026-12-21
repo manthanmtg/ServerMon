@@ -1,20 +1,8 @@
-import { exec, execFile } from 'child_process';
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { SessionResourceUsage } from '@/modules/ai-agents/types';
-
-export function execPromise(cmd: string): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    exec(cmd, { timeout: 5000 }, (error, stdout, stderr) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve({ stdout: stdout ?? '', stderr: stderr ?? '' });
-    });
-  });
-}
 
 export function execFilePromise(
   file: string,
