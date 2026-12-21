@@ -181,18 +181,19 @@ export function FleetEndpointRunner() {
           <div
             role="tablist"
             aria-label="Target mode"
-            className="inline-flex rounded-lg border border-border p-1 gap-1 text-sm"
+            className="inline-flex max-w-full flex-wrap rounded-lg border border-border p-1 gap-1 text-sm"
           >
             {(['fleet', 'tag', 'list'] as const).map((m) => (
               <button
                 key={m}
+                type="button"
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
                 className={
                   mode === m
-                    ? 'px-3 py-1 rounded-md bg-primary text-primary-foreground'
-                    : 'px-3 py-1 rounded-md text-muted-foreground hover:text-foreground'
+                    ? 'min-h-[44px] rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+                    : 'min-h-[44px] rounded-md px-3 py-2 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
                 }
               >
                 {m === 'fleet' ? 'Fleet' : m === 'tag' ? 'Tag' : 'Node List'}
