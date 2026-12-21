@@ -282,6 +282,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ## `src/` Layout
 
 - `src/app/` — Next.js App Router pages + `api/` route handlers (dashboard, settings, fleet, ai-agents, ai-runner, apps, browser, certificates, cli, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, guide, hardware, llm, logs, memory, network, nginx, orca, ports, processes, python-environments, scripts, self-service, services, terminal, updates, users, waha, security/system health, etc.)
+- `src/app/login/` — sign-in and two-factor forms, interactive robot and local-time day/night landscapes (`LoginScene.tsx`, `login.module.css`, `*.webp`)
 - `src/app/api/modules/` — feature-specific API routes (ai-runner, ai-agents, apps, browser, certificates, crons, databases, disk, docker, endpoints, env-vars, file-browser, firewall, hardware, llm, memory, network, nginx, orca, ports, processes, python-environments, script-runner, security, self-service, services, updates, users, waha)
 - `src/app/api/auth/` — authentication handlers (login, logout, me, verify, passkey registration/auth)
 - `src/app/api/cli/v1/`, `src/lib/cli/` — versioned, bearer-authenticated CLI routes, capability schemas with the published RWX permission contract, scoped operations, and shared CLI fuzzy-matching suggestions (`src/lib/cli/fuzzy.ts`)

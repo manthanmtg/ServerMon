@@ -197,3 +197,96 @@ body {
     transition-delay: 0ms !important;
   }
 }
+
+/* Login artwork and form colors follow the browser's local day/night cycle. */
+[data-login-scene] {
+  --login-ink: #f9faff;
+  --login-sky-color: #121946;
+  --login-glow: #bcdfffd9;
+  --login-orb: #f7fdff;
+  --login-sub: #b7c3e3;
+  --login-line: #c8d6ff40;
+  --login-field: #070e294f;
+  --login-glass: linear-gradient(145deg, #202855df, #101637ee 84%);
+  --login-highlight: #afb8ff;
+  --login-button: linear-gradient(110deg, #6759ed, #504bea);
+  --login-shadow: #0409315c;
+  --login-alert-bg: #491f39;
+  --login-alert-text: #ffc5d3;
+  --login-autofill: #182140;
+  --login-sky-shadow: #96caff90;
+  --login-firefly-fill: #fffbd8;
+  --login-daylight: #fff6;
+  --login-meteor-fill: #d1ddff66;
+  --login-meteor-glow: #cee9ff;
+  --login-brand-shadow: #1014359c;
+  --login-logo-shadow: #cefaff38;
+  --login-logo-color: #238aff;
+  --login-logo-pulse: #a2ecff;
+  --login-logo-glow: #0aaaff;
+  --login-card-border: #dee0ff4d;
+  --login-button-hover-shadow: #5047ff8c;
+  --login-primary-fill: #ffffff49;
+  --login-passkey-fill: #becaff10;
+  --login-passkey-hover: #a9baff27;
+  --login-footer-ink: #eff3ff;
+  --login-footer-glow: #061035;
+  --login-ear-light: #8cfbff;
+  --login-visor-border: #8592bb;
+  --login-visor-edge: #f0f6ff;
+  --login-visor-glare: #a1bfff47;
+  --login-eye-fill: #80f8ff;
+  --login-smile-border: #74f4ff;
+  --login-smile-glow: #20cfff;
+  --login-blush-fill: #ff99cb;
+  --login-blush-shadow: #ff72b8;
+  --login-hand-fill: #e4edff;
+  --login-hand-shadow: #03073780;
+  --login-smile-light: #52d2ff;
+  --login-logo-gradient: linear-gradient(140deg, #062956, #090a29);
+  --login-antenna-stem: linear-gradient(90deg, #929aca, var(--color-white), #93a0ec);
+  --login-antenna-light: radial-gradient(
+    circle at 38% 28%,
+    var(--color-white),
+    #6ff5ff 30%,
+    #3775ef 72%
+  );
+  --login-ear-gradient: linear-gradient(#b5d7ff, #6776fb 28%, #3947ba 75%, #212774);
+  --login-shell-gradient: radial-gradient(
+    ellipse at 42% 14%,
+    var(--color-white) 14%,
+    #ecefff 43%,
+    #bfccff 70%,
+    #767acc 92%
+  );
+  --login-visor-gradient: radial-gradient(ellipse at 50% 80%, #15234a, #050b21 65%, #2b416b 94%);
+  --login-finger-gradient: linear-gradient(135deg, var(--color-white), #e9eeff 45%, #a0afe7);
+  --login-firefly-glow: 0 0 4px 1px #ffe393, 0 0 12px 3px #ffa14c;
+  --login-panel-shadow:
+    0 22px 80px var(--login-shadow), inset 0 1px 0 #ffffff36, inset 0 0 40px #b7ccff0b;
+  --login-focus-shadow: 0 0 0 4px #877dff30, 0 0 18px #797bff20;
+  --login-button-shadow: inset 0 1px 0 #ffffff45, 0 5px 22px #4032e94d;
+  --login-antenna-glow: 0 0 17px #46d7ff, 0 0 35px #56caff;
+  --login-ear-shadow: inset 2px 0 2px #deeaff94, 0 2px 6px #0005;
+  --login-shell-shadow:
+    inset 0 2px 3px var(--color-white), inset 0 -3px 4px #aab4fc, 0 7px 13px #0910347a;
+  --login-visor-shadow: inset 0 3px 5px #04051d, 0 1px 2px #fff9;
+  --login-eye-shadow: 0 0 6px #19d4ff, 0 0 16px #32bcff;
+  --login-finger-shadow: inset 0 -2px 3px #8894cc, 1px 0 2px #8294cf;
+  --login-footer-shadow: 0 1px 3px #050a26, 0 1px 9px #070723;
+}
+[data-login-scene='day'] {
+  --login-sky-color: #87bafd;
+  --login-ink: #141b42;
+  --login-sub: #485679;
+  --login-line: #6577a755;
+  --login-field: #ffffff83;
+  --login-glass: linear-gradient(135deg, #ffffffef, #f9f6ffe6);
+  --login-highlight: #5044dc;
+  --login-shadow: #40314440;
+  --login-glow: #ffeba1df;
+  --login-orb: #ffffdf;
+  --login-alert-bg: #ffe4e8;
+  --login-alert-text: #922137;
+  --login-autofill: #edf2ff;
+}

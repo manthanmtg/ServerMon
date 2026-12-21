@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { startAuthentication } from '@simplewebauthn/browser';
 import LoginPage from './page';
 
 const mockPush = vi.fn();
@@ -47,6 +48,61 @@ describe('LoginPage', () => {
   it('renders the Sign in with Passkey button', () => {
     render(<LoginPage />);
     expect(screen.getByText('Sign in with Passkey')).toBeDefined();
+  });
+
+  it.each([
+    [5, 'night', 'day'],
+    [17, 'day', 'night'],
+  ] as const)(
+    'changes the scene at the local boundary after %i:59 without clearing input',
+    (hour, before, after) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 11, 21, hour, 59, 59));
+        const { container, unmount } = render(<LoginPage />);
+        const scene = container.querySelector('[data-login-scene]');
+        expect(scene).toHaveAttribute('data-login-scene', before);
+        const username = screen.getByLabelText('Username');
+        fireEvent.change(username, { target: { value: 'operator' } });
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(scene).toHaveAttribute('data-login-scene', after);
+        expect(username).toHaveValue('operator');
+        unmount();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('reveals and masks the password without submitting credentials', () => {
+    render(<LoginPage />);
+    const password = screen.getByLabelText('Password');
+    fireEvent.change(password, { target: { value: 'demo' } });
+    expect(password).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(password).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(password).toHaveAttribute('type', 'password');
+    expect(password).toHaveValue('demo');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('verifies a passkey without submitting the password form', async () => {
+    const options = { challenge: 'challenge' };
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce(Response.json(options))
+      .mockResolvedValueOnce(Response.json({}));
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Passkey' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+    expect(startAuthentication).toHaveBeenCalledWith({ optionsJSON: options });
+    expect(vi.mocked(global.fetch).mock.calls.map(([url]) => url)).toEqual([
+      '/api/auth/passkey/login/options',
+      '/api/auth/passkey/login/verify',
+    ]);
   });
 
   it('shows error when credentials are invalid', async () => {
@@ -137,6 +193,7 @@ describe('LoginPage', () => {
       target: { value: 'pass' },
     });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
     await act(async () => {
       fireEvent.click(screen.getByText('Continue'));
     });
@@ -149,7 +206,8 @@ describe('LoginPage', () => {
       fireEvent.click(screen.getByText('Back to login'));
     });
 
-    expect(screen.getByPlaceholderText('admin')).toBeDefined();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Username')).toHaveValue('admin');
   });
 
   it('redirects to dashboard after successful TOTP', async () => {

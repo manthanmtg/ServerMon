@@ -1,14 +1,26 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Activity, Shield, Lock, Smartphone, Fingerprint } from 'lucide-react';
+import {
+  Activity,
+  Shield,
+  ShieldCheck,
+  ShieldAlert,
+  ArrowRight,
+  ArrowLeft,
+  UserRound,
+  LockKeyhole,
+  Eye,
+  EyeOff,
+  Fingerprint,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { LoginRobot, LoginScene } from './LoginScene';
+import styles from './login.module.css';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { createLogger } from '@/lib/logger';
 import { useBrand } from '@/lib/BrandContext';
-import { useEffect } from 'react';
 import { resilientFetch } from '@/lib/fetch-utils';
 
 const logger = createLogger('auth:login');
@@ -25,7 +37,9 @@ function getPostLoginDestination() {
 export default function LoginPage() {
   const { settings } = useBrand();
   const [step, setStep] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<'credentials' | 'passkey' | 'totp' | null>(null);
+  const loading = pending !== null;
+  const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -45,7 +59,7 @@ export default function LoginPage() {
 
   const handleVerifyCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setPending('credentials');
     setError('');
 
     try {
@@ -56,17 +70,18 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+      setRevealed(false);
       setStep(2);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   };
 
   const handleVerifyTOTP = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setPending('totp');
     setError('');
 
     try {
@@ -83,12 +98,12 @@ export default function LoginPage() {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Verification failed');
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   };
 
   const handlePasskeyLogin = async () => {
-    setLoading(true);
+    setPending('passkey');
     setError('');
 
     try {
@@ -126,139 +141,142 @@ export default function LoginPage() {
         setError('Passkey login failed');
       }
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6 bg-background">
-      <div className="w-full max-w-sm animate-slide-up">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary mb-4 overflow-hidden">
-            {settings.logoBase64 ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={settings.logoBase64} alt="Logo" className="w-full h-full object-cover" />
-            ) : (
-              <Activity className="w-6 h-6 text-primary-foreground" />
-            )}
-          </div>
-          <h1 className="text-2xl font-bold text-foreground tracking-tight">
-            {settings.pageTitle}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">Sign in to your server</p>
+    <LoginScene>
+      <header className={styles.brand}>
+        <div className={styles.logo}>
+          {settings.logoBase64 ? (
+            /* eslint-disable-next-line @next/next/no-img-element -- Inline branding is already a data URL. */
+            <img src={settings.logoBase64} alt="Logo" className="w-full h-full object-cover" />
+          ) : (
+            <>
+              <Shield />
+              <Activity />
+            </>
+          )}
         </div>
-
-        {/* Card */}
-        <div className="rounded-xl border border-border bg-card p-6">
+        <span>{settings.pageTitle}</span>
+      </header>
+      <main className={styles.stage}>
+        <section className={styles.card} data-revealed={revealed}>
+          <LoginRobot />
+          <h1>{step === 1 ? 'Welcome back' : 'Two-factor authentication'}</h1>
+          <p>
+            {step === 1
+              ? 'Sign in to your server'
+              : 'Enter the 6-digit code from your authenticator app'}
+          </p>
           {error && (
-            <div
-              role="alert"
-              className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-2"
-            >
-              <Shield className="w-4 h-4 shrink-0" />
+            <div role="alert" className={styles.error}>
+              <ShieldAlert size={18} />
               {error}
             </div>
           )}
-
-          {step === 1 && (
-            <form onSubmit={handleVerifyCredentials} className="space-y-4">
-              <Input
-                label="Username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                icon={<Shield className="w-4 h-4" />}
-                autoComplete="username"
-              />
-              <Input
-                label="Password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                icon={<Lock className="w-4 h-4" />}
-                autoComplete="current-password"
-              />
-              <Button type="submit" className="w-full" loading={loading}>
-                Continue
-              </Button>
-
-              <div className="relative my-6">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-border"></div>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-2 text-muted-foreground">Or</span>
-                </div>
+          {step === 1 ? (
+            <form key="credentials" onSubmit={handleVerifyCredentials}>
+              <label htmlFor="username">Username</label>
+              <div className={styles.field}>
+                <UserRound size={20} />
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="admin"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
               </div>
-
+              <label htmlFor="password">Password</label>
+              <div className={styles.field}>
+                <LockKeyhole size={20} />
+                <input
+                  id="password"
+                  name="password"
+                  type={revealed ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className={styles.reveal}
+                  aria-label={revealed ? 'Hide password' : 'Show password'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setRevealed(!revealed)}
+                >
+                  {revealed ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              <Button
+                type="submit"
+                className={styles.primary}
+                disabled={loading}
+                loading={pending === 'credentials'}
+              >
+                Continue {!loading && <ArrowRight size={20} />}
+              </Button>
+              <div className={styles.divider}>or</div>
               <Button
                 type="button"
                 variant="secondary"
-                className="w-full gap-2"
+                className={styles.secondary}
                 onClick={handlePasskeyLogin}
-                loading={loading}
+                disabled={loading}
+                loading={pending === 'passkey'}
               >
-                <Fingerprint className="w-4 h-4" />
-                Sign in with Passkey
+                {pending !== 'passkey' && <Fingerprint size={22} />} Sign in with Passkey
               </Button>
             </form>
-          )}
-
-          {step === 2 && (
-            <form onSubmit={handleVerifyTOTP} className="space-y-5 animate-fade-in">
-              <div className="text-center">
-                <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 mb-3">
-                  <Smartphone className="w-5 h-5 text-primary" />
-                </div>
-                <h2 className="text-base font-semibold text-foreground">
-                  Two-factor authentication
-                </h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Enter the 6-digit code from your authenticator app
-                </p>
+          ) : (
+            <form key="totp" onSubmit={handleVerifyTOTP} className="animate-fade-in">
+              <div className={styles.field}>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  aria-label="Six-digit two-factor authentication code"
+                  value={totpToken}
+                  onChange={(e) => setTotpToken(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className={styles.code}
+                  placeholder="000000"
+                  pattern="[0-9]{6}"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                />
               </div>
-
-              <input
-                type="text"
-                required
-                aria-label="Six-digit two-factor authentication code"
-                value={totpToken}
-                onChange={(e) => setTotpToken(e.target.value.replace(/\D/g, ''))}
-                className="flex h-12 w-full rounded-lg border border-input bg-background px-3 py-2 text-center text-xl tracking-[0.3em] font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-ring transition-colors"
-                placeholder="000000"
-                maxLength={6}
-                autoComplete="one-time-code"
-                inputMode="numeric"
-              />
-
-              <Button type="submit" className="w-full" loading={loading}>
-                Verify
+              <Button type="submit" className={styles.primary} loading={loading}>
+                Verify {!loading && <ArrowRight size={20} />}
               </Button>
-
               <button
                 type="button"
+                disabled={loading}
+                className={styles.back}
                 onClick={() => {
                   setStep(1);
                   setError('');
                   setTotpToken('');
                 }}
-                className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-1 cursor-pointer"
               >
+                <ArrowLeft size={16} />
                 Back to login
               </button>
             </form>
           )}
-        </div>
-
-        <p className="text-center text-xs text-muted-foreground mt-6">
-          Secured with Argon2 &amp; TOTP
-        </p>
-      </div>
-    </main>
+          <footer>
+            <ShieldCheck size={16} /> Secured with Argon2 &amp; TOTP
+          </footer>
+        </section>
+      </main>
+    </LoginScene>
   );
 }
