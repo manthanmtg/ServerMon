@@ -396,4 +396,20 @@ describe('SavedCommandsModal', () => {
       expect(screen.getByText('3 commands saved')).toBeDefined();
     });
   });
+
+  it('stacks command actions below content on mobile viewports', async () => {
+    await act(async () => {
+      render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+    });
+    await waitFor(() => screen.getByText('Restart Nginx'));
+
+    const commandTitle = screen.getByText('Restart Nginx');
+    const row = commandTitle.parentElement?.parentElement;
+    expect(row?.className).toContain('flex-col');
+    expect(row?.className).toContain('sm:flex-row');
+
+    const runButton = document.querySelector('[title="Run command"]');
+    const actions = runButton?.parentElement;
+    expect(actions?.className).toContain('justify-end');
+  });
 });
