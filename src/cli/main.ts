@@ -43,7 +43,10 @@ import {
   renderCronRunsHuman,
   renderCronRunStatusHuman,
   renderCronsSnapshotHuman,
+  renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
+  renderEndpointOutputHuman,
+  renderEndpointSummaryHuman,
   renderResult,
   renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
@@ -370,6 +373,11 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
+            `servermon run endpoints ${action} SLUG`,
+          ]);
+        }
       } else if (resource === 'endpoints' && action === 'logs') {
         checkOptions(args, ['limit', 'cursor', 'filter']);
         if (!identifier) {
@@ -379,10 +387,29 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'endpoints' && action === 'output') {
         checkOptions(args, ['execution']);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
+            'servermon run endpoints output SLUG --execution LOG_ID',
+          ]);
+        }
+        if (!args.values.execution?.trim()) {
+          throw new CliError(
+            'INVALID_INPUT',
+            `Provide the execution log ID with --execution. Run servermon run endpoints logs ${identifier} to list executions.`,
+            [`servermon run endpoints output ${identifier} --execution LOG_ID`]
+          );
+        }
       } else if (resource === 'endpoints' && action === 'delete') {
         checkOptions(args, ['yes']);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
+            'servermon run endpoints delete SLUG -y',
+          ]);
+        }
         if (!args.values.yes) {
-          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.');
+          throw new CliError('INVALID_INPUT', 'Confirm with -y or --yes.', [
+            `servermon run endpoints delete ${identifier} -y`,
+          ]);
         }
       } else if (
         (resource === 'script-runner.scripts' && ['start', 'delete'].includes(action)) ||
@@ -640,6 +667,32 @@ async function main(argv: string[]) {
           : null;
       process.stdout.write(
         renderEndpointLogsHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'endpoints' &&
+      args.positionals[2] === 'output'
+    ) {
+      process.stdout.write(renderEndpointOutputHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'endpoints' &&
+      args.positionals[2] === 'delete'
+    ) {
+      process.stdout.write(renderEndpointDeleteHuman(result.data));
+    } else if (
+      args.positionals[1] === 'endpoints' &&
+      (['list', 'get', 'create', 'update'].includes(args.positionals[0]) ||
+        (args.positionals[0] === 'run' &&
+          ['enable', 'disable', 'duplicate'].includes(args.positionals[2])))
+    ) {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderEndpointSummaryHuman(result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
     } else if (args.positionals[0] === 'get' && args.positionals[1] === 'apps') {

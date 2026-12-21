@@ -251,6 +251,47 @@ function renderScriptScheduleFields(
   );
 }
 
+const endpointSummarySchema = z
+  .object({
+    slug: z.string(),
+    name: z.string(),
+    method: z.string(),
+    type: z.string(),
+    enabled: z.boolean(),
+    executionCount: z.number(),
+    lastExecutedAt: z.string().nullable().optional(),
+    lastStatus: z.number().nullable().optional(),
+  })
+  .loose();
+
+const endpointTypeLabels: Record<string, string> = {
+  script: 'Script',
+  logic: 'Logic',
+  webhook: 'Webhook',
+};
+
+const endpointDeleteSchema = z.object({
+  slug: z.string(),
+  deleted: z.boolean(),
+});
+
+const endpointOutputSchema = z
+  .object({
+    id: z.string(),
+    slug: z.string(),
+    method: z.string(),
+    statusCode: z.number(),
+    duration: z.number().nullable().optional(),
+    triggeredBy: z.string().nullable().optional(),
+    createdAt: z.string(),
+    error: z.string().nullable().optional(),
+    stdout: z.string().nullable().optional(),
+    stderr: z.string().nullable().optional(),
+    requestBody: z.string().nullable().optional(),
+    responseBody: z.string().nullable().optional(),
+  })
+  .loose();
+
 const endpointLogsSchema = z.object({
   slug: z.string(),
   total: z.number(),
@@ -663,6 +704,86 @@ export function renderScriptScheduleDeleteHuman(data: unknown, columns?: number)
     },
     columns
   );
+}
+
+export function renderEndpointSummaryHuman(data: unknown, columns?: number): string {
+  if (Array.isArray(data)) {
+    const parsedList = z.array(endpointSummarySchema).safeParse(data);
+    if (!parsedList.success) return renderResult(data, columns);
+    if (!parsedList.data.length) return '(no results)\n';
+    const rows = parsedList.data.map((ep) => ({
+      slug: ep.slug,
+      name: ep.name,
+      method: ep.method,
+      type: endpointTypeLabels[ep.type] ?? ep.type,
+      state: ep.enabled ? 'Enabled' : 'Disabled',
+      runs: ep.executionCount,
+      lastStatus: ep.lastStatus ?? '—',
+      lastRun: ep.lastExecutedAt ?? '—',
+    }));
+    return renderResult(rows, columns);
+  }
+  const parsed = endpointSummarySchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const ep = parsed.data;
+  return renderResult(
+    {
+      slug: ep.slug,
+      name: ep.name,
+      method: ep.method,
+      type: endpointTypeLabels[ep.type] ?? ep.type,
+      state: ep.enabled ? 'Enabled' : 'Disabled',
+      executions: ep.executionCount,
+      lastStatus: ep.lastStatus ?? '—',
+      lastExecutedAt: ep.lastExecutedAt ?? '—',
+    },
+    columns
+  );
+}
+
+export function renderEndpointDeleteHuman(data: unknown, columns?: number): string {
+  const parsed = endpointDeleteSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  return renderResult(
+    {
+      slug: parsed.data.slug,
+      status: parsed.data.deleted ? 'Deleted' : 'Unchanged',
+    },
+    columns
+  );
+}
+
+export function renderEndpointOutputHuman(data: unknown, columns?: number): string {
+  const parsed = endpointOutputSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const entry = parsed.data;
+  const header = renderResult(
+    {
+      id: entry.id,
+      slug: entry.slug,
+      method: entry.method,
+      status: entry.statusCode,
+      duration:
+        entry.duration !== null && entry.duration !== undefined ? `${entry.duration}ms` : '—',
+      trigger: entry.triggeredBy || '—',
+      createdAt: entry.createdAt,
+    },
+    columns
+  );
+  const sections: Array<[string, string | null | undefined]> = [
+    ['Error', entry.error],
+    ['Stdout', entry.stdout],
+    ['Stderr', entry.stderr],
+    ['Request body', entry.requestBody],
+    ['Response body', entry.responseBody],
+  ];
+  const renderedSections = sections
+    .filter(([, value]) => typeof value === 'string' && value.length > 0)
+    .map(([label, value]) => {
+      const text = escapeMultilineText(value as string, { preserveTabs: true });
+      return `\n${label}:\n${text.endsWith('\n') ? text : `${text}\n`}`;
+    });
+  return `${header}${renderedSections.join('')}`;
 }
 
 export function renderEndpointLogsHuman(data: unknown, columns?: number): string {
