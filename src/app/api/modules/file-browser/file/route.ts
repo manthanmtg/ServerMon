@@ -39,6 +39,28 @@ async function getLimits() {
   }
 }
 
+function formatAttachmentDisposition(fileName: string): string {
+  const cleaned = Array.from(fileName)
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .replace(/[\\/]/g, '_');
+  const safeName = cleaned || 'download';
+  const asciiFallback = Array.from(safeName, (ch) => {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code > 0x7e) return '_';
+    if (ch === '"' || ch === '\\') return `\\${ch}`;
+    return ch;
+  }).join('');
+  const encoded = encodeURIComponent(safeName).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
 function toErrorResponse(error: unknown) {
   const message = error instanceof Error ? error.message : 'Unexpected error';
   const status = error instanceof FileBrowserError ? error.status : 500;
@@ -62,7 +84,8 @@ export async function GET(request: NextRequest) {
       return new NextResponse(stream, {
         headers: {
           'Content-Type': mimeType,
-          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'Content-Disposition': formatAttachmentDisposition(fileName),
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     }
