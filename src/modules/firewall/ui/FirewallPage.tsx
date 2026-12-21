@@ -266,38 +266,91 @@ export default function FirewallPage() {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b border-border/60 text-xs text-muted-foreground">
+          <div className="md:overflow-x-auto">
+            <table
+              aria-label="Firewall rules"
+              className="w-full text-sm max-md:block md:min-w-[720px]"
+            >
+              <thead className="border-b border-border/60 text-xs text-muted-foreground max-md:sr-only">
                 <tr>
-                  <th className="px-3 py-3 text-left font-medium">To</th>
-                  <th className="px-3 py-3 text-left font-medium">Action</th>
-                  <th className="px-3 py-3 text-left font-medium">Direction</th>
-                  <th className="px-3 py-3 text-left font-medium">From</th>
-                  <th className="px-3 py-3 text-left font-medium">Protocol</th>
-                  <th className="px-3 py-3 text-left font-medium">Family</th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    To
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    Action
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    Direction
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    From
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    Protocol
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-left font-medium">
+                    Family
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/40">
+              <tbody className="divide-y divide-border/40 max-md:block">
                 {filteredRules.map((rule) => (
-                  <tr key={rule.id} className="hover:bg-accent/20">
-                    <td className="px-3 py-3 font-mono text-xs">{rule.to}</td>
-                    <td className="px-3 py-3">
+                  <tr
+                    key={rule.id}
+                    className="hover:bg-accent/20 max-md:grid max-md:grid-cols-3 max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:py-3.5 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                  >
+                    <td className="break-all px-3 py-3 font-mono text-xs max-md:col-span-2 max-md:row-start-1 max-md:text-sm max-md:font-medium">
+                      {rule.to}
+                    </td>
+                    <td className="px-3 py-3 max-md:col-start-3 max-md:row-start-1 max-md:justify-self-end">
                       <Badge variant={actionBadgeVariant(rule.action)} className="capitalize">
                         {rule.action}
                       </Badge>
                     </td>
-                    <td className="px-3 py-3 uppercase text-muted-foreground">{rule.direction}</td>
-                    <td className="px-3 py-3 font-mono text-xs">{rule.from}</td>
-                    <td className="px-3 py-3 uppercase text-muted-foreground">{rule.protocol}</td>
-                    <td className="px-3 py-3 uppercase text-muted-foreground">
+                    <td className="px-3 py-3 uppercase text-muted-foreground max-md:col-start-1 max-md:row-start-3 max-md:text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium tracking-wide text-muted-foreground/80 md:hidden"
+                      >
+                        Direction
+                      </span>
+                      {rule.direction}
+                    </td>
+                    <td className="break-all px-3 py-3 font-mono text-xs max-md:col-span-full max-md:row-start-2">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground/80 md:hidden"
+                      >
+                        From
+                      </span>
+                      {rule.from}
+                    </td>
+                    <td className="px-3 py-3 uppercase text-muted-foreground max-md:col-start-2 max-md:row-start-3 max-md:text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium tracking-wide text-muted-foreground/80 md:hidden"
+                      >
+                        Protocol
+                      </span>
+                      {rule.protocol}
+                    </td>
+                    <td className="px-3 py-3 uppercase text-muted-foreground max-md:col-start-3 max-md:row-start-3 max-md:justify-self-end max-md:text-right max-md:text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium tracking-wide text-muted-foreground/80 md:hidden"
+                      >
+                        Family
+                      </span>
                       {rule.addressFamily}
                     </td>
                   </tr>
                 ))}
                 {filteredRules.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                  <tr className="max-md:block">
+                    <td
+                      colSpan={6}
+                      className="px-3 py-8 text-center text-sm text-muted-foreground max-md:block"
+                    >
                       No firewall rules match the current filters.
                     </td>
                   </tr>
