@@ -215,7 +215,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `src/` — application source (see sub-index below)
 - `e2e/` — Playwright end-to-end specs. `e2e/fixtures.ts` gives the Apps, AI Runner, Hardware, Services, and LLM navigation specs a test session and mock APIs on a dedicated loopback server. The live LLM smoke test is opt-in (see `docs/llm.md`).
 - `scripts/` — CLI helper scripts (installers, updates, macOS launchd, releases)
-- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output, `servermon updates`, and `update-self` verified in-place upgrades
+- `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output (`src/cli/terminal.ts` human-readable renderers and escaping), `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
 - `src/cli/interactive-terminal.ts`, `src/app/api/cli/v1/terminal/`, `src/lib/cli/terminal-{auth,protocol,server}.ts`, `src/models/CliTerminalTicket.ts` — single-use tickets and interactive CLI shells for the app and Fleet. `src/lib/terminal-pty.ts` shares shell settings and environment filtering. Run `CLI_TERMINAL_DOCKER=1 pnpm exec vitest run src/cli/terminal.integration.test.ts` after building the CLI for a real PTY and MongoDB check.
 - `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, AI Runner and database reads
@@ -462,6 +462,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/scripts/`, `src/app/api/modules/script-runner/`, `src/modules/script-runner/`, and `src/workers/script-runner-worker.ts` — administrator-only script, schedule, run, variable, variable group, and settings endpoints, views, and worker entrypoint
 - `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, saved-script start/delete, rerun, run output, metadata and schedule updates, and stop requests
 - `src/lib/cli/apps.ts` — CLI app operations: deploy, rollback, and delete queuing with CLI audit identity, plus operation status reads
+- `src/lib/cli/endpoints.ts` — CLI custom endpoint operations: create, update, enable/disable, duplicate, delete, and execution log reads
 - `src/lib/cli/module-inventory.ts`, `src/lib/cli/host-inventory.ts` — scoped CLI reads for apps (with release history), endpoints, Python environments, disk, and processes
 
 ### Python Environments
