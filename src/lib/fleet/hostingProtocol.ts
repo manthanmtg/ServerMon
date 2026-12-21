@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const hostingPhases = [
+const hostingPhases = [
   'available',
   'upgrade',
   'https',
@@ -30,7 +30,7 @@ export const hostReport = z.object({
   localBackup: z.boolean().optional(),
 });
 export type HostReport = z.infer<typeof hostReport>;
-export const tunnelGrant = z.object({
+const tunnelGrant = z.object({
   ca: z.string().max(4096),
   cert: z.string().max(4096),
   serial: z.uuid(),
