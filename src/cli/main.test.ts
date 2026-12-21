@@ -1162,10 +1162,89 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const stop = await cli(['run', 'script-runner.runs', 'stop', id], '', env);
     expect(stop.exit).toBe(0);
     expect(JSON.parse(stop.stdout).data.input).toEqual({ id });
+    const missingOutputId = await cli(['run', 'script-runner.runs', 'output', '--format=table']);
+    expect(missingOutputId.exit).toBe(2);
+    expect(missingOutputId.stderr).toContain('Try: servermon run script-runner.runs output ID');
+    const missingStopId = await cli(['run', 'script-runner.runs', 'stop', '--format=table']);
+    expect(missingStopId.exit).toBe(2);
+    expect(missingStopId.stderr).toContain('Try: servermon run script-runner.runs stop ID');
+    const missingGetId = await cli(['get', 'script-runner.runs', '--format=table']);
+    expect(missingGetId.exit).toBe(2);
+    expect(missingGetId.stderr).toContain('Try: servermon get script-runner.runs ID');
     const invalid = await cli(['modules'], '', { ...env, SERVERMON_TOKEN: 'malformed' });
     expect(invalid.exit).toBe(3);
     expect(invalid.stdout).toBe('');
     expect(JSON.parse(invalid.stderr).error.message).toMatch(/invalid.*token format/i);
+  });
+
+  it('formats script-runner.runs responses in table mode while keeping json intact', async () => {
+    const runId = 'c16587f2-d387-4a94-a773-2d44ebe53828';
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const runSummary = {
+      id: runId,
+      scriptId,
+      title: 'Nightly backup',
+      language: 'python',
+      status: 'succeeded',
+      createdAt: '2026-12-21T12:00:00.000Z',
+      startedAt: '2026-12-21T12:00:01.000Z',
+      finishedAt: '2026-12-21T12:00:05.000Z',
+      exitCode: 0,
+      stopRequestedAt: null,
+    };
+    const runOutput = {
+      id: runId,
+      status: 'succeeded',
+      truncated: false,
+      entries: [{ time: '2026-12-21T12:00:02.000Z', stream: 'stdout', text: 'backup ok\n' }],
+    };
+    const origin = await instance('script-runs-human', token, (url) => {
+      if (url?.endsWith('/script-runner.runs/list')) return [runSummary];
+      if (url?.endsWith('/script-runner.runs/get')) return runSummary;
+      if (url?.endsWith('/script-runner.runs/stop')) {
+        return { id: runId, status: 'running', stopRequestedAt: '2026-12-21T12:00:03.000Z' };
+      }
+      if (url?.endsWith('/script-runner.runs/output')) return runOutput;
+      return {};
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const listTable = await cli(['list', 'script-runner.runs', '--format=table'], '', env);
+    expect(listTable.exit).toBe(0);
+    expect(listTable.stdout).toContain('Nightly backup');
+    expect(listTable.stdout).toContain('Python');
+    expect(listTable.stdout).toContain('Succeeded');
+
+    const getTable = await cli(['get', 'script-runner.runs', runId, '--format=table'], '', env);
+    expect(getTable.exit).toBe(0);
+    expect(getTable.stdout).toContain('Succeeded');
+    expect(getTable.stdout).toContain('Python');
+
+    const stopTable = await cli(
+      ['run', 'script-runner.runs', 'stop', runId, '--format=table'],
+      '',
+      env
+    );
+    expect(stopTable.exit).toBe(0);
+    expect(stopTable.stdout).toContain('poll get script-runner.runs');
+
+    const outputTable = await cli(
+      ['run', 'script-runner.runs', 'output', runId, '--format=table'],
+      '',
+      env
+    );
+    expect(outputTable.exit).toBe(0);
+    expect(outputTable.stdout).toContain(`Run: ${runId} (Succeeded)`);
+    expect(outputTable.stdout).toContain('[stdout] backup ok\n');
+    expect(outputTable.stdout).not.toContain('[{"time"');
+
+    const outputJson = await cli(
+      ['run', 'script-runner.runs', 'output', runId, '--format=json'],
+      '',
+      env
+    );
+    expect(outputJson.exit).toBe(0);
+    expect(JSON.parse(outputJson.stdout).data).toEqual(runOutput);
   });
 
   it('prints one JSON error for invalid arguments and for transport failures', async () => {

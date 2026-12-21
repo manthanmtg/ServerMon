@@ -88,6 +88,44 @@ const scriptRunnerStatusSchema = z.object({
   runtimes: z.array(z.string()),
 });
 
+const scriptRunSummarySchema = z
+  .object({
+    id: z.string(),
+    scriptId: z.string().nullable().optional(),
+    title: z.string(),
+    language: z.string().default('bash'),
+    status: z.string(),
+    createdAt: z.string(),
+    startedAt: z.string().nullable().optional(),
+    finishedAt: z.string().nullable().optional(),
+    exitCode: z.number().nullable().optional(),
+    stopRequestedAt: z.string().nullable().optional(),
+  })
+  .loose();
+
+const scriptRunStopSchema = z
+  .object({
+    id: z.string(),
+    status: z.string(),
+    stopRequestedAt: z.string().nullable().optional(),
+  })
+  .loose();
+
+const scriptRunOutputSchema = z
+  .object({
+    id: z.string(),
+    status: z.string(),
+    truncated: z.boolean().optional(),
+    entries: z.array(
+      z.object({
+        time: z.string(),
+        stream: z.string(),
+        text: z.string(),
+      })
+    ),
+  })
+  .loose();
+
 const scriptRunLaunchSchema = z.object({
   run: z
     .object({
@@ -468,6 +506,111 @@ export function renderScriptRunnerStatusHuman(data: unknown, columns?: number): 
     },
     columns
   );
+}
+
+function formatRunTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? escapeText(value)
+    : date.toISOString().slice(0, 19).replace('T', ' ') + 'Z';
+}
+
+export function renderScriptRunListHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const parsed = z.array(scriptRunSummarySchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no runs)\n';
+  const width = Math.max(columns, 24);
+  const rows = parsed.data.map((run) => ({
+    id: run.id,
+    title: run.title,
+    language: scriptLanguageLabels[run.language] ?? run.language,
+    status: scriptRunStatusLabels[run.status] ?? run.status,
+    exitCode: run.exitCode !== null && run.exitCode !== undefined ? String(run.exitCode) : '—',
+    createdAt: formatRunTimestamp(run.createdAt),
+  }));
+  if (width < 96) {
+    return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  }
+  const labels = ['ID', 'TITLE', 'LANG', 'STATUS', 'EXIT', 'CREATED'];
+  const values = rows.map((row) => [
+    escapeText(row.id),
+    escapeText(row.title),
+    escapeText(row.language),
+    escapeText(row.status),
+    escapeText(row.exitCode),
+    escapeText(row.createdAt),
+  ]);
+  const langWidth = 9;
+  const statusWidth = 13;
+  const exitWidth = 6;
+  const createdWidth = 22;
+  const remaining = width - 7 - langWidth - statusWidth - exitWidth - createdWidth;
+  const idWidth = Math.min(38, Math.floor(remaining * 0.52));
+  const titleWidth = remaining - idWidth;
+  return (
+    table(labels, values, [idWidth, titleWidth, langWidth, statusWidth, exitWidth, createdWidth]) +
+    '\n'
+  );
+}
+
+export function renderScriptRunDetailHuman(data: unknown, columns?: number): string {
+  const parsed = scriptRunSummarySchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const run = parsed.data;
+  return renderResult(
+    {
+      id: run.id,
+      scriptId: run.scriptId ?? '—',
+      title: run.title,
+      status: scriptRunStatusLabels[run.status] ?? run.status,
+      language: scriptLanguageLabels[run.language] ?? run.language,
+      exitCode: run.exitCode !== null && run.exitCode !== undefined ? String(run.exitCode) : '—',
+      createdAt: run.createdAt,
+      startedAt: run.startedAt ?? '—',
+      finishedAt: run.finishedAt ?? '—',
+      ...(run.stopRequestedAt ? { stopRequestedAt: run.stopRequestedAt } : {}),
+    },
+    columns
+  );
+}
+
+export function renderScriptRunStopHuman(data: unknown, columns?: number): string {
+  const parsed = scriptRunStopSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const run = parsed.data;
+  return renderResult(
+    {
+      runId: run.id,
+      status: scriptRunStatusLabels[run.status] ?? run.status,
+      stopRequestedAt: run.stopRequestedAt ?? '—',
+      ...(run.status === 'running' && run.stopRequestedAt
+        ? { detail: 'Stop requested; poll get script-runner.runs to confirm.' }
+        : {}),
+    },
+    columns
+  );
+}
+
+export function renderScriptRunOutputHuman(data: unknown, columns?: number): string {
+  const parsed = scriptRunOutputSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { id, status, truncated, entries } = parsed.data;
+  const statusLabel = scriptRunStatusLabels[status] ?? status;
+  const header = `Run: ${escapeText(id)} (${escapeText(statusLabel)})${
+    truncated ? ' — output truncated' : ''
+  }`;
+  if (!entries.length) return `${header}\n(no output)\n`;
+  const lines = entries.map((entry) => {
+    const time = escapeText(entry.time);
+    const stream = escapeText(entry.stream);
+    const text = escapeMultilineText(entry.text, { preserveTabs: true });
+    const line = `${time} [${stream}] ${text}`;
+    return line.endsWith('\n') ? line : `${line}\n`;
+  });
+  return `${header}\n${lines.join('')}`;
 }
 
 export function renderScriptRunLaunchHuman(data: unknown, columns?: number): string {

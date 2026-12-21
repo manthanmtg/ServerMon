@@ -342,7 +342,7 @@ servermon --context prod run script-runner.runs output "$run_id" --format json
 servermon --context prod run script-runner.runs output "$run_id" --cursor 4096
 ```
 
-Expired logs report that they have been removed.
+Expired logs report that they have been removed. In terminal table mode, output renders as sanitized timestamped `[stdout]`/`[stderr]` lines with the run status and `Next cursor:` when more pages remain.
 
 ## Run scripts from the CLI
 

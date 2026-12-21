@@ -10,7 +10,11 @@ import {
   renderCronsSnapshotHuman,
   renderEndpointLogsHuman,
   renderResult,
+  renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
+  renderScriptRunListHuman,
+  renderScriptRunOutputHuman,
+  renderScriptRunStopHuman,
   renderScriptRunnerStatusHuman,
   renderScriptScheduleDeleteHuman,
   renderScriptScheduleHuman,
@@ -589,5 +593,131 @@ describe('CLI table rendering', () => {
 
     expect(renderScriptScheduleHuman({ unexpected: true }, 80)).toContain('unexpected');
     expect(renderScriptScheduleDeleteHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats script-runner runs for list, detail, stop, and output without raw JSON blobs', () => {
+    const runId = 'c16587f2-d387-4a94-a773-2d44ebe53828';
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+
+    expect(renderScriptRunListHuman([], 80)).toBe('(no runs)\n');
+    const list = renderScriptRunListHuman(
+      [
+        {
+          id: runId,
+          scriptId,
+          title: 'Nightly backup',
+          language: 'python',
+          status: 'timed_out',
+          exitCode: 124,
+          createdAt: '2026-12-21T12:00:00.000Z',
+          startedAt: '2026-12-21T12:00:01.000Z',
+          finishedAt: '2026-12-21T12:05:00.000Z',
+          stopRequestedAt: null,
+        },
+      ],
+      100
+    );
+    expect(list).toContain('Nightly backup');
+    expect(list).toContain('Python');
+    expect(list).toContain('Timed out');
+    expect(list).toContain('124');
+    expect(list).not.toContain('timed_out');
+    expect(list).toContain('2026-12-21 12:00:00Z');
+
+    const narrowList = renderScriptRunListHuman(
+      [
+        {
+          id: runId,
+          scriptId,
+          title: 'Nightly backup',
+          language: 'python',
+          status: 'timed_out',
+          exitCode: 124,
+          createdAt: '2026-12-21T12:00:00.000Z',
+        },
+      ],
+      60
+    );
+    expect(narrowList).toContain('FIELD');
+    expect(narrowList).toContain('Nightly backup');
+
+    const detail = renderScriptRunDetailHuman(
+      {
+        id: runId,
+        scriptId: null,
+        title: 'Ad-hoc check',
+        language: 'node',
+        status: 'running',
+        exitCode: null,
+        createdAt: '2026-12-21T12:00:00.000Z',
+        startedAt: '2026-12-21T12:00:02.000Z',
+        finishedAt: null,
+        stopRequestedAt: '2026-12-21T12:00:10.000Z',
+      },
+      80
+    );
+    expect(detail).toContain('Node.js');
+    expect(detail).toContain('Running');
+    expect(detail).toContain('stopRequestedAt');
+    expect(detail).toContain('—');
+
+    const stopping = renderScriptRunStopHuman(
+      {
+        id: runId,
+        status: 'running',
+        stopRequestedAt: '2026-12-21T12:00:10.000Z',
+      },
+      80
+    );
+    expect(stopping).toContain('Running');
+    expect(stopping).toContain('poll get script-runner.runs');
+
+    const stopped = renderScriptRunStopHuman(
+      {
+        id: runId,
+        status: 'stopped',
+        stopRequestedAt: '2026-12-21T12:00:10.000Z',
+      },
+      80
+    );
+    expect(stopped).toContain('Stopped');
+    expect(stopped).not.toContain('poll get script-runner.runs');
+
+    const emptyOutput = renderScriptRunOutputHuman(
+      { id: runId, status: 'queued', truncated: false, entries: [] },
+      80
+    );
+    expect(emptyOutput).toBe(`Run: ${runId} (Queued)\n(no output)\n`);
+
+    const output = renderScriptRunOutputHuman(
+      {
+        id: runId,
+        status: 'failed',
+        truncated: true,
+        entries: [
+          {
+            time: '2026-12-21T12:00:02.000Z',
+            stream: 'stdout',
+            text: 'line 1\u001b[31m\tok\n',
+          },
+          {
+            time: '2026-12-21T12:00:03.000Z',
+            stream: 'stderr',
+            text: 'boom\r\n',
+          },
+        ],
+      },
+      80
+    );
+    expect(output).toContain(`Run: ${runId} (Failed) — output truncated`);
+    expect(output).toContain('2026-12-21T12:00:02.000Z [stdout] line 1 [31m\tok\n');
+    expect(output).toContain('2026-12-21T12:00:03.000Z [stderr] boom\n');
+    expect(output).not.toContain('\u001b');
+    expect(output).not.toContain('[{"time"');
+
+    expect(renderScriptRunListHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptRunDetailHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptRunStopHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptRunOutputHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });
