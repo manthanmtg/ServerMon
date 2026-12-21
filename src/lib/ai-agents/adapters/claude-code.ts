@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  execPromise,
+  execFilePromise,
   detectGitInfo,
   discoverHomeDirs,
   getHostnameCached,
@@ -74,11 +74,12 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     let pid = 0;
     if (isActive && cwd) {
       try {
-        const { stdout } = await execPromise(
-          `ps aux | grep "claude" | grep "${cwd}" | grep -v grep | awk '{print $2}' | head -n 1`
-        );
-        if (stdout.trim()) {
-          pid = parseInt(stdout.trim(), 10);
+        const { stdout } = await execFilePromise('ps', ['aux']);
+        const line = stdout
+          .split('\n')
+          .find((entry) => entry.includes('claude') && entry.includes(cwd));
+        if (line) {
+          pid = parseInt(line.trim().split(/\s+/)[1], 10) || 0;
         }
       } catch {
         /* ignore */

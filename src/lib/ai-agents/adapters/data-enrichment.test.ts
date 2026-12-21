@@ -12,7 +12,7 @@ const {
   mockReadFileSync,
   mockDiscoverHomeDirs,
   mockDetectGitInfo,
-  mockExecPromise,
+  mockExecFilePromise,
 } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
   mockReaddirSync: vi.fn(),
@@ -20,7 +20,7 @@ const {
   mockReadFileSync: vi.fn(),
   mockDiscoverHomeDirs: vi.fn(),
   mockDetectGitInfo: vi.fn(),
-  mockExecPromise: vi.fn(),
+  mockExecFilePromise: vi.fn(),
 }));
 
 vi.mock('fs', () => ({
@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 vi.mock('../process-utils', () => ({
   discoverHomeDirs: mockDiscoverHomeDirs,
   detectGitInfo: mockDetectGitInfo,
-  execPromise: mockExecPromise,
+  execFilePromise: mockExecFilePromise,
   getHostnameCached: () => 'localhost',
   readFileTailSync: (p: string) => mockReadFileSync(p, 'utf8'),
   readFileHeadAndTailSync: (p: string) => mockReadFileSync(p, 'utf8'),
@@ -47,7 +47,7 @@ describe('AI Agents Data Enrichment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDetectGitInfo.mockResolvedValue({});
-    mockExecPromise.mockResolvedValue({ stdout: 'localhost\n' });
+    mockExecFilePromise.mockResolvedValue({ stdout: '' });
   });
 
   it('ClaudeCodeAdapter extracts tokens and tools correctly', async () => {
@@ -126,10 +126,17 @@ describe('AI Agents Data Enrichment', () => {
     mockStatSync.mockReturnValue({ isDirectory: () => true, mtime: { getTime: () => now } });
     mockReadFileSync.mockReturnValue(JSON.stringify({ type: 'user', message: { content: 'x' } }));
 
-    // Mock execPromise for hostname and ps
-    mockExecPromise.mockImplementation(async (cmd: string) => {
-      if (cmd.includes('ps aux')) return { stdout: '12345\n' };
-      return { stdout: 'localhost\n' };
+    // Mock execFilePromise for ps
+    mockExecFilePromise.mockImplementation(async (cmd: string, args?: string[]) => {
+      if (cmd === 'ps' && args?.[0] === 'aux') {
+        return {
+          stdout: [
+            'USER PID %CPU %MEM COMMAND',
+            'user1 12345 0.1 0.2 claude --cwd /home/user1/project',
+          ].join('\n'),
+        };
+      }
+      return { stdout: '' };
     });
 
     const adapter = new ClaudeCodeAdapter();
@@ -143,9 +150,9 @@ describe('AI Agents Data Enrichment', () => {
     const now = Date.now();
     mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
     mockExistsSync.mockReturnValue(true);
-    mockExecPromise.mockImplementation(async (cmd: string) => {
-      if (cmd.includes('find')) return { stdout: '/home/user1/.codex/sessions/rollout-1.jsonl' };
-      return { stdout: 'localhost\n' };
+    mockExecFilePromise.mockImplementation(async (cmd: string) => {
+      if (cmd === 'find') return { stdout: '/home/user1/.codex/sessions/rollout-1.jsonl' };
+      return { stdout: '' };
     });
     mockStatSync.mockReturnValue({ mtime: { getTime: () => now } });
 
@@ -186,8 +193,9 @@ describe('AI Agents Data Enrichment', () => {
     mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
     mockExistsSync.mockReturnValue(true);
 
-    mockExecPromise.mockImplementation(async (cmd: string) => {
-      if (cmd.includes('SELECT id, slug')) {
+    mockExecFilePromise.mockImplementation(async (cmd: string, args?: string[]) => {
+      const query = cmd === 'sqlite3' ? (args?.[2] ?? '') : '';
+      if (query.includes('SELECT id, slug')) {
         return {
           stdout: JSON.stringify([
             {
@@ -200,7 +208,7 @@ describe('AI Agents Data Enrichment', () => {
           ]),
         };
       }
-      if (cmd.includes('SELECT m.time_created')) {
+      if (query.includes('SELECT m.time_created')) {
         return {
           stdout: JSON.stringify([
             {

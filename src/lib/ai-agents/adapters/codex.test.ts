@@ -11,7 +11,7 @@ const {
   mockReadFileSync,
   mockDiscoverHomeDirs,
   mockDetectGitInfo,
-  mockExecPromise,
+  mockExecFilePromise,
   mockReadFileHeadAndTailSync,
 } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
@@ -19,7 +19,7 @@ const {
   mockReadFileSync: vi.fn(),
   mockDiscoverHomeDirs: vi.fn(),
   mockDetectGitInfo: vi.fn(),
-  mockExecPromise: vi.fn(),
+  mockExecFilePromise: vi.fn(),
   mockReadFileHeadAndTailSync: vi.fn(),
 }));
 
@@ -32,7 +32,7 @@ vi.mock('fs', () => ({
 vi.mock('../process-utils', () => ({
   discoverHomeDirs: mockDiscoverHomeDirs,
   detectGitInfo: mockDetectGitInfo,
-  execPromise: mockExecPromise,
+  execFilePromise: mockExecFilePromise,
   getHostnameCached: () => 'localhost',
   readFileTailSync: (p: string) => mockReadFileSync(p, 'utf8'),
   readFileHeadAndTailSync: mockReadFileHeadAndTailSync,
@@ -67,7 +67,7 @@ describe('CodexAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDetectGitInfo.mockResolvedValue({});
-    mockExecPromise.mockResolvedValue({ stdout: 'localhost\n' });
+    mockExecFilePromise.mockResolvedValue({ stdout: '' });
     mockReadFileHeadAndTailSync.mockImplementation((p: string) => mockReadFileSync(p, 'utf8'));
   });
 
@@ -82,8 +82,8 @@ describe('CodexAdapter', () => {
     it('returns empty array when .codex/sessions dir does not exist', async () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(false);
-      // execPromise returns empty to simulate no files
-      mockExecPromise.mockResolvedValue({ stdout: '' });
+      // execFilePromise returns empty to simulate no files
+      mockExecFilePromise.mockResolvedValue({ stdout: '' });
 
       const adapter = new CodexAdapter();
       const sessions = await adapter.detect();
@@ -93,7 +93,7 @@ describe('CodexAdapter', () => {
     it('returns empty array when no rollout files found', async () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: '' };
         return { stdout: 'localhost\n' };
       });
@@ -108,7 +108,7 @@ describe('CodexAdapter', () => {
       const now = Date.now();
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -137,7 +137,7 @@ describe('CodexAdapter', () => {
       const recentTime = Date.now() - 30_000;
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -154,7 +154,7 @@ describe('CodexAdapter', () => {
       const longAgo = Date.now() - 300_000;
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -171,7 +171,7 @@ describe('CodexAdapter', () => {
       const now = Date.now();
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -197,7 +197,7 @@ describe('CodexAdapter', () => {
       const rolloutId = '123';
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -217,7 +217,7 @@ describe('CodexAdapter', () => {
     it('handles detection errors gracefully', async () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockRejectedValue(new Error('Permission denied'));
+      mockExecFilePromise.mockRejectedValue(new Error('Permission denied'));
 
       const adapter = new CodexAdapter();
       const sessions = await adapter.detect();
@@ -229,7 +229,7 @@ describe('CodexAdapter', () => {
       const now = Date.now();
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -246,7 +246,7 @@ describe('CodexAdapter', () => {
       const now = Date.now();
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: 'localhost\n' };
       });
@@ -297,7 +297,7 @@ describe('CodexAdapter', () => {
       const rolloutPath = '/home/user1/.codex/sessions/rollout-large.jsonl';
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: '' };
       });
@@ -319,11 +319,52 @@ describe('CodexAdapter', () => {
       expect(mockReadFileHeadAndTailSync).toHaveBeenCalledWith(rolloutPath, 256 * 1024);
     });
 
+    it('discovers rollout files and looks up PID via execFilePromise without shell interpolation', async () => {
+      const maliciousCwd = '/home/user1/$(touch /tmp/pwned)';
+      const sessionsDir = '/home/user1/.codex/sessions';
+      const rolloutPath = `${sessionsDir}/rollout-safe.jsonl`;
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
+      mockExistsSync.mockReturnValue(true);
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
+        if (cmd === 'find') return { stdout: rolloutPath };
+        if (cmd === 'ps') {
+          return {
+            stdout: [
+              'USER PID %CPU %MEM COMMAND',
+              `user1 7331 0.2 0.3 codex --cwd ${maliciousCwd}`,
+            ].join('\n'),
+          };
+        }
+        return { stdout: '' };
+      });
+      mockStatSync.mockReturnValue({ mtime: { getTime: () => Date.now() } });
+      mockReadFileHeadAndTailSync.mockReturnValue(
+        [
+          makeSessionMetaLine(maliciousCwd, 'openai'),
+          makeResponseItemLine('user', 'Hello', TIMESTAMP_1),
+        ].join('\n')
+      );
+
+      const adapter = new CodexAdapter();
+      const sessions = await adapter.detect();
+
+      expect(mockExecFilePromise).toHaveBeenCalledWith('find', [
+        sessionsDir,
+        '-name',
+        'rollout-*.jsonl',
+        '-type',
+        'f',
+      ]);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('ps', ['aux']);
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].owner.pid).toBe(7331);
+    });
+
     it('extracts Codex CLI token_count event usage', async () => {
       const rolloutPath = '/home/user1/.codex/sessions/rollout-token-count.jsonl';
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (cmd: string) => {
         if (cmd.includes('find')) return { stdout: rolloutPath };
         return { stdout: '' };
       });
