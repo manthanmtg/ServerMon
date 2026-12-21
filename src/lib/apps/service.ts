@@ -45,7 +45,7 @@ export const APP_UPDATE_TIMEOUT_MS = 60 * 60_000;
 export const APP_UPDATE_TIMEOUT_ERROR = 'Update timed out after 1 hour';
 const APP_UPDATE_TIMEOUT_STEP = 'Update timed out';
 
-export class AppUpdateAlreadyRunningError extends Error {
+class AppUpdateAlreadyRunningError extends Error {
   constructor(public readonly appId: string) {
     super(`An update is already running for app ${appId}`);
     this.name = 'AppUpdateAlreadyRunningError';
@@ -177,7 +177,7 @@ export const CreateManagedAppSchema = z
 
 export type CreateManagedAppData = z.infer<typeof CreateManagedAppSchema>;
 export const UpdateManagedAppSchema = CreateManagedAppSchema;
-export type UpdateManagedAppData = z.infer<typeof UpdateManagedAppSchema>;
+type UpdateManagedAppData = z.infer<typeof UpdateManagedAppSchema>;
 
 export function getAppTemplate(id: string): AppTemplate | undefined {
   return templates[id];
