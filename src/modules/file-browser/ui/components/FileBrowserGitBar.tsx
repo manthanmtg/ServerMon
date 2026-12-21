@@ -9,7 +9,6 @@ import {
   ChevronDown,
   CircleDot,
   FileText,
-  GitBranch,
   GitCommit,
   History,
   LoaderCircle,
@@ -25,12 +24,8 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import GitHistoryModal from './GitHistoryModal';
-
-interface GitFileStatus {
-  path: string;
-  status: string;
-  staged: boolean;
-}
+import { GitBranchSwitcher } from './GitBranchSwitcher';
+import { type GitFileStatus, GitStatusSection } from './GitStatusSection';
 
 interface GitInfo {
   root: string;
@@ -69,37 +64,6 @@ interface GitCommitFormProps {
   onSubmit: (event: FormEvent) => void;
   onCancel: () => void;
   isBusy: boolean;
-}
-
-interface BranchSwitcherProps {
-  branch: string;
-  branches: string[];
-  remotes: string[];
-  busy: string | null;
-  showBranches: boolean;
-  branchBtnRef: React.RefObject<HTMLButtonElement | null>;
-  dropdownPos: { top: number; left: number };
-  doAction: (action: string, extra: Record<string, string>, label?: string) => Promise<void>;
-  setShowBranches: (show: boolean) => void;
-}
-
-interface GitStatusSectionAction {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => Promise<void> | void;
-  className?: string;
-  disabled?: boolean;
-}
-
-interface GitStatusSectionProps {
-  title: string;
-  titleClass: string;
-  bgClass: string;
-  headerIcon: React.ReactElement<{ className?: string }>;
-  files: GitFileStatus[];
-  busy: string | null;
-  action?: GitStatusSectionAction;
-  getActions: (file: GitFileStatus) => FileAction[];
 }
 
 function GitActionBar({
@@ -230,187 +194,6 @@ function GitCommitForm({
     </form>
   );
 }
-
-function GitBranchSwitcher({
-  branch,
-  branches,
-  remotes,
-  busy,
-  showBranches,
-  branchBtnRef,
-  dropdownPos,
-  doAction,
-  setShowBranches,
-}: BranchSwitcherProps) {
-  return (
-    <div className="min-w-0">
-      <button
-        ref={branchBtnRef}
-        type="button"
-        onClick={() => setShowBranches(!showBranches)}
-        className="flex items-center gap-2 rounded-xl border border-border/40 bg-background/80 px-3 py-1.5 transition-all hover:bg-accent hover:border-border active:scale-95 min-w-0 max-w-full"
-      >
-        <GitBranch className="w-3.5 h-3.5 text-primary shrink-0" />
-        <span className="font-semibold text-foreground truncate" title={branch}>
-          {branch}
-        </span>
-        <ChevronDown
-          className={cn(
-            'w-3 h-3 text-muted-foreground transition-transform shrink-0',
-            showBranches && 'rotate-180'
-          )}
-        />
-      </button>
-
-      {showBranches &&
-        createPortal(
-          <>
-            <div className="fixed inset-0 z-[9998]" onClick={() => setShowBranches(false)} />
-            <div
-              className="fixed z-[9999] w-56 max-h-64 overflow-y-auto rounded-xl border border-border shadow-2xl text-xs"
-              style={{
-                top: dropdownPos.top,
-                left: dropdownPos.left,
-                backgroundColor: 'var(--popover)',
-                color: 'var(--popover-foreground)',
-                overscrollBehavior: 'contain',
-              }}
-            >
-              <div className="p-1.5">
-                <p className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                  Local
-                </p>
-                {branches.map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    disabled={b === branch || Boolean(busy)}
-                    onClick={async () => {
-                      setShowBranches(false);
-                      await doAction('checkout', { branch: b }, `Switched to ${b}`);
-                    }}
-                    className={cn(
-                      'flex items-center gap-2 w-full rounded-lg px-2.5 py-2 text-left transition-colors disabled:cursor-wait disabled:opacity-50',
-                      b === branch
-                        ? 'bg-primary/10 text-primary font-semibold'
-                        : 'hover:bg-accent text-foreground'
-                    )}
-                  >
-                    {b === branch && <Check className="w-3 h-3" />}
-                    <span className={cn('truncate', b !== branch && 'ml-5')}>{b}</span>
-                  </button>
-                ))}
-
-                {remotes.length > 0 && (
-                  <>
-                    <div className="my-1 h-px bg-border" />
-                    <p className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                      Remote
-                    </p>
-                    {remotes.map((b) => {
-                      const localName = b.split('/').slice(1).join('/');
-                      return (
-                        <button
-                          key={b}
-                          type="button"
-                          disabled={Boolean(busy)}
-                          onClick={async () => {
-                            setShowBranches(false);
-                            await doAction(
-                              'checkout',
-                              { branch: localName },
-                              `Switched to ${localName}`
-                            );
-                          }}
-                          className="flex items-center gap-2 w-full rounded-lg px-2.5 py-2 text-left hover:bg-accent text-muted-foreground transition-colors disabled:cursor-wait disabled:opacity-50"
-                        >
-                          <span className="ml-5 truncate text-[11px]">{b}</span>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
-              </div>
-            </div>
-          </>,
-          document.body
-        )}
-    </div>
-  );
-}
-
-function GitStatusSection({
-  title,
-  titleClass,
-  bgClass,
-  headerIcon,
-  files,
-  busy,
-  action,
-  getActions,
-}: GitStatusSectionProps) {
-  if (files.length === 0) {
-    return null;
-  }
-
-  const icon = React.cloneElement(headerIcon, {
-    className: cn('w-3 h-3', titleClass, headerIcon.props.className),
-  });
-
-  return (
-    <div>
-      <div className={cn('flex items-center justify-between px-4 py-2', bgClass)}>
-        <div className="flex items-center gap-2">
-          {icon}
-          <span className={cn('text-[10px] font-bold uppercase tracking-widest', titleClass)}>
-            {title} ({files.length})
-          </span>
-        </div>
-
-        {action && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            disabled={Boolean(busy || action.disabled)}
-            className={cn(
-              'flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground transition-colors disabled:cursor-wait disabled:opacity-50',
-              action.className
-            )}
-          >
-            {action.icon}
-            {action.label}
-          </button>
-        )}
-      </div>
-
-      <div className="max-h-32 overflow-y-auto">
-        {files.map((f) => (
-          <FileStatusRow key={`s-${f.path}`} file={f} actions={getActions(f)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const STATUS_COLORS: Record<string, string> = {
-  modified: 'text-warning',
-  added: 'text-success',
-  deleted: 'text-destructive',
-  renamed: 'text-primary',
-  untracked: 'text-muted-foreground',
-  copied: 'text-primary',
-  unmerged: 'text-destructive',
-};
-
-const STATUS_LETTERS: Record<string, string> = {
-  modified: 'M',
-  added: 'A',
-  deleted: 'D',
-  renamed: 'R',
-  untracked: '?',
-  copied: 'C',
-  unmerged: 'U',
-};
 
 async function gitAction(
   root: string,
@@ -660,50 +443,6 @@ export function FileBrowserGitBar({ git, onRefresh }: Props) {
           <GitHistoryModal root={git.root} onClose={() => setShowHistory(false)} />,
           document.body
         )}
-    </div>
-  );
-}
-
-interface FileAction {
-  icon: React.ReactNode;
-  title: string;
-  onClick: () => void;
-  destructive?: boolean;
-  disabled?: boolean;
-}
-
-function FileStatusRow({ file, actions }: { file: GitFileStatus; actions: FileAction[] }) {
-  const colorClass = STATUS_COLORS[file.status] || 'text-foreground';
-  const letter = STATUS_LETTERS[file.status] || file.status[0]?.toUpperCase() || '?';
-
-  return (
-    <div className="flex items-center gap-2 px-4 py-1.5 hover:bg-accent/50 transition-colors group text-xs">
-      <span className={cn('font-mono font-bold w-4 text-center text-[10px]', colorClass)}>
-        {letter}
-      </span>
-      <span className="truncate flex-1 text-foreground/80" title={file.path}>
-        {file.path}
-      </span>
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-        {actions.map((a, i) => (
-          <button
-            key={i}
-            type="button"
-            title={a.title}
-            onClick={a.onClick}
-            disabled={a.disabled}
-            aria-label={a.title}
-            className={cn(
-              'p-1 rounded-md transition-colors disabled:cursor-wait disabled:opacity-50',
-              a.destructive
-                ? 'hover:bg-destructive/10 hover:text-destructive text-muted-foreground'
-                : 'hover:bg-primary/10 hover:text-primary text-muted-foreground'
-            )}
-          >
-            {a.icon}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
