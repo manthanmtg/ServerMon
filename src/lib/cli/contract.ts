@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.40';
+export const CLI_CLIENT_VERSION = '0.1.41';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1043,6 +1043,22 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
     terms: ['database hosting', 'enable database hosting'],
   },
   {
+    usage: 'servermon list endpoints',
+    terms: ['endpoint', 'endpoints', 'custom endpoint', 'custom endpoints', 'webhook', 'webhooks'],
+  },
+  {
+    usage: 'servermon run endpoints logs SLUG',
+    terms: ['endpoint logs', 'endpoints logs', 'webhook logs', 'execution logs'],
+  },
+  {
+    usage: 'servermon run endpoints output SLUG --execution LOG_ID',
+    terms: ['endpoint output', 'endpoints output', 'execution output', 'webhook output'],
+  },
+  {
+    usage: 'servermon run endpoints delete SLUG -y',
+    terms: ['delete endpoint', 'remove endpoint', 'delete webhook'],
+  },
+  {
     usage: 'servermon list crons',
     terms: ['cron', 'crons', 'crontab', 'cron jobs', 'scheduled jobs'],
   },
@@ -1179,6 +1195,7 @@ function actionUsage(
       )) ||
     action.key === 'ai.runs.start';
   const input = needsInput ? ' --input FILE' : '';
+  const execution = action.key === 'endpoints.output' ? ' --execution LOG_ID' : '';
   const attachment = action.key === 'ai.attachments.upload' ? ' --file PATH' : '';
   const requiresConfirmation =
     ('confirmation' in action && action.confirmation === true) ||
@@ -1187,13 +1204,14 @@ function actionUsage(
       'apps.deploy',
       'apps.rollback',
       'apps.delete',
+      'endpoints.delete',
       'scripts.start',
       'scripts.delete',
       'runs.rerun',
       'schedules.delete',
     ].includes(action.key);
   const confirm = requiresConfirmation ? ' -y' : '';
-  return usage + id + input + attachment + confirm;
+  return usage + id + input + execution + attachment + confirm;
 }
 
 export function getCliActionSuggestions(action: string, resourceName?: string) {

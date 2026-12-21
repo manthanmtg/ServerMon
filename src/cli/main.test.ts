@@ -923,6 +923,21 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(JSON.parse(missingSlug.stderr).error.fields).toContain(
       'servermon run endpoints logs SLUG'
     );
+    const missingEnableSlug = await cli(['run', 'endpoints', 'enable'], '', env);
+    expect(missingEnableSlug.exit).toBe(2);
+    expect(JSON.parse(missingEnableSlug.stderr).error.fields).toContain(
+      'servermon run endpoints enable SLUG'
+    );
+    const missingOutputSlug = await cli(['run', 'endpoints', 'output'], '', env);
+    expect(missingOutputSlug.exit).toBe(2);
+    expect(JSON.parse(missingOutputSlug.stderr).error.fields).toContain(
+      'servermon run endpoints output SLUG --execution LOG_ID'
+    );
+    const missingExecution = await cli(['run', 'endpoints', 'output', 'web'], '', env);
+    expect(missingExecution.exit).toBe(2);
+    expect(JSON.parse(missingExecution.stderr).error.fields).toContain(
+      'servermon run endpoints output web --execution LOG_ID'
+    );
     const logs = await cli(
       [
         'run',
@@ -957,6 +972,14 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const unconfirmed = await cli(['run', 'endpoints', 'delete', 'web']);
     expect(unconfirmed.exit).toBe(2);
     expect(JSON.parse(unconfirmed.stderr).error.message).toMatch(/-y/);
+    expect(JSON.parse(unconfirmed.stderr).error.fields).toContain(
+      'servermon run endpoints delete web -y'
+    );
+    const missingDeleteSlug = await cli(['run', 'endpoints', 'delete']);
+    expect(missingDeleteSlug.exit).toBe(2);
+    expect(JSON.parse(missingDeleteSlug.stderr).error.fields).toContain(
+      'servermon run endpoints delete SLUG -y'
+    );
     const deleted = await cli(['run', 'endpoints', 'delete', 'web', '-y'], '', env);
     expect(deleted.exit).toBe(0);
     expect(JSON.parse(deleted.stdout).data.input).toEqual({ slug: 'web', confirm: true });
@@ -1486,6 +1509,69 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const json = await cli(['run', 'endpoints', 'logs', 'billing-hook', '--format=json'], '', env);
     expect(json.exit, json.stderr).toBe(0);
     expect(JSON.parse(json.stdout).data).toEqual(logsPayload);
+  });
+
+  it('renders endpoint summaries, output, and deletes cleanly in table mode while keeping json intact', async () => {
+    const executionId = 'a1b2c3d4e5f6a1b2c3d4e5f6';
+    const summaryPayload = {
+      slug: 'billing-hook',
+      name: 'Billing hook',
+      method: 'POST',
+      type: 'webhook',
+      enabled: true,
+      executionCount: 7,
+      lastExecutedAt: null,
+      lastStatus: null,
+    };
+    const outputPayload = {
+      id: executionId,
+      slug: 'billing-hook',
+      method: 'POST',
+      statusCode: 200,
+      duration: 15,
+      triggeredBy: 'external',
+      createdAt: '2026-12-21T12:00:00.000Z',
+      error: null,
+      stdout: 'first\nsecond',
+      stderr: null,
+      requestBody: null,
+      responseBody: '{"ok":true}',
+    };
+    const origin = await instance('endpoint-human-render-test', token, (url) => {
+      if (url?.endsWith('/endpoints/output')) return outputPayload;
+      if (url?.endsWith('/endpoints/delete')) return { slug: 'billing-hook', deleted: true };
+      return summaryPayload;
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const getTable = await cli(['get', 'endpoints', 'billing-hook', '--format=table'], '', env);
+    expect(getTable.exit, getTable.stderr).toBe(0);
+    expect(getTable.stdout).toContain('Webhook');
+    expect(getTable.stdout).toContain('Enabled');
+    expect(getTable.stdout).not.toContain('true');
+
+    const getJson = await cli(['get', 'endpoints', 'billing-hook', '--format=json'], '', env);
+    expect(getJson.exit, getJson.stderr).toBe(0);
+    expect(JSON.parse(getJson.stdout).data).toEqual(summaryPayload);
+
+    const outTable = await cli(
+      ['run', 'endpoints', 'output', 'billing-hook', '--execution', executionId, '--format=table'],
+      '',
+      env
+    );
+    expect(outTable.exit, outTable.stderr).toBe(0);
+    expect(outTable.stdout).toContain('15ms');
+    expect(outTable.stdout).toContain('\nStdout:\nfirst\nsecond\n');
+    expect(outTable.stdout).toContain('\nResponse body:\n{"ok":true}\n');
+
+    const delTable = await cli(
+      ['run', 'endpoints', 'delete', 'billing-hook', '-y', '--format=table'],
+      '',
+      env
+    );
+    expect(delTable.exit, delTable.stderr).toBe(0);
+    expect(delTable.stdout).toContain('Deleted');
+    expect(delTable.stdout).not.toContain('true');
   });
 
   it('renders script-runner.scripts start cleanly in table mode while keeping json intact', async () => {

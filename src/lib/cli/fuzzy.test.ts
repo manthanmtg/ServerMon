@@ -133,6 +133,19 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
+  it('suggests endpoints commands with confirmation and execution flags', () => {
+    expect(getCliCommandSuggestions(['webhooks'])).toContain('servermon list endpoints');
+    expect(getCliCommandSuggestions(['endpoint', 'logs'])).toContain(
+      'servermon run endpoints logs SLUG'
+    );
+    expect(getCliActionSuggestions('delet', 'endpoints')).toContain(
+      'servermon run endpoints delete SLUG -y'
+    );
+    expect(getCliActionSuggestions('outpt', 'endpoints')).toContain(
+      'servermon run endpoints output SLUG --execution LOG_ID'
+    );
+  });
+
   it('suggests list crons for crontab alias', () => {
     expect(getCliCommandSuggestions(['crontab'])).toContain('servermon list crons');
     expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(

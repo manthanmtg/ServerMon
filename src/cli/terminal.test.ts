@@ -8,7 +8,10 @@ import {
   renderCronRunsHuman,
   renderCronRunStatusHuman,
   renderCronsSnapshotHuman,
+  renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
+  renderEndpointOutputHuman,
+  renderEndpointSummaryHuman,
   renderResult,
   renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
@@ -166,6 +169,100 @@ describe('CLI table rendering', () => {
     expect(empty).toBe('Endpoint: billing-hook (0 total)\n(no executions)\n');
 
     const fallback = renderEndpointLogsHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('formats endpoint summaries, lists, and deletes with readable states', () => {
+    const list = renderEndpointSummaryHuman(
+      [
+        {
+          slug: 'billing-hook',
+          name: 'Billing\u001b[31m Hook',
+          method: 'POST',
+          type: 'webhook',
+          enabled: true,
+          executionCount: 14,
+          lastExecutedAt: '2026-12-21T12:00:00.000Z',
+          lastStatus: 200,
+        },
+        {
+          slug: 'nightly-job',
+          name: 'Nightly Job',
+          method: 'GET',
+          type: 'script',
+          enabled: false,
+          executionCount: 0,
+          lastExecutedAt: null,
+          lastStatus: null,
+        },
+      ],
+      120
+    );
+    expect(list).toContain('Webhook');
+    expect(list).toContain('Enabled');
+    expect(list).toContain('Script');
+    expect(list).toContain('Disabled');
+    expect(list).toContain('—');
+    expect(list).not.toContain('true');
+    expect(list).not.toContain('false');
+    expect(list).not.toContain('\u001b');
+
+    expect(renderEndpointSummaryHuman([], 80)).toBe('(no results)\n');
+
+    const single = renderEndpointSummaryHuman(
+      {
+        slug: 'billing-hook',
+        name: 'Billing Hook',
+        method: 'POST',
+        type: 'logic',
+        enabled: true,
+        executionCount: 3,
+        lastExecutedAt: null,
+        lastStatus: null,
+      },
+      36
+    );
+    expect(single).toContain('FIELD');
+    expect(single).toContain('Logic');
+    expect(single).toContain('Enabled');
+    expect(single.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    expect(renderEndpointDeleteHuman({ slug: 'billing-hook', deleted: true }, 80)).toContain(
+      'Deleted'
+    );
+    expect(renderEndpointDeleteHuman({ slug: 'billing-hook', deleted: false }, 80)).toContain(
+      'Unchanged'
+    );
+  });
+
+  it('formats endpoint execution output with metadata and multiline sanitized sections', () => {
+    const output = renderEndpointOutputHuman(
+      {
+        id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+        slug: 'billing-hook',
+        method: 'POST',
+        statusCode: 500,
+        duration: 42,
+        triggeredBy: 'external',
+        createdAt: '2026-12-21T12:00:00.000Z',
+        error: 'Exit code 1',
+        stdout: 'line one\nline two\u001b[31m',
+        stderr: 'boom',
+        requestBody: null,
+        responseBody: '{"ok":false}',
+      },
+      100
+    );
+    expect(output).toContain('42ms');
+    expect(output).toContain('external');
+    expect(output).toContain('\nError:\nExit code 1\n');
+    expect(output).toContain('\nStdout:\nline one\nline two');
+    expect(output).toContain('\nStderr:\nboom\n');
+    expect(output).toContain('\nResponse body:\n{"ok":false}\n');
+    expect(output).not.toContain('Request body:');
+    expect(output).not.toContain('\u001b');
+
+    const fallback = renderEndpointOutputHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');
   });
 
