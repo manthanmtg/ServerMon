@@ -45,6 +45,27 @@ describe('PUT /api/modules/crons/[id]', () => {
     expect(mockUpdateJob).toHaveBeenCalledWith('job-1', { minute: '0' });
   });
 
+  it('rejects newline injection in command and comment', async () => {
+    const commandRes = await PUT(
+      makePutRequest({ command: 'echo ok\n* * * * * evil' }),
+      makeContext('job-1')
+    );
+    expect(commandRes.status).toBe(400);
+
+    const commentRes = await PUT(
+      makePutRequest({ comment: 'note\r\n* * * * * evil' }),
+      makeContext('job-1')
+    );
+    expect(commentRes.status).toBe(400);
+    expect(mockUpdateJob).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid cron schedule tokens', async () => {
+    const res = await PUT(makePutRequest({ minute: '0 1' }), makeContext('job-1'));
+    expect(res.status).toBe(400);
+    expect(mockUpdateJob).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when update fails', async () => {
     mockUpdateJob.mockResolvedValue({ success: false, message: 'Job not found' });
     const res = await PUT(makePutRequest({ minute: '0' }), makeContext('job-1'));

@@ -1,23 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { cronsService } from '@/lib/crons/service';
+import { CronUpdateSchema } from '@/lib/crons/validation';
 import { getSession } from '@/lib/session';
-import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:crons:job');
-
-const CronUpdateSchema = z.object({
-  minute: z.string().optional(),
-  hour: z.string().optional(),
-  dayOfMonth: z.string().optional(),
-  month: z.string().optional(),
-  dayOfWeek: z.string().optional(),
-  command: z.string().optional(),
-  comment: z.string().optional(),
-  enabled: z.boolean().optional(),
-});
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
