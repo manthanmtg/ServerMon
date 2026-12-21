@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Bot, ChevronDown, Folder, Paperclip, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,11 +45,15 @@ function SavedSelector({
   prompts,
 }: Pick<ComposerProps, 'step' | 'update' | 'prompts'>) {
   const [filter, setFilter] = useState<string | null>(null);
-  const matches = prompts.filter(
-    (p) =>
-      p._id === step.promptId ||
-      !filter ||
-      [p.name, ...p.tags].join(' ').toLowerCase().includes(filter.toLowerCase())
+  const matches = useMemo(
+    () =>
+      prompts.filter(
+        (p) =>
+          p._id === step.promptId ||
+          !filter ||
+          [p.name, ...p.tags].join(' ').toLowerCase().includes(filter.toLowerCase())
+      ),
+    [prompts, step.promptId, filter]
   );
   return (
     <div className="space-y-2">
