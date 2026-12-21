@@ -85,7 +85,7 @@ export function statusLabel(tab: FleetTerminalTab | null): string {
   return 'Ready';
 }
 
-export function isStoredTab(value: unknown): value is FleetTerminalTab {
+function isStoredTab(value: unknown): value is FleetTerminalTab {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<FleetTerminalTab>;
   return (

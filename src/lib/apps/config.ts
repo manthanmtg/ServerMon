@@ -6,7 +6,7 @@ export const APPS_WORKER_OFFLINE_MS = 20_000;
 export const APPS_WORKER_POLL_MS = 1_000;
 export const APPS_WORKER_DRAIN_MS = 30_000;
 const APPS_WORKER_STOP_TIMEOUT_MS = 45_000;
-export const APPS_OPERATION_DEADLINE_MS = 60 * 60 * 1_000;
+const APPS_OPERATION_DEADLINE_MS = 60 * 60 * 1_000;
 
 function assertPositive(name: string, value: number): void {
   if (!Number.isFinite(value) || value <= 0) {
@@ -14,7 +14,7 @@ function assertPositive(name: string, value: number): void {
   }
 }
 
-export function validateAppsWorkerTimingConfig(): void {
+function validateAppsWorkerTimingConfig(): void {
   const timings = {
     APPS_OPERATION_LEASE_MS,
     APPS_OPERATION_LEASE_RENEW_MS,
