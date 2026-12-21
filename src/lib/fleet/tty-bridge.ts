@@ -69,7 +69,7 @@ function formatZodError(context: string, err: z.ZodError): Error {
   return new Error(`Invalid ${context} payload: ${issues}`);
 }
 
-export const TtyWireFrameSchema = z.object({
+const TtyWireFrameSchema = z.object({
   type: z.string(),
   payload: z.unknown().optional(),
 });

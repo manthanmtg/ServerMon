@@ -9,7 +9,7 @@ import {
 
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export const TargetSchema = z.object({
+const TargetSchema = z.object({
   localIp: z.string().min(1),
   localPort: z.number().int().min(1).max(65535),
   protocol: z.enum(['http', 'https', 'tcp']),
