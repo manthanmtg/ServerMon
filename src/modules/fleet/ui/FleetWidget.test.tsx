@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import FleetWidget from './FleetWidget';
 
 const mockNodes = [
@@ -147,5 +147,60 @@ describe('FleetWidget', () => {
 
     expect(screen.queryByText('HTTP 503')).not.toBeInTheDocument();
     expect(screen.getByText('Total').parentElement).toHaveTextContent('3');
+  });
+
+  it('shows placeholder values while initial fetch is pending', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => new Promise(() => {}))
+    );
+
+    render(<FleetWidget />);
+
+    expect(screen.getByLabelText('Loading fleet overview')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('—');
+  });
+
+  it('allows retrying after a fetch failure', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ nodes: mockNodes, total: mockNodes.length }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<FleetWidget />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('HTTP 500');
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('—');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('3');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts the in-flight request on unmount', () => {
+    let capturedSignal: AbortSignal | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined;
+        return new Promise(() => {});
+      })
+    );
+
+    const { unmount } = render(<FleetWidget />);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
   });
 });

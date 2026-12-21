@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState, useMemo, memo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { ServerCog } from 'lucide-react';
 import { deriveNodeStatus } from '@/lib/fleet/status';
 import { asTunnelStatus, type NodeStatus } from '@/lib/fleet/enums';
@@ -17,57 +18,95 @@ interface NodeSummary {
   pairingVerifiedAt?: string | null;
 }
 
+interface FleetCounts {
+  total: number;
+  online: number;
+  degraded: number;
+  offline: number;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+function parseNodeSummaries(payload: unknown): NodeSummary[] {
+  if (typeof payload !== 'object' || payload === null || !('nodes' in payload)) {
+    return [];
+  }
+  const { nodes } = payload as { nodes?: unknown };
+  return Array.isArray(nodes) ? (nodes as NodeSummary[]) : [];
+}
+
 export default function FleetWidget() {
   const [nodes, setNodes] = useState<NodeSummary[]>([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch('/api/fleet/nodes?limit=200');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!cancelled) {
-          setNodes(data.nodes ?? []);
-          setError(null);
-        }
-      } catch (e: unknown) {
-        if (!cancelled) setError((e as Error).message);
+  const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const res = await fetch('/api/fleet/nodes?limit=200', { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data: unknown = await res.json();
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setNodes(parseNodeSummaries(data));
+      setHasLoaded(true);
+      setError(null);
+    } catch (e: unknown) {
+      if (isAbortError(e) || !mountedRef.current || controller.signal.aborted) return;
+      setError(e instanceof Error ? e.message : 'Failed to load fleet status');
+    } finally {
+      if (mountedRef.current && !controller.signal.aborted) {
+        setLoading(false);
       }
-    };
-    load();
-    const iv = setInterval(load, 10_000);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-    };
+    }
   }, []);
 
-  const counts = useMemo(() => {
+  useEffect(() => {
+    mountedRef.current = true;
+    void load();
+    const iv = setInterval(() => {
+      void load();
+    }, 10_000);
+    return () => {
+      mountedRef.current = false;
+      clearInterval(iv);
+      abortRef.current?.abort();
+    };
+  }, [load]);
+
+  const counts = useMemo<FleetCounts>(() => {
     const now = new Date();
-    return nodes.reduce(
-      (acc, n) => {
-        const s =
-          n.computedStatus ??
-          deriveNodeStatus({
-            lastSeen: n.lastSeen ? new Date(n.lastSeen) : undefined,
-            tunnelStatus: asTunnelStatus(n.tunnelStatus),
-            maintenanceEnabled: n.maintenance?.enabled,
-            unpaired: !n.pairingVerifiedAt,
-            now,
-          });
-        acc[s] = (acc[s] ?? 0) + 1;
-        acc.total++;
-        return acc;
-      },
-      { total: 0 } as Record<string, number>
-    );
+    const acc: FleetCounts = { total: 0, online: 0, degraded: 0, offline: 0 };
+    for (const n of nodes) {
+      const s =
+        n.computedStatus ??
+        deriveNodeStatus({
+          lastSeen: n.lastSeen ? new Date(n.lastSeen) : undefined,
+          tunnelStatus: asTunnelStatus(n.tunnelStatus),
+          maintenanceEnabled: n.maintenance?.enabled,
+          unpaired: !n.pairingVerifiedAt,
+          now,
+        });
+      if (s === 'online' || s === 'degraded' || s === 'offline') {
+        acc[s] += 1;
+      }
+      acc.total += 1;
+    }
+    return acc;
   }, [nodes]);
+
+  const showPlaceholder = loading || (error !== null && !hasLoaded);
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ServerCog className="h-5 w-5 text-primary" />
           <CardTitle>Fleet Overview</CardTitle>
@@ -77,12 +116,46 @@ export default function FleetWidget() {
         </Link>
       </CardHeader>
       <CardContent>
-        {error && <div className="text-sm text-destructive">{error}</div>}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <StatCell label="Total" value={counts.total} />
-          <StatCell label="Online" value={counts.online ?? 0} variant="success" />
-          <StatCell label="Degraded" value={counts.degraded ?? 0} variant="warning" />
-          <StatCell label="Offline" value={counts.offline ?? 0} variant="destructive" />
+        {error && (
+          <div
+            role="alert"
+            className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            <span className="truncate">{error}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => {
+                void load();
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+        <div
+          className="grid grid-cols-2 md:grid-cols-4 gap-2"
+          aria-busy={loading}
+          aria-label={loading ? 'Loading fleet overview' : undefined}
+        >
+          <StatCell label="Total" value={showPlaceholder ? '—' : counts.total} />
+          <StatCell
+            label="Online"
+            value={showPlaceholder ? '—' : counts.online}
+            variant="success"
+          />
+          <StatCell
+            label="Degraded"
+            value={showPlaceholder ? '—' : counts.degraded}
+            variant="warning"
+          />
+          <StatCell
+            label="Offline"
+            value={showPlaceholder ? '—' : counts.offline}
+            variant="destructive"
+          />
         </div>
       </CardContent>
     </Card>
@@ -95,14 +168,14 @@ const StatCell = memo(function StatCell({
   variant,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   variant?: 'success' | 'warning' | 'destructive';
 }) {
   const color =
     variant === 'success'
-      ? 'text-[color:var(--success,#16a34a)]'
+      ? 'text-success'
       : variant === 'warning'
-        ? 'text-[color:var(--warning,#d97706)]'
+        ? 'text-warning'
         : variant === 'destructive'
           ? 'text-destructive'
           : '';
