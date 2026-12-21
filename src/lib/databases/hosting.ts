@@ -84,7 +84,7 @@ export async function hostingReply(
   return { generation, enabled, grant };
 }
 
-export function hostingStatus(id: string, node: Host) {
+function hostingStatus(id: string, node: Host) {
   const intent = node.databaseHosting;
   const report = node.hostingReport;
   const host = managedHosting();

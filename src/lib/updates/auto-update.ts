@@ -18,7 +18,7 @@ const DEFAULT_MAX_RETRIES = 1;
 const DEFAULT_SOURCE_REMOTE = 'origin';
 const DEFAULT_SOURCE_REF = 'main';
 
-export function isValidAutoUpdateTimezone(value: string): boolean {
+function isValidAutoUpdateTimezone(value: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date());
     return true;
