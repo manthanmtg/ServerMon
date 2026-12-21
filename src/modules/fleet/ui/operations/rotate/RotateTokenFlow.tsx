@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 
-export interface RotateTokenNode {
+interface RotateTokenNode {
   _id: string;
   name: string;
   slug: string;

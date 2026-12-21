@@ -20,7 +20,7 @@ export type OperationStatus =
   | 'canceled'
   | 'unchanged';
 
-export interface OperationStatusPresentation {
+interface OperationStatusPresentation {
   label: string;
   live: boolean;
   variant: BadgeVariant;

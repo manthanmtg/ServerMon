@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { ManagedDatabaseDTO } from '../types';
 
-export type DatabaseAction = 'start' | 'stop' | 'restart';
+type DatabaseAction = 'start' | 'stop' | 'restart';
 
 const smallButtonLinkClassName =
   'inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-transparent px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-8 sm:w-auto';
