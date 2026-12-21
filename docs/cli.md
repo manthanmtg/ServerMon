@@ -197,6 +197,11 @@ See [gateway setup and verification](database-gateway.md#connect-without-typing-
 
 ### Recovery and maintenance
 
+List recovery points with a database name, slug, or immutable ID. The list requires **Read**;
+each recovery point's `id` is the UUID to pass as `--backup-id` when restoring. Results default
+to 50 per page; use `--limit` (up to 100) and follow `meta.nextCursor` with `--cursor` to see
+additional results. Keep the same database and node when requesting the next page.
+
 ```sh
 servermon list databases.backups --node fleet-01 --database orders
 servermon run databases restore orders --node fleet-01 --backup-id "$BACKUP_ID" \
