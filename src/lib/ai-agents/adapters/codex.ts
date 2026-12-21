@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  execPromise,
+  execFilePromise,
   detectGitInfo,
   discoverHomeDirs,
   getHostnameCached,
@@ -44,9 +44,13 @@ export class CodexAdapter implements AgentAdapter {
       try {
         if (!fs.existsSync(sessionsDir)) continue;
 
-        const { stdout: fileList } = await execPromise(
-          `find "${sessionsDir}" -name "rollout-*.jsonl" -type f`
-        );
+        const { stdout: fileList } = await execFilePromise('find', [
+          sessionsDir,
+          '-name',
+          'rollout-*.jsonl',
+          '-type',
+          'f',
+        ]);
         const files = fileList
           .trim()
           .split('\n')
@@ -89,11 +93,12 @@ export class CodexAdapter implements AgentAdapter {
     if (isActive && (cwd || path.basename(rolloutPath))) {
       try {
         const searchPattern = cwd ? cwd : path.basename(rolloutPath);
-        const { stdout } = await execPromise(
-          `ps aux | grep "codex" | grep "${searchPattern}" | grep -v grep | awk '{print $2}' | head -n 1`
-        );
-        if (stdout.trim()) {
-          pid = parseInt(stdout.trim(), 10);
+        const { stdout } = await execFilePromise('ps', ['aux']);
+        const line = stdout
+          .split('\n')
+          .find((entry) => entry.includes('codex') && entry.includes(searchPattern));
+        if (line) {
+          pid = parseInt(line.trim().split(/\s+/)[1], 10) || 0;
         }
       } catch {
         /* ignore */

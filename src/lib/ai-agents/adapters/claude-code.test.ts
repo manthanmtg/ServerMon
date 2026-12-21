@@ -12,7 +12,7 @@ const {
   mockReadFileSync,
   mockDiscoverHomeDirs,
   mockDetectGitInfo,
-  mockExecPromise,
+  mockExecFilePromise,
 } = vi.hoisted(() => ({
   mockExistsSync: vi.fn(),
   mockReaddirSync: vi.fn(),
@@ -20,7 +20,7 @@ const {
   mockReadFileSync: vi.fn(),
   mockDiscoverHomeDirs: vi.fn(),
   mockDetectGitInfo: vi.fn(),
-  mockExecPromise: vi.fn(),
+  mockExecFilePromise: vi.fn(),
 }));
 
 vi.mock('fs', () => ({
@@ -33,7 +33,7 @@ vi.mock('fs', () => ({
 vi.mock('../process-utils', () => ({
   discoverHomeDirs: mockDiscoverHomeDirs,
   detectGitInfo: mockDetectGitInfo,
-  execPromise: mockExecPromise,
+  execFilePromise: mockExecFilePromise,
   getHostnameCached: () => 'localhost',
   readFileTailSync: (p: string) => mockReadFileSync(p, 'utf8'),
 }));
@@ -63,7 +63,7 @@ describe('ClaudeCodeAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDetectGitInfo.mockResolvedValue({});
-    mockExecPromise.mockResolvedValue({ stdout: 'localhost\n' });
+    mockExecFilePromise.mockResolvedValue({ stdout: '' });
   });
 
   describe('detect()', () => {
@@ -290,6 +290,35 @@ describe('ClaudeCodeAdapter', () => {
 
       expect(sessions[0].environment.repository).toBe('my-repo');
       expect(sessions[0].environment.gitBranch).toBe('main');
+    });
+
+    it('looks up active PID via execFilePromise without shell interpolation', async () => {
+      const now = Date.now();
+      const folderName = '-home-user1-$(whoami)';
+      const recoveredCwd = '/home/user1/$(whoami)';
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
+      mockExistsSync.mockReturnValue(true);
+      mockReaddirSync.mockImplementation((p: string) => {
+        if (p === '/home/user1/.claude/projects') return [folderName];
+        return ['session.jsonl'];
+      });
+      mockStatSync.mockImplementation((p: string) => ({
+        isDirectory: () => !p.endsWith('.jsonl'),
+        mtime: { getTime: () => now },
+      }));
+      mockReadFileSync.mockReturnValue(makeJsonlLine('user', 'hello'));
+      mockExecFilePromise.mockResolvedValue({
+        stdout: [
+          'USER PID %CPU %MEM COMMAND',
+          `user1 4242 0.1 0.2 claude --cwd ${recoveredCwd}`,
+        ].join('\n'),
+      });
+
+      const adapter = new ClaudeCodeAdapter();
+      const sessions = await adapter.detect();
+
+      expect(mockExecFilePromise).toHaveBeenCalledWith('ps', ['aux']);
+      expect(sessions[0].owner.pid).toBe(4242);
     });
 
     it('handles detection errors gracefully and returns empty array', async () => {
