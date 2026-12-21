@@ -75,6 +75,30 @@ describe('ToolsPanel', () => {
     expect(screen.getByText('Recent Codex Sessions')).toBeDefined();
   });
 
+  it('moves focus into the tool modal, exposes accessible console controls, and restores focus on close', async () => {
+    render(<ToolsPanel snapshot={snapshot} />);
+
+    const trigger = screen.getByRole('button', { name: /Codex/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const closeButton = await screen.findByRole('button', { name: 'Close Codex details' });
+    expect(document.activeElement).toBe(closeButton);
+
+    const consoleOutput = screen.getByRole('region', { name: 'Console output' });
+    expect(consoleOutput.getAttribute('tabindex')).toBe('0');
+
+    const jobStatus = screen.getByRole('status');
+    expect(jobStatus.textContent).toBe('no jobs yet');
+    expect(jobStatus.getAttribute('aria-live')).toBe('polite');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Codex/i })).toBeNull();
+    });
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('starts an update job from the modal and renders command output', async () => {
     vi.mocked(global.fetch)
       .mockResolvedValueOnce({
