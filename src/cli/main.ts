@@ -45,7 +45,11 @@ import {
   renderCronsSnapshotHuman,
   renderEndpointLogsHuman,
   renderResult,
+  renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
+  renderScriptRunListHuman,
+  renderScriptRunOutputHuman,
+  renderScriptRunStopHuman,
   renderScriptRunnerStatusHuman,
   renderScriptScheduleDeleteHuman,
   renderScriptScheduleHuman,
@@ -312,6 +316,25 @@ async function execute(args: CliArgs, machine: boolean) {
         checkOptions(args, ['input', 'source']);
       } else if (resource === 'script-runner.runs' && action === 'output') {
         checkOptions(args, ['cursor']);
+        if (!identifier) {
+          throw new CliError('INVALID_INPUT', 'Provide the run ID.', [
+            'servermon run script-runner.runs output ID',
+          ]);
+        }
+      } else if (resource === 'script-runner.runs' && action === 'stop') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the run ID.', [
+            'servermon run script-runner.runs stop ID',
+          ]);
+        }
+      } else if (resource === 'script-runner.runs' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the run ID.', [
+            'servermon get script-runner.runs ID',
+          ]);
+        }
       } else if (resource === 'crons' && ['start', 'delete'].includes(action)) {
         checkOptions(args, ['yes']);
         if (!identifier) {
@@ -557,6 +580,36 @@ async function main(argv: string[]) {
       args.positionals[2] === 'status'
     ) {
       process.stdout.write(renderScriptRunnerStatusHuman(result.data));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'script-runner.runs') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderScriptRunListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'script-runner.runs') {
+      process.stdout.write(renderScriptRunDetailHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'script-runner.runs' &&
+      args.positionals[2] === 'stop'
+    ) {
+      process.stdout.write(renderScriptRunStopHuman(result.data));
+    } else if (
+      args.positionals[0] === 'run' &&
+      args.positionals[1] === 'script-runner.runs' &&
+      args.positionals[2] === 'output'
+    ) {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderScriptRunOutputHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
     } else if (
       args.positionals[0] === 'run' &&
       ((args.positionals[1] === 'script-runner.scripts' && args.positionals[2] === 'start') ||

@@ -77,6 +77,21 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
+  it('suggests script-runner.runs commands for natural aliases', () => {
+    expect(getCliCommandSuggestions(['script', 'runs'])).toContain(
+      'servermon list script-runner.runs'
+    );
+    expect(getCliCommandSuggestions(['script', 'logs'])).toContain(
+      'servermon run script-runner.runs output ID'
+    );
+    expect(getCliCommandSuggestions(['stop', 'run'])).toContain(
+      'servermon run script-runner.runs stop ID'
+    );
+    expect(getCliCommandSuggestions(['rerun', 'script'])).toContain(
+      'servermon run script-runner.runs rerun RERUNOF -y'
+    );
+  });
+
   it('suggests script-runner schedule commands for natural aliases', () => {
     expect(getCliCommandSuggestions(['script', 'schedule'])).toContain(
       'servermon run script-runner.scripts schedule ID'
