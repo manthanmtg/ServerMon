@@ -94,7 +94,33 @@ describe('GET /api/modules/file-browser/file (preview)', () => {
     );
     const res = await GET(req);
     expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Disposition')).toContain('test.txt');
+    expect(res.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="test.txt"; filename*=UTF-8''test.txt`
+    );
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('sanitizes control characters, quotes, separators, and non-ASCII in download filenames', async () => {
+    const readableStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('file content'));
+        controller.close();
+      },
+    });
+    mockCreateDownloadStream.mockResolvedValue({
+      stream: readableStream,
+      fileName: 'report "q4"\r\nX-Injected: 1/café(1).txt',
+      mimeType: 'text/plain',
+    });
+    const req = new NextRequest(
+      'http://localhost/api/modules/file-browser/file?path=/home/user/report.txt&action=download'
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="report \\"q4\\"X-Injected: 1_caf_(1).txt"; filename*=UTF-8''report%20%22q4%22X-Injected%3A%201_caf%C3%A9%281%29.txt`
+    );
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 
   it('returns 500 on error', async () => {
