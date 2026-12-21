@@ -264,6 +264,30 @@ describe('CronsService', () => {
       expect(result.success).toBe(true);
       expect(result.message).toContain('[mock]');
     });
+
+    it('rejects newline injection and invalid usernames before touching crontab', async () => {
+      const injected = await cronsService.createJob({
+        minute: '0',
+        hour: '2',
+        dayOfMonth: '*',
+        month: '*',
+        dayOfWeek: '*',
+        command: '/bin/backup.sh',
+        comment: 'backup\n* * * * * evil',
+      });
+      expect(injected.success).toBe(false);
+
+      const badUser = await cronsService.createJob({
+        minute: '0',
+        hour: '2',
+        dayOfMonth: '*',
+        month: '*',
+        dayOfWeek: '*',
+        command: '/bin/backup.sh',
+        user: '-r',
+      });
+      expect(badUser.success).toBe(false);
+    });
   });
 
   // ── updateJob (mock mode) ────────────────────────────────────────────────
@@ -274,6 +298,14 @@ describe('CronsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.message).toContain('[mock]');
+    });
+
+    it('rejects newline injection in command', async () => {
+      const result = await cronsService.updateJob('some-id', {
+        command: '/bin/new.sh\n* * * * * evil',
+      });
+
+      expect(result.success).toBe(false);
     });
   });
 
@@ -308,6 +340,13 @@ describe('CronsService', () => {
     it('returns null for an unknown runId', async () => {
       const status = await cronsService.getRunStatus('nonexistent-run-id');
       expect(status).toBeNull();
+    });
+
+    it('returns null for path traversal runId values without reading disk', async () => {
+      const { readFile } = await import('node:fs/promises');
+      const status = await cronsService.getRunStatus('../../etc/passwd');
+      expect(status).toBeNull();
+      expect(readFile).not.toHaveBeenCalled();
     });
   });
 });

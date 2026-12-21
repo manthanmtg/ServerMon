@@ -89,6 +89,30 @@ describe('POST /api/modules/crons/create', () => {
     expect(json.details.hour).toBeDefined();
   });
 
+  it('rejects newline injection in comment', async () => {
+    const res = await POST(makeRequest({ ...validJob, comment: 'ok\n* * * * * evil' }));
+    expect(res.status).toBe(400);
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
+  it('rejects newline injection in command', async () => {
+    const res = await POST(makeRequest({ ...validJob, command: 'echo ok\n* * * * * evil' }));
+    expect(res.status).toBe(400);
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid characters in schedule fields', async () => {
+    const res = await POST(makeRequest({ ...validJob, minute: '0 * * * * evil #' }));
+    expect(res.status).toBe(400);
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
+  it('rejects option-like user names', async () => {
+    const res = await POST(makeRequest({ ...validJob, user: '-e' }));
+    expect(res.status).toBe(400);
+    expect(mockCreateJob).not.toHaveBeenCalled();
+  });
+
   it('returns 500 when service creation fails', async () => {
     mockCreateJob.mockResolvedValue({ success: false, message: 'Write failed' });
     const res = await POST(makeRequest(validJob));

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { createLogger } from '@/lib/logger';
+import { CronCreateSchema, CronUpdateSchema, isSafeCronRunId } from '@/lib/crons/validation';
 import type {
   CronJob,
   CronLogEntry,
@@ -363,17 +364,18 @@ async function getUserCrontab(user?: string): Promise<string> {
 }
 
 async function setUserCrontab(content: string, user?: string): Promise<void> {
-  const { writeFileSync, unlinkSync } = await import('node:fs');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
-  const tmpFile = join(tmpdir(), `crontab-${Date.now()}.tmp`);
+  const tmpDir = mkdtempSync(join(tmpdir(), 'servermon-crontab-'));
+  const tmpFile = join(tmpDir, 'crontab');
 
   try {
-    writeFileSync(tmpFile, content);
+    writeFileSync(tmpFile, content, { mode: 0o600 });
     const args = user ? ['-u', user, tmpFile] : [tmpFile];
     await execCmd('crontab', args, 15000);
   } finally {
     try {
-      unlinkSync(tmpFile);
+      rmSync(tmpDir, { recursive: true, force: true });
     } catch {
       /* ignore */
     }
@@ -696,21 +698,27 @@ async function getSnapshot(): Promise<CronsSnapshot> {
 async function createJob(
   req: CronCreateRequest
 ): Promise<{ success: boolean; message: string; job?: CronJob }> {
+  const parsed = CronCreateSchema.safeParse(req);
+  if (!parsed.success) {
+    return { success: false, message: parsed.error.issues[0]?.message || 'Invalid cron job input' };
+  }
+
   const hasCrontab = await checkCrontab();
   if (!hasCrontab) {
     return { success: true, message: '[mock] Job created successfully' };
   }
 
   try {
-    const expression = `${req.minute} ${req.hour} ${req.dayOfMonth} ${req.month} ${req.dayOfWeek}`;
-    const commentLine = req.comment ? `# ${req.comment}\n` : '';
-    const cronLine = `${expression} ${req.command}`;
+    const data = parsed.data;
+    const expression = `${data.minute} ${data.hour} ${data.dayOfMonth} ${data.month} ${data.dayOfWeek}`;
+    const commentLine = data.comment ? `# ${data.comment}\n` : '';
+    const cronLine = `${expression} ${data.command}`;
 
-    const existing = await getUserCrontab(req.user);
+    const existing = await getUserCrontab(data.user);
     const newContent = existing.trimEnd() + '\n' + commentLine + cronLine + '\n';
-    await setUserCrontab(newContent, req.user);
+    await setUserCrontab(newContent, data.user);
 
-    const job = parseCronExpression(cronLine, req.user || process.env.USER || 'root', 'user');
+    const job = parseCronExpression(cronLine, data.user || process.env.USER || 'root', 'user');
     return { success: true, message: 'Cron job created successfully', job: job || undefined };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
@@ -723,12 +731,18 @@ async function updateJob(
   id: string,
   req: CronUpdateRequest
 ): Promise<{ success: boolean; message: string }> {
+  const parsed = CronUpdateSchema.safeParse(req);
+  if (!parsed.success) {
+    return { success: false, message: parsed.error.issues[0]?.message || 'Invalid cron job input' };
+  }
+
   const hasCrontab = await checkCrontab();
   if (!hasCrontab) {
     return { success: true, message: '[mock] Job updated successfully' };
   }
 
   try {
+    const data = parsed.data;
     const raw = await getUserCrontab();
     const lines = raw.split('\n');
     const currentUser = process.env.USER || 'root';
@@ -738,15 +752,15 @@ async function updateJob(
       const job = parseCrontabLine(line, currentUser, 'user');
       if (job && job.id === id) {
         found = true;
-        const minute = req.minute ?? job.minute;
-        const hour = req.hour ?? job.hour;
-        const dom = req.dayOfMonth ?? job.dayOfMonth;
-        const month = req.month ?? job.month;
-        const dow = req.dayOfWeek ?? job.dayOfWeek;
-        const command = req.command ?? job.command;
+        const minute = data.minute ?? job.minute;
+        const hour = data.hour ?? job.hour;
+        const dom = data.dayOfMonth ?? job.dayOfMonth;
+        const month = data.month ?? job.month;
+        const dow = data.dayOfWeek ?? job.dayOfWeek;
+        const command = data.command ?? job.command;
         const newLine = `${minute} ${hour} ${dom} ${month} ${dow} ${command}`;
 
-        return (req.enabled ?? job.enabled) ? newLine : `# ${newLine}`;
+        return (data.enabled ?? job.enabled) ? newLine : `# ${newLine}`;
       }
       return line;
     });
@@ -988,6 +1002,9 @@ function runJobNow(jobId: string, command: string): CronRunStatus {
 }
 
 async function getRunStatus(runId: string): Promise<CronRunStatus | null> {
+  if (!isSafeCronRunId(runId)) {
+    return null;
+  }
   const active = activeRuns.get(runId);
   let run: (CronRunStatus & { logFile: string; metadataFile: string }) | null = null;
 
