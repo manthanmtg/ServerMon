@@ -13,21 +13,30 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
     for (const conn of connections) result.set(conn.state, (result.get(conn.state) ?? 0) + 1);
     return result;
   }, [connections]);
+  const searchableConnections = useMemo(
+    () =>
+      connections.map((connection) => ({
+        connection,
+        fields: [
+          connection.process,
+          connection.protocol,
+          `${connection.localAddress}:${connection.localPort}`,
+          `${connection.peerAddress}:${connection.peerPort}`,
+        ].map((value) => value.toLowerCase()),
+      })),
+    [connections]
+  );
   const search = query.trim().toLowerCase();
   const matches = useMemo(
     () =>
-      connections.filter(
-        (c) =>
-          (!state || c.state === state) &&
-          (!search ||
-            [
-              c.process,
-              c.protocol,
-              `${c.localAddress}:${c.localPort}`,
-              `${c.peerAddress}:${c.peerPort}`,
-            ].some((value) => value.toLowerCase().includes(search)))
-      ),
-    [connections, state, search]
+      searchableConnections
+        .filter(
+          ({ connection, fields }) =>
+            (!state || connection.state === state) &&
+            (!search || fields.some((value) => value.includes(search)))
+        )
+        .map(({ connection }) => connection),
+    [searchableConnections, state, search]
   );
   const visibleConnections = matches.slice(0, limit);
   return (
