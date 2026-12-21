@@ -1,9 +1,46 @@
 /** @vitest-environment node */
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockGetSession, mockLogError } = vi.hoisted(() => ({
+  mockGetSession: vi.fn(),
+  mockLogError: vi.fn(),
+}));
+
+vi.mock('@/lib/session', () => ({
+  getSession: mockGetSession,
+}));
+
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({
+    error: mockLogError,
+  }),
+}));
 
 import { GET } from './route';
 
 describe('GET /api/modules/endpoints/templates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({ user: { id: 'admin-1', role: 'admin' } });
+  });
+
+  it('rejects unauthenticated requests with 401', async () => {
+    mockGetSession.mockResolvedValue(null);
+
+    const res = await GET();
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: 'Unauthorized' });
+  });
+
+  it('returns 500 when session lookup fails', async () => {
+    mockGetSession.mockRejectedValue(new Error('session failure'));
+
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(mockLogError).toHaveBeenCalledTimes(1);
+    await expect(res.json()).resolves.toEqual({ error: 'Failed to fetch endpoint templates' });
+  });
+
   it('returns templates array', async () => {
     const res = await GET();
     expect(res.status).toBe(200);

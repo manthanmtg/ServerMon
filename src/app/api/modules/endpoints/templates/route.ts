@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
+import { createLogger } from '@/lib/logger';
+import { getSession } from '@/lib/session';
 import type { EndpointTemplate } from '@/modules/endpoints/types';
 
 export const dynamic = 'force-dynamic';
+
+const log = createLogger('api:endpoints:templates');
 
 const templates: EndpointTemplate[] = [
   // ═══════════════════════════════════════════════════
@@ -2028,5 +2032,15 @@ Measures download speed by fetching a test file and calculating throughput.
 ];
 
 export async function GET() {
-  return NextResponse.json({ templates });
+  try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return NextResponse.json({ templates });
+  } catch (error) {
+    log.error('Failed to fetch endpoint templates', error);
+    return NextResponse.json({ error: 'Failed to fetch endpoint templates' }, { status: 500 });
+  }
 }
