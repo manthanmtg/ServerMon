@@ -170,7 +170,7 @@ function LogsWidget() {
                 <Icon className={`w-3.5 h-3.5 ${config.color}`} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-foreground truncate">{log.event}</p>
+                <p className="break-words text-sm text-foreground sm:truncate">{log.event}</p>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="text-xs text-muted-foreground capitalize">{log.moduleId}</span>
                   <span className="text-muted-foreground/30">·</span>
