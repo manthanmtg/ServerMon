@@ -9,6 +9,7 @@ import type { CronRunStatus } from '../../types';
 
 interface RunOutputModalProps {
   activeRun: CronRunStatus;
+  loading?: boolean;
   onClose: () => void;
 }
 
@@ -20,7 +21,7 @@ function combinedOutput(run: CronRunStatus) {
   return [run.stdout, run.stderr ? `[stderr]\n${run.stderr}` : ''].filter(Boolean).join('\n');
 }
 
-export function RunOutputModal({ activeRun, onClose }: RunOutputModalProps) {
+export function RunOutputModal({ activeRun, loading = false, onClose }: RunOutputModalProps) {
   const controls = useOperationLogControls(activeRun.runId);
   const [frozenOutput, setFrozenOutput] = useState('');
   const currentOutput = combinedOutput(activeRun);
@@ -48,7 +49,13 @@ export function RunOutputModal({ activeRun, onClose }: RunOutputModalProps) {
       onAutoscrollChange={controls.setAutoscroll}
       wrap={controls.wrap}
       onWrapChange={controls.setWrap}
-      emptyMessage={isRunning ? 'Waiting for output…' : 'No output was produced by this run.'}
+      emptyMessage={
+        loading
+          ? 'Loading run output…'
+          : isRunning
+            ? 'Waiting for output…'
+            : 'No output was produced by this run.'
+      }
       downloadableFilename={`cron-${activeRun.runId}.log`}
       details={
         <dl className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 text-sm sm:grid-cols-2">

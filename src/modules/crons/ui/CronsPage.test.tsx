@@ -387,4 +387,130 @@ describe('CronsPage', () => {
     );
     expect(within(dialog).getByRole('button', { name: 'Run in Background' })).toBeVisible();
   });
+
+  it('shows a loading state while fetching historical run output and renders the result', async () => {
+    const historyRun = {
+      runId: 'run/hist-1',
+      jobId: 'job 1',
+      command: 'echo "history"',
+      pid: 1010,
+      status: 'completed' as const,
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      startedAt: '2026-08-20T03:30:00.000Z',
+      finishedAt: '2026-08-20T03:30:02.000Z',
+    };
+    let resolveDetail!: (value: Response) => void;
+    const detailPromise = new Promise<Response>((resolve) => {
+      resolveDetail = resolve;
+    });
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('runId=')) {
+        return detailPromise;
+      }
+      if (url === '/api/modules/crons/all/run') {
+        return Promise.resolve(Response.json([historyRun]));
+      }
+      return Promise.resolve(Response.json(mockCronsSnapshot));
+    });
+
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'manual run history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'VIEW LOG' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Run output' });
+    expect(within(dialog).getByText('Loading run output…')).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/modules/crons/job%201/run?runId=run%2Fhist-1',
+      expect.any(Object)
+    );
+
+    await act(async () => {
+      resolveDetail(Response.json({ ...historyRun, stdout: 'archived output' }));
+    });
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('log', { name: 'Run output output' })).toHaveTextContent(
+        'archived output'
+      )
+    );
+  });
+
+  it('surfaces an error toast when loading historical run output fails', async () => {
+    const historyRun = {
+      runId: 'run-err',
+      jobId: 'job1',
+      command: 'echo "err"',
+      pid: 2020,
+      status: 'failed' as const,
+      exitCode: 1,
+      stdout: '',
+      stderr: '',
+      startedAt: '2026-08-20T03:30:00.000Z',
+      finishedAt: '2026-08-20T03:30:01.000Z',
+    };
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('runId=')) {
+        return Promise.resolve(Response.json({ error: 'Run log missing' }, { status: 404 }));
+      }
+      if (url === '/api/modules/crons/all/run') {
+        return Promise.resolve(Response.json([historyRun]));
+      }
+      return Promise.resolve(Response.json(mockCronsSnapshot));
+    });
+
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'manual run history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'VIEW LOG' }));
+
+    expect(await screen.findByText('Could not load run output')).toBeVisible();
+    expect(screen.getByText('Run log missing')).toBeVisible();
+    const dialog = screen.getByRole('dialog', { name: 'Run output' });
+    expect(within(dialog).getByText('No output was produced by this run.')).toBeVisible();
+  });
+
+  it('ignores stale historical run detail responses after closing the modal', async () => {
+    const historyRun = {
+      runId: 'run-stale',
+      jobId: 'job1',
+      command: 'echo "stale"',
+      pid: 3030,
+      status: 'completed' as const,
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      startedAt: '2026-08-20T03:30:00.000Z',
+      finishedAt: '2026-08-20T03:30:01.000Z',
+    };
+    let resolveDetail!: (value: Response) => void;
+    const detailPromise = new Promise<Response>((resolve) => {
+      resolveDetail = resolve;
+    });
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('runId=')) {
+        return detailPromise;
+      }
+      if (url === '/api/modules/crons/all/run') {
+        return Promise.resolve(Response.json([historyRun]));
+      }
+      return Promise.resolve(Response.json(mockCronsSnapshot));
+    });
+
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'manual run history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'VIEW LOG' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run output' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Run output' })).toBeNull();
+
+    await act(async () => {
+      resolveDetail(Response.json({ ...historyRun, stdout: 'too late' }));
+    });
+
+    expect(screen.queryByRole('dialog', { name: 'Run output' })).toBeNull();
+  });
 });
