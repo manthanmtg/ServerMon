@@ -66,7 +66,7 @@ Evaluate how the target looks and behaves for a human user in `servermon` and `s
 
 - Pick the **highest-impact, self-contained improvement(s)** found in Steps 2–3 for the target surface (do not rewrite unrelated commands or modules).
 - Keep business rules and persistence on the server (`src/lib/cli/`); keep terminal presentation helpers in `src/cli/` without altering `--json` envelopes.
-- **CLI release rule (mandatory)**: Whenever a change alters the shipped CLI bundle (`src/cli/` or shared bundled files under `src/lib/cli/`), bump the SemVer in `package.json` and `CLI_CLIENT_VERSION` in `src/lib/cli/contract.ts` together, run `pnpm cli:build`, and include the versioned bundle and checksum under `public/cli/` in the same change.
+- **CLI release rule (mandatory)**: For any change that alters the shipped CLI bundle, including shared imports, dependencies, or build settings, follow the CLI release checklist in `CLAUDE.md`: bump both versions, rebuild and commit the bundle and checksum with the source, then push and verify both artifacts and their SHA-256 on the target branch.
 
 ## No-Op Protocol
 
