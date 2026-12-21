@@ -65,6 +65,12 @@ describe('FleetEndpointRunner', () => {
       expect(screen.getByRole('tab', { name: 'Fleet' })).toBeDefined();
     });
 
+    const fleetTab = screen.getByRole('tab', { name: 'Fleet' });
+    expect(fleetTab.getAttribute('type')).toBe('button');
+    expect(fleetTab.className).toContain('min-h-[44px]');
+    expect(fleetTab.className).toContain('focus-visible:ring-2');
+    expect(fleetTab.className).toContain('transition-colors');
+
     // Fleet mode: no extra input
     expect(screen.queryByLabelText('Tag')).toBeNull();
     expect(screen.queryByRole('listbox')).toBeNull();
