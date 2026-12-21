@@ -93,6 +93,23 @@ describe('ai-runner artifact store', () => {
     await writeFile(paths.metadataPath, '{not-json', 'utf8');
 
     await expect(readAIRunnerMetadata(paths)).resolves.toBeNull();
+
+    await writeFile(paths.metadataPath, JSON.stringify({ jobId: 'job-1' }), 'utf8');
+    await expect(readAIRunnerMetadata(paths)).resolves.toBeNull();
+
+    await writeFile(
+      paths.metadataPath,
+      JSON.stringify({ ...metadata(), timeoutMinutes: '30' }),
+      'utf8'
+    );
+    await expect(readAIRunnerMetadata(paths)).resolves.toBeNull();
+
+    await writeFile(
+      paths.metadataPath,
+      JSON.stringify({ ...metadata(), runAsUserAuthMode: 'invalid-mode' }),
+      'utf8'
+    );
+    await expect(readAIRunnerMetadata(paths)).resolves.toBeNull();
   });
 
   it('normalizes optional execution exit fields while reading', async () => {
@@ -136,6 +153,39 @@ describe('ai-runner artifact store', () => {
     await writeFile(paths.exitPath, JSON.stringify({ runId: 'run-1' }), 'utf8');
 
     await expect(readAIRunnerExit(paths)).resolves.toBeNull();
+
+    await writeFile(
+      paths.exitPath,
+      JSON.stringify({
+        jobId: 123,
+        runId: 'run-1',
+        startedAt: '2026-04-27T10:00:00.000Z',
+        finishedAt: '2026-04-27T10:00:01.000Z',
+      }),
+      'utf8'
+    );
+    await expect(readAIRunnerExit(paths)).resolves.toBeNull();
+
+    await writeFile(
+      paths.exitPath,
+      JSON.stringify({
+        jobId: 'job-1',
+        runId: 'run-1',
+        signal: '',
+        startedAt: '2026-04-27T10:00:00.000Z',
+        finishedAt: '2026-04-27T10:00:01.000Z',
+      }),
+      'utf8'
+    );
+    await expect(readAIRunnerExit(paths)).resolves.toEqual({
+      jobId: 'job-1',
+      runId: 'run-1',
+      exitCode: null,
+      signal: null,
+      startedAt: '2026-04-27T10:00:00.000Z',
+      finishedAt: '2026-04-27T10:00:01.000Z',
+      durationSeconds: 0,
+    });
   });
 
   it('tails output files and prefers combined output for raw output', async () => {
