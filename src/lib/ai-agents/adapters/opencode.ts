@@ -1,6 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { execPromise, detectGitInfo, discoverHomeDirs, getHostnameCached } from '../process-utils';
+import {
+  execFilePromise,
+  detectGitInfo,
+  discoverHomeDirs,
+  getHostnameCached,
+} from '../process-utils';
 import { createLogger } from '@/lib/logger';
 import type {
   AgentAdapter,
@@ -38,9 +43,11 @@ export class OpenCodeAdapter implements AgentAdapter {
 
         const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
         const sessionQuery = `SELECT id, slug, title, directory, time_created, time_updated FROM session WHERE time_updated > ${twentyFourHoursAgo} ORDER BY time_updated DESC LIMIT 50;`;
-        const { stdout: sessionOut } = await execPromise(
-          `sqlite3 -json "${dbPath}" "${sessionQuery}"`
-        );
+        const { stdout: sessionOut } = await execFilePromise('sqlite3', [
+          '-json',
+          dbPath,
+          sessionQuery,
+        ]);
 
         if (!sessionOut.trim()) continue;
 
@@ -74,11 +81,12 @@ export class OpenCodeAdapter implements AgentAdapter {
     let pid = 0;
     if (isActive && dbSes.directory) {
       try {
-        const { stdout } = await execPromise(
-          `ps aux | grep "opencode" | grep "${dbSes.directory}" | grep -v grep | awk '{print $2}' | head -n 1`
-        );
-        if (stdout.trim()) {
-          pid = parseInt(stdout.trim(), 10);
+        const { stdout } = await execFilePromise('ps', ['aux']);
+        const line = stdout
+          .split('\n')
+          .find((entry) => entry.includes('opencode') && entry.includes(dbSes.directory));
+        if (line) {
+          pid = parseInt(line.trim().split(/\s+/)[1], 10) || 0;
         }
       } catch {
         /* ignore */
@@ -153,10 +161,10 @@ export class OpenCodeAdapter implements AgentAdapter {
                 SELECT m.time_created, p.data as part_data, m.data as msg_data
                 FROM message m 
                 JOIN part p ON m.id = p.message_id 
-                WHERE m.session_id = '${sessionId}' 
+                WHERE m.session_id = '${sessionId.replaceAll("'", "''")}' 
                 ORDER BY m.time_created ASC;
             `;
-      const { stdout: msgOut } = await execPromise(`sqlite3 -json "${dbPath}" "${msgQuery}"`);
+      const { stdout: msgOut } = await execFilePromise('sqlite3', ['-json', dbPath, msgQuery]);
 
       if (msgOut.trim()) {
         const rows = JSON.parse(msgOut);

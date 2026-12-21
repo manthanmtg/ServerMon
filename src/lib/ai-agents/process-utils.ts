@@ -16,7 +16,7 @@ export function execPromise(cmd: string): Promise<{ stdout: string; stderr: stri
   });
 }
 
-function execFilePromise(
+export function execFilePromise(
   file: string,
   args: string[]
 ): Promise<{ stdout: string; stderr: string }> {
