@@ -21,6 +21,8 @@ import { NextRunsPanel } from './NextRunsPanel';
 import { PastRunsPanel } from './PastRunsPanel';
 import { LiveCountdown } from './LiveTime';
 
+export type CronJobPendingAction = 'toggle' | 'run' | 'delete';
+
 interface CronJobRowProps {
   job: CronJob;
   isExpanded: boolean;
@@ -30,8 +32,8 @@ interface CronJobRowProps {
   onRun: (job: CronJob) => void;
   onDelete: (job: CronJob) => void;
   onCopy: (job: CronJob) => void;
-  copiedId: string | null;
-  pendingAction: string | null;
+  isCopied: boolean;
+  pendingAction: CronJobPendingAction | null;
   onShowOutput: (run: CronRunStatus) => void;
 }
 
@@ -44,7 +46,7 @@ export const CronJobRow = memo(function CronJobRow({
   onRun,
   onDelete,
   onCopy,
-  copiedId,
+  isCopied,
   pendingAction,
   onShowOutput,
 }: CronJobRowProps) {
@@ -114,15 +116,13 @@ export const CronJobRow = memo(function CronJobRow({
             type="button"
             onClick={() => onCopy(job)}
             title="Copy expression"
-            aria-label={
-              copiedId === job.id ? 'Expression copied' : `Copy expression ${job.expression}`
-            }
+            aria-label={isCopied ? 'Expression copied' : `Copy expression ${job.expression}`}
             className="group flex min-h-11 max-w-full items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring"
           >
             <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all group-hover:bg-accent">
               {job.expression}
             </code>
-            {copiedId === job.id ? (
+            {isCopied ? (
               <Check className="size-3.5 shrink-0 text-success" />
             ) : (
               <Copy className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
@@ -172,7 +172,7 @@ export const CronJobRow = memo(function CronJobRow({
                   variant="ghost"
                   title={label}
                   aria-label={label}
-                  disabled={pendingAction?.startsWith(`${job.id}:`)}
+                  disabled={pendingAction !== null}
                   onClick={() => handler(job)}
                   className={cn(
                     'h-auto flex-col gap-1 px-0 py-2 text-xs sm:min-h-11 @4xl:py-0',
@@ -181,7 +181,7 @@ export const CronJobRow = memo(function CronJobRow({
                     pending === 'run' && 'text-primary hover:bg-primary/10 hover:text-primary'
                   )}
                 >
-                  {pending && pendingAction === `${job.id}:${pending}` ? (
+                  {pending !== undefined && pendingAction === pending ? (
                     <LoaderCircle className="size-4 animate-spin" />
                   ) : (
                     <Icon className="size-4" />
