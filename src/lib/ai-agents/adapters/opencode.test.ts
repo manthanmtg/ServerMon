@@ -5,12 +5,12 @@ vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-const { mockExistsSync, mockDiscoverHomeDirs, mockDetectGitInfo, mockExecPromise } = vi.hoisted(
+const { mockExistsSync, mockDiscoverHomeDirs, mockDetectGitInfo, mockExecFilePromise } = vi.hoisted(
   () => ({
     mockExistsSync: vi.fn(),
     mockDiscoverHomeDirs: vi.fn(),
     mockDetectGitInfo: vi.fn(),
-    mockExecPromise: vi.fn(),
+    mockExecFilePromise: vi.fn(),
   })
 );
 
@@ -21,7 +21,7 @@ vi.mock('fs', () => ({
 vi.mock('../process-utils', () => ({
   discoverHomeDirs: mockDiscoverHomeDirs,
   detectGitInfo: mockDetectGitInfo,
-  execPromise: mockExecPromise,
+  execFilePromise: mockExecFilePromise,
   getHostnameCached: () => 'localhost',
 }));
 
@@ -59,7 +59,7 @@ describe('OpenCodeAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDetectGitInfo.mockResolvedValue({});
-    mockExecPromise.mockResolvedValue({ stdout: 'localhost\n' });
+    mockExecFilePromise.mockResolvedValue({ stdout: 'localhost\n' });
   });
 
   describe('detect()', () => {
@@ -82,7 +82,8 @@ describe('OpenCodeAdapter', () => {
     it('returns empty array when sqlite3 returns no sessions', async () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('sqlite3')) return { stdout: '' };
         return { stdout: 'localhost\n' };
       });
@@ -96,7 +97,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) return { stdout: makeDbSession() };
         if (cmd.includes('SELECT m.time_created'))
           return { stdout: makeMessages('Hello from user') };
@@ -115,12 +117,36 @@ describe('OpenCodeAdapter', () => {
       expect(sessions[0].conversation[0].content).toBe('Hello from user');
     });
 
+    it('passes untrusted database values as arguments and escapes session IDs', async () => {
+      const homeDir = '/home/$(touch injected)';
+      const directory = '/tmp/$(touch injected)';
+      const id = "session' OR 1=1 --";
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir }]);
+      mockExistsSync.mockReturnValue(true);
+      mockExecFilePromise.mockImplementation(async (file: string, args: string[]) => {
+        if (file === 'sqlite3' && args[2].includes('SELECT id, slug')) {
+          return { stdout: makeDbSession({ id, directory, time_updated: Date.now() }) };
+        }
+        return { stdout: '' };
+      });
+
+      await new OpenCodeAdapter().detect();
+
+      expect(mockExecFilePromise).toHaveBeenCalledWith('sqlite3', [
+        '-json',
+        `${homeDir}/.local/share/opencode/opencode.db`,
+        expect.stringContaining("WHERE m.session_id = 'session'' OR 1=1 --'"),
+      ]);
+      expect(mockExecFilePromise).toHaveBeenCalledWith('ps', ['aux']);
+    });
+
     it('marks session as running when recently updated', async () => {
       const recentlyUpdated = Date.now() - 30_000; // 30 seconds ago
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) {
           return {
             stdout: JSON.stringify([
@@ -148,7 +174,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) {
           return {
             stdout: JSON.stringify([
@@ -176,7 +203,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) return { stdout: makeDbSession() };
         if (cmd.includes('SELECT m.time_created')) {
           return {
@@ -201,7 +229,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) return { stdout: makeDbSession() };
         if (cmd.includes('SELECT m.time_created')) {
           return {
@@ -226,7 +255,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) {
           return {
             stdout: JSON.stringify([
@@ -256,7 +286,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) {
           return {
             stdout: JSON.stringify([
@@ -283,7 +314,7 @@ describe('OpenCodeAdapter', () => {
     it('handles detection errors gracefully', async () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
-      mockExecPromise.mockRejectedValue(new Error('sqlite3 not found'));
+      mockExecFilePromise.mockRejectedValue(new Error('sqlite3 not found'));
 
       const adapter = new OpenCodeAdapter();
       const sessions = await adapter.detect();
@@ -294,7 +325,8 @@ describe('OpenCodeAdapter', () => {
       mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
       mockExistsSync.mockReturnValue(true);
 
-      mockExecPromise.mockImplementation(async (cmd: string) => {
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
         if (cmd.includes('SELECT id, slug')) return { stdout: makeDbSession() };
         if (cmd.includes('SELECT m.time_created')) {
           return {
