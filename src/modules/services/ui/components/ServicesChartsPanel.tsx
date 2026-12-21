@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import {
   CartesianGrid,
   Line,
@@ -29,10 +30,14 @@ function Ranking({
   metric: 'cpuPercent' | 'memoryBytes';
 }) {
   const cpu = metric === 'cpuPercent';
-  const top = services
-    .filter((service) => service[metric] > 0)
-    .sort((a, b) => b[metric] - a[metric])
-    .slice(0, 10);
+  const top = useMemo(
+    () =>
+      services
+        .filter((service) => service[metric] > 0)
+        .sort((a, b) => b[metric] - a[metric])
+        .slice(0, 10),
+    [services, metric]
+  );
   return (
     <Card className="min-w-0 space-y-3 p-4">
       <h3 className="text-sm font-semibold">Top services by {cpu ? 'CPU' : 'memory'}</h3>
@@ -64,28 +69,38 @@ function Ranking({
 
 export function ServicesChartsPanel({ snapshot }: { snapshot: ServicesSnapshot }) {
   const { services, history, summary } = snapshot;
-  const states = [
-    { label: 'Running', value: summary.running, color: 'bg-success' },
-    { label: 'Exited', value: summary.exited, color: 'bg-muted-foreground' },
-    { label: 'Failed', value: summary.failed, color: 'bg-destructive' },
-    { label: 'Inactive', value: summary.inactive, color: 'bg-warning' },
-  ];
-  const other = summary.total - states.reduce((sum, state) => sum + state.value, 0);
-  if (other > 0) states.push({ label: 'Other', value: other, color: 'bg-primary' });
+  const states = useMemo(() => {
+    const items = [
+      { label: 'Running', value: summary.running, color: 'bg-success' },
+      { label: 'Exited', value: summary.exited, color: 'bg-muted-foreground' },
+      { label: 'Failed', value: summary.failed, color: 'bg-destructive' },
+      { label: 'Inactive', value: summary.inactive, color: 'bg-warning' },
+    ];
+    const other = summary.total - items.reduce((sum, state) => sum + state.value, 0);
+    if (other > 0) items.push({ label: 'Other', value: other, color: 'bg-primary' });
+    return items;
+  }, [summary]);
 
   // Track each unit across samples even when the busiest services swap places.
-  const names =
-    history
-      .at(-1)
-      ?.services.slice(0, 5)
-      .map((service) => service.name) ?? [];
-  const points = history.map((sample) => {
-    const values = new Map(sample.services.map((s) => [s.name, s.cpuPercent]));
-    return {
-      time: new Date(sample.timestamp).toLocaleTimeString(),
-      ...Object.fromEntries(names.map((name, index) => [`cpu${index}`, values.get(name)])),
-    };
-  });
+  const names = useMemo(
+    () =>
+      history
+        .at(-1)
+        ?.services.slice(0, 5)
+        .map((service) => service.name) ?? [],
+    [history]
+  );
+  const points = useMemo(
+    () =>
+      history.map((sample) => {
+        const values = new Map(sample.services.map((s) => [s.name, s.cpuPercent]));
+        return {
+          time: new Date(sample.timestamp).toLocaleTimeString(),
+          ...Object.fromEntries(names.map((name, index) => [`cpu${index}`, values.get(name)])),
+        };
+      }),
+    [history, names]
+  );
   return (
     <>
       <Card className="space-y-3 p-4">
