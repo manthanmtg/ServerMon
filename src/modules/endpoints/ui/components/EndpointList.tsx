@@ -224,8 +224,13 @@ export function EndpointList({
 
       {/* Desktop filters */}
       <div className="mb-6 hidden flex-wrap items-center gap-2 overflow-x-auto pb-1 scrollbar-none lg:flex">
-        <div className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40">
+        <div
+          role="group"
+          aria-label="Method filter"
+          className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40"
+        >
           <button
+            aria-pressed={filterMethod === ''}
             onClick={() => onFilterMethod('')}
             className={cn(
               'px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all uppercase tracking-widest',
@@ -242,6 +247,7 @@ export function EndpointList({
             return (
               <button
                 key={m}
+                aria-pressed={active}
                 onClick={() => onFilterMethod(active ? '' : m)}
                 className={cn(
                   'px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold border transition-all',
@@ -256,8 +262,13 @@ export function EndpointList({
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40">
+        <div
+          role="group"
+          aria-label="Type filter"
+          className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40"
+        >
           <button
+            aria-pressed={filterType === ''}
             onClick={() => onFilterType('')}
             className={cn(
               'px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all uppercase tracking-widest',
@@ -274,6 +285,7 @@ export function EndpointList({
             return (
               <button
                 key={t}
+                aria-pressed={active}
                 onClick={() => onFilterType(active ? '' : t)}
                 className={cn(
                   'px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center gap-1.5 capitalize',
@@ -289,8 +301,13 @@ export function EndpointList({
           })}
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40">
+        <div
+          role="group"
+          aria-label="Status filter"
+          className="flex items-center gap-1.5 p-1 bg-muted/20 rounded-xl border border-border/40"
+        >
           <button
+            aria-pressed={filterEnabled === ''}
             onClick={() => onFilterEnabled('')}
             className={cn(
               'px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all uppercase tracking-widest',
@@ -306,6 +323,7 @@ export function EndpointList({
             return (
               <button
                 key={val}
+                aria-pressed={active}
                 onClick={() => onFilterEnabled(active ? '' : val)}
                 className={cn(
                   'px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all flex items-center gap-2',
