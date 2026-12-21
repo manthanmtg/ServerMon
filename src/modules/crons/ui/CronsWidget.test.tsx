@@ -41,13 +41,16 @@ describe('CronsWidget', () => {
   it('shows an error instead of zero counts when the request fails', async () => {
     global.fetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }));
     render(<CronsWidget />);
-    expect(await screen.findByText('Unable to load cron jobs.')).toBeDefined();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Unable to load cron jobs.');
     expect(screen.queryByText('0 total')).toBeNull();
   });
 
   it('shows loading state initially', () => {
     global.fetch = vi.fn<typeof fetch>(() => new Promise(() => {}));
     const { container } = render(<CronsWidget />);
-    expect(container.querySelector('.animate-spin')).toBeTruthy();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('Loading cron jobs...');
+    expect(container.querySelector('.animate-spin')?.getAttribute('aria-hidden')).toBe('true');
   });
 });
