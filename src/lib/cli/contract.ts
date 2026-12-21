@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.41';
+export const CLI_CLIENT_VERSION = '0.1.42';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1106,6 +1106,22 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
       'prompt templates',
       'templates',
     ],
+  },
+  {
+    usage: 'servermon list ai-runner.autoflows',
+    terms: ['ai-runner autoflows', 'ai runner autoflows', 'autoflows', 'autoflow', 'auto flows'],
+  },
+  {
+    usage: 'servermon run ai-runner.autoflows launch --input FILE -y',
+    terms: ['launch autoflow', 'run autoflow', 'start new autoflow'],
+  },
+  {
+    usage: 'servermon run ai-runner.autoflows start ID -y',
+    terms: ['start autoflow', 'restart autoflow'],
+  },
+  {
+    usage: 'servermon run ai-runner.autoflows cancel ID',
+    terms: ['cancel autoflow', 'stop autoflow'],
   },
   {
     usage: 'servermon get script-runner.scripts ID --source',
