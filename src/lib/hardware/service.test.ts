@@ -56,11 +56,11 @@ describe('HardwareService', () => {
     vi.stubGlobal('process', { ...process, platform: 'linux' });
 
     // Default OS mocks
-    (os.cpus as unknown as ReturnType<typeof vi.fn>).mockReturnValue([
-      { model: 'Intel Core i7', speed: 2800 },
+    vi.mocked(os.cpus).mockReturnValue([
+      { model: 'Intel Core i7', speed: 2800, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } },
     ]);
-    (os.totalmem as unknown as ReturnType<typeof vi.fn>).mockReturnValue(16 * 1024 * 1024 * 1024);
-    (os.freemem as unknown as ReturnType<typeof vi.fn>).mockReturnValue(8 * 1024 * 1024 * 1024);
+    vi.mocked(os.totalmem).mockReturnValue(16 * 1024 * 1024 * 1024);
+    vi.mocked(os.freemem).mockReturnValue(8 * 1024 * 1024 * 1024);
   });
 
   const mockExec = (outputs: Record<string, string | Error>) => {
@@ -198,7 +198,7 @@ describe('HardwareService', () => {
     });
 
     it('should fallback to mock data if hardware detection fails completely', async () => {
-      (os.cpus as unknown as ReturnType<typeof vi.fn>).mockReturnValue([]);
+      vi.mocked(os.cpus).mockReturnValue([]);
       mockExec({
         lsblk: new Error('lsblk not found'),
       });
@@ -211,8 +211,8 @@ describe('HardwareService', () => {
   describe('getSnapshot (Darwin)', () => {
     beforeEach(() => {
       vi.stubGlobal('process', { ...process, platform: 'darwin' });
-      (os.cpus as unknown as ReturnType<typeof vi.fn>).mockReturnValue([
-        { model: 'Apple M1', speed: 3200 },
+      vi.mocked(os.cpus).mockReturnValue([
+        { model: 'Apple M1', speed: 3200, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } },
       ]);
     });
 
