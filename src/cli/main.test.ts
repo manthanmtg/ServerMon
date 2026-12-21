@@ -1003,6 +1003,35 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       enabled: true,
       intervalMinutes: 30,
     });
+    const scheduleUpdatePositional = await cli(
+      ['update', 'script-runner.schedules', scriptId, '--input', '-'],
+      '{"enabled":true,"intervalMinutes":60}',
+      env
+    );
+    expect(scheduleUpdatePositional.exit).toBe(0);
+    expect(JSON.parse(scheduleUpdatePositional.stdout).data.input).toEqual({
+      id: scriptId,
+      enabled: true,
+      intervalMinutes: 60,
+    });
+    const scheduleDuplicateId = await cli(
+      ['update', 'script-runner.schedules', scriptId, '--input', '-'],
+      `{"id":"${scriptId}","enabled":true,"intervalMinutes":60}`,
+      env
+    );
+    expect(scheduleDuplicateId.exit).toBe(2);
+    expect(JSON.parse(scheduleDuplicateId.stderr).error.message).toContain(
+      'Supply the identifier only once.'
+    );
+    const scheduleMissingInput = await cli(
+      ['update', 'script-runner.schedules', scriptId],
+      '',
+      env
+    );
+    expect(scheduleMissingInput.exit).toBe(2);
+    expect(JSON.parse(scheduleMissingInput.stderr).error.fields).toContain(
+      `servermon update script-runner.schedules ${scriptId} --input FILE`
+    );
     const scheduleDelete = await cli(
       ['run', 'script-runner.schedules', 'delete', scriptId, '-y'],
       '',

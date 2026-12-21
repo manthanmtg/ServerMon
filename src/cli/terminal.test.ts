@@ -12,6 +12,8 @@ import {
   renderResult,
   renderScriptRunLaunchHuman,
   renderScriptRunnerStatusHuman,
+  renderScriptScheduleDeleteHuman,
+  renderScriptScheduleHuman,
   renderSystemRebootHuman,
 } from './terminal';
 
@@ -502,5 +504,90 @@ describe('CLI table rendering', () => {
     expect(renderCronRunsHuman({ unexpected: true }, 'abc', 80)).toContain('unexpected');
     expect(renderCronRunStatusHuman({ unexpected: true }, 80)).toContain('unexpected');
     expect(renderCronMutationHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats script-runner schedules cleanly for read, update, null, narrow, and delete responses', () => {
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const intervalRead = renderScriptScheduleHuman(
+      {
+        id: scriptId,
+        schedule: {
+          enabled: true,
+          nextRunAt: '2026-12-21T05:30:00.000Z',
+          intervalMinutes: 30,
+          calendar: null,
+        },
+      },
+      90
+    );
+    expect(intervalRead).toContain('Enabled');
+    expect(intervalRead).toContain('Every 30 minutes');
+    expect(intervalRead).toContain('2026-12-21T05:30:00.000Z');
+    expect(intervalRead).not.toContain('{"enabled":');
+
+    const calendarUpdate = renderScriptScheduleHuman(
+      {
+        scriptId,
+        enabled: false,
+        calendar: { frequency: 'weekdays', time: '04:30', timeZone: 'UTC' },
+        lastAttemptAt: '2026-12-20T04:30:00.000Z',
+        lastOutcome: 'failed',
+        lastError: 'Worker offline\u001b[31m',
+      },
+      90
+    );
+    expect(calendarUpdate).toContain('Disabled');
+    expect(calendarUpdate).toContain('Weekdays at 04:30 (UTC)');
+    expect(calendarUpdate).toContain('Failed');
+    expect(calendarUpdate).toContain('Worker offline');
+    expect(calendarUpdate).not.toContain('\u001b');
+    expect(calendarUpdate).not.toContain('{"frequency":');
+
+    expect(
+      renderScriptScheduleHuman(
+        {
+          id: scriptId,
+          schedule: { enabled: true, intervalMinutes: 60 },
+        },
+        80
+      )
+    ).toContain('Every 1 hour');
+    expect(
+      renderScriptScheduleHuman(
+        {
+          id: scriptId,
+          schedule: { enabled: true, intervalMinutes: 120 },
+        },
+        80
+      )
+    ).toContain('Every 2 hours');
+
+    const empty = renderScriptScheduleHuman({ id: scriptId, schedule: null }, 80);
+    expect(empty).toContain('Not scheduled');
+    expect(empty).toContain('—');
+
+    const narrow = renderScriptScheduleHuman(
+      {
+        id: scriptId,
+        schedule: {
+          enabled: true,
+          nextRunAt: '2026-12-21T05:30:00.000Z',
+          calendar: { frequency: 'daily', time: '04:30', timeZone: 'America/New_York' },
+        },
+      },
+      36
+    );
+    expect(narrow).toContain('FIELD');
+    expect(narrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    const removed = renderScriptScheduleDeleteHuman({ id: scriptId, deleted: true }, 80);
+    expect(removed).toContain(scriptId);
+    expect(removed).toContain('Schedule removed');
+    expect(renderScriptScheduleDeleteHuman({ id: scriptId, deleted: false }, 80)).toContain(
+      'Unchanged'
+    );
+
+    expect(renderScriptScheduleHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptScheduleDeleteHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });

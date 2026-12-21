@@ -130,6 +130,89 @@ const scriptLanguageLabels: Record<string, string> = {
   node: 'Node.js',
 };
 
+const scriptScheduleOutcomeLabels: Record<string, string> = {
+  pending: 'Pending',
+  queued: 'Queued',
+  skipped: 'Skipped',
+  failed: 'Failed',
+};
+
+const scriptScheduleCalendarSchema = z.object({
+  frequency: z.enum(['daily', 'weekdays']),
+  time: z.string(),
+  timeZone: z.string(),
+});
+
+const scriptScheduleDetailSchema = z.object({
+  enabled: z.boolean(),
+  nextRunAt: z.string().nullable().optional(),
+  intervalMinutes: z.number().nullable().optional(),
+  calendar: scriptScheduleCalendarSchema.nullable().optional(),
+  lastAttemptAt: z.string().nullable().optional(),
+  lastOutcome: z.string().nullable().optional(),
+  lastError: z.string().nullable().optional(),
+});
+
+const scriptScheduleReadSchema = z.object({
+  id: z.string(),
+  schedule: scriptScheduleDetailSchema.nullable(),
+});
+
+const scriptScheduleUpdateSchema = scriptScheduleDetailSchema.extend({
+  scriptId: z.string(),
+});
+
+const scriptScheduleDeleteSchema = z.object({
+  id: z.string(),
+  deleted: z.boolean(),
+});
+
+function formatScriptScheduleTiming(schedule: z.infer<typeof scriptScheduleDetailSchema>): string {
+  if (schedule.calendar) {
+    const frequency = schedule.calendar.frequency === 'weekdays' ? 'Weekdays' : 'Daily';
+    return `${frequency} at ${schedule.calendar.time} (${schedule.calendar.timeZone})`;
+  }
+  if (typeof schedule.intervalMinutes === 'number') {
+    const minutes = schedule.intervalMinutes;
+    if (minutes === 60) return 'Every 1 hour';
+    if (minutes >= 60 && minutes % 60 === 0) return `Every ${minutes / 60} hours`;
+    return `Every ${minutes} minutes`;
+  }
+  return '—';
+}
+
+function renderScriptScheduleFields(
+  scriptId: string,
+  schedule: z.infer<typeof scriptScheduleDetailSchema> | null,
+  columns?: number
+): string {
+  if (!schedule) {
+    return renderResult(
+      {
+        scriptId,
+        status: 'Not scheduled',
+        timing: '—',
+        nextRunAt: '—',
+      },
+      columns
+    );
+  }
+  return renderResult(
+    {
+      scriptId,
+      status: schedule.enabled ? 'Enabled' : 'Disabled',
+      timing: formatScriptScheduleTiming(schedule),
+      nextRunAt: schedule.nextRunAt ?? '—',
+      ...(schedule.lastAttemptAt ? { lastAttemptAt: schedule.lastAttemptAt } : {}),
+      ...(schedule.lastOutcome
+        ? { lastOutcome: scriptScheduleOutcomeLabels[schedule.lastOutcome] ?? schedule.lastOutcome }
+        : {}),
+      ...(schedule.lastError ? { lastError: schedule.lastError } : {}),
+    },
+    columns
+  );
+}
+
 const endpointLogsSchema = z.object({
   slug: z.string(),
   total: z.number(),
@@ -409,6 +492,31 @@ export function renderScriptRunLaunchHuman(data: unknown, columns?: number): str
       ...(run.attachmentCount ? { attachments: String(run.attachmentCount) } : {}),
       requestedBy: run.requestedBy,
       createdAt: run.createdAt,
+    },
+    columns
+  );
+}
+
+export function renderScriptScheduleHuman(data: unknown, columns?: number): string {
+  const readParsed = scriptScheduleReadSchema.safeParse(data);
+  if (readParsed.success) {
+    return renderScriptScheduleFields(readParsed.data.id, readParsed.data.schedule, columns);
+  }
+  const updateParsed = scriptScheduleUpdateSchema.safeParse(data);
+  if (updateParsed.success) {
+    const { scriptId, ...schedule } = updateParsed.data;
+    return renderScriptScheduleFields(scriptId, schedule, columns);
+  }
+  return renderResult(data, columns);
+}
+
+export function renderScriptScheduleDeleteHuman(data: unknown, columns?: number): string {
+  const parsed = scriptScheduleDeleteSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  return renderResult(
+    {
+      scriptId: parsed.data.id,
+      status: parsed.data.deleted ? 'Schedule removed' : 'Unchanged',
     },
     columns
   );
