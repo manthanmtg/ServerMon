@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
+import { getSession } from '@/lib/session';
 import { searchTemplates, getAllTemplates, toListItem } from '@/modules/self-service/templates';
 import type { TemplateCategory } from '@/modules/self-service/types';
 
@@ -7,11 +9,39 @@ export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:self-service:templates');
 
+const TemplateCategorySchema = z.enum([
+  'service',
+  'cli-tool',
+  'development',
+  'monitoring',
+  'database',
+]) satisfies z.ZodType<TemplateCategory>;
+
+function isAdminSession(session: unknown): boolean {
+  if (!session || typeof session !== 'object' || !('user' in session)) {
+    return false;
+  }
+  const { user } = session;
+  return Boolean(user && typeof user === 'object' && 'role' in user && user.role === 'admin');
+}
+
 export async function GET(request: NextRequest) {
   try {
+    if (!isAdminSession(await getSession())) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') || undefined;
-    const category = searchParams.get('category') as TemplateCategory | null;
+    const rawCategory = searchParams.get('category');
+    let category: TemplateCategory | undefined;
+    if (rawCategory) {
+      const parsedCategory = TemplateCategorySchema.safeParse(rawCategory);
+      if (!parsedCategory.success) {
+        return NextResponse.json({ error: 'Invalid category' }, { status: 400 });
+      }
+      category = parsedCategory.data;
+    }
     const tagsParam = searchParams.get('tags');
     const tags = tagsParam
       ? tagsParam

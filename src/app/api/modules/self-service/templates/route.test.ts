@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const { mockGetAllTemplates, mockSearchTemplates, mockToListItem, mockLogError } = vi.hoisted(
-  () => ({
+const { mockGetAllTemplates, mockSearchTemplates, mockToListItem, mockLogError, mockGetSession } =
+  vi.hoisted(() => ({
     mockGetAllTemplates: vi.fn(),
     mockSearchTemplates: vi.fn(),
     mockToListItem: vi.fn((template: { id: string }) => ({
@@ -11,8 +11,12 @@ const { mockGetAllTemplates, mockSearchTemplates, mockToListItem, mockLogError }
       name: `Template ${template.id}`,
     })),
     mockLogError: vi.fn(),
-  })
-);
+    mockGetSession: vi.fn(),
+  }));
+
+vi.mock('@/lib/session', () => ({
+  getSession: mockGetSession,
+}));
 
 vi.mock('@/modules/self-service/templates', () => ({
   getAllTemplates: mockGetAllTemplates,
@@ -37,8 +41,40 @@ function makeRequest(params: Record<string, string> = {}): NextRequest {
 describe('GET /api/modules/self-service/templates', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     mockGetAllTemplates.mockReturnValue([{ id: 'n8n' }, { id: 'gitea' }]);
     mockSearchTemplates.mockReturnValue([{ id: 'gitea' }]);
+  });
+
+  it('rejects unauthenticated requests before listing templates', async () => {
+    mockGetSession.mockResolvedValue(null);
+
+    const response = await GET(makeRequest());
+
+    expect(response.status).toBe(401);
+    expect(mockGetAllTemplates).not.toHaveBeenCalled();
+    expect(mockSearchTemplates).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({ error: 'Unauthorized' });
+  });
+
+  it('rejects non-admin requests before listing templates', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'viewer' } });
+
+    const response = await GET(makeRequest());
+
+    expect(response.status).toBe(401);
+    expect(mockGetAllTemplates).not.toHaveBeenCalled();
+    expect(mockSearchTemplates).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({ error: 'Unauthorized' });
+  });
+
+  it('rejects invalid category filters with 400', async () => {
+    const response = await GET(makeRequest({ category: 'unknown' }));
+
+    expect(response.status).toBe(400);
+    expect(mockGetAllTemplates).not.toHaveBeenCalled();
+    expect(mockSearchTemplates).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({ error: 'Invalid category' });
   });
 
   it('returns all templates when no filters are provided', async () => {
