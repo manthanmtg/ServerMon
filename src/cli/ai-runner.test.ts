@@ -620,4 +620,263 @@ describe('AI Runner CLI helpers', () => {
       'servermon list ai-runner.prompt-templates'
     );
   });
+
+  it('adds exampleInput and usages when describing ai-runner.autoflows actions', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.autoflows',
+        description: 'AI Runner multi-step AutoFlows',
+        actions: [
+          { name: 'list', scope: 'read', description: 'List recent AutoFlows' },
+          { name: 'get', scope: 'read', description: 'Read an AutoFlow', idField: 'id' },
+          { name: 'create', scope: 'write', description: 'Save a draft AutoFlow' },
+          { name: 'update', scope: 'write', description: 'Update an AutoFlow', idField: 'id' },
+          {
+            name: 'launch',
+            scope: 'execute',
+            description: 'Create and immediately start an AutoFlow',
+            confirmation: true,
+          },
+          {
+            name: 'start',
+            scope: 'execute',
+            description: 'Start an existing AutoFlow',
+            idField: 'id',
+            confirmation: true,
+          },
+          { name: 'cancel', scope: 'execute', description: 'Cancel an AutoFlow', idField: 'id' },
+        ],
+      },
+    ]);
+
+    expect(described[0].actions[2]).toMatchObject({
+      name: 'create',
+      usage: 'servermon create ai-runner.autoflows --input FILE',
+      exampleInput: {
+        name: 'Review changes',
+        mode: 'sequential',
+        continueOnFailure: false,
+      },
+    });
+    expect(described[0].actions[3]).toMatchObject({
+      name: 'update',
+      usage: 'servermon update ai-runner.autoflows ID --input FILE',
+      exampleInput: {
+        name: 'Review changes',
+        continueOnFailure: true,
+      },
+    });
+    expect(described[0].actions[4]).toMatchObject({
+      name: 'launch',
+      usage: 'servermon run ai-runner.autoflows launch --input FILE -y',
+      exampleInput: {
+        name: 'Review changes',
+        mode: 'sequential',
+      },
+    });
+    expect(described[0].actions[5]).toMatchObject({
+      name: 'start',
+      usage: 'servermon run ai-runner.autoflows start ID -y',
+    });
+    expect(described[0].actions[7]).toMatchObject({
+      name: 'wait',
+      usage: 'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]',
+    });
+  });
+
+  it('validates positional IDs, input, and confirmation for ai-runner.autoflows', async () => {
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.autoflows', 'wait'], values: {} },
+        'ai-runner.autoflows',
+        'wait'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon run ai-runner.autoflows wait ID [--timeout SECONDS]'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.autoflows', 'launch'], values: { yes: true } },
+        'ai-runner.autoflows',
+        'launch'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--input FILE'),
+      fields: ['servermon run ai-runner.autoflows launch --input FILE -y'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.autoflows', 'launch'], values: { input: '-' } },
+        'ai-runner.autoflows',
+        'launch'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('-y'),
+      fields: ['servermon run ai-runner.autoflows launch --input FILE -y'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.autoflows', 'start'], values: { yes: true } },
+        'ai-runner.autoflows',
+        'start'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon run ai-runner.autoflows start ID -y'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.autoflows', 'start', 'a'.repeat(24)],
+          values: {},
+        },
+        'ai-runner.autoflows',
+        'start',
+        'a'.repeat(24)
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('-y'),
+      fields: ['servermon run ai-runner.autoflows start ID -y'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.autoflows', 'cancel'], values: {} },
+        'ai-runner.autoflows',
+        'cancel'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('target ID'),
+      fields: ['servermon run ai-runner.autoflows cancel ID'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders ai-runner.autoflows list and detail views cleanly', () => {
+    const flows = [
+      {
+        _id: '507f1f77bcf86cd799439031',
+        name: 'Review\u001b[31m',
+        description: 'Run review checks',
+        mode: 'sequential',
+        status: 'failed',
+        continueOnFailure: true,
+        items: [
+          {
+            name: 'Summarize',
+            status: 'completed',
+            timeout: 15,
+            runId: '507f1f77bcf86cd799439041',
+          },
+          {
+            name: 'Audit\u001b[32m',
+            status: 'failed',
+            timeout: 30,
+            lastError: 'Timed out',
+          },
+        ],
+        startedAt: '2026-12-21T10:00:00.000Z',
+        finishedAt: '2026-12-21T10:20:00.000Z',
+        createdAt: '2026-12-21T09:55:00.000Z',
+        updatedAt: '2026-12-21T10:20:00.000Z',
+      },
+      {
+        _id: '507f1f77bcf86cd799439032',
+        name: 'Draft Flow',
+        mode: 'parallel',
+        status: 'draft',
+        continueOnFailure: false,
+        items: [],
+      },
+    ];
+
+    const listOutput = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.autoflows'], values: {} },
+      flows,
+      120
+    );
+    expect(listOutput).toContain('Failed');
+    expect(listOutput).toContain('Sequential');
+    expect(listOutput).toContain('1/2 done, 1 failed');
+    expect(listOutput).toContain('Continue');
+    expect(listOutput).toContain('Draft');
+    expect(listOutput).toContain('Parallel');
+    expect(listOutput).toContain('Stop');
+    expect(listOutput).toContain('—');
+    expect(listOutput).not.toContain('\u001b');
+    expect(listOutput).not.toContain('continueOnFailure');
+    expect(listOutput.split('\n').every((line: string) => line.length <= 120)).toBe(true);
+
+    const emptyList = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.autoflows'], values: {} },
+      [],
+      80
+    );
+    expect(emptyList).toBe('(no results)\n');
+
+    const detailOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.autoflows', 'wait', flows[0]._id], values: {} },
+      { ...flows[0], timedOut: true },
+      120
+    );
+    expect(detailOutput).toContain('Run review checks');
+    expect(detailOutput).toContain('1/2 done, 1 failed');
+    expect(detailOutput).toContain('timedOut');
+    expect(detailOutput).toContain('Yes');
+    expect(detailOutput).toContain('Steps:');
+    expect(detailOutput).toContain('15m');
+    expect(detailOutput).toContain('30m');
+    expect(detailOutput).toContain('507f1f77bcf86cd799439041');
+    expect(detailOutput).toContain('Timed out');
+    expect(detailOutput).not.toContain('\u001b');
+    expect(detailOutput.split('\n').every((line: string) => line.length <= 120)).toBe(true);
+
+    const wrappedDetail = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.autoflows', 'wait', flows[0]._id], values: {} },
+      { ...flows[0], timedOut: true },
+      80
+    );
+    expect(wrappedDetail.split('\n').every((line: string) => line.length <= 80)).toBe(true);
+
+    const draftOutput = renderAiRunnerHuman(
+      { positionals: ['create', 'ai-runner.autoflows'], values: {} },
+      flows[1],
+      40
+    );
+    expect(draftOutput).toContain('Steps: None');
+    expect(draftOutput).toContain('Draft');
+    expect(draftOutput.split('\n').every((line: string) => line.length <= 40)).toBe(true);
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.autoflows', flows[0]._id], values: {} },
+      { unexpected: true },
+      80
+    );
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('suggests ai-runner.autoflows for shorthand and mistyped commands', () => {
+    expect(getCliCommandSuggestions(['autoflows'])).toContain('servermon list ai-runner.autoflows');
+    expect(getCliCommandSuggestions(['autoflow'])).toContain('servermon list ai-runner.autoflows');
+    expect(getCliCommandSuggestions(['autofolws'])).toContain('servermon list ai-runner.autoflows');
+    expect(getCliCommandSuggestions(['launch', 'autoflow'])).toContain(
+      'servermon run ai-runner.autoflows launch --input FILE -y'
+    );
+    expect(getCliCommandSuggestions(['start', 'autoflow'])).toContain(
+      'servermon run ai-runner.autoflows start ID -y'
+    );
+    expect(getCliCommandSuggestions(['cancel', 'autoflow'])).toContain(
+      'servermon run ai-runner.autoflows cancel ID'
+    );
+  });
 });

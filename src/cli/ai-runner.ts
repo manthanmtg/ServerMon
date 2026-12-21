@@ -67,7 +67,60 @@ const promptTemplateItemSchema = z
   })
   .loose();
 const workspaceDetectGitSchema = z.object({ isGitRepo: z.boolean() }).loose();
+const autoflowStatusLabels: Record<string, string> = {
+  draft: 'Draft',
+  running: 'Running',
+  completed: 'Completed',
+  failed: 'Failed',
+  canceled: 'Canceled',
+};
+const autoflowItemStatusLabels: Record<string, string> = {
+  pending: 'Pending',
+  queued: 'Queued',
+  running: 'Running',
+  completed: 'Completed',
+  failed: 'Failed',
+  skipped: 'Skipped',
+  canceled: 'Canceled',
+};
+const autoflowModeLabels: Record<string, string> = {
+  sequential: 'Sequential',
+  parallel: 'Parallel',
+};
+const autoflowItemSchema = z
+  .object({
+    name: z.string(),
+    status: z.string(),
+    timeout: z.number(),
+    runId: z.string().nullable().optional(),
+    lastError: z.string().nullable().optional(),
+  })
+  .loose();
+const autoflowSchema = z
+  .object({
+    _id: z.string(),
+    name: z.string(),
+    description: z.string().nullable().optional(),
+    mode: z.string(),
+    status: z.string(),
+    continueOnFailure: z.boolean(),
+    items: z.array(autoflowItemSchema).default([]),
+    startedAt: z.string().nullable().optional(),
+    finishedAt: z.string().nullable().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    timedOut: z.boolean().optional(),
+  })
+  .loose();
 const deletedResourceSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
+
+function formatAutoflowSteps(items: Array<{ status: string }>): string {
+  if (items.length === 0) return '—';
+  const completed = items.filter((item) => item.status === 'completed').length;
+  const failed = items.filter((item) => item.status === 'failed').length;
+  const base = `${completed}/${items.length} done`;
+  return failed > 0 ? `${base}, ${failed} failed` : base;
+}
 const aiRunnerStatusSchema = z.object({
   maxConcurrentRuns: z.number(),
   schedulesGloballyEnabled: z.boolean(),
@@ -144,6 +197,29 @@ function exampleRunnerInput(
     return {
       description: 'Updated review instructions.',
       tags: ['review', 'security'],
+    };
+  }
+  if (resourceName === flowResource && (actionName === 'create' || actionName === 'launch')) {
+    return {
+      name: 'Review changes',
+      mode: 'sequential',
+      continueOnFailure: false,
+      items: [
+        {
+          name: 'Summarize',
+          promptContent: 'Summarize the changes in this repository.',
+          agentProfileId: 'PROFILE_ID',
+          workingDirectory: '/srv/projects/app',
+          timeout: 30,
+        },
+      ],
+    };
+  }
+  if (resourceName === flowResource && actionName === 'update') {
+    return {
+      name: 'Review changes',
+      description: 'Updated multi-step workflow.',
+      continueOnFailure: true,
     };
   }
   if (resourceName === bundleResource && actionName === 'preview') {
@@ -280,6 +356,11 @@ export async function invokeAiRunner(
 ) {
   if (action === 'wait' && (resource === runResource || resource === flowResource)) {
     checkOptions(args, ['timeout']);
+    if (identifier === undefined && args.values.input === undefined) {
+      throw new CliError('INVALID_INPUT', 'Provide the target ID.', [
+        'servermon run ' + resource + ' wait ID [--timeout SECONDS]',
+      ]);
+    }
     const input = await buildCliInput(args, resource, 'get', identifier);
     const timeout = timeoutMs(args.values.timeout);
     const credentials = await resolveCredentials(args.values.context);
@@ -569,6 +650,62 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
       },
       columns
     );
+  }
+  if (resource === flowResource && action === 'list') {
+    const parsed = z.array(autoflowSchema).safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      parsed.data.map((flow) => ({
+        id: flow._id,
+        name: flow.name,
+        status: autoflowStatusLabels[flow.status] ?? flow.status,
+        mode: autoflowModeLabels[flow.mode] ?? flow.mode,
+        steps: formatAutoflowSteps(flow.items),
+        onFailure: flow.continueOnFailure ? 'Continue' : 'Stop',
+      })),
+      columns
+    );
+  }
+  if (
+    resource === flowResource &&
+    ['get', 'create', 'update', 'launch', 'start', 'cancel', 'wait'].includes(action)
+  ) {
+    const parsed = autoflowSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const flow = parsed.data;
+    const summary = renderResult(
+      {
+        id: flow._id,
+        name: flow.name,
+        description: flow.description || '—',
+        status: autoflowStatusLabels[flow.status] ?? flow.status,
+        mode: autoflowModeLabels[flow.mode] ?? flow.mode,
+        onFailure: flow.continueOnFailure ? 'Continue' : 'Stop',
+        steps: formatAutoflowSteps(flow.items),
+        ...(typeof flow.timedOut === 'boolean' ? { timedOut: flow.timedOut ? 'Yes' : 'No' } : {}),
+        startedAt: flow.startedAt || '—',
+        finishedAt: flow.finishedAt || '—',
+        createdAt: flow.createdAt || '—',
+        updatedAt: flow.updatedAt || '—',
+      },
+      columns
+    ).trimEnd();
+    const stepsSection =
+      flow.items.length > 0
+        ? 'Steps:\n' +
+          renderResult(
+            flow.items.map((item, index) => ({
+              step: index + 1,
+              name: item.name,
+              status: autoflowItemStatusLabels[item.status] ?? item.status,
+              timeout: `${item.timeout}m`,
+              runId: item.runId || '—',
+              error: item.lastError || '—',
+            })),
+            columns
+          ).trimEnd()
+        : 'Steps: None';
+    return `${summary}\n\n${stepsSection}\n`;
   }
   return renderResult(data, columns);
 }
