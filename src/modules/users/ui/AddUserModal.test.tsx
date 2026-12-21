@@ -94,7 +94,8 @@ describe('AddUserModal', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('User already exists')).toBeDefined();
+      const alert = screen.getByRole('alert');
+      expect(alert.textContent).toBe('User already exists');
     });
 
     expect(mockOnSuccess).not.toHaveBeenCalled();
@@ -139,5 +140,56 @@ describe('AddUserModal', () => {
     const xButton = buttons[buttons.length - 1];
     fireEvent.click(xButton);
     expect(mockOnClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves focus to the username field on open and restores it on close', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Add user';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <AddUserModal isOpen={true} onClose={mockOnClose} onSuccess={mockOnSuccess} />
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('Username'));
+
+    rerender(<AddUserModal isOpen={false} onClose={mockOnClose} onSuccess={mockOnSuccess} />);
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.remove();
+  });
+
+  it('closes on Escape when idle and exposes submitting state accessibly', async () => {
+    let resolveFetch!: (value: Response) => void;
+    vi.mocked(global.fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    renderModal(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create User' }));
+
+    const pendingButton = screen.getByRole('button', { name: 'Creating user...' });
+    expect(pendingButton.getAttribute('aria-busy')).toBe('true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        json: async () => ({ status: 'success' }),
+      } as Response);
+    });
+
+    await waitFor(() => {
+      expect(mockOnSuccess).toHaveBeenCalledTimes(1);
+    });
   });
 });

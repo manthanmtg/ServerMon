@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, UserPlus, Terminal as TerminalIcon, Loader2 } from 'lucide-react';
 import { mutateUsersApi } from './userApi';
 
@@ -15,6 +15,31 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
   const [shell, setShell] = useState('/bin/bash');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const usernameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    usernameInputRef.current?.focus();
+
+    return () => {
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -42,6 +67,7 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div
+        aria-hidden="true"
         className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300"
         onClick={onClose}
       />
@@ -55,8 +81,11 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
       >
         <div className="p-6">
           <div className="flex items-center gap-4 mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <UserPlus className="w-6 h-6" />
+            <div
+              aria-hidden="true"
+              className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center"
+            >
+              <UserPlus aria-hidden="true" className="w-6 h-6" />
             </div>
             <div>
               <h3 id="add-user-modal-title" className="text-lg font-bold tracking-tight">
@@ -77,6 +106,7 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
                 Username
               </label>
               <input
+                ref={usernameInputRef}
                 id="add-user-username"
                 type="text"
                 value={username}
@@ -95,7 +125,10 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
                 Login Shell
               </label>
               <div className="relative">
-                <TerminalIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <TerminalIcon
+                  aria-hidden="true"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+                />
                 <select
                   id="add-user-shell"
                   value={shell}
@@ -111,7 +144,10 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
             </div>
 
             {error && (
-              <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium"
+              >
                 {error}
               </div>
             )}
@@ -121,16 +157,24 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
                 type="button"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="flex-1 h-11 rounded-xl font-bold text-sm bg-accent/20 hover:bg-accent/30 transition-all"
+                className="flex-1 h-11 rounded-xl font-bold text-sm bg-accent/20 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card transition-all"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex-1 h-11 rounded-xl font-bold text-sm bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:shadow-primary/30 active:scale-95 transition-all flex items-center justify-center gap-2"
+                aria-busy={isSubmitting}
+                className="flex-1 h-11 rounded-xl font-bold text-sm bg-primary text-primary-foreground shadow-lg shadow-primary/20 hover:shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-95 transition-all flex items-center justify-center gap-2"
               >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Create User'}
+                {isSubmitting ? (
+                  <>
+                    <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
+                    <span className="sr-only">Creating user...</span>
+                  </>
+                ) : (
+                  'Create User'
+                )}
               </button>
             </div>
           </form>
@@ -140,9 +184,9 @@ export default function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModa
           type="button"
           aria-label="Close add user dialog"
           onClick={onClose}
-          className="absolute top-2.5 right-2.5 h-11 w-11 sm:top-4 sm:right-4 sm:h-8 sm:w-8 flex items-center justify-center rounded-full hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
+          className="absolute top-2.5 right-2.5 h-11 w-11 sm:top-4 sm:right-4 sm:h-8 sm:w-8 flex items-center justify-center rounded-full hover:bg-muted/50 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card transition-colors"
         >
-          <X className="h-4 w-4" />
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
     </div>
