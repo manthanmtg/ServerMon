@@ -380,7 +380,7 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
                           key={cmd._id}
                           className="group px-4 py-3 hover:bg-secondary/20 transition-colors"
                         >
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-medium text-foreground truncate">
                                 {cmd.name}
@@ -396,7 +396,7 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
                                 </code>
                               </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center justify-end gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                               <button
                                 className="p-1.5 rounded-md text-muted-foreground hover:text-success hover:bg-success/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
                                 onClick={() => handleRun(cmd.command)}
