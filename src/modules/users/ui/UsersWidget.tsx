@@ -1,62 +1,107 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Users, Shield, Key, ArrowRight, ShieldCheck, Loader2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Users,
+  Shield,
+  Key,
+  ArrowRight,
+  ShieldCheck,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { summarizeUserStats, type UserStats } from './userStats';
+
+const REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: 8000,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
 
 function isUserListPayload(payload: unknown): payload is unknown[] {
   return Array.isArray(payload);
 }
 
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.includes('timed out')) {
+    return 'Loading user counts timed out. Try again or open Users & Permissions.';
+  }
+  return "We couldn't load user counts. Try again or open Users & Permissions.";
+}
+
 export default function UsersWidget() {
   const [stats, setStats] = useState<UserStats>({ osCount: 0, webCount: 0, admins: 0 });
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const fetchStats = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setIsLoading(true);
+    setErrorMessage(null);
+
+    try {
+      const [osRes, webRes] = await Promise.all([
+        resilientFetch('/api/modules/users?type=os', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
+        resilientFetch('/api/modules/users?type=web', {
+          ...REQUEST_OPTIONS,
+          signal: controller.signal,
+        }),
+      ]);
+
+      if (!osRes.ok || !webRes.ok) {
+        throw new Error('Failed to fetch user statistics');
+      }
+
+      const [osPayload, webPayload] = await Promise.all([
+        safeJson<unknown>(osRes),
+        safeJson<unknown>(webRes),
+      ]);
+
+      if (!isUserListPayload(osPayload) || !isUserListPayload(webPayload)) {
+        throw new Error('Received malformed user statistics');
+      }
+
+      if (controller.signal.aborted) return;
+
+      setStats(
+        summarizeUserStats({
+          osPayload,
+          webPayload,
+        })
+      );
+      setErrorMessage(null);
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      setErrorMessage(getErrorMessage(err));
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoading(false);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const fetchStats = async () => {
-      try {
-        const [osRes, webRes] = await Promise.all([
-          fetch('/api/modules/users?type=os', { signal: controller.signal }),
-          fetch('/api/modules/users?type=web', { signal: controller.signal }),
-        ]);
-
-        if (!osRes.ok || !webRes.ok) {
-          throw new Error('Failed to fetch user statistics');
-        }
-
-        const [osPayload, webPayload]: unknown[] = await Promise.all([osRes.json(), webRes.json()]);
-
-        if (!isUserListPayload(osPayload) || !isUserListPayload(webPayload)) {
-          throw new Error('Received malformed user statistics');
-        }
-
-        if (!active) return;
-
-        setStats(
-          summarizeUserStats({
-            osPayload,
-            webPayload,
-          })
-        );
-        setLoadError(false);
-      } catch {
-        if (active) setLoadError(true);
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
-
     void fetchStats();
 
     return () => {
-      active = false;
-      controller.abort();
+      abortRef.current?.abort();
     };
-  }, []);
+  }, [fetchStats]);
 
   return (
     <div className="flex flex-col h-full gap-4">
@@ -78,7 +123,7 @@ export default function UsersWidget() {
         </div>
       </div>
 
-      {loadError ? (
+      {errorMessage ? (
         <div
           role="alert"
           className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm"
@@ -87,18 +132,28 @@ export default function UsersWidget() {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             <div className="min-w-0">
               <p className="font-semibold text-destructive">User statistics unavailable</p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                We couldn&apos;t load user counts. Open Users &amp; Permissions to retry.
-              </p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{errorMessage}</p>
             </div>
           </div>
-          <a
-            href="/users"
-            className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline"
-          >
-            Open Users &amp; Permissions
-            <ArrowRight className="h-3.5 w-3.5" />
-          </a>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] gap-1.5"
+              onClick={() => void fetchStats()}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </Button>
+            <a
+              href="/users"
+              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              Open Users &amp; Permissions
+              <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
       ) : (
         <>
