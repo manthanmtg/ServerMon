@@ -38,10 +38,12 @@ describe('ThemeSelector', () => {
     expect(screen.getByText('Interface Theme')).toBeDefined();
   });
 
-  it('names the theme options listbox for assistive technology', () => {
+  it('exposes theme choices as a named group of toggle buttons', () => {
     render(<ThemeSelector />);
     fireEvent.click(screen.getByRole('button'));
-    expect(screen.getByRole('listbox', { name: 'Available themes' })).toBeDefined();
+    expect(screen.getByRole('group', { name: 'Available themes' })).toBeDefined();
+    expect(screen.getByRole('button', { name: lightDefault.name, pressed: true })).toBeDefined();
+    expect(screen.getByRole('button', { name: darkDefault.name, pressed: false })).toBeDefined();
   });
 
   it('shows all available themes in dropdown', () => {
