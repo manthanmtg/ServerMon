@@ -111,6 +111,15 @@ describe('certificatesService', () => {
       expect(result.output).toContain('certbot path not initialized');
     });
 
+    it('rejects invalid certificate names before executing certbot', async () => {
+      const { certificatesService } = await import('./service');
+      for (const domain of ['--deploy-hook=id', '../etc/passwd', 'example.com\nfoo', '']) {
+        const result = await certificatesService.renewCertificate(domain);
+        expect(result).toEqual({ success: false, output: 'Invalid certificate name' });
+      }
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
     it('retries certbot with system dist-packages PYTHONPATH on Python conflict', async () => {
       const fs = await import('node:fs');
       const existsSpy = vi.spyOn(fs.default, 'existsSync').mockReturnValue(true);

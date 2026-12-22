@@ -12,6 +12,17 @@ import type {
 const execFileAsync = promisify(execFile);
 const log = createLogger('certificates');
 
+const CERT_NAME_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$/;
+
+export function isValidCertificateName(value: string): boolean {
+  return (
+    value.length >= 1 &&
+    value.length <= 253 &&
+    !value.includes('..') &&
+    CERT_NAME_PATTERN.test(value)
+  );
+}
+
 async function execCmd(cmd: string, args: string[], timeoutMs = 15000): Promise<string> {
   try {
     const { stdout } = await execFileAsync(cmd, args, {
@@ -279,6 +290,9 @@ async function getSnapshot(): Promise<CertificatesSnapshot> {
 }
 
 async function renewCertificate(domain: string): Promise<{ success: boolean; output: string }> {
+  if (!isValidCertificateName(domain)) {
+    return { success: false, output: 'Invalid certificate name' };
+  }
   try {
     if (!certbotPath) throw new Error('certbot path not initialized');
     const raw = await execCmd(certbotPath, ['renew', '--cert-name', domain], 60000);
