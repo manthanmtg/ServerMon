@@ -40,7 +40,6 @@ export default function ThemeSelector() {
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Select theme"
         aria-expanded={isOpen}
-        aria-haspopup="listbox"
         className={cn(
           'flex items-center gap-2 px-3 h-11 rounded-xl transition-all duration-300 sm:h-9',
           isOpen
@@ -60,7 +59,7 @@ export default function ThemeSelector() {
 
       {isOpen && (
         <div
-          role="listbox"
+          role="group"
           aria-label="Available themes"
           className="absolute right-0 mt-2 w-56 p-1.5 z-50 rounded-2xl border border-white/5 bg-popover/80 backdrop-blur-xl shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         >
@@ -75,8 +74,7 @@ export default function ThemeSelector() {
             return (
               <button
                 key={t.id}
-                role="option"
-                aria-selected={isActive}
+                aria-pressed={isActive}
                 onClick={() => {
                   setTheme(t.id);
                   setIsOpen(false);
