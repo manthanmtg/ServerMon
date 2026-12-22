@@ -170,14 +170,14 @@ sudo ./scripts/install.sh \
 
 Step by step, the installer:
 
-| Step | What happens                                                                                            |
-| ---- | ------------------------------------------------------------------------------------------------------- |
-| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`)                                       |
-| 2    | Installs Node.js 20 LTS and pnpm (skips if already present)                                             |
-| 3    | Installs MongoDB 7.0 and starts it (skipped with `--skip-mongo`)                                        |
-| 4    | Prepares a timestamped release in `/opt/servermon-releases/`, then runs `pnpm install` and `pnpm build` |
-| 5    | Generates `/etc/servermon/env`, links `/opt/servermon`, and creates the web and Apps worker services    |
-| 6    | _(optional)_ Installs Nginx, generates reverse proxy config, sets up SSL                                |
+| Step | What happens                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`)                                                         |
+| 2    | Uses system-wide Node.js 20.9+ when available; otherwise installs Node.js 20, plus pnpm if needed                         |
+| 3    | Installs MongoDB 7.0 and starts it (skipped with `--skip-mongo`)                                                          |
+| 4    | Prepares a timestamped release in `/opt/servermon-releases/`; installs dependencies and builds unless `--prebuilt` is set |
+| 5    | Generates `/etc/servermon/env`, links `/opt/servermon`, and creates the web and Apps worker services                      |
+| 6    | _(optional)_ Installs Nginx, generates reverse proxy config, sets up SSL                                                  |
 
 Files created:
 
