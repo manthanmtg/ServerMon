@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import connectDB from '@/lib/db';
 import TerminalSession from '@/models/TerminalSession';
 import TerminalSettings from '@/models/TerminalSettings';
@@ -10,8 +11,30 @@ import crypto from 'crypto';
 export const dynamic = 'force-dynamic';
 const log = createLogger('api:terminal:sessions');
 
-interface SessionUser {
-  username: string;
+const sessionSchema = z.object({
+  user: z
+    .object({
+      username: z.string().min(1).optional(),
+    })
+    .optional(),
+});
+
+const createSessionSchema = z.object({
+  label: z.string().trim().optional(),
+});
+
+const updateSessionSchema = z.object({
+  sessionId: z.string({ error: 'sessionId required' }).min(1, 'sessionId required'),
+  label: z.string().optional(),
+  lastActiveAt: z
+    .union([z.string(), z.number()])
+    .refine((value) => !Number.isNaN(new Date(value).getTime()), 'Invalid lastActiveAt')
+    .optional(),
+});
+
+interface TerminalSessionUpdate {
+  label?: string;
+  lastActiveAt?: Date;
 }
 
 export async function GET() {
@@ -51,8 +74,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json().catch(() => ({}));
-    const label = body.label || `Terminal ${count + 1}`;
+    const rawBody: unknown = await request.json().catch(() => ({}));
+    const parsedBody = createSessionSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: parsedBody.error.issues[0]?.message ?? 'Invalid request body' },
+        { status: 400 }
+      );
+    }
+
+    const label = parsedBody.data.label || `Terminal ${count + 1}`;
     const sessionId = crypto.randomUUID();
 
     const session = await TerminalSession.create({
@@ -76,14 +107,25 @@ export async function PUT(request: Request) {
     }
 
     await connectDB();
-    const { sessionId, label, lastActiveAt } = await request.json();
-    if (!sessionId) {
-      return NextResponse.json({ error: 'sessionId required' }, { status: 400 });
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    const update: Record<string, unknown> = {};
+    const parsedBody = updateSessionSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: parsedBody.error.issues[0]?.message ?? 'Invalid request body' },
+        { status: 400 }
+      );
+    }
+
+    const { sessionId, label, lastActiveAt } = parsedBody.data;
+    const update: TerminalSessionUpdate = {};
     if (label !== undefined) update.label = label;
-    if (lastActiveAt) update.lastActiveAt = new Date(lastActiveAt);
+    if (lastActiveAt !== undefined) update.lastActiveAt = new Date(lastActiveAt);
 
     const session = await TerminalSession.findOneAndUpdate(
       { sessionId },
@@ -110,8 +152,10 @@ export async function DELETE(request: Request) {
     }
 
     await connectDB();
-    const user = sessionPayload?.user as SessionUser | undefined;
-    const username = user?.username || 'unknown';
+    const parsedSession = sessionSchema.safeParse(sessionPayload);
+    const username = parsedSession.success
+      ? parsedSession.data.user?.username || 'unknown'
+      : 'unknown';
 
     const { searchParams } = new URL(request.url);
     const sessionId = searchParams.get('sessionId');
