@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import EndpointsWidget, { deriveEndpointWidgetSummary } from './EndpointsWidget';
 import type { CustomEndpointDTO } from '../types';
 
@@ -154,18 +154,69 @@ describe('EndpointsWidget', () => {
     await waitFor(() => expect(screen.getByText('No endpoints configured yet')).toBeDefined());
   });
 
-  it('handles fetch failure gracefully', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
+  it('shows unavailable alert when fetch fails and recovers on Retry', async () => {
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls += 1;
+      if (calls <= 2) {
+        return Promise.reject(new Error('Network error'));
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ endpoints: mockEndpoints, total: 3 }),
+      });
+    });
+
     await act(async () => {
       render(<EndpointsWidget />);
     });
-    // Should render without crashing after initial load
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Endpoints unavailable');
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('No endpoints configured yet')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('2/3 active')).toBeDefined();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('ignores malformed endpoint payloads', async () => {
+  it('retries transient 503 responses and recovers with endpoint summary', async () => {
+    let attempts = 0;
+    global.fetch = vi.fn().mockImplementation(() => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Promise.resolve({ ok: false, status: 503, json: async () => ({}) });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ endpoints: mockEndpoints, total: 3 }),
+      });
+    });
+
+    await act(async () => {
+      render(<EndpointsWidget />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('2/3 active')).toBeDefined();
+    });
+    expect(attempts).toBe(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows unavailable alert on malformed endpoint payloads', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
+      status: 200,
       json: async () => ({ endpoints: null, total: 1 }),
     });
 
@@ -173,43 +224,123 @@ describe('EndpointsWidget', () => {
       render(<EndpointsWidget />);
     });
 
-    await waitFor(() => expect(screen.getByText('No endpoints configured yet')).toBeDefined());
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Endpoints unavailable');
+    });
+    expect(screen.queryByText('No endpoints configured yet')).toBeNull();
   });
 
-  it('aborts stale endpoint requests and clears the timeout after completion', async () => {
+  it('shows unavailable alert on invalid endpoint entries', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ endpoints: [{ _id: 'broken' }], total: 1 }),
+    });
+
+    await act(async () => {
+      render(<EndpointsWidget />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Endpoints unavailable');
+    });
+  });
+
+  it('treats invalid JSON responses as unavailable', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+    });
+
+    await act(async () => {
+      render(<EndpointsWidget />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Endpoints unavailable');
+    });
+  });
+
+  it('shows timeout guidance when endpoint requests time out', async () => {
     vi.useFakeTimers();
-    const abortSpy = vi.spyOn(AbortController.prototype, 'abort');
-    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout');
-    let requestSignal: AbortSignal | undefined;
-    let resolveFetch!: (v: Response) => void;
+    const requestSignals: Array<AbortSignal | undefined> = [];
     global.fetch = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      requestSignal = init?.signal ?? undefined;
-      return new Promise<Response>((resolve) => {
-        resolveFetch = resolve;
+      const signal = init?.signal ?? undefined;
+      requestSignals.push(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('Request aborted', 'AbortError'));
+        });
       });
     });
 
     render(<EndpointsWidget />);
 
-    expect(requestSignal).toBeDefined();
+    expect(requestSignals).toHaveLength(1);
 
     await act(async () => {
-      vi.advanceTimersByTime(8000);
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(requestSignals[0]?.aborted).toBe(true);
+
+    // Advance past retry delay and second attempt timeout
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8250);
+    });
+    expect(requestSignals).toHaveLength(2);
+    expect(requestSignals[1]?.aborted).toBe(true);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The endpoints request timed out. Retry to check again.'
+    );
+  });
+
+  it('preserves last loaded endpoints when a background refresh fails', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ endpoints: mockEndpoints, total: 3 }),
+        });
+      }
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({}) });
     });
 
-    expect(abortSpy).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      render(<EndpointsWidget />);
+    });
+    expect(screen.getByText('2/3 active')).toBeDefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30001);
+    });
+
+    expect(screen.getByText('2/3 active')).toBeDefined();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "We couldn't load endpoint status right now. Retry to check again."
+    );
+    expect(screen.getByRole('button', { name: /retry/i })).toBeDefined();
+  });
+
+  it('aborts in-flight requests on unmount', () => {
+    let requestSignal: AbortSignal | undefined;
+    global.fetch = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    });
+
+    const { unmount } = render(<EndpointsWidget />);
+    expect(requestSignal?.aborted).toBe(false);
+
+    unmount();
     expect(requestSignal?.aborted).toBe(true);
-
-    await act(async () => {
-      resolveFetch({
-        ok: true,
-        json: async () => ({ endpoints: [], total: 0 }),
-      } as Response);
-    });
-
-    expect(clearTimeoutSpy).toHaveBeenCalled();
-    abortSpy.mockRestore();
-    clearTimeoutSpy.mockRestore();
   });
 
   it('polls every 30 seconds', async () => {
