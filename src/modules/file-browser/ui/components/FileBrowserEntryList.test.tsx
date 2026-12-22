@@ -168,4 +168,50 @@ describe('FileBrowserEntryList', () => {
     expect(screen.getAllByText('b.ts').length).toBeGreaterThan(0);
     expect(screen.getAllByText('c.ts').length).toBeGreaterThan(0);
   });
+
+  it('reuses Intl.DateTimeFormat and memoizes dates across duplicate timestamps and selection rerenders', () => {
+    const sharedTimestamp = '2026-03-10T10:00:00.000Z';
+    const otherTimestamp = '2026-03-11T10:00:00.000Z';
+    const entries = [
+      makeEntry({ name: 'a.ts', path: '/root/a.ts', modifiedAt: sharedTimestamp }),
+      makeEntry({ name: 'b.ts', path: '/root/b.ts', modifiedAt: sharedTimestamp }),
+      makeEntry({ name: 'c.ts', path: '/root/c.ts', modifiedAt: otherTimestamp }),
+    ];
+    const toLocaleSpy = vi.spyOn(Date.prototype, 'toLocaleDateString');
+    const getTimeSpy = vi.spyOn(Date.prototype, 'getTime');
+
+    try {
+      const { rerender } = render(
+        <FileBrowserEntryList {...defaultProps} entries={entries} selectedPath={null} />
+      );
+      expect(toLocaleSpy).not.toHaveBeenCalled();
+      expect(getTimeSpy).toHaveBeenCalledTimes(2);
+      const expectedShared = new Intl.DateTimeFormat(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+      }).format(new Date(sharedTimestamp));
+      expect(screen.getAllByText(expectedShared).length).toBeGreaterThan(0);
+
+      getTimeSpy.mockClear();
+      rerender(
+        <FileBrowserEntryList {...defaultProps} entries={entries} selectedPath="/root/a.ts" />
+      );
+      expect(getTimeSpy).not.toHaveBeenCalled();
+    } finally {
+      toLocaleSpy.mockRestore();
+      getTimeSpy.mockRestore();
+    }
+  });
+
+  it('handles invalid modifiedAt values without throwing', () => {
+    const entry = makeEntry({
+      name: 'broken.ts',
+      path: '/root/broken.ts',
+      modifiedAt: 'not-a-date',
+    });
+    render(<FileBrowserEntryList {...defaultProps} entries={[entry]} />);
+    expect(screen.getAllByText('broken.ts').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Invalid Date/).length).toBeGreaterThan(0);
+  });
 });
