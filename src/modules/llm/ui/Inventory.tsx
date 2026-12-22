@@ -319,7 +319,7 @@ export function Models() {
           </Button>
         </MobileOptions>
         <div className="ll-actions">
-          <a href="https://ollama.com/library" target="_blank" rel="noreferrer">
+          <a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">
             Model library ↗
           </a>
           {operator && (

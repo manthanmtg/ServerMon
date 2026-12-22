@@ -11,7 +11,7 @@ const REMARK_PLUGINS = [gfm];
 const MARKDOWN_COMPONENTS: Components = {
   img: () => null,
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer">
+    <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   ),
