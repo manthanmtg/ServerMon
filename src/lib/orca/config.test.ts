@@ -12,6 +12,7 @@ const validBase = {
 };
 
 const validEnv = {
+  NODE_ENV: 'test' as const,
   NEXT_PUBLIC_SERVERMON_ORCA: '1',
   JWT_SECRET: 'a'.repeat(32),
   SERVERMON_ORIGIN: validBase.app,
