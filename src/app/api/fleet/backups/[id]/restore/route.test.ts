@@ -162,4 +162,67 @@ describe('POST /api/fleet/backups/[id]/restore', () => {
       expect.objectContaining({ eventType: 'backup.restore' })
     );
   });
+
+  it('401 for malformed session shape', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(401);
+  });
+
+  it('400 when manifest JSON is malformed', async () => {
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: vi.fn(),
+    });
+    mockReadFile.mockResolvedValueOnce('{not-json');
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid backup manifest' });
+  });
+
+  it('400 when manifest schema is invalid', async () => {
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: vi.fn(),
+    });
+    mockReadFile.mockResolvedValueOnce(JSON.stringify({ scopes: 'nodes' }));
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid backup manifest' });
+  });
+
+  it('400 when scope data is not an array of objects', async () => {
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: vi.fn(),
+    });
+    mockReadFile.mockImplementation(async (p: string) => {
+      if (p.endsWith('manifest.json')) {
+        return JSON.stringify({
+          scopes: ['nodes'],
+          files: {
+            nodes: {
+              path: '/tmp/backup-b1/nodes.json',
+              count: 1,
+              sizeBytes: 10,
+            },
+          },
+        });
+      }
+      return JSON.stringify(['not-a-document']);
+    });
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid backup data for scope nodes' });
+    expect(mockNodeInsertMany).not.toHaveBeenCalled();
+  });
 });

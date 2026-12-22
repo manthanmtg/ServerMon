@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import BackupJob from '@/models/BackupJob';
@@ -17,14 +18,42 @@ import ImportedConfig from '@/models/ImportedConfig';
 import { recordAudit } from '@/lib/fleet/audit';
 import { getSession } from '@/lib/session';
 import { enforceRbac } from '@/lib/fleet/rbac';
-import type { BackupManifest } from '@/lib/fleet/backup';
 
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:fleet:backups:restore');
 
-interface SessionUser {
-  user: { id?: string; username: string; role: string };
+const sessionSchema = z.object({
+  user: z.object({
+    id: z.string().optional(),
+    username: z.string(),
+    role: z.string(),
+  }),
+});
+
+const backupManifestFileSchema = z.object({
+  path: z.string().optional(),
+  count: z.number().finite().optional(),
+  sizeBytes: z.number().finite().optional(),
+});
+
+const backupManifestSchema = z.object({
+  createdAt: z.string().optional(),
+  scopes: z.array(z.string()),
+  files: z.record(z.string(), backupManifestFileSchema).optional(),
+  totalBytes: z.number().finite().optional(),
+  version: z.number().finite().optional(),
+});
+
+const backupScopeDocsSchema = z.array(z.record(z.string(), z.unknown()));
+
+function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return { ok: true, value };
+  } catch {
+    return { ok: false };
+  }
 }
 
 const SCOPE_MODELS: Record<string, Model<unknown>> = {
@@ -41,7 +70,8 @@ const SCOPE_MODELS: Record<string, Model<unknown>> = {
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = (await getSession()) as SessionUser | null;
+    const parsedSession = sessionSchema.safeParse(await getSession());
+    const session = parsedSession.success ? parsedSession.data : null;
     const rbacResp = enforceRbac(session?.user, 'can_restore_backup');
     if (rbacResp) return rbacResp;
     if (!session) {
@@ -64,7 +94,14 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const manifestRaw = await fs.readFile(job.manifestPath, 'utf8');
-    const manifest = JSON.parse(manifestRaw) as BackupManifest;
+    const manifestJson = parseJson(manifestRaw);
+    const parsedManifest = manifestJson.ok
+      ? backupManifestSchema.safeParse(manifestJson.value)
+      : null;
+    if (!parsedManifest || !parsedManifest.success) {
+      return NextResponse.json({ error: 'Invalid backup manifest' }, { status: 400 });
+    }
+    const manifest = parsedManifest.data;
 
     const restored: Record<string, number> = {};
 
@@ -74,8 +111,16 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       if (!model || !entry) continue;
       const scopePath = entry.path ?? path.join(path.dirname(job.manifestPath), `${scope}.json`);
       const scopeRaw = await fs.readFile(scopePath, 'utf8');
-      const docs = JSON.parse(scopeRaw) as unknown[];
-      if (!Array.isArray(docs) || docs.length === 0) {
+      const scopeJson = parseJson(scopeRaw);
+      const parsedDocs = scopeJson.ok ? backupScopeDocsSchema.safeParse(scopeJson.value) : null;
+      if (!parsedDocs || !parsedDocs.success) {
+        return NextResponse.json(
+          { error: `Invalid backup data for scope ${scope}` },
+          { status: 400 }
+        );
+      }
+      const docs = parsedDocs.data;
+      if (docs.length === 0) {
         restored[scope] = 0;
         continue;
       }
