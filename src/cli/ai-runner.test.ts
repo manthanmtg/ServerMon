@@ -879,4 +879,248 @@ describe('AI Runner CLI helpers', () => {
       'servermon run ai-runner.autoflows cancel ID'
     );
   });
+
+  it('adds exampleInput and usages when describing ai-runner.profiles actions', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.profiles',
+        description: 'AI Runner agent profiles',
+        actions: [
+          { name: 'list', scope: 'read', description: 'List agent profiles' },
+          { name: 'get', scope: 'read', description: 'Read profile metadata', idField: 'id' },
+          { name: 'details', scope: 'execute', description: 'Read full profile', idField: 'id' },
+          { name: 'create', scope: 'write', description: 'Create a profile' },
+          { name: 'update', scope: 'write', description: 'Update a profile', idField: 'id' },
+          { name: 'lock', scope: 'write', description: 'Lock or unlock a profile', idField: 'id' },
+          {
+            name: 'delete',
+            scope: 'write',
+            description: 'Delete a profile',
+            idField: 'id',
+            confirmation: true,
+          },
+          { name: 'validate', scope: 'read', description: 'Validate template' },
+          {
+            name: 'validate-saved',
+            scope: 'read',
+            description: 'Validate a saved profile',
+            idField: 'id',
+          },
+          {
+            name: 'test',
+            scope: 'execute',
+            description: 'Queue a profile test run',
+            idField: 'id',
+            confirmation: true,
+          },
+        ],
+      },
+    ]);
+
+    expect(described[0].actions[3]).toMatchObject({
+      name: 'create',
+      usage: 'servermon create ai-runner.profiles --input FILE',
+      exampleInput: {
+        name: 'Claude Code',
+        agentType: 'claude-code',
+        invocationTemplate: 'claude -p "$PROMPT"',
+      },
+    });
+    expect(described[0].actions[4]).toMatchObject({
+      name: 'update',
+      usage: 'servermon update ai-runner.profiles ID --input FILE',
+      exampleInput: {
+        defaultTimeout: 45,
+        enabled: true,
+      },
+    });
+    expect(described[0].actions[5]).toMatchObject({
+      name: 'lock',
+      usage: 'servermon run ai-runner.profiles lock ID --input FILE',
+      exampleInput: {
+        locked: true,
+      },
+    });
+    expect(described[0].actions[7]).toMatchObject({
+      name: 'validate',
+      usage: 'servermon run ai-runner.profiles validate --input FILE',
+      exampleInput: {
+        invocationTemplate: 'claude -p "$PROMPT"',
+        shell: '/bin/bash',
+      },
+    });
+  });
+
+  it('requires --input with an actionable usage hint for ai-runner.profiles lock', async () => {
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.profiles', 'lock', '507f1f77bcf86cd799439051'],
+          values: {},
+        },
+        'ai-runner.profiles',
+        'lock',
+        '507f1f77bcf86cd799439051'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--input FILE'),
+      fields: ['servermon run ai-runner.profiles lock ID --input FILE'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders readable views for ai-runner.profiles list, get, details, delete, and validate', () => {
+    const profiles = [
+      {
+        _id: '507f1f77bcf86cd799439051',
+        name: 'Claude\u001b[31m Prod',
+        slug: 'claude-prod',
+        agentType: 'claude-code',
+        defaultTimeout: 30,
+        maxTimeout: 60,
+        shell: '/bin/bash',
+        requiresTTY: false,
+        runAsUser: 'agent',
+        runAsUserAuthMode: 'passwordless-sudo',
+        environmentKeys: ['ANTHROPIC_API_KEY', 'NODE_ENV'],
+        enabled: true,
+        locked: true,
+        lockedAt: '2026-12-22T01:00:00.000Z',
+        lockedUntil: '2026-12-22T05:00:00.000Z',
+        icon: 'data:image/png;base64,AAAA',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-22T01:00:00.000Z',
+      },
+      {
+        _id: '507f1f77bcf86cd799439052',
+        name: 'Local Aider',
+        slug: 'local-aider',
+        agentType: 'aider',
+        defaultTimeout: 15,
+        maxTimeout: 30,
+        shell: '/bin/sh',
+        requiresTTY: true,
+        environmentKeys: [],
+        enabled: false,
+        locked: false,
+        createdAt: '2026-12-02T00:00:00.000Z',
+        updatedAt: '2026-12-02T00:00:00.000Z',
+      },
+    ];
+
+    const listOutput = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.profiles'], values: {} },
+      profiles,
+      130
+    );
+    expect(listOutput).toContain('Claude Code');
+    expect(listOutput).toContain('Enabled (Locked)');
+    expect(listOutput).toContain('Disabled');
+    expect(listOutput).toContain('30m / 60m');
+    expect(listOutput).not.toContain('\u001b');
+    expect(listOutput).not.toContain('["ANTHROPIC_API_KEY"');
+    expect(listOutput.split('\n').every((line: string) => line.length <= 130)).toBe(true);
+
+    expect(
+      renderAiRunnerHuman({ positionals: ['list', 'ai-runner.profiles'], values: {} }, [], 80)
+    ).toBe('(no results)\n');
+
+    const getOutput = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.profiles', profiles[0]._id], values: {} },
+      profiles[0],
+      100
+    );
+    expect(getOutput).toContain('agent (passwordless-sudo)');
+    expect(getOutput).toContain('ANTHROPIC_API_KEY, NODE_ENV');
+    expect(getOutput).toContain('Custom');
+    expect(getOutput).not.toContain('data:image/png;base64');
+    expect(getOutput).toContain('2026-12-22T05:00:00.000Z');
+    expect(getOutput.split('\n').every((line: string) => line.length <= 100)).toBe(true);
+
+    const detailsOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.profiles', 'details', profiles[0]._id], values: {} },
+      {
+        ...profiles[0],
+        invocationTemplate: 'claude -p "$PROMPT"\u001b[32m',
+        env: { NODE_ENV: 'production', LOG_LEVEL: 'info\u001b[31m' },
+      },
+      100
+    );
+    expect(detailsOutput).toContain('Invocation template:');
+    expect(detailsOutput).toContain('claude -p "$PROMPT"');
+    expect(detailsOutput).toContain('Environment:');
+    expect(detailsOutput).toContain('LOG_LEVEL');
+    expect(detailsOutput).toContain('NODE_ENV');
+    expect(detailsOutput).not.toContain('\u001b');
+    expect(detailsOutput).not.toContain('{"NODE_ENV"');
+
+    const detailsEmptyEnv = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.profiles', 'details', profiles[1]._id], values: {} },
+      {
+        ...profiles[1],
+        invocationTemplate: 'aider --message "$PROMPT"',
+        env: {},
+      },
+      40
+    );
+    expect(detailsEmptyEnv).toContain('Environment: None');
+    expect(detailsEmptyEnv.split('\n').every((line: string) => line.length <= 40)).toBe(true);
+
+    const deleteOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.profiles', 'delete', profiles[0]._id], values: {} },
+      { id: profiles[0]._id, deleted: true },
+      80
+    );
+    expect(deleteOutput).toContain(profiles[0]._id);
+    expect(deleteOutput).toContain('Yes');
+
+    const invalidOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.profiles', 'validate'], values: {} },
+      {
+        valid: false,
+        errors: ['Invocation template must include the $PROMPT placeholder\u001b[31m'],
+        warnings: ['Template does not reference $WORKING_DIR'],
+        previewCommand: 'claude --dry-run\u001b[33m',
+      },
+      100
+    );
+    expect(invalidOutput).toContain('Invalid');
+    expect(invalidOutput).toContain('Errors:');
+    expect(invalidOutput).toContain('Warnings:');
+    expect(invalidOutput).toContain('Preview command:');
+    expect(invalidOutput).toContain('claude --dry-run');
+    expect(invalidOutput).not.toContain('\u001b');
+    expect(invalidOutput).not.toContain('["Invocation');
+
+    const validSavedOutput = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.profiles', 'validate-saved', profiles[0]._id], values: {} },
+      { valid: true, errors: [], warnings: [] },
+      80
+    );
+    expect(validSavedOutput).toContain('Valid');
+    expect(validSavedOutput).not.toContain('Errors:');
+    expect(validSavedOutput).not.toContain('Warnings:');
+    expect(validSavedOutput).not.toContain('Preview command:');
+
+    const fallback = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.profiles', profiles[0]._id], values: {} },
+      { unexpected: true },
+      80
+    );
+    expect(fallback).toContain('unexpected');
+  });
+
+  it('suggests ai-runner.profiles for shorthand and mistyped commands', () => {
+    expect(getCliCommandSuggestions(['profiles'])).toContain('servermon list ai-runner.profiles');
+    expect(getCliCommandSuggestions(['proflie'])).toContain('servermon list ai-runner.profiles');
+    expect(getCliCommandSuggestions(['lock', 'profile'])).toContain(
+      'servermon run ai-runner.profiles lock ID --input FILE'
+    );
+    expect(getCliCommandSuggestions(['validate', 'profile'])).toContain(
+      'servermon run ai-runner.profiles validate --input FILE'
+    );
+    expect(getCliCommandSuggestions(['test', 'profile'])).toContain(
+      'servermon run ai-runner.profiles test ID -y'
+    );
+  });
 });
