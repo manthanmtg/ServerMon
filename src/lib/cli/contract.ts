@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.42';
+export const CLI_CLIENT_VERSION = '0.1.43';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1085,6 +1085,26 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon run ai-runner status',
     terms: ['ai-runner', 'ai-runner status', 'ai runner', 'ai runner status', 'runner status'],
+  },
+  {
+    usage: 'servermon list ai-runner.profiles',
+    terms: ['ai-runner profiles', 'ai runner profiles', 'profiles', 'profile', 'agent profiles'],
+  },
+  {
+    usage: 'servermon run ai-runner.profiles lock ID --input FILE',
+    terms: ['lock profile', 'unlock profile', 'lock agent profile'],
+  },
+  {
+    usage: 'servermon run ai-runner.profiles validate --input FILE',
+    terms: ['validate profile', 'check profile', 'validate invocation template'],
+  },
+  {
+    usage: 'servermon run ai-runner.profiles validate-saved ID',
+    terms: ['validate saved profile', 'validate-saved profile'],
+  },
+  {
+    usage: 'servermon run ai-runner.profiles test ID -y',
+    terms: ['test profile', 'test agent profile', 'run profile test'],
   },
   {
     usage: 'servermon list ai-runner.workspaces',

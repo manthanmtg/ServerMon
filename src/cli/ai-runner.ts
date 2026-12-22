@@ -15,6 +15,7 @@ import { resolveCredentials } from './contexts';
 import { escapeMultilineText, escapeText, renderResult } from './terminal';
 
 const runResource = 'ai-runner.runs';
+const profilesResource = 'ai-runner.profiles';
 const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
 const bundleResource = 'ai-runner.bundle';
@@ -23,6 +24,7 @@ const promptTemplatesResource = 'ai-runner.prompt-templates';
 const inputRequiredActions = new Set([
   'create',
   'update',
+  'lock',
   'validate',
   'detect-git',
   'bulk-update',
@@ -113,6 +115,88 @@ const autoflowSchema = z
   })
   .loose();
 const deletedResourceSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
+const agentTypeLabels: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  aider: 'Aider',
+  'gemini-cli': 'Gemini CLI',
+  custom: 'Custom',
+};
+const profileBaseSchema = z
+  .object({
+    _id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    agentType: z.string(),
+    defaultTimeout: z.number(),
+    maxTimeout: z.number(),
+    shell: z.string(),
+    requiresTTY: z.boolean(),
+    runAsUser: z.string().nullable().optional(),
+    runAsUserAuthMode: z.string().nullable().optional(),
+    enabled: z.boolean(),
+    locked: z.boolean(),
+    lockedAt: z.string().nullable().optional(),
+    lockedUntil: z.string().nullable().optional(),
+    icon: z.string().nullable().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .loose();
+const profileSummarySchema = profileBaseSchema
+  .extend({
+    environmentKeys: z.array(z.string()).default([]),
+  })
+  .loose();
+const profileDetailsSchema = profileBaseSchema
+  .extend({
+    invocationTemplate: z.string(),
+    env: z.record(z.string(), z.string()).default({}),
+  })
+  .loose();
+const profileValidationSchema = z
+  .object({
+    valid: z.boolean(),
+    errors: z.array(z.string()).default([]),
+    warnings: z.array(z.string()).default([]),
+    previewCommand: z.string().optional(),
+  })
+  .loose();
+
+function formatProfileStatus(profile: { enabled: boolean; locked: boolean }): string {
+  const base = profile.enabled ? 'Enabled' : 'Disabled';
+  return profile.locked ? `${base} (Locked)` : base;
+}
+
+function formatProfileFields(
+  profile: z.infer<typeof profileBaseSchema>,
+  envKeys: string[]
+): Record<string, string> {
+  return {
+    id: profile._id,
+    name: profile.name,
+    slug: profile.slug,
+    agent: agentTypeLabels[profile.agentType] ?? profile.agentType,
+    status: formatProfileStatus(profile),
+    locked: profile.locked ? 'Yes' : 'No',
+    ...(profile.lockedAt ? { lockedAt: profile.lockedAt } : {}),
+    ...(profile.lockedUntil ? { lockedUntil: profile.lockedUntil } : {}),
+    defaultTimeout: `${profile.defaultTimeout}m`,
+    maxTimeout: `${profile.maxTimeout}m`,
+    shell: profile.shell,
+    requiresTTY: profile.requiresTTY ? 'Yes' : 'No',
+    runAsUser: profile.runAsUser
+      ? profile.runAsUserAuthMode
+        ? `${profile.runAsUser} (${profile.runAsUserAuthMode})`
+        : profile.runAsUser
+      : '—',
+    envKeys: envKeys.length > 0 ? envKeys.join(', ') : '—',
+    icon: profile.icon ? 'Custom' : '—',
+    createdAt: profile.createdAt || '—',
+    updatedAt: profile.updatedAt || '—',
+  };
+}
 
 function formatAutoflowSteps(items: Array<{ status: string }>): string {
   if (items.length === 0) return '—';
@@ -166,6 +250,37 @@ function exampleRunnerInput(
       agentProfileId: 'PROFILE_ID',
       workspaceId: 'WORKSPACE_ID',
       content: 'Summarize the test results.',
+    };
+  }
+  if (resourceName === profilesResource && actionName === 'create') {
+    return {
+      name: 'Claude Code',
+      slug: 'claude-code',
+      agentType: 'claude-code',
+      invocationTemplate: 'claude -p "$PROMPT"',
+      defaultTimeout: 30,
+      maxTimeout: 60,
+      shell: '/bin/bash',
+      requiresTTY: false,
+      env: {},
+      enabled: true,
+    };
+  }
+  if (resourceName === profilesResource && actionName === 'update') {
+    return {
+      defaultTimeout: 45,
+      enabled: true,
+    };
+  }
+  if (resourceName === profilesResource && actionName === 'lock') {
+    return {
+      locked: true,
+    };
+  }
+  if (resourceName === profilesResource && actionName === 'validate') {
+    return {
+      invocationTemplate: 'claude -p "$PROMPT"',
+      shell: '/bin/bash',
     };
   }
   if (resourceName === workspacesResource && actionName === 'create') {
@@ -249,6 +364,7 @@ export function describeRunnerResources(resources: CliCatalog['resources']) {
         [
           'create',
           'update',
+          'lock',
           'validate',
           'detect-git',
           'bulk-update',
@@ -511,6 +627,100 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
             preview.missingReferences.map((issue) => ({ issue })),
             columns
           ).trimEnd()
+      );
+    }
+    return sections.join('\n\n') + '\n';
+  }
+  if (resource === profilesResource && action === 'list') {
+    const parsed = z.array(profileSummarySchema).safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      parsed.data.map((profile) => ({
+        id: profile._id,
+        name: profile.name,
+        slug: profile.slug,
+        agent: agentTypeLabels[profile.agentType] ?? profile.agentType,
+        status: formatProfileStatus(profile),
+        timeout: `${profile.defaultTimeout}m / ${profile.maxTimeout}m`,
+      })),
+      columns
+    );
+  }
+  if (resource === profilesResource && ['get', 'create', 'update', 'lock'].includes(action)) {
+    const parsed = profileSummarySchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(formatProfileFields(parsed.data, parsed.data.environmentKeys), columns);
+  }
+  if (resource === profilesResource && action === 'details') {
+    const parsed = profileDetailsSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const profile = parsed.data;
+    const envEntries = Object.entries(profile.env).sort(([a], [b]) => a.localeCompare(b));
+    const summary = renderResult(
+      formatProfileFields(
+        profile,
+        envEntries.map(([key]) => key)
+      ),
+      columns
+    ).trimEnd();
+    const template = escapeMultilineText(profile.invocationTemplate, { preserveTabs: true });
+    const templateSection = `Invocation template:\n${template}`;
+    const envSection =
+      envEntries.length > 0
+        ? 'Environment:\n' +
+          renderResult(
+            envEntries.map(([key, value]) => ({ key, value })),
+            columns
+          ).trimEnd()
+        : 'Environment: None';
+    return `${summary}\n\n${templateSection}\n\n${envSection}\n`;
+  }
+  if (resource === profilesResource && action === 'delete') {
+    const parsed = deletedResourceSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    return renderResult(
+      {
+        id: parsed.data.id,
+        deleted: parsed.data.deleted ? 'Yes' : 'No',
+      },
+      columns
+    );
+  }
+  if (resource === profilesResource && (action === 'validate' || action === 'validate-saved')) {
+    const parsed = profileValidationSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const validation = parsed.data;
+    const sections: string[] = [
+      renderResult(
+        {
+          status: validation.valid ? 'Valid' : 'Invalid',
+          errors: validation.errors.length,
+          warnings: validation.warnings.length,
+        },
+        columns
+      ).trimEnd(),
+    ];
+    if (validation.errors.length > 0) {
+      sections.push(
+        'Errors:\n' +
+          renderResult(
+            validation.errors.map((issue) => ({ issue })),
+            columns
+          ).trimEnd()
+      );
+    }
+    if (validation.warnings.length > 0) {
+      sections.push(
+        'Warnings:\n' +
+          renderResult(
+            validation.warnings.map((warning) => ({ warning })),
+            columns
+          ).trimEnd()
+      );
+    }
+    if (validation.previewCommand !== undefined) {
+      sections.push(
+        `Preview command:\n${escapeMultilineText(validation.previewCommand, { preserveTabs: true })}`
       );
     }
     return sections.join('\n\n') + '\n';
