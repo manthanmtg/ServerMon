@@ -257,13 +257,13 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 52,
+      "totalSelected": 53,
       "totalCompleted": 48,
-      "totalNoop": 2,
+      "totalNoop": 3,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-22T07:05:53.000Z",
-      "lastCompletedAt": "2026-12-22T07:08:35.000Z",
-      "lastOutcome": "completed",
+      "lastSelectedAt": "2026-12-22T16:20:34.691Z",
+      "lastCompletedAt": "2026-12-22T16:20:58.095Z",
+      "lastOutcome": "noop",
       "updatedAt": "2026-12-22T07:08:35.000Z"
     },
     "state_management_optimizer.md": {
@@ -354,16 +354,16 @@
       "category": "ui-quality",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 56,
+      "totalSelected": 57,
       "totalCompleted": 52,
-      "totalNoop": 3,
+      "totalNoop": 4,
       "totalFailed": 1,
-      "lastSelectedAt": "2026-12-21T07:40:29.805Z",
-      "lastCompletedAt": "2026-12-21T07:41:53.730Z",
-      "lastOutcome": "completed",
+      "lastSelectedAt": "2026-12-22T16:20:58.095Z",
+      "lastCompletedAt": "2026-12-22T16:21:13.095Z",
+      "lastOutcome": "noop",
       "updatedAt": "2026-12-21T07:41:53.730Z"
     }
   },
-  "updatedAt": "2026-12-22T15:09:18.638Z",
+  "updatedAt": "2026-12-22T16:21:13.095Z",
   "stats": {}
 }
