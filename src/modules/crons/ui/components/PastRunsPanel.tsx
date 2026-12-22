@@ -108,20 +108,36 @@ export function PastRunsPanel({
           MANUAL RUN HISTORY
         </p>
       )}
-      <div className="overflow-x-auto rounded-xl border border-border/40 bg-background/50">
-        <table aria-label="Manual run history" className="min-w-[520px] text-xs">
-          <thead className="bg-muted/30 border-b border-border/40">
+      <div className="md:overflow-x-auto rounded-xl border border-border/40 bg-background/50">
+        <table
+          aria-label="Manual run history"
+          className="w-full text-xs max-md:block md:min-w-[520px]"
+        >
+          <thead className="bg-muted/30 border-b border-border/40 max-md:sr-only">
             <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              <th className="py-2 px-3 text-left font-medium">Time Started</th>
-              {isGlobal && <th className="py-2 px-3 text-left font-medium">Job / Command</th>}
-              <th className="py-2 px-3 text-left font-medium">Status</th>
-              <th className="py-2 px-3 text-right font-medium">Action</th>
+              <th scope="col" className="py-2 px-3 text-left font-medium">
+                Time Started
+              </th>
+              {isGlobal && (
+                <th scope="col" className="py-2 px-3 text-left font-medium">
+                  Job / Command
+                </th>
+              )}
+              <th scope="col" className="py-2 px-3 text-left font-medium">
+                Status
+              </th>
+              <th scope="col" className="py-2 px-3 text-right font-medium">
+                Action
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/40">
+          <tbody className="divide-y divide-border/40 max-md:block">
             {runs.slice(0, isGlobal ? 50 : 10).map((run) => (
-              <tr key={run.runId} className="hover:bg-muted/10 transition-colors">
-                <td className="py-2 px-3 text-muted-foreground whitespace-nowrap">
+              <tr
+                key={run.runId}
+                className="hover:bg-muted/10 transition-colors max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:p-3 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+              >
+                <td className="py-2 px-3 text-muted-foreground md:whitespace-nowrap max-md:col-start-1 max-md:row-start-1 max-md:font-medium max-md:text-foreground">
                   {new Date(run.startedAt).toLocaleString([], {
                     month: 'short',
                     day: 'numeric',
@@ -130,16 +146,22 @@ export function PastRunsPanel({
                   })}
                 </td>
                 {isGlobal && (
-                  <td className="py-2 px-3">
+                  <td className="py-2 px-3 max-md:col-span-full max-md:row-start-2">
+                    <span
+                      aria-hidden="true"
+                      className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground/80 md:hidden"
+                    >
+                      Command
+                    </span>
                     <div
-                      className="font-mono text-[10px] max-w-[300px] truncate"
+                      className="font-mono text-[10px] max-md:break-all max-md:whitespace-normal md:max-w-[300px] md:truncate"
                       title={run.command}
                     >
                       {run.command}
                     </div>
                   </td>
                 )}
-                <td className="py-2 px-3">
+                <td className="py-2 px-3 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                   <Badge
                     variant={
                       run.status === 'completed'
@@ -153,12 +175,18 @@ export function PastRunsPanel({
                     {run.status}
                   </Badge>
                 </td>
-                <td className="py-2 px-3 text-right">
+                <td
+                  className={
+                    isGlobal
+                      ? 'py-2 px-3 text-right max-md:col-span-full max-md:row-start-3'
+                      : 'py-2 px-3 text-right max-md:col-span-full max-md:row-start-2'
+                  }
+                >
                   <Button
                     variant="ghost"
                     size="default"
                     onClick={() => onShowOutput(run)}
-                    className="min-h-[44px] px-3 text-primary hover:text-primary hover:bg-primary/10 text-[10px]"
+                    className="min-h-[44px] px-3 text-primary hover:text-primary hover:bg-primary/10 text-[10px] max-md:w-full max-md:border max-md:border-border/60"
                   >
                     VIEW LOG
                   </Button>
