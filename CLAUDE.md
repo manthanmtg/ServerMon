@@ -458,6 +458,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### Script Runner
 
 - `src/lib/script-runner/` — shared run queue, Linux worker, interval and calendar scheduling, storage accounting, and log and history pruning
+- `src/modules/script-runner/ui/RunList.tsx` — active and historical run list, pagination, and elapsed-time display
 - `src/models/ScriptRunner.ts` — saved scripts with schedule state, run snapshots, variables, variable groups, and worker settings
 - `src/app/scripts/`, `src/app/api/modules/script-runner/`, `src/modules/script-runner/`, and `src/workers/script-runner-worker.ts` — administrator-only script, schedule, run, variable, variable group, and settings endpoints, views, and worker entrypoint
 - `src/lib/cli/script-runner.ts` — Script Runner worker and schedule status, saved-script start/delete, rerun, run output, metadata and schedule updates, and stop requests
