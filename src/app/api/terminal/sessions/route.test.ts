@@ -123,6 +123,43 @@ describe('POST /api/terminal/sessions', () => {
     const res = await POST(new Request('http://localhost', { method: 'POST' }));
     expect(res.status).toBe(400);
   });
+
+  it('returns 400 when label is not a string', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    mockTerminalSettingsFindById.mockReturnValue({
+      lean: () => Promise.resolve({ maxSessions: 8 }),
+    });
+    mockSessionCountDocuments.mockResolvedValue(0);
+    const res = await POST(
+      new Request('http://localhost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 123 }),
+      })
+    );
+    expect(res.status).toBe(400);
+    expect(mockSessionCreate).not.toHaveBeenCalled();
+  });
+
+  it('falls back to default label when label is empty whitespace', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    mockTerminalSettingsFindById.mockReturnValue({
+      lean: () => Promise.resolve({ maxSessions: 8 }),
+    });
+    mockSessionCountDocuments.mockResolvedValue(2);
+    mockSessionCreate.mockResolvedValue({ sessionId: 'new-sess', label: 'Terminal 3' });
+    const res = await POST(
+      new Request('http://localhost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: '   ' }),
+      })
+    );
+    expect(res.status).toBe(201);
+    expect(mockSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Terminal 3', order: 2 })
+    );
+  });
 });
 
 describe('PUT /api/terminal/sessions', () => {
@@ -169,6 +206,53 @@ describe('PUT /api/terminal/sessions', () => {
       })
     );
     expect(res.status).toBe(404);
+  });
+
+  it('returns 400 on malformed JSON body', async () => {
+    const res = await PUT(
+      new Request('http://localhost', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid-json',
+      })
+    );
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid JSON body');
+  });
+
+  it('returns 400 when lastActiveAt is invalid', async () => {
+    const res = await PUT(
+      new Request('http://localhost', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: 'sess-1', lastActiveAt: 'not-a-date' }),
+      })
+    );
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid lastActiveAt');
+    expect(mockSessionFindOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('parses valid lastActiveAt into a Date', async () => {
+    const iso = '2026-12-22T05:00:00.000Z';
+    mockSessionFindOneAndUpdate.mockReturnValue({
+      lean: () => Promise.resolve({ sessionId: 'sess-1', lastActiveAt: iso }),
+    });
+    const res = await PUT(
+      new Request('http://localhost', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: 'sess-1', lastActiveAt: iso }),
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(mockSessionFindOneAndUpdate).toHaveBeenCalledWith(
+      { sessionId: 'sess-1' },
+      { $set: { lastActiveAt: new Date(iso) } },
+      { new: true }
+    );
   });
 });
 
@@ -217,5 +301,19 @@ describe('DELETE /api/terminal/sessions', () => {
     const res = await DELETE(new Request('http://localhost/api/terminal/sessions?resetAll=true'));
     expect(res.status).toBe(200);
     expect(mockSessionDeleteMany).toHaveBeenCalled();
+  });
+
+  it('falls back to unknown user in history when session payload omits username', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 42 } });
+    mockSessionDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    const history = { closedAt: undefined as Date | undefined, closedBy: '', save: vi.fn() };
+    mockHistoryFindOne.mockResolvedValue(history);
+    mockSessionCountDocuments.mockResolvedValue(1);
+    const res = await DELETE(
+      new Request('http://localhost/api/terminal/sessions?sessionId=sess-1')
+    );
+    expect(res.status).toBe(200);
+    expect(history.closedBy).toBe('user:unknown');
+    expect(history.save).toHaveBeenCalled();
   });
 });
