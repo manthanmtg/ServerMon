@@ -13,7 +13,7 @@ import {
   ListFilter,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/Dialog';
 import { cn, relativeTime } from '@/lib/utils';
@@ -54,7 +54,7 @@ interface EndpointListProps {
   isResizing: boolean;
 }
 
-export function EndpointList({
+export const EndpointList = memo(function EndpointList({
   endpoints,
   total,
   loading,
@@ -488,4 +488,4 @@ export function EndpointList({
       </div>
     </div>
   );
-}
+});
