@@ -156,7 +156,9 @@ Add `--data-root /data` to create or restore under an [existing directory on the
 
 Choose `postgres`, `mysql` or `mongo`. Omit `--version` or `--port` for template defaults. Creation reserves a private TLS instance. Deployment starts it. The CA exporter requires a new path. Keep this CA for private connections. Passwords are entered twice without echo. In automation, pipe a JSON object containing the `password` field from your secret manager to `--input -`, or use `--input FILE` with a protected file. Each field can be supplied only once. Use `--format json` for structured output and `servermon describe databases restore` for input schemas.
 
-Jobs return an operation ID. Use `--wait` with Read access and optionally `--timeout 900` (seconds, default 600). A timeout leaves the job running. Inspect the latest operation with `get databases`. For a retry, reuse the same UUID in `--idempotency-key` with the identical job while it remains the latest operation. Use `--revision` to reject stale updates. Transfer and purge can remove the source from view, so check the destination or inventory separately.
+For Fleet enrollment, `--wait` is supported by `enable-database-hosting` and `retry-database-hosting`. It requires Read as well as Execute and accepts `--timeout` in seconds (1–86400, default 600). If waiting times out or enrollment needs attention, inspect the node with `servermon run fleet.nodes database-hosting fleet-01`.
+
+Database jobs return an operation ID. Use `--wait` with Read access and optionally `--timeout 900` (seconds, default 600). A timeout leaves the job running. Inspect the latest operation with `get databases`. For a retry, reuse the same UUID in `--idempotency-key` with the identical job while it remains the latest operation. Use `--revision` to reject stale updates. Transfer and purge can remove the source from view, so check the destination or inventory separately.
 
 ### Publish and revoke
 
