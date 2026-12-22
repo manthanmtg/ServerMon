@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import type { DockerContainerSummary } from '../../types';
 
@@ -26,13 +27,18 @@ export function DockerStats({
   active: ContainerFilter;
   onChange: (value: ContainerFilter) => void;
 }) {
+  const counts = useMemo(
+    () => filters.map(({ name }) => containers.filter((c) => matchesState(c.state, name)).length),
+    [containers]
+  );
+
   return (
     <div
       role="group"
       aria-label="Container status"
       className="grid w-full grid-cols-4 items-center gap-1 @min-[26rem]:flex @min-[26rem]:w-auto"
     >
-      {filters.map(({ name, dot }) => (
+      {filters.map(({ name, dot }, index) => (
         <button
           key={name}
           type="button"
@@ -48,7 +54,7 @@ export function DockerStats({
           {dot && <span className={cn('hidden size-2 rounded-full @min-[26rem]:block', dot)} />}
           {name}{' '}
           <span className="tabular-nums text-base font-semibold @min-[26rem]:text-xs">
-            {containers.filter((c) => matchesState(c.state, name)).length}
+            {counts[index]}
           </span>
         </button>
       ))}
