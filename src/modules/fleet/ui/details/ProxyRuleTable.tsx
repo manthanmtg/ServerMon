@@ -1,48 +1,12 @@
 'use client';
 import { proxyConfig, proxyConfigKey } from '@/lib/fleet/proxyConfig';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Badge } from '@/components/ui/badge';
-
-const MotionCard = motion.create('div');
-
-interface ProxyRule {
-  name: string;
-  type: 'tcp' | 'http' | 'https' | 'udp' | 'stcp' | 'xtcp';
-  subdomain?: string;
-  localIp: string;
-  localPort: number;
-  remotePort?: number;
-  customDomains?: string[];
-  enabled: boolean;
-  status?: string;
-  lastError?: string;
-}
-
-interface ServerMonBridgeRouteCandidate {
-  id: string;
-  kind: 'servermon' | 'database' | 'app' | 'service';
-  name: string;
-  status: 'running' | 'stopped' | 'failed' | 'unknown';
-  target: {
-    localIp: string;
-    localPort: number;
-    protocol: 'http' | 'https' | 'tcp';
-  };
-  route: {
-    eligible: boolean;
-    proxyRuleName: string;
-  };
-  metadata?: {
-    database?: {
-      engine?: 'mongo' | 'postgres' | 'mysql';
-    };
-  };
-}
+import { ProxyRuleRow, type ProxyRule } from './ProxyRuleRow';
+import { ProxySuggestionsPanel, type ServerMonBridgeRouteCandidate } from './ProxySuggestionsPanel';
 
 interface NodeDetail {
   computedStatus?: string;
@@ -379,159 +343,25 @@ function ProxyEditor({ nodeId, active }: { nodeId: string; active: boolean }) {
               No proxy rules yet. Add one to expose a local service.
             </p>
           )}
-          {proxySuggestions.length > 0 && (
-            <section className="space-y-2 rounded border border-border bg-muted/20 p-3">
-              <div>
-                <h4 className="text-sm font-medium">Detected proxy candidates</h4>
-                <p className="text-xs text-muted-foreground">
-                  Databases reported by the agent bridge can be added as raw TCP proxy rules.
-                </p>
-              </div>
-              <div className="grid gap-2">
-                {proxySuggestions.map((candidate) => (
-                  <MotionCard
-                    whileHover={{ y: -1 }}
-                    whileTap={{ y: 0 }}
-                    key={candidate.id}
-                    transition={{ type: 'spring', stiffness: 300, damping: 22, mass: 0.5 }}
-                    className="flex flex-col gap-2 rounded border border-border bg-card p-2 transition-all duration-200 hover:border-primary/70 hover:bg-card/80 md:flex-row md:items-center md:justify-between"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">{candidate.name}</span>
-                        {candidate.metadata?.database?.engine && (
-                          <Badge variant="outline">{candidate.metadata.database.engine}</Badge>
-                        )}
-                      </div>
-                      <div className="font-mono text-xs text-muted-foreground">
-                        {candidate.target.localIp}:{candidate.target.localPort}
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      type="button"
-                      onClick={() => addSuggestion(candidate)}
-                      aria-label={`Add proxy for ${candidate.name}`}
-                      className="shrink-0"
-                    >
-                      Add proxy
-                    </Button>
-                  </MotionCard>
-                ))}
-              </div>
-            </section>
-          )}
+          <ProxySuggestionsPanel suggestions={proxySuggestions} onAddSuggestion={addSuggestion} />
           {rules.map((r, i) => {
             const current = persisted.find((rule) => rule.name === r.name);
             const edited = !current || proxyConfigKey([r]) !== proxyConfigKey([current]);
+            const statusLabel = edited
+              ? 'Unsaved'
+              : !r.enabled
+                ? 'Disabled'
+                : statusFor(current?.status);
             return (
-              <MotionCard
+              <ProxyRuleRow
                 key={i}
-                whileHover={{ y: -1 }}
-                whileTap={{ y: 0 }}
-                transition={{ type: 'spring', stiffness: 280, damping: 24, mass: 0.5 }}
-                className="rounded border border-border p-2 space-y-2 transition-all duration-200 hover:border-primary/50 hover:bg-card/50 hover:shadow-sm"
-                data-testid={`proxy-rule-${i}`}
-              >
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
-                  <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                    <span>Name</span>
-                    <Input
-                      value={r.name}
-                      onChange={(e) => update(i, { name: e.target.value })}
-                      placeholder="name"
-                      aria-label={`Rule ${i + 1} name`}
-                    />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                    <span>Protocol</span>
-                    <select
-                      value={r.type}
-                      onChange={(e) => update(i, { type: e.target.value as ProxyRule['type'] })}
-                      aria-label={`Rule ${i + 1} type`}
-                      className="h-10 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    >
-                      {(['tcp', 'http', 'https', 'udp', 'stcp', 'xtcp'] as const).map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                    <span>Local IP</span>
-                    <Input
-                      value={r.localIp}
-                      onChange={(e) => update(i, { localIp: e.target.value })}
-                      placeholder="127.0.0.1"
-                      aria-label={`Rule ${i + 1} local IP`}
-                    />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                    <span>Local port</span>
-                    <Input
-                      type="number"
-                      value={r.localPort}
-                      onChange={(e) => update(i, { localPort: Number(e.target.value) })}
-                      placeholder="local port"
-                      aria-label={`Rule ${i + 1} local port`}
-                    />
-                  </label>
-                  <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                    <span>Remote port</span>
-                    <Input
-                      type="number"
-                      value={r.remotePort ?? ''}
-                      onChange={(e) =>
-                        update(i, {
-                          remotePort: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      placeholder="remote port"
-                      aria-label={`Rule ${i + 1} remote port`}
-                    />
-                  </label>
-                  <div className="grid">
-                    <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
-                      <span>Subdomain</span>
-                      <Input
-                        value={r.subdomain ?? ''}
-                        onChange={(e) => update(i, { subdomain: e.target.value })}
-                        placeholder="subdomain"
-                        aria-label={`Rule ${i + 1} subdomain`}
-                      />
-                    </label>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={r.enabled}
-                        onChange={(e) => update(i, { enabled: e.target.checked })}
-                        aria-label={`Rule ${i + 1} enabled`}
-                      />
-                      Enabled
-                    </label>
-                    <Badge variant="outline">
-                      {edited ? 'Unsaved' : !r.enabled ? 'Disabled' : statusFor(current?.status)}
-                    </Badge>
-                    {!edited && r.enabled && current?.lastError && (
-                      <span className="text-destructive">{current.lastError}</span>
-                    )}
-                  </div>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    onClick={() => remove(i)}
-                    aria-label={`Remove rule ${i + 1}`}
-                    className="hover:bg-destructive/10 focus-visible:ring-destructive/40 active:translate-y-px"
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </MotionCard>
+                index={i}
+                rule={r}
+                statusLabel={statusLabel}
+                lastError={!edited && r.enabled ? current?.lastError : undefined}
+                onUpdate={update}
+                onRemove={remove}
+              />
             );
           })}
         </fieldset>
