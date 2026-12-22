@@ -55,12 +55,17 @@ function fileIcon(entry: Pick<FileEntry, 'isDirectory' | 'kind'>) {
   return FileText;
 }
 
+const modifiedDateFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+});
+
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-  });
+  const date = new Date(dateStr);
+  return Number.isNaN(date.getTime())
+    ? date.toLocaleDateString()
+    : modifiedDateFormatter.format(date);
 }
 
 export function FileBrowserEntryList({
@@ -80,6 +85,16 @@ export function FileBrowserEntryList({
   const rowHeight = 44;
   const visibleHeight = 800;
   const useVirtualization = entries.length > 200;
+
+  const formattedDates = useMemo(() => {
+    const cache = new Map<string, string>();
+    for (const entry of entries) {
+      if (!cache.has(entry.modifiedAt)) {
+        cache.set(entry.modifiedAt, formatDate(entry.modifiedAt));
+      }
+    }
+    return cache;
+  }, [entries]);
 
   const { startIndex, visibleEntries, totalHeight } = useMemo(() => {
     if (!useVirtualization) {
@@ -154,7 +169,7 @@ export function FileBrowserEntryList({
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     {entry.isDirectory ? 'Folder' : formatBytes(entry.size)}
                     <span className="mx-1.5 opacity-30">·</span>
-                    {formatDate(entry.modifiedAt)}
+                    {formattedDates.get(entry.modifiedAt) ?? ''}
                   </p>
                 </div>
               </button>
@@ -265,7 +280,7 @@ export function FileBrowserEntryList({
                     </td>
                     <td className="px-6 py-1.5 border-b border-border/10 hidden lg:table-cell whitespace-nowrap">
                       <span className="text-[11px] text-muted-foreground">
-                        {formatDate(entry.modifiedAt)}
+                        {formattedDates.get(entry.modifiedAt) ?? ''}
                       </span>
                     </td>
                     <td className="px-4 py-1.5 border-b border-border/10 hidden xl:table-cell whitespace-nowrap">
