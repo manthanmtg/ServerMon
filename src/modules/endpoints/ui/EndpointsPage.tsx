@@ -103,10 +103,15 @@ export default function EndpointsPage() {
   });
   const [initialForm, setInitialForm] = useState<EndpointCreateRequest | null>(null);
 
+  const initialFormJson = useMemo(
+    () => (initialForm ? JSON.stringify(initialForm) : null),
+    [initialForm]
+  );
+
   const isDirty = useMemo(() => {
-    if (!initialForm) return false;
-    return JSON.stringify(form) !== JSON.stringify(initialForm);
-  }, [form, initialForm]);
+    if (initialFormJson === null) return false;
+    return JSON.stringify(form) !== initialFormJson;
+  }, [form, initialFormJson]);
 
   // Test console
   const [testBody, setTestBody] = useState('');
@@ -669,6 +674,15 @@ export default function EndpointsPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [startCreate, closeDetail, handleSave, handleTest, selectedId, isCreating]);
 
+  const handleRefreshEndpoints = useCallback(() => {
+    void loadEndpoints(true);
+  }, [loadEndpoints]);
+
+  const handleShowTemplates = useCallback(() => {
+    void loadTemplates();
+    setShowTemplates(true);
+  }, [loadTemplates]);
+
   // ---- Render ----
 
   const showDetail = isCreating || selectedId !== null;
@@ -698,13 +712,10 @@ export default function EndpointsPage() {
           onFilterMethod={setFilterMethod}
           onFilterType={setFilterType}
           onFilterEnabled={setFilterEnabled}
-          onRefresh={() => loadEndpoints(true)}
+          onRefresh={handleRefreshEndpoints}
           onSelect={selectEndpoint}
           onCreate={startCreate}
-          onShowTemplates={() => {
-            loadTemplates();
-            setShowTemplates(true);
-          }}
+          onShowTemplates={handleShowTemplates}
           onToggle={handleToggle}
           isResizing={isResizing}
         />
