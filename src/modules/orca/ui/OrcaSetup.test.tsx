@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { OrcaSetup, verifyGateway } from './OrcaSetup';
+import { GatewayStep, OrcaSetup, verifyGateway } from './OrcaSetup';
 
 const client = 'https://legion-orca.hub.example.org';
 const hub = 'https://hub.example.org/orca/fleet?server=legion-servermon.hub.example.org';
@@ -80,4 +80,17 @@ it('rejects a different gateway and never sends credentials in the probe', async
     client + '/verify/challenge',
     expect.objectContaining({ credentials: 'omit', redirect: 'error', cache: 'no-store' })
   );
+});
+
+it('opens the Fleet approval link with noopener and noreferrer', () => {
+  render(
+    <GatewayStep
+      state={{ guided: true, client, hub, gateway: { nonce: 'challenge', expected: 'proof' } }}
+      checking={false}
+    />
+  );
+  const link = screen.getByRole('link', { name: /Approve in Fleet/ });
+  expect(link).toHaveAttribute('href', hub);
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 });

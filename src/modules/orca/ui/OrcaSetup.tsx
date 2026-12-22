@@ -59,7 +59,7 @@ export function GatewayStep({ state, checking }: { state: GatewayStatus; checkin
                 <a
                   className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4"
                   href={state.hub}
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   target="_blank"
                 >
                   Approve in Fleet <ArrowUpRight size={16} />
