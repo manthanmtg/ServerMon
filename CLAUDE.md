@@ -359,7 +359,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/file-browser/` — file listing, file read/write, uploads, Git status/history, and settings routes with route-level tests
 - `src/app/file-browser/` — File Browser page route and route-level tests
 - `src/modules/file-browser/lib/` — host filesystem helpers, path safety, and File Browser data shaping with colocated Vitest coverage
-- `src/modules/file-browser/ui/` — File Browser page shell, settings modal, and focused UI components including breadcrumbs, entry list/actions, tree panel, preview, status bars, Git bar, and editor/history modals
+- `src/modules/file-browser/ui/` — File Browser page shell, settings modal, and focused UI components including breadcrumbs, entry list/actions, tree panel, preview, status bars, Git bar (`FileBrowserGitBar.tsx`, `GitBranchSwitcher.tsx`, `GitStatusSection.tsx`), and editor/history modals
 
 ### Nginx Module
 
@@ -480,7 +480,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### Crons Module
 
-- `src/lib/crons/service.ts` — cron discovery, schedule calculation, create/update/delete actions, manual run tracking, and mock-mode support for tests and non-host environments
+- `src/lib/crons/service.ts`, `src/lib/crons/validation.ts` — cron discovery, schedule calculation, create/update/delete actions, manual run tracking, mock-mode support for tests and non-host environments, and shared Zod validation schemas (`isSafeCronRunId` included)
 - `src/app/api/modules/crons/` — cron snapshot, create/update/delete, and per-job run routes with focused route coverage
 - `src/modules/crons/` — Cron Jobs module definition, widget, page, type contracts, scheduling helpers, and extracted UI panels/forms under `ui/components/`
 
