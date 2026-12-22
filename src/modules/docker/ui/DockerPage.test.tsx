@@ -586,43 +586,40 @@ describe('DockerPage', () => {
   });
 
   it('aborts the initial snapshot request when it hangs', async () => {
-    let requestSignal: AbortSignal | undefined;
-    const realSetTimeout = globalThis.setTimeout.bind(globalThis);
-    const timeoutSpy = vi.spyOn(window, 'setTimeout').mockImplementation((handler, timeout) => {
-      if (timeout === 8000 && typeof handler === 'function') {
-        return realSetTimeout(handler, 0);
-      }
-
-      return realSetTimeout(handler, timeout);
-    });
+    vi.useFakeTimers();
+    const requestSignals: AbortSignal[] = [];
 
     global.fetch = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      requestSignal = init?.signal ?? undefined;
+      const signal = init?.signal ?? undefined;
+      if (signal) {
+        requestSignals.push(signal);
+      }
 
       return new Promise<Response>((_resolve, reject) => {
-        requestSignal?.addEventListener('abort', () => {
+        signal?.addEventListener('abort', () => {
           reject(new DOMException('Request aborted', 'AbortError'));
         });
       });
     });
 
-    try {
-      await act(async () => {
-        render(
-          <ToastProvider>
-            <DockerPage />
-          </ToastProvider>
-        );
-      });
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <DockerPage />
+        </ToastProvider>
+      );
+    });
 
-      expect(requestSignal).toBeDefined();
-      expect(requestSignal?.aborted).toBe(false);
+    const initialSignal = requestSignals[0];
+    expect(initialSignal).toBeDefined();
+    expect(initialSignal.aborted).toBe(false);
 
-      await waitFor(() => expect(requestSignal?.aborted).toBe(true));
-      await waitFor(() => expect(screen.queryByTestId('page-skeleton')).toBeNull());
-    } finally {
-      timeoutSpy.mockRestore();
-    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+
+    expect(initialSignal.aborted).toBe(true);
+    expect(screen.queryByTestId('page-skeleton')).toBeNull();
   });
 
   it('changes container for IO chart', async () => {

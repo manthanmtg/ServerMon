@@ -27,6 +27,7 @@ describe('terminalEnvironment', () => {
 
   it('includes only allowlisted environment variables', () => {
     process.env = {
+      NODE_ENV: 'test',
       HOME: '/home/admin',
       USER: 'admin',
       LOGNAME: 'admin',
@@ -67,6 +68,7 @@ describe('terminalEnvironment', () => {
 
   it('omits empty and undefined allowlisted values', () => {
     process.env = {
+      NODE_ENV: 'test',
       HOME: '/root',
       USER: '',
       PATH: undefined,
@@ -81,6 +83,7 @@ describe('terminalEnvironment', () => {
 
   it('returns an empty object when no allowlisted variables are set', () => {
     process.env = {
+      NODE_ENV: 'test',
       JWT_SECRET: 'only-secret',
     };
 
@@ -102,6 +105,7 @@ describe('spawnTerminal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env = {
+      NODE_ENV: 'test',
       HOME: '/root',
       PATH: '/usr/bin:/bin',
       JWT_SECRET: 'must-not-pass',
