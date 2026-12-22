@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
-import { certificatesService } from '@/lib/certificates/service';
+import { certificatesService, isValidCertificateName } from '@/lib/certificates/service';
 import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:certificates:renew');
+
+const renewSchema = z.object({
+  domain: z
+    .string({ error: 'domain is required' })
+    .min(1, 'domain is required')
+    .refine(isValidCertificateName, { message: 'Invalid certificate name' }),
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,14 +22,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { domain } = body;
-
-    if (!domain || typeof domain !== 'string') {
-      return NextResponse.json({ error: 'domain is required' }, { status: 400 });
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
     }
 
-    const result = await certificatesService.renewCertificate(domain);
+    const parsed = renewSchema.safeParse(body);
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? 'domain is required';
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
+
+    const result = await certificatesService.renewCertificate(parsed.data.domain);
     return NextResponse.json(result);
   } catch (error) {
     log.error('Failed to renew certificate', error);
