@@ -122,12 +122,41 @@ describe('FleetWidget', () => {
     });
   });
 
+  it('retries once on transient 503 responses before surfacing an error', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ nodes: mockNodes, total: mockNodes.length }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<FleetWidget />);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('3');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/fleet/nodes?limit=200',
+      expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) })
+    );
+  });
+
   it('clears a transient poll error after the next poll succeeds', async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
+        .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
         .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) })
         .mockResolvedValueOnce({
           ok: true,
@@ -139,6 +168,10 @@ describe('FleetWidget', () => {
       render(<FleetWidget />);
     });
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+
     expect(screen.getByText('HTTP 503')).toBeInTheDocument();
 
     await act(async () => {
@@ -147,6 +180,71 @@ describe('FleetWidget', () => {
 
     expect(screen.queryByText('HTTP 503')).not.toBeInTheDocument();
     expect(screen.getByText('Total').parentElement).toHaveTextContent('3');
+  });
+
+  it('surfaces an error when the fleet payload is malformed or non-JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ nodes: [{ _id: 'n1', status: 'online' }] }),
+      })
+    );
+
+    const first = render(<FleetWidget />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Received malformed fleet response');
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('—');
+    first.unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => {
+          throw new SyntaxError('Unexpected token < in JSON');
+        },
+      })
+    );
+
+    render(<FleetWidget />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Received malformed fleet response');
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('—');
+  });
+
+  it('shows a timeout error when the fleet request hangs', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true }
+          );
+        });
+      })
+    );
+
+    await act(async () => {
+      render(<FleetWidget />);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Fleet request timed out');
+    expect(screen.getByText('Total').parentElement).toHaveTextContent('—');
   });
 
   it('shows placeholder values while initial fetch is pending', () => {

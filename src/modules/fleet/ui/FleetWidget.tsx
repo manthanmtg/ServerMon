@@ -7,6 +7,16 @@ import { Button } from '@/components/ui/button';
 import { ServerCog } from 'lucide-react';
 import { deriveNodeStatus } from '@/lib/fleet/status';
 import { asTunnelStatus, type NodeStatus } from '@/lib/fleet/enums';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const FLEET_WIDGET_TIMEOUT_MS = 4000;
+const FLEET_WIDGET_REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: FLEET_WIDGET_TIMEOUT_MS,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
 
 interface NodeSummary {
   _id: string;
@@ -25,16 +35,43 @@ interface FleetCounts {
   offline: number;
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError';
+function isNodeSummary(value: unknown): value is NodeSummary {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate._id === 'string' &&
+    typeof candidate.status === 'string' &&
+    typeof candidate.tunnelStatus === 'string'
+  );
 }
 
-function parseNodeSummaries(payload: unknown): NodeSummary[] {
+function parseNodeSummaries(payload: unknown): NodeSummary[] | null {
   if (typeof payload !== 'object' || payload === null || !('nodes' in payload)) {
-    return [];
+    return null;
   }
   const { nodes } = payload as { nodes?: unknown };
-  return Array.isArray(nodes) ? (nodes as NodeSummary[]) : [];
+  if (!Array.isArray(nodes) || !nodes.every(isNodeSummary)) {
+    return null;
+  }
+  return nodes;
+}
+
+function parseValidDate(value: string | undefined): Date | undefined {
+  if (typeof value !== 'string') return undefined;
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? undefined : new Date(timestamp);
+}
+
+function getFleetErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.message.toLowerCase().includes('timed out')) {
+      return 'Fleet request timed out';
+    }
+    if (error.message) {
+      return error.message;
+    }
+  }
+  return 'Failed to load fleet status';
 }
 
 export default function FleetWidget() {
@@ -51,19 +88,27 @@ export default function FleetWidget() {
     abortRef.current = controller;
 
     try {
-      const res = await fetch('/api/fleet/nodes?limit=200', { signal: controller.signal });
+      const res = await resilientFetch('/api/fleet/nodes?limit=200', {
+        ...FLEET_WIDGET_REQUEST_OPTIONS,
+        signal: controller.signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: unknown = await res.json();
+      const data = await safeJson<unknown>(res);
+      const parsed = parseNodeSummaries(data);
+      if (!parsed) throw new Error('Received malformed fleet response');
       if (!mountedRef.current || controller.signal.aborted) return;
-      setNodes(parseNodeSummaries(data));
+      setNodes(parsed);
       setHasLoaded(true);
       setError(null);
     } catch (e: unknown) {
       if (isAbortError(e) || !mountedRef.current || controller.signal.aborted) return;
-      setError(e instanceof Error ? e.message : 'Failed to load fleet status');
+      setError(getFleetErrorMessage(e));
     } finally {
       if (mountedRef.current && !controller.signal.aborted) {
         setLoading(false);
+      }
+      if (abortRef.current === controller) {
+        abortRef.current = null;
       }
     }
   }, []);
@@ -88,7 +133,7 @@ export default function FleetWidget() {
       const s =
         n.computedStatus ??
         deriveNodeStatus({
-          lastSeen: n.lastSeen ? new Date(n.lastSeen) : undefined,
+          lastSeen: parseValidDate(n.lastSeen),
           tunnelStatus: asTunnelStatus(n.tunnelStatus),
           maintenanceEnabled: n.maintenance?.enabled,
           unpaired: !n.pairingVerifiedAt,
