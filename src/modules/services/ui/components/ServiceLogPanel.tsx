@@ -92,7 +92,7 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
     return (
       <div role="status" className="flex items-center justify-center py-4">
         <span className="sr-only">Loading logs…</span>
-        <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
+        <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
       </div>
     );
   }
