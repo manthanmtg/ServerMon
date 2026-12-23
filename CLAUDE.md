@@ -405,6 +405,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - [Deployment and migration guide](docs/databases.md) with [hub networking](docs/database-gateway.md), [recovery](docs/database-recovery.md) and [isolated Explorer](docs/database-explorer.md)
 - `src/modules/databases/` and `src/app/databases/` — local and Fleet database management, health, users, recovery and hub endpoints
 - `src/cli/databases.ts`, `src/lib/cli/database-contract.ts` and `src/lib/cli/databases.ts` — CLI commands, schemas and authenticated database dispatch
+- Fleet database-hosting enrollment supports CLI `--wait` with Read and Execute permissions; timeout and recovery guidance is in [the CLI guide](docs/cli.md#enroll-and-deploy).
 - `src/lib/databases/hosting.ts`, `managedTunnel.ts`, `managedClient.ts` and `src/lib/fleet/databaseHostingAgent.ts` — Fleet enrollment, tunnel credentials and agent setup
 - `src/modules/databases/storage.ts` — shared validation for per-instance storage selection
 - `src/lib/databases/management.ts`, `auth.ts` and `access.ts` — active admin checks, optional per-admin scopes, recent authentication and command dispatch
