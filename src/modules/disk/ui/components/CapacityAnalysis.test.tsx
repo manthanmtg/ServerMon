@@ -51,6 +51,16 @@ describe('CapacityAnalysis', () => {
     expect(screen.getByLabelText('Scan directory')).toHaveValue('/');
   });
 
+  it('shows a useful error when a scan fails with a non-JSON response', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Service unavailable', { status: 503 }));
+
+    render(<CapacityAnalysis settings={settings} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Disk explorer request failed.');
+    expect(screen.getByRole('button', { name: 'Scan' })).toBeEnabled();
+  });
+
   it('browses into a folder by scanning that directory', async () => {
     fetchMock
       .mockImplementationOnce(() => reply(scan))
