@@ -81,6 +81,45 @@ describe('apps path helpers', () => {
     );
   });
 
+  it('accepts a release id at the 128-character limit', () => {
+    const id = 'a'.repeat(128);
+    expect(getReleaseRoot('LifeOS', id, '/srv/apps')).toBe(`/srv/apps/lifeos/releases/${id}`);
+  });
+
+  it('rejects release ids longer than 128 characters', () => {
+    expect(() => getReleaseRoot('LifeOS', 'a'.repeat(129), '/srv/apps')).toThrow(
+      'Release id must be a safe directory name'
+    );
+  });
+
+  it('rejects release ids with surrounding whitespace', () => {
+    for (const id of [' release', 'release ', 'release\n']) {
+      expect(() => getReleaseRoot('LifeOS', id, '/srv/apps')).toThrow(
+        'Release id must be a safe directory name'
+      );
+    }
+  });
+
+  it('rejects release ids beginning with punctuation', () => {
+    for (const id of ['.release', '_release', '-release']) {
+      expect(() => getReleaseRoot('LifeOS', id, '/srv/apps')).toThrow(
+        'Release id must be a safe directory name'
+      );
+    }
+  });
+
+  it('rejects consecutive dots even within a release id', () => {
+    expect(() => getReleaseRoot('LifeOS', 'release..next', '/srv/apps')).toThrow(
+      'Release id must be a safe directory name'
+    );
+  });
+
+  it('rejects control characters in release ids', () => {
+    expect(() => getReleaseRoot('LifeOS', 'release\0next', '/srv/apps')).toThrow(
+      'Release id must be a safe directory name'
+    );
+  });
+
   it('sanitizes app slugs consistently across roots', () => {
     expect(getAppRoot('My_Custom App!', '/srv/apps')).toBe('/srv/apps/my-custom-app');
     expect(getAppRepositoryRoot('My_Custom App!', '/srv/apps')).toBe(
