@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   Braces,
   Eye,
@@ -297,7 +297,10 @@ export default function EnvironmentVariablesPanel({
   const [dialog, setDialog] = useState<VariableDialog>();
   const [status, setStatus] = useState('');
   const query = search.trim().toLowerCase();
-  const visibleVariables = variables.filter(({ key }) => key.toLowerCase().includes(query));
+  const visibleVariables = useMemo(
+    () => variables.filter(({ key }) => key.toLowerCase().includes(query)),
+    [variables, query]
+  );
 
   function open(next: VariableDialog) {
     setStatus('');
