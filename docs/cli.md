@@ -115,6 +115,8 @@ printf '%s\n' '{"status":"offline","limit":20}' |
 
 Paginated lists default to 50 records and accept up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, keeping the same resource and filters. Each request reflects the current data. The node `status` uses ServerMon's computed fleet status. Metrics can be null before the first sample. Use `capturedAt` to check how recent a sample is.
 
+For `fleet.nodes`, the `status` filter accepts `online`, `offline`, `connecting`, `degraded`, `maintenance`, `disabled`, `unpaired`, or `error`. The `metrics` action returns the node slug and its latest heartbeat sample: `cpuLoad`, `ramUsedBytes`, `uptimeSeconds`, and `capturedAt`. Individual measurements may also be null. The timestamp is in UTC; memory is in bytes and uptime is in seconds.
+
 ## Apps, endpoints, and Python environments
 
 These commands require a token with **Read**. Lists are paginated. Apps and endpoints use slugs for lookup. Python environments use the ID from the list.
