@@ -130,12 +130,12 @@
       "category": "maintenance",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 23,
+      "totalSelected": 24,
       "totalCompleted": 7,
-      "totalNoop": 16,
+      "totalNoop": 17,
       "totalFailed": 0,
-      "lastSelectedAt": "2026-12-22T15:05:42.340Z",
-      "lastCompletedAt": "2026-12-22T15:05:55.531Z",
+      "lastSelectedAt": "2026-12-23T10:20:34.902Z",
+      "lastCompletedAt": "2026-12-23T10:20:51.650Z",
       "lastOutcome": "noop",
       "updatedAt": "2026-12-22T05:05:48.000Z"
     },
@@ -257,12 +257,12 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 53,
+      "totalSelected": 54,
       "totalCompleted": 48,
-      "totalNoop": 3,
+      "totalNoop": 4,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-22T16:20:34.691Z",
-      "lastCompletedAt": "2026-12-22T16:20:58.095Z",
+      "lastSelectedAt": "2026-12-23T10:20:51.650Z",
+      "lastCompletedAt": "2026-12-23T10:21:10.377Z",
       "lastOutcome": "noop",
       "updatedAt": "2026-12-22T07:08:35.000Z"
     },
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-21T07:41:53.730Z"
     }
   },
-  "updatedAt": "2026-12-23T09:09:35.271Z",
+  "updatedAt": "2026-12-23T10:21:10.377Z",
   "stats": {}
 }
