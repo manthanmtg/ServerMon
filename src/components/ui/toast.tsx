@@ -101,8 +101,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <button
+              type="button"
               onClick={() => removeToast(t.id)}
-              className="shrink-0 p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring transition-colors cursor-pointer"
               aria-label="Dismiss"
             >
               <X className="w-3.5 h-3.5" />
