@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { percentile, suites, type Job } from '@/lib/llm/contract';
 import {
   Badge,
@@ -89,10 +89,23 @@ export function Benchmarks() {
   const [name, rename] = useState('');
   const [filter, show] = useState('');
   const current = models.find((m) => m.id === key);
-  const runs = d.jobs.filter((j) => j.op === 'benchmark' && j.results?.length);
-  const selected = runs.filter((j) => !filter || j.revision === filter);
+  const runs = useMemo(
+    () => d.jobs.filter((j) => j.op === 'benchmark' && j.results?.length),
+    [d.jobs]
+  );
+  const selected = useMemo(
+    () => runs.filter((j) => !filter || j.revision === filter),
+    [runs, filter]
+  );
   const host = (j: Job) => d.instances.find((i) => i._id === j.instanceId)?.name ?? j.instanceId;
-  const rows = selected.map((j) => ({ Host: host(j), ...summary(j) }));
+  const rows = useMemo(
+    () =>
+      selected.map((j) => ({
+        Host: d.instances.find((i) => i._id === j.instanceId)?.name ?? j.instanceId,
+        ...summary(j),
+      })),
+    [selected, d.instances]
+  );
   const csv = rows.length
     ? [Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]
         .map((r) =>
