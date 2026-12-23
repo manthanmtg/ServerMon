@@ -62,7 +62,7 @@ export const SecurityChecksByCategory = memo(function SecurityChecksByCategory({
             type="button"
             onClick={onRefresh}
             aria-label="Refresh security checks"
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            className="h-11 w-11 sm:h-8 sm:w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
             title="Refresh"
           >
             <RefreshCw className="w-3.5 h-3.5" />
