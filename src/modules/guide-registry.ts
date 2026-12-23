@@ -1,6 +1,6 @@
 import { ModuleGuide } from '@/types/module';
 
-export interface ModuleGuideItem {
+interface ModuleGuideItem {
   id: string;
   name: string;
   guide: ModuleGuide;
