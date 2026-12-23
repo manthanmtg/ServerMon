@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import mongoose from 'mongoose';
 
 import connectDB from '@/lib/db';
 import AIRunnerJob from '@/models/AIRunnerJob';
@@ -25,7 +26,7 @@ import { getAIRunnerSettings } from './settings';
 import { AIRunnerWorker } from './worker';
 
 vi.mock('@/lib/db', () => ({
-  default: vi.fn().mockResolvedValue(undefined),
+  default: vi.fn(),
 }));
 
 vi.mock('@/lib/logger', () => ({
@@ -218,9 +219,7 @@ describe('AIRunnerWorker', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-05-15T01:00:00Z'));
     vi.clearAllMocks();
-    vi.mocked(connectDB).mockResolvedValue(
-      undefined as unknown as Awaited<ReturnType<typeof connectDB>>
-    );
+    vi.mocked(connectDB).mockResolvedValue(mongoose);
     vi.mocked(AIRunnerJob.findByIdAndUpdate).mockResolvedValue(null);
     vi.mocked(AIRunnerRun.findByIdAndUpdate).mockResolvedValue(null);
     vi.mocked(AIRunnerRun.findOneAndUpdate).mockResolvedValue(null);
