@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { OperationLogDialog } from '@/components/operations/OperationLogDialog';
 import { useOperationLogControls } from '@/components/operations/useOperationLogControls';
 import { Button } from '@/components/ui/button';
@@ -17,14 +17,14 @@ function cronRunOperationStatus(status: CronRunStatus['status']): OperationStatu
   return status === 'completed' ? 'succeeded' : status;
 }
 
-function combinedOutput(run: CronRunStatus) {
-  return [run.stdout, run.stderr ? `[stderr]\n${run.stderr}` : ''].filter(Boolean).join('\n');
-}
-
 export function RunOutputModal({ activeRun, loading = false, onClose }: RunOutputModalProps) {
   const controls = useOperationLogControls(activeRun.runId);
   const [frozenOutput, setFrozenOutput] = useState('');
-  const currentOutput = combinedOutput(activeRun);
+  const { stdout, stderr } = activeRun;
+  const currentOutput = useMemo(
+    () => [stdout, stderr ? `[stderr]\n${stderr}` : ''].filter(Boolean).join('\n'),
+    [stdout, stderr]
+  );
   const isRunning = activeRun.status === 'running';
   const output = isRunning && !controls.follow ? frozenOutput : currentOutput;
 
