@@ -35,6 +35,35 @@ afterEach(() => {
 });
 
 describe('Apps automatic status refresh', () => {
+  it('counts down from server time without polling and stops at the scheduled check', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-06T13:00:00Z'));
+    const scheduled = {
+      ...app,
+      git: {
+        ...app.git,
+        autoUpdate: { ...app.git.autoUpdate, nextRunAt: '2026-09-06T12:00:03Z' },
+      },
+    };
+    global.fetch = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({ apps: [scheduled], health }),
+        }) as Response
+    );
+
+    await act(async () => {
+      render(<AppsPage />);
+    });
+    expect(screen.getByText('Auto-update: Next update in 3s')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText('Auto-update: Next update in 2s')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText('Auto-update: Due now')).toBeTruthy();
+    expect(global.fetch).toHaveBeenCalledOnce();
+  });
+
   it('shows detailed automatic status inside the app workspace', async () => {
     global.fetch = vi.fn(
       async () =>
@@ -66,11 +95,13 @@ describe('Apps automatic status refresh', () => {
       render(<AppsPage />);
     });
     expect(screen.getByText('Automatic update scheduler is running')).toBeTruthy();
+    expect(screen.getByText('Auto-update: Next update in 24h 00m 00s')).toBeTruthy();
 
     failed = true;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
+    expect(screen.getByText('Updates: status unavailable')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open Scheduled app workspace' }));
     expect(screen.getByText('Status unavailable')).toBeTruthy();
     expect(screen.queryByText('Automatic update scheduler is running')).toBeNull();

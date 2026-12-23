@@ -581,6 +581,7 @@ export default function AppsPage() {
   const [editingApp, setEditingApp] = useState<ManagedAppDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [automationHealth, setAutomationHealth] = useState<AppsAutomationHealth>();
+  const [snapshotReceivedAt, setSnapshotReceivedAt] = useState(() => new Date());
   const [snapshotUnavailable, setSnapshotUnavailable] = useState(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ActionNotice | null>(null);
@@ -615,6 +616,7 @@ export default function AppsPage() {
       appsRef.current = nextApps;
       setApps(nextApps);
       setAutomationHealth(readAutomationHealth(data));
+      setSnapshotReceivedAt(new Date());
       setSnapshotUnavailable(false);
       setSnapshotError(null);
       return true;
@@ -1891,7 +1893,7 @@ export default function AppsPage() {
                     (operation) => operation.type === 'update' && operation.status === 'running'
                   )
                 }
-                now={automationHealth ? new Date(automationHealth.serverTime) : new Date()}
+                snapshotReceivedAt={snapshotReceivedAt}
                 onOpenWorkspace={(tab, trigger) => {
                   workspaceTrigger.current = trigger;
                   openWorkspace(app.id, tab);

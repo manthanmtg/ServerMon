@@ -13,7 +13,7 @@ import {
   Settings2,
   Terminal,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -38,7 +38,7 @@ export interface AppCardProps {
   busy: boolean;
   deploying: boolean;
   updating: boolean;
-  now: Date;
+  snapshotReceivedAt: Date;
   onOpenWorkspace: (tab: AppWorkspaceTab, trigger: HTMLButtonElement | null) => void;
   onDeploy: () => void;
   onUpdate: () => void;
@@ -53,10 +53,37 @@ function appStatus(app: ManagedAppDTO, snapshotUnavailable: boolean) {
   return { label: app.status, variant: 'secondary' as const };
 }
 
+function UpdateCountdown({ deadline, retry }: { deadline: number; retry: boolean }) {
+  const [seconds, setSeconds] = useState(() => Math.ceil((deadline - Date.now()) / 1000));
+
+  useEffect(() => {
+    function tick() {
+      const remaining = deadline - Date.now();
+      setSeconds(Math.ceil(remaining / 1000));
+      if (remaining > 0) timer = window.setTimeout(tick, remaining % 1000 || 1000);
+    }
+    const delay = deadline - Date.now();
+    let timer = window.setTimeout(tick, delay > 0 ? delay % 1000 || 1000 : 0);
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+
+  if (seconds <= 0) return retry ? 'Auto-update: Retry due now' : 'Auto-update: Due now';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const duration = hours
+    ? `${hours}h ${pad(minutes)}m ${pad(seconds % 60)}s`
+    : minutes
+      ? `${minutes}m ${pad(seconds % 60)}s`
+      : `${seconds}s`;
+  return `Auto-update: ${retry ? 'Retry' : 'Next update'} in ${duration}`;
+}
+
 function automationLabel(
   app: ManagedAppDTO,
   health: AppsAutomationHealth | undefined,
-  stale: boolean
+  stale: boolean,
+  serverOffsetMs: number
 ) {
   if (!app.git) return null;
   if (stale) return 'Updates: status unavailable';
@@ -69,10 +96,18 @@ function automationLabel(
     return 'Updates blocked';
   if (state.operationStatus === 'queued') return 'Auto-update queued';
   if (state.operationStatus === 'running') return 'Auto-update in progress';
-  if (state.lastStatus === 'failed') return 'Latest auto-update failed';
-  if (state.lastCheckCompletedAt)
-    return `Auto-update · checked ${formatAppRelativeTime(state.lastCheckCompletedAt, new Date(), 'recently')}`;
-  return `Auto-update · every ${state.intervalMinutes} min`;
+  if (state.operationStatus === 'cancel_requested') return 'Auto-update cancelling';
+  if (
+    state.blockReason === 'operation_active' ||
+    (health && !['healthy', 'starting'].includes(health.scheduler.status))
+  )
+    return 'Updates blocked';
+  const due = Date.parse(state.retryAt ?? state.nextRunAt ?? '');
+  if (state.lastStatus === 'failed' && (!state.retryAt || !Number.isFinite(due)))
+    return 'Latest auto-update failed';
+  if (!Number.isFinite(due)) return `Auto-update · every ${state.intervalMinutes} min`;
+  const deadline = due - serverOffsetMs;
+  return <UpdateCountdown key={deadline} deadline={deadline} retry={Boolean(state.retryAt)} />;
 }
 
 export function AppCard({
@@ -83,7 +118,7 @@ export function AppCard({
   busy,
   deploying,
   updating,
-  now,
+  snapshotReceivedAt,
   onOpenWorkspace,
   onDeploy,
   onUpdate,
@@ -92,6 +127,8 @@ export function AppCard({
   const list = view === 'list';
   const actionsButtonRef = useRef<HTMLButtonElement>(null);
   const status = appStatus(app, snapshotUnavailable);
+  const now = automationHealth ? new Date(automationHealth.serverTime) : snapshotReceivedAt;
+  const serverOffsetMs = now.getTime() - snapshotReceivedAt.getTime();
   const activeOperation = app.operations.find((operation) => operation.status === 'running');
   const deployedAt =
     app.lastDeployedAt ??
@@ -216,7 +253,11 @@ export function AppCard({
               </span>
             )}
           </div>
-          {app.git && <p>{automationLabel(app, automationHealth, snapshotUnavailable)}</p>}
+          {app.git && (
+            <p className="tabular-nums">
+              {automationLabel(app, automationHealth, snapshotUnavailable, serverOffsetMs)}
+            </p>
+          )}
         </div>
 
         <div
