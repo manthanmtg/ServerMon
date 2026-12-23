@@ -51,7 +51,7 @@ Check for these code smells:
 
 ### 6. Verify
 
-- Run `pnpm check` and `pnpm test` to ensure functional parity and strict typing.
+- Run `pnpm check` to verify functional parity and strict typing; it already includes `pnpm test`.
 
 ### 7. Commit
 
