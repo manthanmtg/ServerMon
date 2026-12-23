@@ -9,7 +9,7 @@ export interface CronJobWithNextRun extends CronJob {
   nextRunTimestamp: number;
 }
 
-export interface CronJobFilters {
+interface CronJobFilters {
   source: FilterSource;
   status: FilterStatus;
   search: string;
