@@ -177,7 +177,7 @@ servermon list databases.endpoints
 servermon run databases revoke orders --node fleet-01 --yes
 ```
 
-Use the `nodeId` and `id` from `list databases.endpoints` for revocation during a node outage. Withdraw a route before stopping, restarting, redeploying, renewing, transferring or retiring its database.
+`list databases.endpoints` reads the hub’s published routes, including routes whose target is offline. Add `--node fleet-01` to filter by node, or `--node hub` for hub routes. The list is paginated: use `--limit` and follow `meta.nextCursor` with `--cursor`, keeping the same node filter, until it is null. Use the `nodeId` and `id` from the results for revocation during a node outage. Withdraw a route before stopping, restarting, redeploying, renewing, transferring or retiring its database.
 
 ### Automatic ports and database discovery
 
