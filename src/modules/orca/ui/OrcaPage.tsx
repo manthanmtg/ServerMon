@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { OrcaSetup, GatewayStep, verifyGateway, type Setup, type GatewayStatus } from './OrcaSetup';
 import { Fields } from './Fields';
+import { OrcaServiceActivity } from './OrcaServiceActivity';
 import { flushSync } from 'react-dom';
 import {
   Activity,
@@ -482,34 +483,13 @@ export default function OrcaPage() {
                   {notice || 'Copy diagnostics'}
                 </Button>
               </section>
-              <section className="rounded-xl border p-5">
-                <h2 className="font-semibold">Service activity</h2>
-                {managed && (
-                  <div className="mt-3 space-y-2">
-                    <Button variant="outline" disabled={!!busy} onClick={() => act('logs')}>
-                      Read service logs
-                    </Button>
-                    {logs && (
-                      <pre className="whitespace-pre-wrap text-xs">
-                        {logs.join('\n') || 'No recent lifecycle messages.'}
-                      </pre>
-                    )}
-                  </div>
-                )}
-                {!state.operations.length && (
-                  <p className="mt-4 text-sm text-muted-foreground">No managed operations yet.</p>
-                )}
-                {state.operations.map((o) => (
-                  <div key={o.id} className="border-b py-3 text-sm">
-                    <time className="text-xs text-muted-foreground">
-                      {new Date(o.time).toLocaleString()}
-                    </time>
-                    <p>
-                      {o.action} · {o.result ?? o.stage}
-                    </p>
-                  </div>
-                ))}
-              </section>
+              <OrcaServiceActivity
+                managed={!!managed}
+                busy={!!busy}
+                logs={logs}
+                operations={state.operations}
+                onReadLogs={() => act('logs')}
+              />
             </div>
           )}
           {tab === 'Settings' && (
