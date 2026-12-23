@@ -101,7 +101,11 @@ export const NodeCard = memo(function NodeCard({
   return (
     <>
       <Card className="transition-colors hover:border-primary/40 group relative">
-        <Link href={`/fleet/${node.slug}`} className="absolute inset-0 z-0" />
+        <Link
+          href={`/fleet/${node.slug}`}
+          aria-label={`View node ${node.name}`}
+          className="absolute inset-0 z-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+        />
         <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2 relative z-10 pointer-events-none">
           <div className="min-w-0">
             <CardTitle className="truncate text-base">{node.name}</CardTitle>
