@@ -3,9 +3,13 @@ import { createLogger } from '@/lib/logger';
 import connectDB from '@/lib/db';
 import Node from '@/models/Node';
 import DiagnosticRun from '@/models/DiagnosticRun';
-import { runPostRebootReconcile, type ReconcileGap } from '@/lib/fleet/reconcile';
+import {
+  runPostRebootReconcile,
+  type ReconcileGap,
+  type ReconcileInput,
+} from '@/lib/fleet/reconcile';
 import { getSession } from '@/lib/session';
-import { enforceRbac } from '@/lib/fleet/rbac';
+import { enforceRbac, type FleetSessionUser } from '@/lib/fleet/rbac';
 import type { DiagnosticStepResult, StepStatus } from '@/lib/fleet/diagnostics';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +17,7 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('api:fleet:nodes:reconcile');
 
 interface SessionUser {
-  user: { id?: string; username: string; role: string };
+  user: FleetSessionUser;
 }
 
 function severityToStatus(severity: ReconcileGap['severity']): StepStatus {
@@ -50,8 +54,10 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const startedAt = new Date();
+    const nodeObj: ReconcileInput['node'] =
+      typeof node.toObject === 'function' ? node.toObject() : node;
     const report = runPostRebootReconcile({
-      node: (node.toObject?.() ?? node) as never,
+      node: nodeObj,
       now: startedAt,
     });
     const finishedAt = new Date();
@@ -72,10 +78,8 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       initiatedBy: session.user.username,
     });
 
-    const runObj = run.toObject ? run.toObject() : run;
-    const diagnosticRunId =
-      (runObj as { _id?: { toString(): string } })._id?.toString() ??
-      (runObj as { _id?: unknown })._id;
+    const runObj = typeof run.toObject === 'function' ? run.toObject() : run;
+    const diagnosticRunId = runObj._id?.toString();
 
     return NextResponse.json({ report, diagnosticRunId });
   } catch (error) {
