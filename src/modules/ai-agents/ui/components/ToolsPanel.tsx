@@ -167,7 +167,7 @@ function ToolCard({
       type="button"
       onClick={onOpen}
       className={cn(
-        'text-left rounded-xl border p-4 min-h-[190px] transition-colors bg-card hover:border-primary/60',
+        'text-left rounded-xl border p-4 min-h-[190px] transition-colors bg-card hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         tool.cardStatus === 'not-installed' && 'bg-muted/30 text-muted-foreground',
         tool.cardStatus === 'update-available' && 'border-primary shadow-sm',
         tool.cardStatus !== 'update-available' && 'border-border'
