@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { GripVertical, Zap, Settings, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Zap, Settings, type LucideIcon } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
@@ -72,6 +72,7 @@ export default function QuickAccessSettings() {
   const [enabledIds, setEnabledIds] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [announcement, setAnnouncement] = useState('');
 
   // Drag-to-reorder state
   const dragIndex = useRef<number | null>(null);
@@ -103,6 +104,23 @@ export default function QuickAccessSettings() {
       return prev.filter((x) => x !== id);
     });
   }, []);
+
+  const moveModule = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= enabledModules.length) return;
+    const current = enabledModules[index];
+    const neighbor = enabledModules[target];
+    setEnabledIds((prev) => {
+      const next = [...prev];
+      const from = next.indexOf(current.id);
+      const to = next.indexOf(neighbor.id);
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+    setAnnouncement(
+      `${current.label} moved to position ${target + 1} of ${enabledModules.length}.`
+    );
+  };
 
   const handleDragStart = useCallback((index: number) => {
     dragIndex.current = index;
@@ -205,6 +223,10 @@ export default function QuickAccessSettings() {
           </div>
         </div>
 
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+
         {/* Enabled list (draggable) */}
         {isLoading ? (
           <div className="space-y-2">
@@ -217,7 +239,7 @@ export default function QuickAccessSettings() {
             {enabledModules.length > 0 && (
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                  Pinned — drag to reorder
+                  Pinned — drag or use the move buttons to reorder
                 </p>
                 <div className="space-y-1">
                   {enabledModules.map((mod, idx) => (
@@ -238,6 +260,24 @@ export default function QuickAccessSettings() {
                       <span className="flex-1 text-sm font-medium text-foreground">
                         {mod.label}
                       </span>
+                      {([-1, 1] as const).map((direction) => (
+                        <button
+                          key={direction}
+                          type="button"
+                          aria-label={`Move ${mod.label} ${direction === -1 ? 'up' : 'down'}`}
+                          aria-disabled={
+                            direction === -1 ? idx === 0 : idx === enabledModules.length - 1
+                          }
+                          onClick={() => moveModule(idx, direction)}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded text-muted-foreground hover:text-foreground aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {direction === -1 ? (
+                            <ArrowUp aria-hidden="true" className="w-4 h-4" />
+                          ) : (
+                            <ArrowDown aria-hidden="true" className="w-4 h-4" />
+                          )}
+                        </button>
+                      ))}
                       <button
                         onClick={() => toggleModule(mod.id, false)}
                         className="text-xs text-muted-foreground hover:text-destructive transition-colors px-2 py-1 rounded min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"

@@ -102,6 +102,30 @@ describe('QuickAccessSettings', () => {
     });
   });
 
+  it('reorders pinned modules with buttons, retains focus, and saves the new order', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [makeApiItem('terminal'), makeApiItem('docker')] }),
+    });
+    render(<QuickAccessSettings />);
+    const up = await screen.findByRole('button', { name: 'Move Docker up' });
+    up.focus();
+    fireEvent.click(up);
+    expect(up).toHaveFocus();
+    expect(up).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Docker moved to position 1 of 2.');
+    fireEvent.click(up);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Quick Access' }));
+    await waitFor(() => {
+      const call = vi.mocked(global.fetch).mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(
+        JSON.parse(String(call?.[1]?.body)).items.map((item: { id: string }) => item.id)
+      ).toEqual(['docker', 'terminal']);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Move Docker down' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Docker moved to position 2 of 2.');
+  });
+
   it('shows remaining modules in the available section', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
