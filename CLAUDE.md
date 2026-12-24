@@ -356,6 +356,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### File Browser Module
 
+- `src/modules/file-browser/ui/components/FileBrowserActionModals.tsx` — local input and confirmation dialogs for file actions.
+
 - `src/app/api/modules/file-browser/` — file listing, file read/write, uploads, Git status/history, and settings routes with route-level tests
 - `src/app/file-browser/` — File Browser page route and route-level tests
 - `src/modules/file-browser/lib/` — host filesystem helpers, path safety, and File Browser data shaping with colocated Vitest coverage
