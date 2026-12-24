@@ -466,6 +466,27 @@ Use `--stream combined|stdout|stderr` to select run output and `--cursor` to res
 
 Use `-y` for launches, profile tests, deletes, and bundle import. Start a saved AutoFlow with `run ai-runner.autoflows start ID -y`. Use `--input FILE` or `--input -` for configuration changes, and use the attachment references returned by upload in task and AutoFlow inputs. Keep bundle exports private because profile environment values are included.
 
+To manage a reusable prompt template, save the following as `template.json`. The `<YOUR_PROMPT>` marker inserts the current editor content when the template is used in AI Runner; see [prompt templates](ai-runner-module.md#prompt-templates).
+
+```json
+{
+  "name": "Code review",
+  "description": "Review changes for safety and clarity.",
+  "content": "Review the following changes: <YOUR_PROMPT>",
+  "tags": ["review"]
+}
+```
+
+```sh
+servermon --context prod create ai-runner.prompt-templates --input template.json --format json
+servermon --context prod list ai-runner.prompt-templates
+servermon --context prod get ai-runner.prompt-templates TEMPLATE_ID
+servermon --context prod update ai-runner.prompt-templates TEMPLATE_ID --input template.json
+servermon --context prod run ai-runner.prompt-templates delete TEMPLATE_ID -y
+```
+
+Replace `TEMPLATE_ID` with the `_id` returned by create or list. Listing and reading require Read; creating, updating, and deleting require Write. Deletion requires confirmation with `-y`.
+
 To create and run an AutoFlow, save a JSON file such as `flow.json`, replacing the profile ID and working directory with values from your host:
 
 ```json
