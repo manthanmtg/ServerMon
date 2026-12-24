@@ -1,7 +1,7 @@
 'use client';
 import { useIsMobile } from '@/lib/useIsMobile';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Server, Boxes, Network, Activity, Sparkles, ArrowUpRight } from 'lucide-react';
 import { type Event, type Instance, percentile } from '@/lib/llm/contract';
@@ -467,9 +467,21 @@ export function Jobs({ instanceId }: { instanceId?: string }) {
 export function ActivityPage() {
   const { d, page, setPage } = useLLM();
   const [q, set] = useState('');
+  const activeJobCount = useMemo(() => d.jobs.filter((j) => !j.finished).length, [d.jobs]);
+  const indexedEvents = useMemo(
+    () => d.events.map((event) => ({ event, searchText: JSON.stringify(event).toLowerCase() })),
+    [d.events]
+  );
+  const filteredEvents = useMemo(() => {
+    const query = q.toLowerCase();
+    if (!query) return d.events;
+    return indexedEvents
+      .filter((entry) => entry.searchText.includes(query))
+      .map((entry) => entry.event);
+  }, [d.events, indexedEvents, q]);
   return (
     <>
-      <MobileOptions title={`Job history · ${d.jobs.filter((j) => !j.finished).length} active`}>
+      <MobileOptions title={`Job history · ${activeJobCount} active`}>
         <Jobs />
       </MobileOptions>
       <Panel title="Requests and audit log" aside={<Badge>{d.retention} day retention</Badge>}>
@@ -479,9 +491,7 @@ export function ActivityPage() {
           value={q}
           onChange={(e) => set(e.target.value)}
         />
-        <Events
-          events={d.events.filter((e) => JSON.stringify(e).toLowerCase().includes(q.toLowerCase()))}
-        />
+        <Events events={filteredEvents} />
         <div className="ll-row">
           <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>
             Newer
