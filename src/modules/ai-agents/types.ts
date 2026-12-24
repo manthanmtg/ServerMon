@@ -91,7 +91,7 @@ export interface AgentToolStatus {
 
 export type AgentToolAction = 'install' | 'update';
 
-export type AgentToolJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+type AgentToolJobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
 export interface AgentToolCommand {
   command: string[];
@@ -127,7 +127,7 @@ export interface AgentAdapter {
   detect(): Promise<AgentSession[]>;
 }
 
-export interface GeminiToolCall {
+interface GeminiToolCall {
   id: string;
   name: string;
   args: Record<string, unknown>;
