@@ -81,13 +81,13 @@
       "category": "feature-quality",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 33,
+      "totalSelected": 34,
       "totalCompleted": 32,
       "totalNoop": 1,
-      "totalFailed": 0,
-      "lastSelectedAt": "2026-12-24T10:20:33.310Z",
-      "lastCompletedAt": "2026-12-24T10:21:20.737Z",
-      "lastOutcome": "completed",
+      "totalFailed": 1,
+      "lastSelectedAt": "2026-12-24T18:20:29.709Z",
+      "lastCompletedAt": "2026-12-24T18:21:54.884Z",
+      "lastOutcome": "failed",
       "updatedAt": "2026-12-22T03:44:10.000Z"
     },
     "dead_code_cleaner.md": {
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-21T07:41:53.730Z"
     }
   },
-  "updatedAt": "2026-12-24T18:09:08.565Z",
+  "updatedAt": "2026-12-24T18:21:54.884Z",
   "stats": {}
 }
