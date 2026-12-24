@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import type { AIRunnerPromptType } from '@/modules/ai-runner/types';
 
-export interface IAIRunnerPromptAttachment {
+interface IAIRunnerPromptAttachment {
   name: string;
   contentType: string;
   size: number;
