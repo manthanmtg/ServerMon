@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { PackageUpdate } from '../types';
@@ -14,12 +14,16 @@ export function AvailableUpdatesTable({
 }) {
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
-  const rows = updates.filter(
-    (update) =>
-      !search ||
-      [update.name, update.manager, update.repository, update.category, update.severity].some(
-        (value) => value?.toLowerCase().includes(search)
-      )
+  const rows = useMemo(
+    () =>
+      updates.filter(
+        (update) =>
+          !search ||
+          [update.name, update.manager, update.repository, update.category, update.severity].some(
+            (value) => value?.toLowerCase().includes(search)
+          )
+      ),
+    [updates, search]
   );
   return (
     <div className="border-t border-border">
