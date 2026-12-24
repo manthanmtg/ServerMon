@@ -93,6 +93,10 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
   }, [load, pending]);
 
   const summary = useMemo(() => deriveDatabaseSummary(databases), [databases]);
+  const standaloneListeners = useMemo(
+    () => listeners.filter((l) => !databases.some((d) => d.nodeId === l.nodeId && d.id === l.id)),
+    [listeners, databases]
+  );
 
   const updateForm = <K extends keyof DatabaseFormState>(key: K, value: DatabaseFormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -281,19 +285,17 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
         summary={summary}
         unknownRoutes={databases.some((d) => d.managedBy?.available === false)}
       />
-      {listeners
-        .filter((l) => !databases.some((d) => d.nodeId === l.nodeId && d.id === l.id))
-        .map((l) => (
-          <div
-            className="flex flex-wrap items-center justify-between rounded-lg border border-border p-3 text-sm"
-            key={l.nodeId + l.id}
-          >
-            Hub listener · {l.host}:{l.port} · {l.status}
-            <Button variant="outline" onClick={() => operate(l.id, { action: 'revoke' }, l.nodeId)}>
-              Disable endpoint
-            </Button>
-          </div>
-        ))}
+      {standaloneListeners.map((l) => (
+        <div
+          className="flex flex-wrap items-center justify-between rounded-lg border border-border p-3 text-sm"
+          key={l.nodeId + l.id}
+        >
+          Hub listener · {l.host}:{l.port} · {l.status}
+          <Button variant="outline" onClick={() => operate(l.id, { action: 'revoke' }, l.nodeId)}>
+            Disable endpoint
+          </Button>
+        </div>
+      ))}
 
       <div className="space-y-3">
         {loading ? (
