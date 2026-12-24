@@ -123,11 +123,11 @@ export function MemoryBreakdownPanel({
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10">
+              <div className="p-4 rounded-2xl bg-warning/5 border border-warning/10">
                 <div className="flex gap-3">
-                  <Terminal className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <Terminal className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <p className="text-sm font-bold text-amber-600">Swap is Disabled</p>
+                    <p className="text-sm font-bold text-warning">Swap is Disabled</p>
                     <p className="text-xs text-muted-foreground leading-relaxed">
                       Swap space is 0B. This usually means swap is disabled on this system, which is
                       common in cloud instances and containerized environments to ensure predictable
