@@ -22,7 +22,9 @@ function LogsPanelInner({ logs, autoScroll }: Props) {
       ref={scrollRef}
       className="max-h-[400px] overflow-y-auto rounded-md bg-secondary/30 p-3 scroll-smooth"
     >
-      <pre className="text-xs font-mono whitespace-pre-wrap text-muted-foreground">{joined}</pre>
+      <pre className="text-xs font-mono whitespace-pre-wrap max-sm:wrap-anywhere text-muted-foreground">
+        {joined}
+      </pre>
     </div>
   );
 }
