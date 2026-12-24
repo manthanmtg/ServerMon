@@ -126,7 +126,7 @@ describe('SecurityService', () => {
     });
 
     it('should return mock data on non-linux systems', async () => {
-      vi.stubGlobal('process', { ...process, platform: 'darwin' } as unknown as NodeJS.Process);
+      vi.stubGlobal('process', { ...process, platform: 'darwin' });
       const snapshot = await securityService.getSnapshot();
       expect(snapshot.source).toBe('mock');
     });
