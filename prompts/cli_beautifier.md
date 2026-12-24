@@ -82,7 +82,7 @@ If yes, **do not force unnecessary edits**. Log any non-trivial findings in `iss
 1. **Focused CLI & TUI tests**:
    - Run `pnpm test src/cli src/lib/cli`
 2. **Release contract & full CI checks** (do not start the ServerMon server locally):
-   - Run `pnpm format` and `pnpm check` (`check:release-contract`, `lint`, `typecheck`, `build`, `test`)
+   - Format only files changed by this run, then run `pnpm format:check` and `pnpm check` (`check:release-contract`, `lint`, `typecheck`, `build`, `test`)
 3. **Add/update tests**:
    - Cover any new formatting, fuzzy suggestions, option validation, or TUI panel behavior in `src/cli/` and `src/lib/cli/`.
 
