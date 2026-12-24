@@ -97,13 +97,13 @@
       "category": "code-quality",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 62,
+      "totalSelected": 63,
       "totalCompleted": 48,
       "totalNoop": 16,
-      "totalFailed": 1,
-      "lastSelectedAt": "2026-12-23T04:20:37.997Z",
-      "lastOutcome": "completed",
-      "lastCompletedAt": "2026-12-23T04:27:38.427Z",
+      "totalFailed": 2,
+      "lastSelectedAt": "2026-12-24T00:20:35.616Z",
+      "lastOutcome": "failed",
+      "lastCompletedAt": "2026-12-24T00:27:12.899Z",
       "updatedAt": "2026-12-22T09:42:15.000Z"
     },
     "documentation_ghostwriter_prompt.md": {
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-21T07:41:53.730Z"
     }
   },
-  "updatedAt": "2026-12-24T00:09:17.941Z",
+  "updatedAt": "2026-12-24T00:27:12.899Z",
   "stats": {}
 }
