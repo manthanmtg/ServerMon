@@ -1,6 +1,6 @@
 import type { InstallJob } from '../types';
 
-export interface InstallJobSummary {
+interface InstallJobSummary {
   recentJobs: InstallJob[];
   successCount: number;
   failedCount: number;
