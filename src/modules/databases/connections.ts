@@ -25,7 +25,7 @@ export function srvRecord(engine: SrvEngine, host: string, port: number) {
 }
 
 type ConnectionInput = Pick<ManagedDatabaseDTO, 'templateId' | 'username' | 'databaseName'>;
-export const systemCaFile = '/etc/ssl/certs/ca-certificates.crt';
+const systemCaFile = '/etc/ssl/certs/ca-certificates.crt';
 export function tlsParams(engine: DatabaseTemplateId, trusted: boolean) {
   if (engine === 'mongo') return trusted ? 'tls=true' : 'tls=true&tlsCAFile=ca.crt';
   if (engine === 'postgres')
