@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import LLMWidget from './LLMWidget';
 
 afterEach(() => {
@@ -50,6 +50,61 @@ describe('LLMWidget', () => {
     await waitFor(() => {
       expect(screen.getByText('Status unavailable')).toBeDefined();
     });
+  });
+
+  it('retries once after a transient 503 response', async () => {
+    const now = Date.now();
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([{ serverId: 'hub', enabled: true, seen: now - 10_000, count: 3 }]),
+          { status: 200 }
+        )
+      );
+
+    render(<LLMWidget />);
+
+    expect(await screen.findByText('1 / 1 reachable · 3 models')).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to unavailable status on non-JSON response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('not valid json', { status: 200, headers: { 'content-type': 'text/plain' } })
+    );
+
+    render(<LLMWidget />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Status unavailable')).toBeDefined();
+    });
+  });
+
+  it('shows timed out status when the request exceeds timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+        const signal = init?.signal as AbortSignal | undefined;
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      });
+
+      render(<LLMWidget />);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.advanceTimersByTimeAsync(250);
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.getByText('Status timed out')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('aborts the pending request on unmount', () => {

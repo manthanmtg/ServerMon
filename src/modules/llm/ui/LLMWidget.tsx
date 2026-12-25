@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Orbit } from 'lucide-react';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 
 interface LLMSummaryItem {
   serverId: string;
@@ -14,6 +15,14 @@ interface LLMSummaryItem {
 
 const REACHABLE_TTL_MS = 150_000;
 const REFRESH_INTERVAL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 5_000;
+const SUMMARY_REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: REQUEST_TIMEOUT_MS,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
 
 function parseSummaryItems(payload: unknown): LLMSummaryItem[] | null {
   if (!Array.isArray(payload)) return null;
@@ -64,6 +73,13 @@ function formatSummary(rows: LLMSummaryItem[]): string {
   return `${reachable} / ${rows.length} reachable · ${models} models`;
 }
 
+function getErrorStatus(error: unknown): string {
+  if (error instanceof Error && error.message.toLowerCase().includes('timed out')) {
+    return 'Status timed out';
+  }
+  return 'Status unavailable';
+}
+
 export default function LLMWidget({ nodeId }: { nodeId?: string }) {
   const [summary, setSummary] = useState<string>('Checking…');
 
@@ -77,22 +93,25 @@ export default function LLMWidget({ nodeId }: { nodeId?: string }) {
       currentController = controller;
 
       try {
-        const res = await fetch('/api/modules/llm?summary', {
-          cache: 'no-store',
+        const res = await resilientFetch('/api/modules/llm?summary', {
+          ...SUMMARY_REQUEST_OPTIONS,
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-        const payload: unknown = await res.json();
+        const payload = await safeJson<unknown>(res);
         const parsed = parseSummaryItems(payload);
         if (!parsed) throw new Error('Invalid LLM summary payload');
 
         if (!active || controller.signal.aborted) return;
         const rows = nodeId ? parsed.filter((item) => item.serverId === nodeId) : parsed;
         setSummary(formatSummary(rows));
-      } catch {
-        if (active && !controller.signal.aborted) {
-          setSummary('Status unavailable');
+      } catch (err: unknown) {
+        if (isAbortError(err) || !active || controller.signal.aborted) return;
+        setSummary(getErrorStatus(err));
+      } finally {
+        if (currentController === controller) {
+          currentController = null;
         }
       }
     }
