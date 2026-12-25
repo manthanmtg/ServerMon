@@ -33,31 +33,74 @@ export function installerPath(): string {
   return `${CLI_ASSET_DIR}/install.sh`;
 }
 
+const ALLOWED_PROTOCOLS = new Set(['http', 'https']);
+const SAFE_HOST_PATTERN = /^[a-zA-Z0-9.\-:[\]]+$/;
+
+function firstHeaderValue(value: string | null): string | null {
+  const first = value?.split(',')[0]?.trim();
+  return first || null;
+}
+
+function parseOriginCandidate(proto: string, rawHost: string | null): string | null {
+  if (!rawHost || !SAFE_HOST_PATTERN.test(rawHost)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(`${proto}://${rawHost}`);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.username !== '' ||
+      parsed.password !== '' ||
+      parsed.pathname !== '/' ||
+      parsed.search !== '' ||
+      parsed.hash !== ''
+    ) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Derive the public origin of this deployment from the request. Honors the
  * standard forwarding headers set by reverse proxies so redirects resolve to
- * the URL the user actually typed.
+ * the URL the user actually typed, while rejecting non-http(s) schemes and
+ * malformed or injection-bearing host values.
  */
 export function requestOrigin(url: string, headers: { get(name: string): string | null }): string {
-  const forwardedHost = headers.get('x-forwarded-host');
-  const host = forwardedHost ?? headers.get('host');
-  const forwardedProto = headers.get('x-forwarded-proto');
-  let proto = forwardedProto?.split(',')[0]?.trim();
-  if (!proto) {
-    try {
-      proto = new URL(url).protocol.replace(':', '');
-    } catch {
-      proto = 'https';
-    }
-  }
-  if (host) {
-    return `${proto}://${host}`;
-  }
+  const forwardedProto = firstHeaderValue(headers.get('x-forwarded-proto'))?.toLowerCase();
+  let fallbackProto = 'https';
+  let fallbackOrigin = 'https://localhost';
+
   try {
-    return new URL(url).origin;
+    const parsedUrl = new URL(url);
+    if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
+      fallbackProto = parsedUrl.protocol.slice(0, -1);
+      fallbackOrigin = parsedUrl.origin;
+    }
   } catch {
-    return 'https://localhost';
+    // Keep default HTTPS origin fallback when request URL is unparseable.
   }
+
+  const proto =
+    forwardedProto && ALLOWED_PROTOCOLS.has(forwardedProto) ? forwardedProto : fallbackProto;
+
+  const forwardedHostOrigin = parseOriginCandidate(
+    proto,
+    firstHeaderValue(headers.get('x-forwarded-host'))
+  );
+  if (forwardedHostOrigin) {
+    return forwardedHostOrigin;
+  }
+
+  const hostOrigin = parseOriginCandidate(proto, firstHeaderValue(headers.get('host')));
+  if (hostOrigin) {
+    return hostOrigin;
+  }
+
+  return fallbackOrigin;
 }
 
 export interface CliReleaseInfo {
