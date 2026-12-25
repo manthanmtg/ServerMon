@@ -17,8 +17,47 @@ interface LogEvent {
   correlationId?: string;
 }
 
+interface PreparedLogEvent extends LogEvent {
+  displayTime: string;
+}
+
+const logTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+function formatLogTime(createdAt: string): string {
+  const date = new Date(createdAt);
+  return Number.isNaN(date.getTime()) ? date.toLocaleTimeString() : logTimeFormatter.format(date);
+}
+
+function prepareLogEvents(rawEvents: LogEvent[]): PreparedLogEvent[] {
+  return rawEvents.map((ev) => ({
+    ...ev,
+    displayTime: formatLogTime(ev.createdAt),
+  }));
+}
+
+function logEventsEqual(left: PreparedLogEvent[], right: LogEvent[]): boolean {
+  if (left.length !== right.length) return false;
+  return left.every((event, index) => {
+    const other = right[index];
+    return (
+      event._id === other._id &&
+      event.createdAt === other.createdAt &&
+      event.service === other.service &&
+      event.level === other.level &&
+      event.eventType === other.eventType &&
+      event.message === other.message &&
+      event.nodeId === other.nodeId &&
+      event.correlationId === other.correlationId
+    );
+  });
+}
+
 export function NodeLogsView({ nodeId }: { nodeId: string }) {
-  const [events, setEvents] = useState<LogEvent[] | null>(null);
+  const [events, setEvents] = useState<PreparedLogEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState<string>('');
   const [service, setService] = useState<string>('');
@@ -42,7 +81,12 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
-        setEvents(data.events ?? []);
+        const nextEvents: LogEvent[] = data.events ?? [];
+        setEvents((current) =>
+          current !== null && logEventsEqual(current, nextEvents)
+            ? current
+            : prepareLogEvents(nextEvents)
+        );
         setError(null);
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
@@ -130,7 +174,7 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
                 {events.map((ev) => (
                   <tr key={ev._id} className="border-b border-border/40 last:border-none">
                     <td className="py-1 pr-2 text-muted-foreground whitespace-nowrap font-mono">
-                      {new Date(ev.createdAt).toLocaleTimeString()}
+                      {ev.displayTime}
                     </td>
                     <td className="py-1 pr-2">{ev.service}</td>
                     <td className="py-1 pr-2">
