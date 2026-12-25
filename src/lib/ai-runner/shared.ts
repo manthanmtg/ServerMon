@@ -64,7 +64,7 @@ export interface AIRunnerResolvedExecution {
   triggeredBy: AIRunnerTrigger;
 }
 
-export interface AIRunnerWorkerBuffers {
+interface AIRunnerWorkerBuffers {
   stdout: string;
   stderr: string;
   rawOutput: string;

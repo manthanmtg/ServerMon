@@ -28,16 +28,16 @@ const SCRIPT_BIN = '/usr/bin/script';
 let systemdIsolationAvailable: boolean | null = null;
 let systemdIsolationProbe: Promise<boolean> | null = null;
 
-export interface AIRunnerExecutionRef {
+interface AIRunnerExecutionRef {
   pid?: number;
   unitName?: string;
 }
 
-export interface AIRunnerSpawnedCommand extends AIRunnerExecutionRef {
+interface AIRunnerSpawnedCommand extends AIRunnerExecutionRef {
   child: ChildProcessByStdio<null, Readable, Readable>;
 }
 
-export interface AIRunnerDurableCommand extends AIRunnerExecutionRef {
+interface AIRunnerDurableCommand extends AIRunnerExecutionRef {
   child: ChildProcess;
   launchPath: string;
   processGroupId?: number;

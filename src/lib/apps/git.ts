@@ -2,7 +2,7 @@ import { access } from 'node:fs/promises';
 import type { CommandRunner } from './deploy';
 import { redactOperationMessage } from './domain/redaction';
 
-export interface GitCommandOptions {
+interface GitCommandOptions {
   commandRunner: CommandRunner;
   repositoryPath?: string;
   signal?: AbortSignal;
