@@ -8,7 +8,7 @@ export function isWorkerQueueOperation(operation: Pick<AppOperation, 'id'>): boo
 
 export type AppsCollectionFilter = 'all' | 'running' | 'attention' | 'busy';
 
-export interface FilterAppsOptions {
+interface FilterAppsOptions {
   query: string;
   filter: AppsCollectionFilter;
   snapshotUnavailable: boolean;
