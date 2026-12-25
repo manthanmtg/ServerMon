@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download, Search, Play, ArrowUpRight } from 'lucide-react';
 import {
   instance,
@@ -139,6 +139,13 @@ export function Instances() {
   const { d, admin, operator, go, run, busy, target } = useLLM();
   const [edit, setEdit] = useState<Instance>(),
     [service, choose] = useState<{ i: Instance; op: string }>();
+  const sortedInstances = useMemo(
+    () =>
+      [...d.instances].sort(
+        (a, b) => Number(b._id === target.instanceId) - Number(a._id === target.instanceId)
+      ),
+    [d.instances, target.instanceId]
+  );
   if (!d.instances.length)
     return (
       <Empty title="No instances yet">
@@ -147,74 +154,68 @@ export function Instances() {
     );
   return (
     <>
-      {[...d.instances]
-        .sort((a, b) => Number(b._id === target.instanceId) - Number(a._id === target.instanceId))
-        .map((i) => (
-          <article className="ll-panel" key={i._id}>
-            <Host i={i} />
-            <div className="ll-actions">
-              <Button onClick={() => go('Models', { instanceId: i._id })}>
-                Models · {i.models.length}
+      {sortedInstances.map((i) => (
+        <article className="ll-panel" key={i._id}>
+          <Host i={i} />
+          <div className="ll-actions">
+            <Button onClick={() => go('Models', { instanceId: i._id })}>
+              Models · {i.models.length}
+            </Button>
+            {operator && (
+              <Button variant="outline" loading={busy} onClick={() => run('refresh', null, i._id)}>
+                Poll now
               </Button>
-              {operator && (
-                <Button
-                  variant="outline"
-                  loading={busy}
-                  onClick={() => run('refresh', null, i._id)}
-                >
-                  Poll now
-                </Button>
-              )}
-              {admin && (
-                <Button variant="outline" onClick={() => setEdit(i)}>
-                  Edit policy
-                </Button>
-              )}
-              <Button variant="ghost" onClick={() => go('Activity')}>
-                Activity <ArrowUpRight size={14} />
-              </Button>
-            </div>
-            {admin && (
-              <details>
-                <summary>Installation and service controls</summary>
-                <div className="ll-stack">
-                  {!i.hardware?.managed && !i.hardware?.installable && (
-                    <p>
-                      External or unsupported installation. Guided installation requires Linux
-                      systemd, an unused default port, a pinned release and privileged management
-                      enabled on the host. Existing installations remain untouched.
-                    </p>
-                  )}
-                  <div className="ll-actions">
-                    {(i.hardware?.managed
-                      ? ['start', 'stop', 'restart', 'upgrade', 'configure', 'rollback']
-                      : i.hardware?.installable
-                        ? ['install']
-                        : []
-                    ).map((op) => (
-                      <Button key={op} variant="outline" onClick={() => choose({ i, op })}>
-                        {op}
-                      </Button>
-                    ))}
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            'Unregister ' + i.name + '? Ollama and all model files will remain.'
-                          )
-                        )
-                          void run('unregister', null, i._id);
-                      }}
-                    >
-                      Unregister
-                    </Button>
-                  </div>
-                </div>
-              </details>
             )}
-          </article>
-        ))}
+            {admin && (
+              <Button variant="outline" onClick={() => setEdit(i)}>
+                Edit policy
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => go('Activity')}>
+              Activity <ArrowUpRight size={14} />
+            </Button>
+          </div>
+          {admin && (
+            <details>
+              <summary>Installation and service controls</summary>
+              <div className="ll-stack">
+                {!i.hardware?.managed && !i.hardware?.installable && (
+                  <p>
+                    External or unsupported installation. Guided installation requires Linux
+                    systemd, an unused default port, a pinned release and privileged management
+                    enabled on the host. Existing installations remain untouched.
+                  </p>
+                )}
+                <div className="ll-actions">
+                  {(i.hardware?.managed
+                    ? ['start', 'stop', 'restart', 'upgrade', 'configure', 'rollback']
+                    : i.hardware?.installable
+                      ? ['install']
+                      : []
+                  ).map((op) => (
+                    <Button key={op} variant="outline" onClick={() => choose({ i, op })}>
+                      {op}
+                    </Button>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          'Unregister ' + i.name + '? Ollama and all model files will remain.'
+                        )
+                      )
+                        void run('unregister', null, i._id);
+                    }}
+                  >
+                    Unregister
+                  </Button>
+                </div>
+              </div>
+            </details>
+          )}
+        </article>
+      ))}
       <Jobs />
       {edit && <Registration value={edit} close={() => setEdit(undefined)} />}
       {service && (
@@ -260,22 +261,33 @@ export function Models() {
     [limit, more] = useState(12),
     [sort, order] = useState('name');
   const [action, open] = useState<{ i: Instance; op: JobInput['op']; m?: Inventory }>();
-  const rows = d.instances
-    .filter((i) => !id || i._id === id)
-    .flatMap((i) => i.models.map((m) => ({ i, m })))
-    .filter(({ m }) =>
-      [m.name, m.family, m.quant, m.digest, ...m.capabilities]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    )
-    .sort((a, b) =>
-      sort === 'size'
-        ? b.m.size - a.m.size
-        : sort === 'loaded'
-          ? Number(b.m.loaded) - Number(a.m.loaded)
-          : a.m.name.localeCompare(b.m.name)
-    );
+  const modelEntries = useMemo(
+    () =>
+      d.instances.flatMap((i) =>
+        i.models.map((m) => ({
+          i,
+          m,
+          searchText: [m.name, m.family, m.quant, m.digest, ...m.capabilities]
+            .join(' ')
+            .toLowerCase(),
+        }))
+      ),
+    [d.instances]
+  );
+  const rows = useMemo(() => {
+    const query = search.toLowerCase();
+    return modelEntries
+      .filter(
+        ({ i, searchText }) => (!id || i._id === id) && (!query || searchText.includes(query))
+      )
+      .sort((a, b) =>
+        sort === 'size'
+          ? b.m.size - a.m.size
+          : sort === 'loaded'
+            ? Number(b.m.loaded) - Number(a.m.loaded)
+            : a.m.name.localeCompare(b.m.name)
+      );
+  }, [modelEntries, id, search, sort]);
   if (!d.instances.length)
     return (
       <Empty title="Connect an instance first">
