@@ -280,36 +280,64 @@ export default function SecurityPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
+            <div className="md:overflow-x-auto">
+              <table aria-label="Pending updates" className="w-full text-xs max-md:block">
+                <thead className="max-md:sr-only">
                   <tr className="border-b border-border bg-secondary/50">
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Package
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Current
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Available
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Type
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                   {snapshot.pendingUpdates.map((update, i) => (
                     <tr
                       key={i}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
+                      className="border-b border-border/50 hover:bg-accent/30 transition-colors max-md:grid max-md:grid-cols-2 max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:p-3.5 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                     >
-                      <td className="px-4 py-2.5 font-medium">{update.package}</td>
-                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
+                      <td className="px-4 py-2.5 font-medium max-md:col-start-1 max-md:row-start-1 max-md:text-sm max-md:break-all">
+                        {update.package}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-muted-foreground max-md:col-start-1 max-md:row-start-2 max-md:break-all">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Current
+                        </span>
                         {update.currentVersion || '-'}
                       </td>
-                      <td className="px-4 py-2.5 font-mono">{update.newVersion || '-'}</td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-4 py-2.5 font-mono max-md:col-start-2 max-md:row-start-2 max-md:text-right max-md:break-all">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Available
+                        </span>
+                        {update.newVersion || '-'}
+                      </td>
+                      <td className="px-4 py-2.5 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                         <Badge
                           variant={update.isSecurity ? 'destructive' : 'secondary'}
                           className="text-[10px]"
