@@ -951,7 +951,19 @@ export function renderCronRunsHuman(data: unknown, jobId?: string, columns?: num
     startedAt: run.startedAt,
     finishedAt: run.finishedAt ?? '—',
   }));
-  return `${header}${renderResult(rows, columns)}`;
+  const outputs = runs
+    .map((run) => {
+      const stdout = run.stdout
+        ? `Run ${escapeText(run.runId)} output:\n${escapeMultilineText(run.stdout, { preserveTabs: true })}${run.stdout.endsWith('\n') ? '' : '\n'}`
+        : '';
+      const stderr = run.stderr
+        ? `Run ${escapeText(run.runId)} errors:\n${escapeMultilineText(run.stderr, { preserveTabs: true })}${run.stderr.endsWith('\n') ? '' : '\n'}`
+        : '';
+      return `${stdout}${stderr}`;
+    })
+    .filter(Boolean)
+    .join('');
+  return `${header}${renderResult(rows, columns)}${outputs}`;
 }
 
 export function renderCronRunStatusHuman(data: unknown, columns?: number): string {

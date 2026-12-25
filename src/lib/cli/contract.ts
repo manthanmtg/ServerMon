@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.46';
+export const CLI_CLIENT_VERSION = '0.1.47';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -500,7 +500,7 @@ const resources = [
         name: 'runs',
         key: 'crons.runs',
         scope: 'execute',
-        description: 'Read manual runs and captured output for a job',
+        description: 'Read manual run history for a job',
         schema: cronItemInput,
         idField: 'id',
       },
@@ -1062,6 +1062,22 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
     usage: 'servermon list crons',
     terms: ['cron', 'crons', 'crontab', 'cron jobs', 'scheduled jobs'],
   },
+  {
+    usage: 'servermon run crons start ID -y',
+    terms: ['start cron', 'start crons', 'run cron', 'trigger cron'],
+  },
+  {
+    usage: 'servermon run crons delete ID -y',
+    terms: ['delete cron', 'delete crons', 'remove cron', 'remove crons'],
+  },
+  {
+    usage: 'servermon run crons runs ID',
+    terms: ['cron runs', 'crons runs', 'cron logs', 'cron history'],
+  },
+  {
+    usage: 'servermon update crons ID --input FILE',
+    terms: ['update cron', 'update crons', 'edit cron', 'edit crons'],
+  },
   { usage: 'servermon auth login', terms: ['auth login', 'login'] },
   {
     usage: 'servermon auth login --browser --server URL',
@@ -1364,6 +1380,7 @@ export function getCliCommandSuggestions(tokens: readonly string[]) {
   if (!clean.length) return [];
   const phrase = clean.join(' ');
   const first = clean[0];
+  const firstTwo = clean.length > 2 ? clean.slice(0, 2).join(' ') : null;
 
   const scored: Array<{ usage: string; score: number }> = [];
 
@@ -1373,6 +1390,7 @@ export function getCliCommandSuggestions(tokens: readonly string[]) {
       best = Math.max(best, fuzzyScore(phrase, term), fuzzyScore(first, term));
     }
     if (clean.length > 1 && cmd.terms.includes(phrase)) best += 0.05;
+    if (firstTwo && cmd.terms.includes(firstTwo)) best = Math.max(best, 1.05);
     if (best >= 0.5) {
       scored.push({ usage: cmd.usage, score: best });
     }
