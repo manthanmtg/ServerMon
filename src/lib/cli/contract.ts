@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.45';
+export const CLI_CLIENT_VERSION = '0.1.46';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1144,6 +1144,16 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
     terms: ['cancel autoflow', 'stop autoflow'],
   },
   {
+    usage: 'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]',
+    terms: [
+      'wait autoflow',
+      'wait for autoflow',
+      'await autoflow',
+      'autoflow wait',
+      'run autoflow wait',
+    ],
+  },
+  {
     usage: 'servermon get script-runner.scripts ID --source',
     terms: ['script source', 'show script', 'view script', 'get scripts source'],
   },
@@ -1259,6 +1269,12 @@ export function getCliActionSuggestions(action: string, resourceName?: string) {
           terms: [descriptor.name, resource.name + ' ' + descriptor.name],
         }))
   );
+  if (!resourceName || resourceName === 'ai-runner.autoflows') {
+    candidates.push({
+      item: 'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]',
+      terms: ['wait', 'ai-runner.autoflows wait'],
+    });
+  }
   return rankFuzzyMatches(action, candidates, {
     limit: 3,
     minScore: 0.5,
