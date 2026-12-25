@@ -1,6 +1,9 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import FirewallPage, { getFilteredFirewallRules } from './FirewallPage';
+import FirewallPage, {
+  buildSearchableFirewallRules,
+  getFilteredFirewallRules,
+} from './FirewallPage';
 import type { FirewallSnapshot } from '../types';
 
 vi.mock('@/components/ui/skeleton', () => ({
@@ -80,6 +83,28 @@ describe('getFilteredFirewallRules', () => {
   it('filters rules by action and search query', () => {
     expect(getFilteredFirewallRules(snapshot.rules, 'allow', '5432')).toHaveLength(1);
     expect(getFilteredFirewallRules(snapshot.rules, 'limit', 'ssh')).toHaveLength(1);
+  });
+
+  it('uses precomputed search fields without re-lowercasing rules on each filter', () => {
+    const prepared = buildSearchableFirewallRules(snapshot.rules);
+    const toLowerSpy = vi.spyOn(String.prototype, 'toLowerCase');
+
+    let allowMatches: ReturnType<typeof getFilteredFirewallRules>;
+    let limitMatches: ReturnType<typeof getFilteredFirewallRules>;
+    let lowerCasedValues: unknown[];
+
+    try {
+      allowMatches = getFilteredFirewallRules(prepared, 'allow', 'postgres');
+      limitMatches = getFilteredFirewallRules(prepared, 'limit', 'SSH');
+      lowerCasedValues = [...toLowerSpy.mock.instances];
+    } finally {
+      toLowerSpy.mockRestore();
+    }
+
+    expect(allowMatches).toHaveLength(1);
+    expect(limitMatches).toHaveLength(1);
+    // Only the query string should be lowercased during filtering (once per call).
+    expect(lowerCasedValues).toEqual(['postgres', 'SSH']);
   });
 });
 
