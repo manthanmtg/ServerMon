@@ -3,7 +3,7 @@ import { chromium, type Page } from 'playwright-core';
 import { prepareRootBrowser } from './root-launch';
 import { BrowserSessionManager } from './session-manager';
 
-export interface BrowserResource {
+interface BrowserResource {
   page: Page;
   close(): Promise<void>;
 }
