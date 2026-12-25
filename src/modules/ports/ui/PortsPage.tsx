@@ -289,74 +289,149 @@ export default function PortsPage() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
+          <div className="md:overflow-x-auto">
+            <table aria-label="Listening ports" className="w-full text-xs max-md:block">
+              <thead className="max-md:sr-only">
                 <tr className="border-b border-border bg-secondary/50">
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">Port</th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
+                    Port
+                  </th>
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Service
                   </th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Protocol
                   </th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Address
                   </th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Process
                   </th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">PID</th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">User</th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">State</th>
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
+                    PID
+                  </th>
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
+                    User
+                  </th>
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
+                    State
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                 {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="text-center text-muted-foreground py-8">
+                  <tr className="max-md:block">
+                    <td colSpan={8} className="text-center text-muted-foreground py-8 max-md:block">
                       No ports found matching filters
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((p, i) => (
-                    <tr
-                      key={`${p.protocol}-${p.port}-${p.address}-${i}`}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
-                    >
-                      <td className="px-4 py-2.5 font-mono font-semibold">{p.port}</td>
-                      <td className="px-4 py-2.5">
-                        {WELL_KNOWN[p.port] ? (
-                          <Badge variant="secondary" className="text-[10px]">
-                            {WELL_KNOWN[p.port]}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          variant={p.protocol.startsWith('tcp') ? 'success' : 'warning'}
-                          className="text-[10px]"
+                  filtered.map((p, i) => {
+                    const service = WELL_KNOWN[p.port];
+                    return (
+                      <tr
+                        key={`${p.protocol}-${p.port}-${p.address}-${i}`}
+                        className="border-b border-border/50 hover:bg-accent/30 transition-colors max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:p-3.5 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                      >
+                        <td className="px-4 py-2.5 font-mono font-semibold max-md:col-start-1 max-md:row-start-1 max-md:text-sm">
+                          {p.port}
+                        </td>
+                        <td
+                          className={cn(
+                            'px-4 py-2.5 max-md:col-start-2 max-md:row-start-2 max-md:justify-self-end',
+                            !service && 'max-md:hidden'
+                          )}
                         >
-                          {p.protocol.toUpperCase()}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
-                        {p.address || '*'}
-                      </td>
-                      <td className="px-4 py-2.5 font-medium">{p.process || '-'}</td>
-                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
-                        {p.pid ?? '-'}
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">{p.user || '-'}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge variant="secondary" className="text-[10px]">
-                          {p.state}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))
+                          {service ? (
+                            <Badge variant="secondary" className="text-[10px]">
+                              {service}
+                            </Badge>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
+                          <Badge
+                            variant={p.protocol.startsWith('tcp') ? 'success' : 'warning'}
+                            className="text-[10px]"
+                          >
+                            {p.protocol.toUpperCase()}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-muted-foreground max-md:col-start-1 max-md:row-start-3 max-md:break-all">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Address
+                          </span>
+                          {p.address || '*'}
+                        </td>
+                        <td
+                          className={cn(
+                            'px-4 py-2.5 font-medium max-md:col-start-1 max-md:row-start-2 max-md:break-all',
+                            !service && 'max-md:col-span-full'
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Process
+                          </span>
+                          {p.process || '-'}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-muted-foreground max-md:col-start-2 max-md:row-start-4 max-md:text-right">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            PID
+                          </span>
+                          {p.pid ?? '-'}
+                        </td>
+                        <td className="px-4 py-2.5 text-muted-foreground max-md:col-start-1 max-md:row-start-4 max-md:break-all">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            User
+                          </span>
+                          {p.user || '-'}
+                        </td>
+                        <td className="px-4 py-2.5 max-md:col-start-2 max-md:row-start-3 max-md:justify-self-end">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {p.state}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

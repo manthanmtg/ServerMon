@@ -228,4 +228,41 @@ describe('PortsPage', () => {
       53,
     ]);
   });
+
+  it('renders listening ports as compact stacked cards below md', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (url === '/api/modules/ports') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...mockSnapshot,
+            listening: [
+              mockSnapshot.listening[0],
+              { ...mockSnapshot.listening[1], port: 12345, process: 'custom-daemon' },
+            ],
+          }),
+        } as Response);
+      }
+      return Promise.reject(new Error('URL not mocked'));
+    });
+
+    await renderPage();
+
+    const table = screen.getByRole('table', { name: 'Listening ports' });
+    expect(table).toHaveClass('max-md:block');
+
+    const header = table.querySelector('thead');
+    expect(header).toHaveClass('max-md:sr-only');
+
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveClass('max-md:grid');
+    expect(rows[1]).toHaveClass('max-md:grid');
+
+    // Sorted by port: rows[0] is port 80 (well-known HTTP), rows[1] is port 12345 (no well-known service)
+    expect(rows[0].querySelectorAll('td')[1]).not.toHaveClass('max-md:hidden');
+    expect(rows[0].querySelectorAll('td')[4]).not.toHaveClass('max-md:col-span-full');
+    expect(rows[1].querySelectorAll('td')[1]).toHaveClass('max-md:hidden');
+    expect(rows[1].querySelectorAll('td')[4]).toHaveClass('max-md:col-span-full');
+  });
 });
