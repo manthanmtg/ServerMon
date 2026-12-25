@@ -7,6 +7,7 @@ const {
   mockFindById,
   mockFleetLogCreate,
   mockReadFile,
+  mockRealpath,
   mockNodeInsertMany,
   mockRouteInsertMany,
 } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const {
   mockFindById: vi.fn(),
   mockFleetLogCreate: vi.fn(),
   mockReadFile: vi.fn(),
+  mockRealpath: vi.fn(),
   mockNodeInsertMany: vi.fn(),
   mockRouteInsertMany: vi.fn(),
 }));
@@ -21,8 +23,10 @@ const {
 vi.mock('node:fs/promises', () => ({
   default: {
     readFile: mockReadFile,
+    realpath: mockRealpath,
   },
   readFile: mockReadFile,
+  realpath: mockRealpath,
 }));
 
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }));
@@ -78,6 +82,7 @@ describe('POST /api/fleet/backups/[id]/restore', () => {
       user: { username: 'admin', role: 'admin' },
     });
     mockFleetLogCreate.mockResolvedValue({});
+    mockRealpath.mockImplementation(async (p: string) => p);
     mockNodeInsertMany.mockResolvedValue([]);
     mockRouteInsertMany.mockResolvedValue([]);
   });
@@ -224,5 +229,92 @@ describe('POST /api/fleet/backups/[id]/restore', () => {
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: 'Invalid backup data for scope nodes' });
     expect(mockNodeInsertMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/tmp/backup-b1/../other/nodes.json',
+    '/tmp/backup-b1-evil/nodes.json',
+    '/etc/passwd',
+    '/tmp/backup-b1/nodes.json\0.txt',
+  ])('400 when manifest file path escapes backup dir: %s', async (escapedPath) => {
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: vi.fn(),
+    });
+    mockReadFile.mockResolvedValueOnce(
+      JSON.stringify({
+        scopes: ['nodes'],
+        files: {
+          nodes: {
+            path: escapedPath,
+            count: 1,
+            sizeBytes: 10,
+          },
+        },
+      })
+    );
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({
+      error: 'Invalid backup file path for scope nodes',
+    });
+    expect(mockReadFile).toHaveBeenCalledTimes(1);
+    expect(mockNodeInsertMany).not.toHaveBeenCalled();
+  });
+
+  it('400 when manifest file symlink resolves outside backup dir', async () => {
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: vi.fn(),
+    });
+    mockReadFile.mockResolvedValueOnce(
+      JSON.stringify({
+        scopes: ['nodes'],
+        files: {
+          nodes: {
+            path: '/tmp/backup-b1/nodes.json',
+            count: 1,
+            sizeBytes: 10,
+          },
+        },
+      })
+    );
+    mockRealpath.mockImplementation(async (p: string) =>
+      p.endsWith('nodes.json') ? '/etc/passwd' : p
+    );
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({
+      error: 'Invalid backup file path for scope nodes',
+    });
+    expect(mockReadFile).toHaveBeenCalledTimes(1);
+    expect(mockNodeInsertMany).not.toHaveBeenCalled();
+  });
+
+  it('ignores prototype property names in manifest scopes', async () => {
+    const saveFn = vi.fn();
+    mockFindById.mockResolvedValue({
+      _id: 'b1',
+      manifestPath: '/tmp/backup-b1/manifest.json',
+      restoreVerified: false,
+      save: saveFn,
+    });
+    mockReadFile.mockResolvedValueOnce(
+      JSON.stringify({
+        scopes: ['toString', 'constructor'],
+        files: {},
+      })
+    );
+
+    const res = await POST(new NextRequest('http://localhost'), ctx('b1'));
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ restored: {}, restoreVerified: true });
+    expect(mockReadFile).toHaveBeenCalledTimes(1);
   });
 });
