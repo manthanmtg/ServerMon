@@ -8,6 +8,10 @@ import {
   renderCronRunsHuman,
   renderCronRunStatusHuman,
   renderCronsSnapshotHuman,
+  renderDatabaseBackupsListHuman,
+  renderDatabaseDetailHuman,
+  renderDatabaseEndpointsListHuman,
+  renderDatabaseListHuman,
   renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
   renderEndpointOutputHuman,
@@ -823,5 +827,200 @@ describe('CLI table rendering', () => {
     expect(renderScriptRunDetailHuman({ unexpected: true }, 80)).toContain('unexpected');
     expect(renderScriptRunStopHuman({ unexpected: true }, 80)).toContain('unexpected');
     expect(renderScriptRunOutputHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats database list output with readable engines, statuses, and endpoints', () => {
+    expect(renderDatabaseListHuman([], 80)).toBe('(no databases)\n');
+    const output = renderDatabaseListHuman(
+      [
+        {
+          name: 'orders\u001b[31m',
+          templateId: 'postgres',
+          version: '17',
+          status: 'running',
+          port: 5432,
+          endpoint: {
+            host: 'orders.db.example.com',
+            port: 15432,
+            status: 'listening',
+            cidrs: ['203.0.113.10/32'],
+          },
+        },
+        {
+          name: 'analytics',
+          templateId: 'mongo',
+          version: '8.0',
+          status: 'stopped',
+          port: 27017,
+          endpoint: null,
+        },
+      ],
+      100
+    );
+    expect(output).toContain('PostgreSQL 17');
+    expect(output).toContain('Running');
+    expect(output).toContain('orders.db.example.com:15432 (Listening)');
+    expect(output).toContain('MongoDB 8.0');
+    expect(output).toContain('Stopped');
+    expect(output).toContain('Private');
+    expect(output).not.toContain('{"host"');
+    expect(output).not.toContain('\u001b');
+    expect(renderDatabaseListHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats database detail output without raw JSON blobs and preserves CA guidance', () => {
+    const detail = {
+      id: '660000000000000000000001',
+      name: 'orders',
+      slug: 'orders',
+      nodeId: 'fleet-01',
+      templateId: 'postgres',
+      version: '17',
+      status: 'running',
+      port: 5432,
+      sslMode: 'require',
+      dataPath: '/data/orders',
+      username: 'orders_app',
+      databaseName: 'orders',
+      backupHours: 24,
+      lastBackupAt: '2026-12-25T10:00:00.000Z',
+      reader: true,
+      ca: '-----BEGIN CERTIFICATE-----\nsecret-pem\n-----END CERTIFICATE-----',
+      operation: { action: 'deploy', state: 'succeeded', stage: 'done' },
+      observed: { healthy: true, latencyMs: 4, connections: 3 },
+      endpoint: {
+        host: 'orders.db.example.com',
+        port: 15432,
+        status: 'listening',
+        tlsMode: 'letsencrypt',
+        allowAll: false,
+        cidrs: ['203.0.113.10/32'],
+        firewall: 'managed',
+        srv: { mode: 'manual', state: 'verified' },
+      },
+      publicConnection: {
+        maskedUri: 'postgresql://orders_app@orders.db.example.com:15432/orders?sslmode=verify-full',
+      },
+      connections: {
+        record: {
+          text: '_postgresql._tcp.srv-orders.db.example.com. 60 IN SRV 0 0 15432 orders.db.example.com.',
+        },
+      },
+      backups: [
+        {
+          id: 'backup-1',
+          bytes: 2 * 1024 * 1024,
+          createdAt: '2026-12-25T10:00:00.000Z',
+          restoredAt: '2026-12-25T11:00:00.000Z',
+        },
+      ],
+      logs: ['internal log'],
+      explorer: { status: 'stopped', logs: [] },
+    };
+    const output = renderDatabaseDetailHuman(detail, undefined, 100);
+    expect(output).toContain('PostgreSQL 17');
+    expect(output).toContain('Running');
+    expect(output).toContain('Every 24h');
+    expect(output).toContain('Enabled');
+    expect(output).toContain('Use --ca-file PATH to save the certificate.');
+    expect(output).toContain('deploy — Succeeded (done)');
+    expect(output).toContain('Healthy · 4ms · 3 conns');
+    expect(output).toContain('orders.db.example.com:15432 (Listening)');
+    expect(output).toContain("Let's Encrypt");
+    expect(output).toContain('203.0.113.10/32');
+    expect(output).toContain('Managed');
+    expect(output).toContain('Manual (Verified)');
+    expect(output).toContain('Recovery points (1):');
+    expect(output).toContain('2.0 MiB');
+    expect(output).toContain('2026-12-25 10:00:00Z');
+    expect(output).not.toContain('BEGIN CERTIFICATE');
+    expect(output).not.toContain('{"action"');
+    expect(output).not.toContain('{"healthy"');
+    expect(output).not.toContain('{"host"');
+    expect(output).not.toContain('internal log');
+
+    const withCaPath = renderDatabaseDetailHuman(detail, '/tmp/orders-ca.pem', 100);
+    expect(withCaPath).toContain('/tmp/orders-ca.pem');
+
+    const noCa = renderDatabaseDetailHuman({ ...detail, ca: undefined, endpoint: null }, undefined);
+    expect(noCa).toContain('Unavailable');
+    expect(noCa).toContain('Private');
+    expect(renderDatabaseDetailHuman({ ca: 'pem', custom: 'x' }, 'ca.pem', 80)).toContain('ca.pem');
+  });
+
+  it('formats database backups and endpoints lists cleanly', () => {
+    expect(renderDatabaseBackupsListHuman([], 80)).toBe('(no recovery points)\n');
+    const backups = renderDatabaseBackupsListHuman(
+      [
+        {
+          id: '11111111-1111-1111-1111-111111111111',
+          templateId: 'mysql',
+          version: '8.4',
+          bytes: 1536,
+          createdAt: '2026-12-25T08:00:00.000Z',
+        },
+        {
+          id: '22222222-2222-2222-2222-222222222222',
+          templateId: 'postgres',
+          version: '17',
+          bytes: 3 * 1024 ** 3,
+          createdAt: '2026-12-25T09:00:00.000Z',
+          restoredAt: '2026-12-25T09:30:00.000Z',
+        },
+      ],
+      120
+    );
+    expect(backups).toContain('MySQL 8.4');
+    expect(backups).toContain('1.5 KiB');
+    expect(backups).toContain('PostgreSQL 17');
+    expect(backups).toContain('3.00 GiB');
+    expect(backups).toContain('2026-12-25 09:30:00Z');
+    expect(renderDatabaseBackupsListHuman({ unexpected: true }, 80)).toContain('unexpected');
+
+    expect(renderDatabaseEndpointsListHuman([], 80)).toBe('(no published endpoints)\n');
+    const endpoints = renderDatabaseEndpointsListHuman(
+      [
+        {
+          id: '660000000000000000000001',
+          nodeId: 'hub',
+          host: 'orders.db.example.com',
+          port: 15432,
+          status: 'listening',
+          tlsMode: 'private',
+          allowAll: true,
+          cidrs: [],
+          firewall: 'managed',
+          srv: { mode: 'cloudflare', state: 'pending' },
+        },
+      ],
+      120
+    );
+    expect(endpoints).toContain('orders.db.example.com:15432');
+    expect(endpoints).toContain('Listening');
+    expect(endpoints).toContain('Private CA');
+    expect(endpoints).toContain('All clients');
+    expect(endpoints).toContain('Managed');
+    expect(endpoints).toContain('Cloudflare (Pending)');
+    expect(endpoints).not.toContain('{"mode"');
+    const wideEndpoints = renderDatabaseEndpointsListHuman(
+      [
+        {
+          id: '660000000000000000000001',
+          nodeId: 'hub',
+          host: 'orders.db.example.com',
+          port: 15432,
+          status: 'listening',
+          tlsMode: 'private',
+          allowAll: true,
+          cidrs: [],
+          firewall: 'managed',
+          srv: { mode: 'cloudflare', state: 'pending' },
+        },
+      ],
+      160
+    );
+    expect(wideEndpoints).toContain('ENDPOINT');
+    expect(wideEndpoints).toContain('orders.db.example.com:15432');
+    expect(renderDatabaseEndpointsListHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });

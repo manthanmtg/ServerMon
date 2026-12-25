@@ -993,3 +993,338 @@ export function renderCronMutationHuman(data: unknown, columns?: number): string
   );
   return job ? `${summary}Job:\n${renderResult(cronJobFields(job), columns)}` : summary;
 }
+
+const databaseEngineLabels: Record<string, string> = {
+  postgres: 'PostgreSQL',
+  mysql: 'MySQL',
+  mongo: 'MongoDB',
+};
+
+const databaseStatusLabels: Record<string, string> = {
+  draft: 'Draft',
+  deploying: 'Deploying',
+  running: 'Running',
+  stopped: 'Stopped',
+  failed: 'Failed',
+  unknown: 'Unknown',
+};
+
+const databaseEndpointStatusLabels: Record<string, string> = {
+  listening: 'Listening',
+  offline: 'Offline',
+  blocked: 'Blocked',
+  draining: 'Draining',
+};
+
+const databaseTlsModeLabels: Record<string, string> = {
+  letsencrypt: "Let's Encrypt",
+  private: 'Private CA',
+};
+
+const databaseFirewallLabels: Record<string, string> = {
+  managed: 'Managed',
+  missing: 'Missing',
+  unavailable: 'Unavailable',
+};
+
+const databaseSrvStateLabels: Record<string, string> = {
+  pending: 'Pending',
+  verified: 'Verified',
+  conflict: 'Conflict',
+  unavailable: 'Unavailable',
+};
+
+const databaseSrvStatusSchema = z
+  .object({
+    mode: z.string(),
+    state: z.string(),
+    checkedAt: z.string().optional(),
+  })
+  .loose();
+
+const databaseEndpointSchema = z
+  .object({
+    id: z.string().optional(),
+    nodeId: z.string().optional(),
+    host: z.string(),
+    port: z.number(),
+    status: z.string().optional(),
+    tlsMode: z.string().optional(),
+    tlsExpiresAt: z.string().optional(),
+    renewalFailed: z.boolean().optional(),
+    allowAll: z.boolean().optional(),
+    cidrs: z.array(z.string()).optional(),
+    firewall: z.string().optional(),
+    srv: databaseSrvStatusSchema.optional(),
+    connections: z.number().optional(),
+  })
+  .loose();
+
+const databaseBackupSchema = z
+  .object({
+    id: z.string(),
+    templateId: z.string().optional(),
+    version: z.string().optional(),
+    bytes: z.number().optional(),
+    createdAt: z.string().optional(),
+    completedAt: z.string().optional(),
+    restoredAt: z.string().optional(),
+  })
+  .loose();
+
+const databaseSummarySchema = z
+  .object({
+    id: z.string().optional(),
+    name: z.string(),
+    slug: z.string().optional(),
+    nodeId: z.string().optional(),
+    templateId: z.string(),
+    version: z.string(),
+    status: z.string(),
+    port: z.number(),
+    sslMode: z.string().optional(),
+    dataPath: z.string().optional(),
+    username: z.string().optional(),
+    databaseName: z.string().optional(),
+    backupHours: z.number().optional(),
+    lastBackupAt: z.string().nullish(),
+    retiredAt: z.string().nullish(),
+    reader: z.boolean().optional(),
+    certificateHost: z.string().optional(),
+    endpoint: databaseEndpointSchema.nullish(),
+    operation: z
+      .object({
+        action: z.string(),
+        state: z.string(),
+        stage: z.string().optional(),
+      })
+      .loose()
+      .nullish(),
+    setup: z
+      .object({
+        stage: z.string(),
+        error: z.string().optional(),
+      })
+      .loose()
+      .nullish(),
+    observed: z
+      .object({
+        healthy: z.boolean(),
+        latencyMs: z.number().optional(),
+        connections: z.number().optional(),
+        error: z.string().optional(),
+      })
+      .loose()
+      .nullish(),
+    ca: z.unknown().optional(),
+    backups: z.array(databaseBackupSchema).nullish(),
+    publicConnection: z
+      .object({
+        maskedUri: z.string().optional(),
+        cli: z.string().optional(),
+      })
+      .loose()
+      .nullish(),
+    connections: z
+      .object({
+        directUri: z.string().optional(),
+        srvUri: z.string().optional(),
+        record: z
+          .object({
+            text: z.string().optional(),
+          })
+          .loose()
+          .nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+
+function formatDatabaseEngine(templateId: string, version?: string): string {
+  const label = databaseEngineLabels[templateId] ?? templateId;
+  return version ? `${label} ${version}` : label;
+}
+
+function formatDatabaseBytes(bytes?: number): string {
+  if (bytes === undefined || !Number.isFinite(bytes)) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+}
+
+function formatDatabaseEndpoint(endpoint: z.infer<typeof databaseEndpointSchema>): string {
+  const address = `${endpoint.host}:${endpoint.port}`;
+  if (!endpoint.status) return address;
+  return `${address} (${databaseEndpointStatusLabels[endpoint.status] ?? endpoint.status})`;
+}
+
+function formatDatabaseAccess(endpoint: z.infer<typeof databaseEndpointSchema>): string {
+  if (endpoint.allowAll) return 'All clients';
+  if (endpoint.cidrs?.length) return endpoint.cidrs.join(', ');
+  return '—';
+}
+
+function formatDatabaseSrv(srv: z.infer<typeof databaseSrvStatusSchema>): string {
+  const mode =
+    srv.mode === 'cloudflare' ? 'Cloudflare' : srv.mode === 'manual' ? 'Manual' : srv.mode;
+  return `${mode} (${databaseSrvStateLabels[srv.state] ?? srv.state})`;
+}
+
+function formatDatabaseObservation(
+  observed: NonNullable<z.infer<typeof databaseSummarySchema>['observed']>
+): string {
+  if (!observed.healthy) {
+    return observed.error ? `Unhealthy: ${observed.error}` : 'Unhealthy';
+  }
+  const parts = ['Healthy'];
+  if (observed.latencyMs !== undefined) parts.push(`${observed.latencyMs}ms`);
+  if (observed.connections !== undefined) {
+    parts.push(`${observed.connections} ${observed.connections === 1 ? 'conn' : 'conns'}`);
+  }
+  return parts.join(' · ');
+}
+
+export function renderDatabaseListHuman(data: unknown, columns?: number): string {
+  const parsed = z.array(databaseSummarySchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no databases)\n';
+  const rows = parsed.data.map((db) => ({
+    name: db.name,
+    engine: formatDatabaseEngine(db.templateId, db.version),
+    status: databaseStatusLabels[db.status] ?? db.status,
+    port: db.port,
+    endpoint: db.endpoint ? formatDatabaseEndpoint(db.endpoint) : 'Private',
+  }));
+  return renderResult(rows, columns);
+}
+
+export function renderDatabaseDetailHuman(
+  data: unknown,
+  caFile?: string,
+  columns?: number
+): string {
+  const parsed = databaseSummarySchema.safeParse(data);
+  if (!parsed.success) {
+    if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+      const raw = record.parse(data);
+      return renderResult(
+        {
+          ...raw,
+          ca: raw.ca ? (caFile ?? 'Use --ca-file PATH to save the certificate.') : 'Unavailable',
+        },
+        columns
+      );
+    }
+    return renderResult(data, columns);
+  }
+  const db = parsed.data;
+  const fieldsMap: Record<string, unknown> = {
+    ...(db.id ? { id: db.id } : {}),
+    name: db.name,
+    ...(db.slug ? { slug: db.slug } : {}),
+    ...(db.nodeId ? { target: db.nodeId } : {}),
+    engine: formatDatabaseEngine(db.templateId, db.version),
+    status: databaseStatusLabels[db.status] ?? db.status,
+    port: db.port,
+    ...(db.sslMode ? { tls: db.sslMode } : {}),
+    ...(db.dataPath ? { dataPath: db.dataPath } : {}),
+    ...(db.username ? { username: db.username } : {}),
+    ...(db.databaseName ? { database: db.databaseName } : {}),
+    ...(db.reader ? { reader: 'Enabled' } : {}),
+    ...(db.backupHours !== undefined
+      ? { backupInterval: db.backupHours === 0 ? 'Disabled' : `Every ${db.backupHours}h` }
+      : {}),
+    ...(db.lastBackupAt ? { lastBackupAt: formatRunTimestamp(db.lastBackupAt) } : {}),
+    ...(db.retiredAt ? { retiredAt: formatRunTimestamp(db.retiredAt) } : {}),
+    ca: db.ca ? (caFile ?? 'Use --ca-file PATH to save the certificate.') : 'Unavailable',
+  };
+  if (db.operation) {
+    const state =
+      db.operation.state.charAt(0).toUpperCase() + db.operation.state.slice(1).toLowerCase();
+    fieldsMap.operation = db.operation.stage
+      ? `${db.operation.action} — ${state} (${db.operation.stage})`
+      : `${db.operation.action} — ${state}`;
+  }
+  if (db.setup) {
+    fieldsMap.setup = db.setup.error ? `${db.setup.stage}: ${db.setup.error}` : db.setup.stage;
+  }
+  if (db.observed) {
+    fieldsMap.health = formatDatabaseObservation(db.observed);
+  }
+  if (db.endpoint) {
+    fieldsMap.endpoint = formatDatabaseEndpoint(db.endpoint);
+    if (db.endpoint.tlsMode) {
+      fieldsMap.endpointTls = databaseTlsModeLabels[db.endpoint.tlsMode] ?? db.endpoint.tlsMode;
+    }
+    if (db.endpoint.tlsExpiresAt) {
+      fieldsMap.tlsExpiresAt = formatRunTimestamp(db.endpoint.tlsExpiresAt);
+    }
+    fieldsMap.endpointAccess = formatDatabaseAccess(db.endpoint);
+    if (db.endpoint.firewall) {
+      fieldsMap.firewall = databaseFirewallLabels[db.endpoint.firewall] ?? db.endpoint.firewall;
+    }
+    if (db.endpoint.srv) {
+      fieldsMap.srv = formatDatabaseSrv(db.endpoint.srv);
+    }
+  } else {
+    fieldsMap.endpoint = 'Private';
+  }
+  const publicUri = db.publicConnection?.maskedUri ?? db.connections?.directUri;
+  if (publicUri) fieldsMap.publicUri = publicUri;
+  if (db.connections?.srvUri) fieldsMap.srvUri = db.connections.srvUri;
+  if (db.connections?.record?.text) fieldsMap.srvRecord = db.connections.record.text;
+
+  const summary = renderResult(fieldsMap, columns);
+  if (!db.backups?.length) return summary;
+  const backupRows = db.backups.map((backup) => ({
+    id: backup.id,
+    size: formatDatabaseBytes(backup.bytes),
+    createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
+    restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
+  }));
+  return `${summary}Recovery points (${backupRows.length}):\n${renderResult(backupRows, columns)}`;
+}
+
+export function renderDatabaseBackupsListHuman(data: unknown, columns?: number): string {
+  const parsed = z.array(databaseBackupSchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no recovery points)\n';
+  const rows = parsed.data.map((backup) => ({
+    id: backup.id,
+    engine: backup.templateId ? formatDatabaseEngine(backup.templateId, backup.version) : '—',
+    size: formatDatabaseBytes(backup.bytes),
+    createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
+    restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
+  }));
+  return renderResult(rows, columns);
+}
+
+export function renderDatabaseEndpointsListHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const parsed = z.array(databaseEndpointSchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no published endpoints)\n';
+  const width = Math.max(columns, 24);
+  const rows = parsed.data.map((endpoint) => ({
+    id: endpoint.id ?? '—',
+    node: endpoint.nodeId ?? '—',
+    endpoint: `${endpoint.host}:${endpoint.port}`,
+    status: endpoint.status
+      ? (databaseEndpointStatusLabels[endpoint.status] ?? endpoint.status)
+      : '—',
+    tls: endpoint.tlsMode ? (databaseTlsModeLabels[endpoint.tlsMode] ?? endpoint.tlsMode) : '—',
+    access: formatDatabaseAccess(endpoint),
+    firewall: endpoint.firewall
+      ? (databaseFirewallLabels[endpoint.firewall] ?? endpoint.firewall)
+      : '—',
+    srv: endpoint.srv ? formatDatabaseSrv(endpoint.srv) : '—',
+  }));
+  if (width < 140) {
+    return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  }
+  return renderResult(rows, width);
+}
