@@ -347,7 +347,7 @@ export type AIRunnerPortableResource =
   | 'promptTemplates'
   | 'schedules';
 
-export interface AIRunnerPortableProfile {
+interface AIRunnerPortableProfile {
   name: string;
   slug: string;
   agentType: AIRunnerAgentType;
@@ -363,7 +363,7 @@ export interface AIRunnerPortableProfile {
   icon?: string;
 }
 
-export interface AIRunnerPortableWorkspace {
+interface AIRunnerPortableWorkspace {
   name: string;
   path: string;
   blocking: boolean;
@@ -373,7 +373,7 @@ export interface AIRunnerPortableWorkspace {
   notes?: string;
 }
 
-export interface AIRunnerPortablePrompt {
+interface AIRunnerPortablePrompt {
   name: string;
   content: string;
   type: AIRunnerPromptType;
@@ -381,14 +381,14 @@ export interface AIRunnerPortablePrompt {
   attachments?: AIRunnerPromptAttachmentDTO[];
 }
 
-export interface AIRunnerPortablePromptTemplate {
+interface AIRunnerPortablePromptTemplate {
   name: string;
   content: string;
   description?: string;
   tags: string[];
 }
 
-export interface AIRunnerPortableSchedule {
+interface AIRunnerPortableSchedule {
   name: string;
   promptName: string;
   agentProfileSlug: string;
