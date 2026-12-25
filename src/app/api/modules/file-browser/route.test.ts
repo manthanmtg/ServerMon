@@ -91,12 +91,12 @@ describe('GET /api/modules/file-browser (list mode)', () => {
   });
 
   it('returns 500 on service error', async () => {
-    mockListDirectory.mockRejectedValue(new Error('ENOENT'));
+    mockListDirectory.mockRejectedValue(new Error('ENOENT: /private/server/path'));
     const req = new NextRequest('http://localhost/api/modules/file-browser?path=/nonexistent');
     const res = await GET(req);
     expect(res.status).toBe(500);
     const json = await res.json();
-    expect(json.error).toBeDefined();
+    expect(json.error).toBe('Unexpected error');
   });
 });
 

@@ -33,7 +33,7 @@ const deleteSchema = z.object({
 });
 
 function toErrorResponse(error: unknown) {
-  const message = error instanceof Error ? error.message : 'Unexpected error';
+  const message = error instanceof FileBrowserError ? error.message : 'Unexpected error';
   const status = error instanceof FileBrowserError ? error.status : 500;
   return NextResponse.json({ error: message }, { status });
 }
