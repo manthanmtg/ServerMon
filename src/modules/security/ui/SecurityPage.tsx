@@ -193,31 +193,43 @@ export default function SecurityPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
+            <div className="md:overflow-x-auto">
+              <table aria-label="Recent logins" className="w-full text-xs max-md:block">
+                <thead className="max-md:sr-only">
                   <tr className="border-b border-border bg-secondary/50">
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Status
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       User
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       IP Address
                     </th>
-                    <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                    <th
+                      scope="col"
+                      className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                    >
                       Time
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                   {snapshot.recentLogins.map((login, i) => (
                     <tr
                       key={i}
-                      className="border-b border-border/50 hover:bg-accent/30 transition-colors"
+                      className="border-b border-border/50 hover:bg-accent/30 transition-colors max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:p-3.5 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                     >
-                      <td className="px-4 py-2.5">
+                      <td className="px-4 py-2.5 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                         {login.success ? (
                           <Badge variant="success" className="text-[10px]">
                             Success
@@ -228,11 +240,27 @@ export default function SecurityPage() {
                           </Badge>
                         )}
                       </td>
-                      <td className="px-4 py-2.5 font-medium">{login.user}</td>
-                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
+                      <td className="px-4 py-2.5 font-medium max-md:col-start-1 max-md:row-start-1 max-md:text-sm max-md:break-all">
+                        {login.user}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-muted-foreground max-md:col-start-1 max-md:row-start-2 max-md:break-all">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          IP Address
+                        </span>
                         {login.ip || '-'}
                       </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">{login.timestamp}</td>
+                      <td className="px-4 py-2.5 text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:text-right">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Time
+                        </span>
+                        {login.timestamp}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
