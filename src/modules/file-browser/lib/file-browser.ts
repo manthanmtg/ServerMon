@@ -743,8 +743,17 @@ export async function gitDiscardAll(root: string): Promise<void> {
   await execFileAsync('git', ['-C', root, 'clean', '-fd']);
 }
 
+function assertGitArg(value: string, label: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith('-') || /[\x00-\x1f\x7f\s]/.test(trimmed)) {
+    throw new FileBrowserError(`Invalid git ${label}`, 400);
+  }
+  return trimmed;
+}
+
 export async function gitCheckout(root: string, branch: string): Promise<void> {
-  await execFileAsync('git', ['-C', root, 'checkout', branch]);
+  const safeBranch = assertGitArg(branch, 'branch name');
+  await execFileAsync('git', ['-C', root, 'checkout', safeBranch]);
 }
 
 export async function gitFetch(root: string): Promise<string> {
@@ -763,6 +772,13 @@ export async function gitPull(root: string): Promise<string> {
 }
 
 export async function gitLog(root: string, limit = 50, since?: string): Promise<GitCommitInfo[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new FileBrowserError('Invalid git log limit', 400);
+  }
+  if (since && since !== 'all' && /[\x00-\x1f\x7f]/.test(since)) {
+    throw new FileBrowserError('Invalid git log filter', 400);
+  }
+
   const commitMarker = '@@@COMMITSTART@@@';
   const separator = '@@@GITLOGSEG@@@';
 
@@ -803,6 +819,7 @@ export async function gitDiff(root: string, hash: string): Promise<string> {
     const { stdout } = await execFileAsync('git', ['-C', root, 'diff', '--staged']);
     return stdout;
   }
-  const { stdout } = await execFileAsync('git', ['-C', root, 'show', '--format=', hash]);
+  const safeHash = assertGitArg(hash, 'revision');
+  const { stdout } = await execFileAsync('git', ['-C', root, 'show', '--format=', safeHash]);
   return stdout;
 }

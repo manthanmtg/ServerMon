@@ -499,7 +499,8 @@ export default function FileBrowserPage() {
   const handleDownload = (entry: FileEntry) => {
     window.open(
       `/api/modules/file-browser/file?path=${encodeURIComponent(entry.path)}&action=download`,
-      '_blank'
+      '_blank',
+      'noopener,noreferrer'
     );
   };
 
