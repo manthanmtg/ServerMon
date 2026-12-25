@@ -3,6 +3,7 @@ import { loadInventory } from './inventory';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it('keeps databases with matching IDs on separate hosts and reports partial failures', async () => {
@@ -42,4 +43,23 @@ it('does not fall back to the hub when a selected host fails', async () => {
   await expect(loadInventory('node-a', new AbortController().signal)).rejects.toThrow('Offline');
   expect(request).toHaveBeenCalledTimes(1);
   expect(request.mock.calls[0][0]).toContain('nodeId=node-a');
+});
+
+it('times out a stalled initial inventory request', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_url: string, options: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError'))
+          );
+        })
+    )
+  );
+  const result = loadInventory('hub', new AbortController().signal);
+  const assertion = expect(result).rejects.toThrow('Request timed out after 10000ms');
+  await vi.advanceTimersByTimeAsync(10000);
+  await assertion;
 });

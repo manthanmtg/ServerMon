@@ -1,3 +1,4 @@
+import { resilientFetch } from '@/lib/fetch-utils';
 import type { ManagedDatabaseDTO } from '../types';
 
 export type Target = { id: string; name: string; defaultDataRoot?: string };
@@ -14,7 +15,7 @@ type Inventory = {
 };
 
 async function read(nodeId: string, signal: AbortSignal, all = false): Promise<Inventory> {
-  const response = await fetch(
+  const response = await resilientFetch(
     '/api/modules/databases?nodeId=' + nodeId + (all ? '&inventory=all' : ''),
     {
       signal,
