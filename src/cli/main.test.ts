@@ -1249,7 +1249,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       env
     );
     expect(stopTable.exit).toBe(0);
-    expect(stopTable.stdout).toContain('poll get script-runner.runs');
+    expect(stopTable.stdout).toContain(`servermon get script-runner.runs ${runId}`);
 
     const outputTable = await cli(
       ['run', 'script-runner.runs', 'output', runId, '--format=table'],

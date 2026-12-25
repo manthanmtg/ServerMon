@@ -767,7 +767,14 @@ describe('CLI table rendering', () => {
       80
     );
     expect(stopping).toContain('Running');
-    expect(stopping).toContain('poll get script-runner.runs');
+    expect(stopping).toContain(`servermon get script-runner.runs ${runId}`);
+    const unsafe = renderScriptRunStopHuman({
+      id: 'bad; echo unsafe\u001b[31m',
+      status: 'running',
+      stopRequestedAt: '2026-12-21T12:00:10.000Z',
+    });
+    expect(unsafe).not.toContain('servermon get script-runner.runs');
+    expect(unsafe).not.toContain('\u001b');
 
     const stopped = renderScriptRunStopHuman(
       {
@@ -778,7 +785,7 @@ describe('CLI table rendering', () => {
       80
     );
     expect(stopped).toContain('Stopped');
-    expect(stopped).not.toContain('poll get script-runner.runs');
+    expect(stopped).not.toContain('servermon get script-runner.runs');
 
     const emptyOutput = renderScriptRunOutputHuman(
       { id: runId, status: 'queued', truncated: false, entries: [] },
