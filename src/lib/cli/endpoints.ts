@@ -6,7 +6,7 @@ import CustomEndpoint, {
 import EndpointExecutionLog from '@/models/EndpointExecutionLog';
 import { slugify } from '@/lib/utils';
 import type { z } from 'zod';
-import { endpointSummary, type EndpointSummaryRow } from './module-inventory';
+import { endpointSummary } from './module-inventory';
 import { CliError } from './contract';
 import type { endpointCreateInput, endpointLogInput, endpointUpdateInput } from './contract';
 
@@ -16,24 +16,13 @@ type EndpointCreateInput = z.output<typeof endpointCreateInput>;
 type EndpointUpdateInput = z.output<typeof endpointUpdateInput>;
 type EndpointLogInput = z.output<typeof endpointLogInput>;
 
-type ExistingEndpoint = Partial<ICustomEndpointDTO> & {
-  _id: { toString: () => string } | string;
-  slug: string;
-  name: string;
-  executionCount?: number;
-  lastExecutedAt?: Date | null;
-  lastStatus?: number | null;
-};
-
 function validationError(error: z.ZodError): CliError {
   return new CliError('INVALID_INPUT', error.issues[0]?.message ?? 'Invalid endpoint record.');
 }
 
 async function findEndpointBySlug(slug: string) {
   await connectDB();
-  return (await CustomEndpoint.findOne({ slug })
-    .maxTimeMS(queryTimeout)
-    .lean()) as ExistingEndpoint | null;
+  return CustomEndpoint.findOne({ slug }).maxTimeMS(queryTimeout).lean();
 }
 
 function endpointId(endpoint: { _id: string | { toString(): string } }): string {
@@ -98,24 +87,24 @@ export async function updateCliEndpoint({ slug, ...patch }: EndpointUpdateInput)
 
   const parsed = CustomEndpointZodSchema.safeParse(merged);
   if (!parsed.success) throw validationError(parsed.error);
-  const updated = (await CustomEndpoint.findOneAndUpdate({ slug: existing.slug }, parsed.data, {
+  const updated = await CustomEndpoint.findOneAndUpdate({ slug: existing.slug }, parsed.data, {
     new: true,
   })
     .maxTimeMS(queryTimeout)
-    .lean()) as EndpointSummaryRow | null;
+    .lean();
   if (!updated) throw new CliError('RECORD_NOT_FOUND', 'Endpoint not found.');
   return { data: endpointSummary(updated) };
 }
 
 export async function setCliEndpointEnabled(slug: string, enabled: boolean) {
   await connectDB();
-  const updated = (await CustomEndpoint.findOneAndUpdate(
+  const updated = await CustomEndpoint.findOneAndUpdate(
     { slug },
     { $set: { enabled } },
     { new: true }
   )
     .maxTimeMS(queryTimeout)
-    .lean()) as EndpointSummaryRow | null;
+    .lean();
   return updated ? { data: endpointSummary(updated) } : null;
 }
 
@@ -131,9 +120,7 @@ export async function duplicateCliEndpoint(slug: string) {
     suffix += 1;
     newSlug = `${slug}-copy-${suffix}`;
   }
-  // `source` comes from a lean document with unknown field types; mongoose's
-  // create overloads cannot narrow them, so the copy is constructed loosely.
-  const created = (await CustomEndpoint.create({
+  const created = await CustomEndpoint.create({
     name: `${source.name} (Copy)`,
     slug: newSlug,
     description: source.description,
@@ -151,7 +138,7 @@ export async function duplicateCliEndpoint(slug: string) {
     responseHeaders: source.responseHeaders,
     tokens: [],
     executionCount: 0,
-  } as never)) as { toObject: () => EndpointSummaryRow };
+  });
   return { data: endpointSummary(created.toObject()) };
 }
 
@@ -183,7 +170,7 @@ export async function listCliEndpointLogs({ slug, limit, cursor, status }: Endpo
       slug,
       total,
       logs: page.map((log) => ({
-        id: (log as { _id: { toString(): string } })._id.toString(),
+        id: log._id.toString(),
         method: log.method,
         statusCode: log.statusCode,
         duration: log.duration,
@@ -199,26 +186,25 @@ export async function getCliEndpointLog(slug: string, executionId: string) {
   const endpoint = await findEndpointBySlug(slug);
   if (!endpoint) return null;
   await connectDB();
-  const log = (await EndpointExecutionLog.findOne({
+  const log = await EndpointExecutionLog.findOne({
     _id: executionId,
     endpointId: endpointId(endpoint),
   })
     .maxTimeMS(queryTimeout)
-    .lean()) as Record<string, unknown> | null;
+    .lean();
   if (!log) return null;
-  const createdAt = log.createdAt as Date;
   return {
-    id: (log._id as { toString(): string }).toString(),
+    id: log._id.toString(),
     slug,
     method: log.method,
     statusCode: log.statusCode,
     duration: log.duration,
     triggeredBy: log.triggeredBy,
-    createdAt: createdAt.toISOString(),
-    error: (log.error as string | undefined) ?? null,
-    stdout: (log.stdout as string | undefined) ?? null,
-    stderr: (log.stderr as string | undefined) ?? null,
-    requestBody: (log.requestBody as string | undefined) ?? null,
-    responseBody: (log.responseBody as string | undefined) ?? null,
+    createdAt: log.createdAt.toISOString(),
+    error: log.error ?? null,
+    stdout: log.stdout ?? null,
+    stderr: log.stderr ?? null,
+    requestBody: log.requestBody ?? null,
+    responseBody: log.responseBody ?? null,
   };
 }
