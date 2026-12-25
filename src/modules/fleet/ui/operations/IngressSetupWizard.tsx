@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -16,6 +16,24 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { HUB_SETUP_DISABLED_REASON } from '@/components/layout/navigation';
+import { isAbortError, safeJson } from '@/lib/fetch-utils';
+
+interface ServerConfigResponse {
+  agentInstalled?: boolean;
+  state?: FrpServerState | null;
+  error?: string;
+  envDefaults?: {
+    hubPublicUrl?: string;
+    acmeEmail?: string;
+    managedDir?: string;
+    binaryPath?: string;
+    subdomainHost?: string;
+  };
+}
+
+interface NginxConfigResponse {
+  state?: NginxState | null;
+}
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -108,52 +126,85 @@ export function IngressSetupWizard() {
   const [dnsResults, setDnsResults] = useState<PreflightResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
   const [serverState, setServerState] = useState<FrpServerState | null>(null);
   const [nginxState, setNginxState] = useState<NginxState | null>(null);
   const [showWizard, setShowWizard] = useState(false);
   const [agentInstalled, setAgentInstalled] = useState(false);
+  const loadControllerRef = useRef<AbortController | null>(null);
 
-  // Load current state and env defaults on mount
-  useEffect(() => {
-    async function load() {
-      try {
-        const [serverRes, nginxRes] = await Promise.all([
-          fetch('/api/fleet/server'),
-          fetch('/api/fleet/nginx').catch(() => null),
-        ]);
-        if (!serverRes.ok) return;
-        const data = await serverRes.json();
-        setAgentInstalled(Boolean(data.agentInstalled));
-        const nextServerState = data.state ?? null;
-        setServerState(nextServerState);
+  const loadInitialState = useCallback(async () => {
+    loadControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadControllerRef.current = controller;
 
-        if (nginxRes?.ok) {
-          const nginxData = await nginxRes.json();
+    setLoading(true);
+    setError(null);
+    setLoadFailed(false);
+
+    try {
+      const [serverRes, nginxRes] = await Promise.all([
+        fetch('/api/fleet/server', { signal: controller.signal }),
+        fetch('/api/fleet/nginx', { signal: controller.signal }).catch(() => null),
+      ]);
+      if (controller.signal.aborted) return;
+
+      if (!serverRes.ok) {
+        const body = await safeJson<ServerConfigResponse>(serverRes);
+        throw new Error(
+          body?.error ?? `Failed to load existing configuration (HTTP ${serverRes.status})`
+        );
+      }
+
+      const data = await safeJson<ServerConfigResponse>(serverRes);
+      if (controller.signal.aborted) return;
+      if (!data) {
+        throw new Error('Received unexpected server configuration response');
+      }
+
+      setAgentInstalled(Boolean(data.agentInstalled));
+      setServerState(data.state ?? null);
+
+      if (nginxRes?.ok) {
+        const nginxData = await safeJson<NginxConfigResponse>(nginxRes);
+        if (!controller.signal.aborted && nginxData) {
           setNginxState(nginxData.state ?? null);
         }
+      }
 
-        setForm((prev) => ({
-          ...prev,
-          hubPublicUrl: data.envDefaults?.hubPublicUrl || prev.hubPublicUrl,
-          acmeEmail: data.envDefaults?.acmeEmail || prev.acmeEmail,
-          managedDir: data.envDefaults?.managedDir || prev.managedDir,
-          binaryPath: data.envDefaults?.binaryPath || prev.binaryPath,
-          subdomainHost:
-            data.state?.subdomainHost || data.envDefaults?.subdomainHost || prev.subdomainHost,
-          bindPort: data.state?.bindPort || prev.bindPort,
-          vhostHttpPort: data.state?.vhostHttpPort || prev.vhostHttpPort,
-          vhostHttpsPort: data.state?.vhostHttpsPort || prev.vhostHttpsPort,
-        }));
-      } catch (err) {
-        console.error('Failed to load initial setup state', err);
-      } finally {
+      setForm((prev) => ({
+        ...prev,
+        hubPublicUrl: data.envDefaults?.hubPublicUrl || prev.hubPublicUrl,
+        acmeEmail: data.envDefaults?.acmeEmail || prev.acmeEmail,
+        managedDir: data.envDefaults?.managedDir || prev.managedDir,
+        binaryPath: data.envDefaults?.binaryPath || prev.binaryPath,
+        subdomainHost:
+          data.state?.subdomainHost || data.envDefaults?.subdomainHost || prev.subdomainHost,
+        bindPort: data.state?.bindPort || prev.bindPort,
+        vhostHttpPort: data.state?.vhostHttpPort || prev.vhostHttpPort,
+        vhostHttpsPort: data.state?.vhostHttpsPort || prev.vhostHttpsPort,
+      }));
+    } catch (err: unknown) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      const message = err instanceof Error ? err.message : 'Failed to load existing configuration';
+      setError(message);
+      setLoadFailed(true);
+    } finally {
+      if (!controller.signal.aborted) {
         setLoading(false);
       }
     }
-    load();
   }, []);
+
+  // Load current state and env defaults on mount
+  useEffect(() => {
+    void loadInitialState();
+    return () => {
+      loadControllerRef.current?.abort();
+    };
+  }, [loadInitialState]);
 
   if (loading) {
     return (
@@ -295,9 +346,20 @@ export function IngressSetupWizard() {
         {error && (
           <div
             role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
           >
-            {error}
+            <span>{error}</span>
+            {loadFailed && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-[44px] sm:min-h-0"
+                onClick={() => void loadInitialState()}
+              >
+                Retry
+              </Button>
+            )}
           </div>
         )}
 
