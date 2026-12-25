@@ -308,7 +308,9 @@ servermon --context prod list script-runner.runs --filter scriptId "$script_id" 
 servermon --context prod get script-runner.runs "$run_id" --format json
 ```
 
-The script inventory includes ID, title, folder, language, and update time. Run history includes status, timestamps, and exit code. Run history lists the newest entries first. Use `--cursor` with the same resource and filters to retrieve the next page.
+The script inventory includes ID, title, folder, language, and update time. The `language` filter accepts `bash`, `python`, or `node`. Run history includes status, timestamps, and exit code, with the newest entries first. Its `status` filter accepts `queued`, `running`, `succeeded`, `failed`, `stopped`, `timed_out`, or `interrupted`.
+
+Both lists default to 50 records per page; use `--limit` to request up to 100. Follow `meta.nextCursor` with `--cursor` until it is null, keeping the same resource and filters for each page.
 
 Use a token with Write permission to change a saved script's title or folder. Use an Execute token to request a stop for a queued or active run. For active runs, check `stopRequestedAt` and `status` to track the request.
 
