@@ -34,6 +34,29 @@ const WELL_KNOWN: Record<string, string> = {
   '27017': 'MongoDB',
 };
 
+const EMPTY_RULES: FirewallRule[] = [];
+
+type SearchableFirewallRule = FirewallRule & {
+  searchFields: readonly string[];
+};
+
+export function buildSearchableFirewallRules(
+  rules: ReadonlyArray<FirewallRule>
+): SearchableFirewallRule[] {
+  return rules.map((rule) => ({
+    ...rule,
+    searchFields: [
+      rule.to.toLowerCase(),
+      rule.from.toLowerCase(),
+      rule.action.toLowerCase(),
+      rule.direction.toLowerCase(),
+      rule.protocol.toLowerCase(),
+      rule.port.toLowerCase(),
+      (WELL_KNOWN[rule.port] || '').toLowerCase(),
+    ],
+  }));
+}
+
 function statusBadgeVariant(status: FirewallCheck['status']): BadgeVariant {
   if (status === 'pass') return 'success';
   if (status === 'fail') return 'destructive';
@@ -55,26 +78,37 @@ function scoreTone(score: number): string {
 }
 
 export function getFilteredFirewallRules(
-  rules: FirewallRule[],
+  rules: ReadonlyArray<FirewallRule | SearchableFirewallRule>,
   actionFilter: ActionFilter,
   search: string
 ): FirewallRule[] {
   const query = search.trim().toLowerCase();
-  return rules
-    .filter((rule) => actionFilter === 'all' || rule.action === actionFilter)
-    .filter((rule) => {
-      if (!query) return true;
-      const serviceName = WELL_KNOWN[rule.port] || '';
-      return (
-        rule.to.toLowerCase().includes(query) ||
-        rule.from.toLowerCase().includes(query) ||
-        rule.action.toLowerCase().includes(query) ||
-        rule.direction.toLowerCase().includes(query) ||
-        rule.protocol.toLowerCase().includes(query) ||
-        rule.port.toLowerCase().includes(query) ||
-        serviceName.toLowerCase().includes(query)
-      );
-    });
+  const filtered: FirewallRule[] = [];
+
+  for (const rule of rules) {
+    if (actionFilter !== 'all' && rule.action !== actionFilter) continue;
+    if (!query) {
+      filtered.push(rule);
+      continue;
+    }
+
+    const matches =
+      'searchFields' in rule
+        ? rule.searchFields.some((field) => field.includes(query))
+        : rule.to.toLowerCase().includes(query) ||
+          rule.from.toLowerCase().includes(query) ||
+          rule.action.toLowerCase().includes(query) ||
+          rule.direction.toLowerCase().includes(query) ||
+          rule.protocol.toLowerCase().includes(query) ||
+          rule.port.toLowerCase().includes(query) ||
+          (WELL_KNOWN[rule.port] || '').toLowerCase().includes(query);
+
+    if (matches) {
+      filtered.push(rule);
+    }
+  }
+
+  return filtered;
 }
 
 function SummaryCard({
@@ -124,9 +158,14 @@ export default function FirewallPage() {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<ActionFilter>('all');
 
+  const searchableRules = useMemo(
+    () => buildSearchableFirewallRules(snapshot?.rules ?? EMPTY_RULES),
+    [snapshot?.rules]
+  );
+
   const filteredRules = useMemo(
-    () => getFilteredFirewallRules(snapshot?.rules ?? [], actionFilter, search),
-    [snapshot?.rules, actionFilter, search]
+    () => getFilteredFirewallRules(searchableRules, actionFilter, search),
+    [searchableRules, actionFilter, search]
   );
 
   const handleRefresh = () => {
