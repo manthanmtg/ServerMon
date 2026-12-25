@@ -2,14 +2,19 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
-
-type ChannelKind = 'webhook' | 'slack' | 'email';
-type Severity = 'info' | 'warn' | 'error';
-type WebhookMethod = 'POST' | 'PUT';
+import {
+  AlertChannelForm,
+  isChannelKind,
+  isSeverity,
+  isWebhookMethod,
+  type AlertChannelFormState,
+  type Severity,
+  type WebhookMethod,
+} from './AlertChannelForm';
+import { AlertSubscriptionsCard, type AlertSubscription } from './AlertSubscriptionsCard';
 
 interface WebhookChannelConfig {
   url: string;
@@ -55,32 +60,7 @@ type AlertChannelPayload = {
   | { kind: 'email'; config: EmailChannelConfig }
 );
 
-interface AlertSubscription {
-  _id: string;
-  name: string;
-  channelId: string;
-  eventKinds: string[];
-  minSeverity: Severity;
-  enabled: boolean;
-}
-
-interface FormState {
-  id?: string;
-  name: string;
-  slug: string;
-  kind: ChannelKind;
-  enabled: boolean;
-  minSeverity: Severity;
-  description: string;
-  webhookUrl: string;
-  webhookMethod: WebhookMethod;
-  slackWebhookUrl: string;
-  slackChannel: string;
-  emailTo: string;
-  emailSubject: string;
-}
-
-const INITIAL_FORM: FormState = {
+const INITIAL_FORM: AlertChannelFormState = {
   name: '',
   slug: '',
   kind: 'webhook',
@@ -99,18 +79,6 @@ type Tab = 'channels' | 'subscriptions';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isChannelKind(value: string): value is ChannelKind {
-  return value === 'webhook' || value === 'slack' || value === 'email';
-}
-
-function isSeverity(value: string): value is Severity {
-  return value === 'info' || value === 'warn' || value === 'error';
-}
-
-function isWebhookMethod(value: string): value is WebhookMethod {
-  return value === 'POST' || value === 'PUT';
 }
 
 function getErrorMessage(err: unknown): string {
@@ -235,7 +203,7 @@ function parseSubscriptionsResponse(payload: unknown): AlertSubscription[] {
   return parsed;
 }
 
-function buildChannelPayload(form: FormState): AlertChannelPayload {
+function buildChannelPayload(form: AlertChannelFormState): AlertChannelPayload {
   const base = {
     name: form.name,
     slug: form.slug,
@@ -274,8 +242,8 @@ function buildChannelPayload(form: FormState): AlertChannelPayload {
   };
 }
 
-function seedFormFromChannel(c: AlertChannel): FormState {
-  const form: FormState = {
+function seedFormFromChannel(c: AlertChannel): AlertChannelFormState {
+  const form: AlertChannelFormState = {
     ...INITIAL_FORM,
     id: c._id,
     name: c.name,
@@ -302,7 +270,7 @@ export function AlertChannelManager() {
   const [tab, setTab] = useState<Tab>('channels');
   const [channels, setChannels] = useState<AlertChannel[] | null>(null);
   const [subscriptions, setSubscriptions] = useState<AlertSubscription[] | null>(null);
-  const [form, setForm] = useState<FormState>(INITIAL_FORM);
+  const [form, setForm] = useState<AlertChannelFormState>(INITIAL_FORM);
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -462,162 +430,13 @@ export function AlertChannelManager() {
               </div>
             )}
             {showForm && (
-              <div className="space-y-3 rounded border border-border p-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <Input
-                    label="Name"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                  <Input
-                    label="Slug"
-                    value={form.slug}
-                    onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                    placeholder="ops-webhook"
-                  />
-                  <div className="space-y-1.5">
-                    <label htmlFor="ac-kind" className="block text-sm font-medium text-foreground">
-                      Kind
-                    </label>
-                    <select
-                      id="ac-kind"
-                      value={form.kind}
-                      onChange={(e) => {
-                        if (isChannelKind(e.target.value)) {
-                          setForm({ ...form, kind: e.target.value });
-                        }
-                      }}
-                      className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                    >
-                      <option value="webhook">webhook</option>
-                      <option value="slack">slack</option>
-                      <option value="email">email</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="ac-severity"
-                      className="block text-sm font-medium text-foreground"
-                    >
-                      Min severity
-                    </label>
-                    <select
-                      id="ac-severity"
-                      value={form.minSeverity}
-                      onChange={(e) => {
-                        if (isSeverity(e.target.value)) {
-                          setForm({
-                            ...form,
-                            minSeverity: e.target.value,
-                          });
-                        }
-                      }}
-                      className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                    >
-                      <option value="info">info</option>
-                      <option value="warn">warn</option>
-                      <option value="error">error</option>
-                    </select>
-                  </div>
-                  <Input
-                    label="Description"
-                    value={form.description}
-                    onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  />
-                  <label className="flex items-center gap-2 text-sm pt-5">
-                    <input
-                      type="checkbox"
-                      checked={form.enabled}
-                      onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-                    />
-                    Enabled
-                  </label>
-                </div>
-
-                {form.kind === 'webhook' && (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div className="md:col-span-2">
-                      <Input
-                        label="Webhook URL"
-                        value={form.webhookUrl}
-                        onChange={(e) => setForm({ ...form, webhookUrl: e.target.value })}
-                        placeholder="https://example.com/hook"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="ac-method"
-                        className="block text-sm font-medium text-foreground"
-                      >
-                        Method
-                      </label>
-                      <select
-                        id="ac-method"
-                        value={form.webhookMethod}
-                        onChange={(e) => {
-                          if (isWebhookMethod(e.target.value)) {
-                            setForm({
-                              ...form,
-                              webhookMethod: e.target.value,
-                            });
-                          }
-                        }}
-                        className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                      >
-                        <option value="POST">POST</option>
-                        <option value="PUT">PUT</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
-                {form.kind === 'slack' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <Input
-                      label="Slack webhook URL"
-                      value={form.slackWebhookUrl}
-                      onChange={(e) => setForm({ ...form, slackWebhookUrl: e.target.value })}
-                      placeholder="https://hooks.slack.com/..."
-                    />
-                    <Input
-                      label="Channel override (optional)"
-                      value={form.slackChannel}
-                      onChange={(e) => setForm({ ...form, slackChannel: e.target.value })}
-                      placeholder="#ops"
-                    />
-                  </div>
-                )}
-
-                {form.kind === 'email' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <Input
-                      label="To (comma-separated)"
-                      value={form.emailTo}
-                      onChange={(e) => setForm({ ...form, emailTo: e.target.value })}
-                      placeholder="ops@example.com, alerts@example.com"
-                    />
-                    <Input
-                      label="Subject (optional)"
-                      value={form.emailSubject}
-                      onChange={(e) => setForm({ ...form, emailSubject: e.target.value })}
-                    />
-                  </div>
-                )}
-
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" type="button" onClick={() => setShowForm(false)}>
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={save}
-                    disabled={busy || !form.name || !form.slug}
-                    loading={busy}
-                    type="button"
-                  >
-                    {form.id ? 'Save changes' : 'Create channel'}
-                  </Button>
-                </div>
-              </div>
+              <AlertChannelForm
+                form={form}
+                busy={busy}
+                onChange={setForm}
+                onCancel={() => setShowForm(false)}
+                onSubmit={save}
+              />
             )}
 
             {!channels && (
@@ -687,63 +506,7 @@ export function AlertChannelManager() {
       )}
 
       {tab === 'subscriptions' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Alert subscriptions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {error && (
-              <div
-                role="alert"
-                className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
-              >
-                {error}
-              </div>
-            )}
-            {!subscriptions && (
-              <div className="flex justify-center py-6">
-                <Spinner />
-              </div>
-            )}
-            {subscriptions && subscriptions.length === 0 && (
-              <p className="text-sm text-muted-foreground">No alert subscriptions configured.</p>
-            )}
-            {subscriptions && subscriptions.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-2 font-medium">Name</th>
-                      <th className="py-2 pr-2 font-medium">Channel</th>
-                      <th className="py-2 pr-2 font-medium">Event kinds</th>
-                      <th className="py-2 pr-2 font-medium">Min severity</th>
-                      <th className="py-2 pr-2 font-medium">Enabled</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subscriptions.map((s) => (
-                      <tr key={s._id} className="border-b border-border/50 last:border-none">
-                        <td className="py-2 pr-2">{s.name}</td>
-                        <td className="py-2 pr-2 text-xs text-muted-foreground">{s.channelId}</td>
-                        <td className="py-2 pr-2 text-xs">{s.eventKinds.join(', ')}</td>
-                        <td className="py-2 pr-2 text-xs">{s.minSeverity}</td>
-                        <td className="py-2 pr-2">
-                          <Badge variant={s.enabled ? 'success' : 'secondary'}>
-                            {s.enabled ? 'on' : 'off'}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              Subscriptions are managed via the API. Full subscription editor arrives in a later
-              wave.
-            </p>
-          </CardContent>
-        </Card>
+        <AlertSubscriptionsCard subscriptions={subscriptions} error={error} />
       )}
     </div>
   );
