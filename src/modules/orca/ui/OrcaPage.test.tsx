@@ -124,4 +124,35 @@ describe('OrcaPage', () => {
     });
     await waitFor(() => expect(refreshButton).not.toBeDisabled());
   });
+
+  it('exposes accessible view navigation, hides decorative icons, and lists paired devices semantically', async () => {
+    const fetcher = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return Promise.resolve(
+          Response.json({
+            devices: [{ deviceId: 'abcdef1234567890', scope: 'workspace', lastSeenAt: null }],
+          })
+        );
+      }
+      return Promise.resolve(Response.json(readySnapshot()));
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    render(<OrcaPage />);
+    await screen.findByText('lab-host');
+
+    const nav = screen.getByRole('navigation', { name: 'Orca views' });
+    expect(nav).toBeInTheDocument();
+    expect(nav.querySelectorAll('svg')).toHaveLength(5);
+    for (const svg of nav.querySelectorAll('svg')) {
+      expect(svg).toHaveAttribute('aria-hidden', 'true');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'List devices' }));
+
+    const list = await screen.findByRole('list', { name: 'Paired devices' });
+    expect(list).toHaveTextContent('workspace · abcdef12 · Unused offer');
+    expect(list.querySelectorAll('li')).toHaveLength(1);
+  });
 });
