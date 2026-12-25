@@ -34,7 +34,7 @@ Look for:
 ### 3. Fix (Small Scope)
 
 - Wrap **1–2 expensive operations** in `useMemo` or `useCallback`.
-- Convert non-visual state to `useRef`.
+- Convert non-visual state to `useRef` only when updates do not need to trigger a render and no render-time output or effect depends on those updates. Preserve the existing interaction behavior.
 - Colocate nested states into unified reducers if batching is failing.
 
 ### 4. No-Op Conditions
