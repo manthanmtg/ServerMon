@@ -146,8 +146,18 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
-  it('suggests list crons for crontab alias', () => {
+  it('suggests list crons for crontab alias and cron action commands', () => {
     expect(getCliCommandSuggestions(['crontab'])).toContain('servermon list crons');
+    expect(getCliCommandSuggestions(['delete', 'cron'])).toContain(
+      'servermon run crons delete ID -y'
+    );
+    expect(getCliCommandSuggestions(['delete', 'crons', 'job-id'])).toContain(
+      'servermon run crons delete ID -y'
+    );
+    expect(getCliCommandSuggestions(['start', 'cron'])).toContain(
+      'servermon run crons start ID -y'
+    );
+    expect(getCliCommandSuggestions(['cron', 'logs'])).toContain('servermon run crons runs ID');
     expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(
       'servermon run ai-runner status'
     );

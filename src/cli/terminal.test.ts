@@ -567,6 +567,30 @@ describe('CLI table rendering', () => {
     expect(runsView).toContain('Job: abc123def456 (1 run)');
     expect(runsView).toContain('Completed');
     expect(runsView).not.toContain('FIELD');
+    expect(runsView).not.toContain('output:');
+    expect(runsView).not.toContain('errors:');
+
+    const runsWithOutput = renderCronRunsHuman(
+      [
+        {
+          runId: 'run-out\u001b[31m',
+          jobId: 'abc123def456',
+          command: '/bin/echo hi',
+          pid: 43,
+          status: 'failed',
+          exitCode: 1,
+          stdout: 'ok\n\u001b[32mline2',
+          stderr: 'warn\tmsg',
+          startedAt: '2026-12-20T03:00:00.000Z',
+          finishedAt: '2026-12-20T03:00:01.000Z',
+        },
+      ],
+      'abc123def456',
+      110
+    );
+    expect(runsWithOutput).toContain('Run run-out [31m output:\nok\n [32mline2\n');
+    expect(runsWithOutput).toContain('Run run-out [31m errors:\nwarn\tmsg\n');
+    expect(runsWithOutput).not.toContain('\u001b');
 
     const emptyRuns = renderCronRunsHuman([], 'abc123def456', 80);
     expect(emptyRuns).toBe('Job: abc123def456 (0 runs)\n(no manual runs)\n');

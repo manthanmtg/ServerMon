@@ -375,6 +375,16 @@ async function execute(args: CliArgs, machine: boolean) {
             'servermon update crons ID --input FILE',
           ]);
         }
+        if (args.values.input === undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide the cron job fields to update as --input FILE or --input -.',
+            [
+              `servermon update crons ${identifier} --input FILE`,
+              'servermon describe crons update --format json',
+            ]
+          );
+        }
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
         if (!identifier) {

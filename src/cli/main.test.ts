@@ -1779,6 +1779,20 @@ describe('cron CLI', () => {
       'servermon update crons ID --input FILE',
     ]);
 
+    const updateMissingInput = await cli(['update', 'crons', 'job-id', '--format=json']);
+    expect(updateMissingInput.exit).toBe(2);
+    expect(updateMissingInput.stderr).toContain('--input');
+    expect(JSON.parse(updateMissingInput.stderr).error.fields).toEqual([
+      'servermon update crons job-id --input FILE',
+      'servermon describe crons update --format json',
+    ]);
+
+    const deleteShortcut = await cli(['delete', 'crons', 'job-id', '--format=json']);
+    expect(deleteShortcut.exit).toBe(2);
+    expect(JSON.parse(deleteShortcut.stderr).error.fields).toContain(
+      'servermon run crons delete ID -y'
+    );
+
     const typo = await cli(['list', 'cron', '--format=json']);
     expect(typo.exit).toBe(2);
     expect(typo.stderr).toContain('crons');
