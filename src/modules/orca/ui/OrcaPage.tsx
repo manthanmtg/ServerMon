@@ -13,6 +13,7 @@ import {
   Expand,
   KeyRound,
   LayoutGrid,
+  LoaderCircle,
   Minimize2,
   RefreshCw,
   Settings2,
@@ -59,7 +60,22 @@ const confirms: Record<string, string> = {
   revoke: 'Remove this device’s Orca access? It will need to pair again.',
 };
 type Installation = { user: string; boot: boolean; rootConfirmed?: true };
-async function api(action?: string, device?: string, setup?: Installation) {
+type StatusResponse = { setup: Setup } | (State & { setup?: undefined });
+type ActionResponse = {
+  code?: string;
+  entry?: string;
+  fragment?: string;
+  latest?: string;
+  lines?: string[];
+  devices?: Device[];
+};
+async function api(): Promise<StatusResponse>;
+async function api(action: string, device?: string, setup?: Installation): Promise<ActionResponse>;
+async function api(
+  action?: string,
+  device?: string,
+  setup?: Installation
+): Promise<StatusResponse | ActionResponse> {
   const response = await fetch(
     '/api/modules/orca',
     action
@@ -75,9 +91,16 @@ async function api(action?: string, device?: string, setup?: Installation) {
         }
       : { cache: 'no-store' }
   );
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'Request failed.');
-  return data;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : 'Request failed.';
+    throw new Error(message);
+  }
+  if (!data || typeof data !== 'object') throw new Error('Unexpected response from server.');
+  return data as StatusResponse | ActionResponse;
 }
 
 export default function OrcaPage() {
@@ -95,8 +118,24 @@ export default function OrcaPage() {
   const [generation, setGeneration] = useState(0);
   const [logs, setLogs] = useState<string[]>();
   const [notice, notify] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const loading = useRef(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = useCallback((message: string) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    notify(message);
+    noticeTimer.current = setTimeout(() => {
+      notify('');
+      noticeTimer.current = null;
+    }, 2500);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    []
+  );
   const active = state?.operations.find((o) => !o.result);
   const ready = state?.status === 'ready';
   const connected = ready && (!state.guided || (!!state.gateway && verified === true));
@@ -122,6 +161,7 @@ export default function OrcaPage() {
   const refresh = useCallback(async () => {
     if (loading.current) return;
     loading.current = true;
+    setRefreshing(true);
     try {
       const data = await api();
       setSetup(data.setup);
@@ -134,6 +174,7 @@ export default function OrcaPage() {
       setError(e instanceof Error ? e.message : 'Status unavailable.');
     } finally {
       loading.current = false;
+      setRefreshing(false);
     }
   }, []);
   useEffect(() => {
@@ -153,6 +194,10 @@ export default function OrcaPage() {
     ask(undefined);
     setBusy(action);
     setError('');
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
+      noticeTimer.current = null;
+    }
     notify('');
     const popup = action === 'tab' ? window.open('about:blank', '_blank') : null;
     if (popup) popup.opener = null;
@@ -185,12 +230,12 @@ export default function OrcaPage() {
         if (!popup && opened) flushSync(() => setGeneration((value) => value + 1));
         const target = popup ?? frame.current?.contentWindow;
         if (!target) throw new Error('Workspace unavailable. Try a separate tab.');
-        target.location.replace(result.entry + result.fragment);
+        target.location.replace((result.entry ?? '') + (result.fragment ?? ''));
         if (!popup) {
           open(true);
           setTab('Workspace');
         }
-      } else if (action === 'updates') version(result.latest);
+      } else if (action === 'updates') version(result.latest ?? '');
       else if (action === 'logs') setLogs(result.lines);
       else if (action === 'devices') list(result.devices);
       else if (action === 'revoke') list((await api('devices')).devices);
@@ -269,12 +314,13 @@ export default function OrcaPage() {
             className="ml-auto"
             variant="ghost"
             aria-label="Refresh status"
+            disabled={refreshing}
             onClick={() => {
               setError('');
               void refresh();
             }}
           >
-            <RefreshCw size={16} />
+            <RefreshCw size={16} className={refreshing ? 'animate-spin' : undefined} />
           </Button>
         </div>
       )}
@@ -286,7 +332,15 @@ export default function OrcaPage() {
           {error}
         </p>
       )}
-      {!state && !error && <p role="status">Checking Orca…</p>}
+      {!state && !error && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground"
+        >
+          <LoaderCircle size={16} aria-hidden="true" className="animate-spin text-primary" />
+          <span>Checking Orca…</span>
+        </div>
+      )}
       {state && (
         <>
           {state.user === 'root' && !(expanded && workspace) && (
@@ -474,8 +528,8 @@ export default function OrcaPage() {
                   variant="outline"
                   onClick={() =>
                     void navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(
-                      () => notify('Copied'),
-                      () => notify('Clipboard unavailable')
+                      () => showNotice('Copied'),
+                      () => showNotice('Clipboard unavailable')
                     )
                   }
                 >
@@ -537,7 +591,9 @@ export default function OrcaPage() {
               >
                 List devices
               </Button>
-              {devices?.length === 0 && <p>No paired devices.</p>}
+              {devices?.length === 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">No paired devices.</p>
+              )}
               {devices?.map((d) => (
                 <div
                   key={d.deviceId}
