@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { Settings, X, Copy, Trash2, AlertTriangle, Clock, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { EndpointCreateRequest, CustomEndpointDTO } from '../../types';
@@ -26,6 +27,7 @@ export function EndpointSettings({
   onDuplicate,
   onDelete,
 }: EndpointSettingsProps) {
+  const timeoutId = useId();
   const timeoutMs = form.timeout || 30000;
   const timeoutSec = (timeoutMs / 1000).toFixed(0);
 
@@ -36,10 +38,13 @@ export function EndpointSettings({
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-primary/10">
-              <Clock className="w-4 h-4 text-primary" />
+              <Clock aria-hidden="true" className="w-4 h-4 text-primary" />
             </div>
             <div className="space-y-0.5">
-              <label className="text-xs font-black text-foreground uppercase tracking-wider">
+              <label
+                htmlFor={timeoutId}
+                className="text-xs font-black text-foreground uppercase tracking-wider"
+              >
                 Execution Timeout
               </label>
               <p className="text-[10px] text-muted-foreground font-medium lowercase italic">
@@ -54,13 +59,15 @@ export function EndpointSettings({
 
         <div className="space-y-4 px-2 relative z-10">
           <input
+            id={timeoutId}
             type="range"
             min={1000}
             max={120000}
             step={1000}
             value={timeoutMs}
+            aria-valuetext={`${timeoutSec} seconds`}
             onChange={(e) => onUpdateForm('timeout', Number(e.target.value))}
-            className="w-full h-2 bg-muted/30 rounded-full appearance-none cursor-pointer accent-primary transition-all hover:accent-primary/80"
+            className="w-full h-2 bg-muted/30 rounded-full appearance-none cursor-pointer accent-primary transition-all hover:accent-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           />
           <div className="flex justify-between text-[10px] font-black text-muted-foreground/40 uppercase tracking-widest">
             <span>Minimum 1s</span>
@@ -70,7 +77,7 @@ export function EndpointSettings({
         </div>
 
         <div className="absolute top-0 right-0 p-8 opacity-[0.03] pointer-events-none -mr-4 -mt-4">
-          <Clock className="w-24 h-24" />
+          <Clock aria-hidden="true" className="w-24 h-24" />
         </div>
       </div>
 
@@ -79,22 +86,23 @@ export function EndpointSettings({
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-blue-500/10">
-              <FileText className="w-4 h-4 text-blue-500" />
+              <FileText aria-hidden="true" className="w-4 h-4 text-blue-500" />
             </div>
             <div className="space-y-0.5">
-              <label className="text-xs font-black text-foreground uppercase tracking-wider">
+              <h3 className="text-xs font-black text-foreground uppercase tracking-wider">
                 Static Egress Headers
-              </label>
+              </h3>
               <p className="text-[10px] text-muted-foreground font-medium lowercase italic">
                 Injected into all outbound HTTP responses
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() =>
               onUpdateForm('responseHeaders', { ...(form.responseHeaders || {}), '': '' })
             }
-            className="text-[10px] font-black text-primary hover:text-primary/80 bg-primary/10 px-4 py-2 rounded-xl border border-primary/20 transition-all hover:scale-105 active:scale-95 uppercase tracking-widest"
+            className="text-[10px] font-black text-primary hover:text-primary/80 bg-primary/10 px-4 py-2 rounded-xl border border-primary/20 transition-all hover:scale-105 active:scale-95 uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             + ADD HEADER
           </button>
@@ -110,6 +118,7 @@ export function EndpointSettings({
                 <input
                   type="text"
                   value={key}
+                  aria-label={`Header name ${i + 1}`}
                   placeholder="X-Header-Name"
                   onChange={(e) => {
                     const entries = Object.entries(form.responseHeaders || {});
@@ -118,10 +127,13 @@ export function EndpointSettings({
                   }}
                   className="flex-1 h-10 px-4 rounded-xl border border-border/40 bg-background/50 text-[11px] font-mono font-bold outline-none focus:ring-2 focus:ring-primary/20 focus:bg-background transition-all"
                 />
-                <span className="text-muted-foreground/40 font-mono">:</span>
+                <span aria-hidden="true" className="text-muted-foreground/40 font-mono">
+                  :
+                </span>
                 <input
                   type="text"
                   value={value}
+                  aria-label={key ? `Header value for ${key}` : `Header value ${i + 1}`}
                   placeholder="Header value"
                   onChange={(e) => {
                     const entries = Object.entries(form.responseHeaders || {});
@@ -132,16 +144,18 @@ export function EndpointSettings({
                 />
               </div>
               <button
+                type="button"
+                aria-label={key ? `Remove header ${key}` : `Remove header ${i + 1}`}
                 onClick={() => {
                   const entries = Object.entries(form.responseHeaders || {}).filter(
                     (_, j) => j !== i
                   );
                   onUpdateForm('responseHeaders', Object.fromEntries(entries));
                 }}
-                className="p-2.5 text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all"
+                className="p-2.5 text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 title="Remove header"
               >
-                <X className="w-4 h-4" />
+                <X aria-hidden="true" className="w-4 h-4" />
               </button>
             </div>
           ))}
