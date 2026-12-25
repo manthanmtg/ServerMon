@@ -201,9 +201,17 @@ function formatProfileFields(
 function formatAutoflowSteps(items: Array<{ status: string }>): string {
   if (items.length === 0) return '—';
   const completed = items.filter((item) => item.status === 'completed').length;
-  const failed = items.filter((item) => item.status === 'failed').length;
-  const base = `${completed}/${items.length} done`;
-  return failed > 0 ? `${base}, ${failed} failed` : base;
+  const parts = [`${completed}/${items.length} done`];
+  for (const [status, label] of [
+    ['running', 'running'],
+    ['failed', 'failed'],
+    ['canceled', 'canceled'],
+    ['skipped', 'skipped'],
+  ] as const) {
+    const count = items.filter((item) => item.status === status).length;
+    if (count > 0) parts.push(`${count} ${label}`);
+  }
+  return parts.join(', ');
 }
 const aiRunnerStatusSchema = z.object({
   maxConcurrentRuns: z.number(),

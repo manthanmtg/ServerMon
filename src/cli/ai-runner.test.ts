@@ -1,6 +1,11 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest';
-import { CliError, getCliCommandSuggestions } from '../lib/cli/contract';
+import {
+  CliError,
+  getCliActionSuggestions,
+  getCliCommandSuggestions,
+  getCliResourceSuggestions,
+} from '../lib/cli/contract';
 import { describeRunnerResources, invokeAiRunner, renderAiRunnerHuman } from './ai-runner';
 
 describe('AI Runner CLI helpers', () => {
@@ -863,6 +868,27 @@ describe('AI Runner CLI helpers', () => {
       80
     );
     expect(fallback).toContain('unexpected');
+
+    const activeFlowOutput = renderAiRunnerHuman(
+      { positionals: ['list', 'ai-runner.autoflows'], values: {} },
+      [
+        {
+          _id: '507f1f77bcf86cd799439033',
+          name: 'Active Flow',
+          mode: 'sequential',
+          status: 'running',
+          continueOnFailure: true,
+          items: [
+            { name: 'Step 1', status: 'completed', timeout: 10 },
+            { name: 'Step 2', status: 'running', timeout: 10 },
+            { name: 'Step 3', status: 'canceled', timeout: 10 },
+            { name: 'Step 4', status: 'skipped', timeout: 10 },
+          ],
+        },
+      ],
+      140
+    );
+    expect(activeFlowOutput).toContain('1/4 done, 1 running, 1 canceled, 1 skipped');
   });
 
   it('suggests ai-runner.autoflows for shorthand and mistyped commands', () => {
@@ -877,6 +903,15 @@ describe('AI Runner CLI helpers', () => {
     );
     expect(getCliCommandSuggestions(['cancel', 'autoflow'])).toContain(
       'servermon run ai-runner.autoflows cancel ID'
+    );
+    expect(getCliCommandSuggestions(['wait', 'autoflow'])[0]).toBe(
+      'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]'
+    );
+    expect(getCliResourceSuggestions('autoflow', 'run', ['wait'])).toContain(
+      'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]'
+    );
+    expect(getCliActionSuggestions('wate', 'ai-runner.autoflows')).toContain(
+      'servermon run ai-runner.autoflows wait ID [--timeout SECONDS]'
     );
   });
 
