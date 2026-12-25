@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { memo, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { CalendarClock, Clock3, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -138,6 +138,17 @@ function ScheduleCountdown({ nextRunAt, online }: { nextRunAt: string; online: b
   );
 }
 
+const TimeZoneDatalist = memo(function TimeZoneDatalist({ id }: { id: string }) {
+  const zones = useMemo(() => ['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])], []);
+  return (
+    <datalist id={id}>
+      {zones.map((zone) => (
+        <option key={zone} value={zone} />
+      ))}
+    </datalist>
+  );
+});
+
 export default function ScriptSchedulesPanel({
   scripts,
   online,
@@ -179,21 +190,42 @@ export default function ScriptSchedulesPanel({
     };
   }, [busy]);
 
-  const byScript = new Map(scripts.map((script) => [script.id, script]));
-  const scheduledIds = new Set(schedules?.map((schedule) => schedule.scriptId));
-  const available = scripts.filter(({ id }) => !scheduledIds.has(id));
-  const entries = schedules?.flatMap((schedule) => {
-    const script = byScript.get(schedule.scriptId);
-    return script ? [{ schedule, script }] : [];
-  });
-  const calendar =
-    editor && editor.kind !== 'interval'
-      ? { frequency: editor.kind, time: editor.time, timeZone: editor.timeZone.trim() }
-      : undefined;
-  const calendarValid =
-    !!calendar && calendarTimePattern.test(calendar.time) && isNamedTimeZone(calendar.timeZone);
-  const upcoming =
-    calendar && calendarValid && editor ? calendarPreview(calendar, editor.previewFrom) : [];
+  const { available, entries } = useMemo(() => {
+    const byScript = new Map(scripts.map((script) => [script.id, script]));
+    const scheduledIds = new Set(schedules?.map((schedule) => schedule.scriptId));
+    return {
+      available: scripts.filter(({ id }) => !scheduledIds.has(id)),
+      entries: schedules?.flatMap((schedule) => {
+        const script = byScript.get(schedule.scriptId);
+        return script ? [{ schedule, script }] : [];
+      }),
+    };
+  }, [scripts, schedules]);
+  const editorKind = editor?.kind;
+  const editorTime = editor?.time;
+  const editorTimeZone = editor?.timeZone;
+  const editorPreviewFrom = editor?.previewFrom;
+  const { calendar, timeZoneValid, calendarValid, upcoming } = useMemo(() => {
+    const nextCalendar =
+      editorKind &&
+      editorKind !== 'interval' &&
+      editorTime !== undefined &&
+      editorTimeZone !== undefined
+        ? { frequency: editorKind, time: editorTime, timeZone: editorTimeZone.trim() }
+        : undefined;
+    const isZoneValid = !!nextCalendar && isNamedTimeZone(nextCalendar.timeZone);
+    const isCalendarValid =
+      !!nextCalendar && calendarTimePattern.test(nextCalendar.time) && isZoneValid;
+    return {
+      calendar: nextCalendar,
+      timeZoneValid: isZoneValid,
+      calendarValid: isCalendarValid,
+      upcoming:
+        nextCalendar && isCalendarValid && editorPreviewFrom !== undefined
+          ? calendarPreview(nextCalendar, editorPreviewFrom)
+          : [],
+    };
+  }, [editorKind, editorTime, editorTimeZone, editorPreviewFrom]);
 
   async function save(scriptId: string, input: ScheduleInput) {
     setBusy(true);
@@ -446,11 +478,7 @@ export default function ScriptSchedulesPanel({
                       onChange={(event) => setEditor({ ...editor, timeZone: event.target.value })}
                     />
                   </label>
-                  <datalist id={timeZoneList}>
-                    {['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])].map((zone) => (
-                      <option key={zone} value={zone} />
-                    ))}
-                  </datalist>
+                  <TimeZoneDatalist id={timeZoneList} />
                 </div>
                 {calendar && upcoming.length > 0 && (
                   <div className="grid gap-1 rounded-md border border-[var(--sr-edge)] p-3 text-sm">
@@ -466,7 +494,7 @@ export default function ScriptSchedulesPanel({
                     </ol>
                   </div>
                 )}
-                {calendar && editor.timeZone && !isNamedTimeZone(calendar.timeZone) && (
+                {calendar && editor.timeZone && !timeZoneValid && (
                   <p className="sr-muted">Enter a timezone such as Asia/Kolkata or UTC.</p>
                 )}
               </>
