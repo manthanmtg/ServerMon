@@ -10,7 +10,7 @@ autonomousSafe: true
 
 ## Objective
 
-Find **one untested or undertested file** in the ServerMon codebase and add meaningful test coverage for it. This is a growth prompt — you are expanding the safety net, one file at a time.
+Find **one untested file** in the ServerMon codebase and add meaningful test coverage for it. This is a growth prompt — you are expanding the safety net, one file at a time. Use `test_adder.md` to strengthen an existing test file.
 
 ## Philosophy
 
@@ -26,11 +26,11 @@ Coverage grows like a garden. Each run plants a few seeds. Over many runs, the e
   2. `src/app/api/` route handlers (critical paths)
   3. `src/modules/*/ui/` components (complex UI logic)
   4. `src/components/` shared components
-- If everything relevant has tests, pick the file with the **weakest coverage** (fewest test cases, missing edge cases).
+- If every relevant file already has tests, no-op and leave weak existing coverage to `test_adder.md`.
 
 ### 2. Write Tests (One File Only)
 
-- Create or extend the test file following existing patterns in the project.
+- Create the test file following existing patterns in the project.
 - Write **5–15 focused test cases** covering:
   - Happy path (expected inputs → expected outputs)
   - Edge cases (empty arrays, null values, boundary conditions)
