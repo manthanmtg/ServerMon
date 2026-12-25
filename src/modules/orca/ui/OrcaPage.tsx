@@ -298,7 +298,7 @@ export default function OrcaPage() {
       }
     >
       {!(expanded && workspace) && (
-        <div className="flex flex-wrap items-center gap-1 border-b pb-2">
+        <nav aria-label="Orca views" className="flex flex-wrap items-center gap-1 border-b pb-2">
           {tabs.map(([name, Icon]) => (
             <Button
               key={name}
@@ -306,7 +306,7 @@ export default function OrcaPage() {
               aria-pressed={name === tab}
               onClick={() => setTab(name)}
             >
-              <Icon size={16} />
+              <Icon size={16} aria-hidden="true" />
               {name}
             </Button>
           ))}
@@ -320,9 +320,13 @@ export default function OrcaPage() {
               void refresh();
             }}
           >
-            <RefreshCw size={16} className={refreshing ? 'animate-spin' : undefined} />
+            <RefreshCw
+              size={16}
+              aria-hidden="true"
+              className={refreshing ? 'animate-spin' : undefined}
+            />
           </Button>
-        </div>
+        </nav>
       )}
       {error && (
         <p
@@ -371,7 +375,7 @@ export default function OrcaPage() {
               <section className="rounded-xl border bg-card p-5">
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-primary/10 p-3 text-primary">
-                    <Waves />
+                    <Waves aria-hidden="true" />
                   </div>
                   <div>
                     <h2 className="text-lg font-semibold">{state.host}</h2>
@@ -380,7 +384,9 @@ export default function OrcaPage() {
                     </p>
                   </div>
                   <span className="ml-auto flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-medium capitalize">
-                    {ready && <CheckCircle2 size={14} className="text-primary" />}
+                    {ready && (
+                      <CheckCircle2 size={14} aria-hidden="true" className="text-primary" />
+                    )}
                     {state.status}
                   </span>
                 </div>
@@ -399,7 +405,7 @@ export default function OrcaPage() {
                     disabled={!connected || disabled}
                     onClick={() => (opened ? setTab('Workspace') : act('launch'))}
                   >
-                    Open workspace <ArrowUpRight size={16} />
+                    Open workspace <ArrowUpRight size={16} aria-hidden="true" />
                   </Button>
                   {retryInstall ? (
                     <Button
@@ -435,7 +441,7 @@ export default function OrcaPage() {
                   disabled={!connected || disabled}
                   onClick={() => act('pair')}
                 >
-                  <KeyRound size={16} />
+                  <KeyRound size={16} aria-hidden="true" />
                   Pair browser
                 </Button>
                 <p className="mt-5 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
@@ -463,7 +469,7 @@ export default function OrcaPage() {
                   disabled={!connected || disabled}
                   onClick={() => act('pair')}
                 >
-                  <KeyRound size={15} />
+                  <KeyRound size={15} aria-hidden="true" />
                   Pair browser
                 </Button>
                 <Button
@@ -471,7 +477,7 @@ export default function OrcaPage() {
                   disabled={!connected || disabled}
                   onClick={() => act('launch')}
                 >
-                  <RefreshCw size={15} />
+                  <RefreshCw size={15} aria-hidden="true" />
                   {opened ? 'Reload' : 'Connect'}
                 </Button>
                 <Button
@@ -479,7 +485,7 @@ export default function OrcaPage() {
                   disabled={!connected || disabled}
                   onClick={() => act('tab')}
                 >
-                  <ArrowUpRight size={16} />
+                  <ArrowUpRight size={16} aria-hidden="true" />
                   New tab
                 </Button>
                 <Button
@@ -487,7 +493,11 @@ export default function OrcaPage() {
                   aria-label={expanded ? 'Exit full screen' : 'Expand'}
                   onClick={() => expand(!expanded)}
                 >
-                  {expanded ? <Minimize2 size={16} /> : <Expand size={16} />}
+                  {expanded ? (
+                    <Minimize2 size={16} aria-hidden="true" />
+                  ) : (
+                    <Expand size={16} aria-hidden="true" />
+                  )}
                 </Button>
               </div>
               {!opened && (
@@ -533,7 +543,7 @@ export default function OrcaPage() {
                     )
                   }
                 >
-                  <Copy size={15} />
+                  <Copy size={15} aria-hidden="true" />
                   {notice || 'Copy diagnostics'}
                 </Button>
               </section>
@@ -594,24 +604,28 @@ export default function OrcaPage() {
               {devices?.length === 0 && (
                 <p className="mt-3 text-sm text-muted-foreground">No paired devices.</p>
               )}
-              {devices?.map((d) => (
-                <div
-                  key={d.deviceId}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm"
-                >
-                  <span>
-                    {d.scope} · {d.deviceId.slice(0, 8)} ·{' '}
-                    {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Unused offer'}
-                  </span>
-                  <Button
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() => act('revoke', d.deviceId)}
-                  >
-                    Revoke
-                  </Button>
-                </div>
-              ))}
+              {devices && devices.length > 0 && (
+                <ul aria-label="Paired devices" className="mt-2 divide-y">
+                  {devices.map((d) => (
+                    <li
+                      key={d.deviceId}
+                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                    >
+                      <span>
+                        {d.scope} · {d.deviceId.slice(0, 8)} ·{' '}
+                        {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Unused offer'}
+                      </span>
+                      <Button
+                        variant="outline"
+                        disabled={disabled}
+                        onClick={() => act('revoke', d.deviceId)}
+                      >
+                        Revoke
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
         </>
