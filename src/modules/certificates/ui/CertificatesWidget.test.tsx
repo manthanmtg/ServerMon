@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import CertificatesWidget from './CertificatesWidget';
 
 const mockSnapshot = {
@@ -22,8 +22,8 @@ describe('CertificatesWidget', () => {
 
   it('renders loading state initially', () => {
     vi.mocked(global.fetch).mockReturnValue(new Promise(() => {})); // Never resolves
-    const { container } = render(<CertificatesWidget />);
-    expect(container.querySelector('.animate-spin')).toBeDefined();
+    render(<CertificatesWidget />);
+    expect(screen.getByRole('status', { name: 'Loading certificates summary' })).toBeDefined();
   });
 
   it('renders certificate counts correctly', async () => {
@@ -60,16 +60,52 @@ describe('CertificatesWidget', () => {
     });
   });
 
-  it('handles fetch failure gracefully', async () => {
+  it('shows refresh error alert and recovers on retry', async () => {
     vi.mocked(global.fetch).mockRejectedValueOnce(new Error('Fetch failed'));
 
     await act(async () => {
       render(<CertificatesWidget />);
     });
 
-    // Should not crash and should update loading state
     await waitFor(() => {
-      expect(screen.queryByRole('img', { hidden: true })).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByRole('alert')).toBeDefined();
+      expect(
+        screen.getByText(/Unable to refresh certificate data\. Showing the last known values\./)
+      ).toBeDefined();
+    });
+
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...mockSnapshot,
+        summary: { ...mockSnapshot.summary, total: 8, valid: 6 },
+      }),
+    } as Response);
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText('8')).toBeDefined();
+      expect(screen.getByText('6')).toBeDefined();
+    });
+  });
+
+  it('shows initial load error state honestly when no snapshot has loaded yet', async () => {
+    vi.resetModules();
+    const { default: FreshCertificatesWidget } = await import('./CertificatesWidget');
+    vi.mocked(global.fetch).mockRejectedValueOnce(new Error('Fetch failed'));
+
+    await act(async () => {
+      render(<FreshCertificatesWidget />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeDefined();
+      expect(screen.getByText('Unable to load certificate data.')).toBeDefined();
+      expect(screen.getByText('Error')).toBeDefined();
+      expect(screen.getAllByText('--')).toHaveLength(4);
     });
   });
 });
