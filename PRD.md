@@ -930,6 +930,7 @@ The following modules are currently implemented in the core system:
 - **Terminal**: Interactive web terminal powered by xterm.js and node-pty
 - **Processes**: View, search, and manage running processes
 - **File Browser**: Filesystem navigation and CodeMirror 6 editing (20+ languages)
+- **Browser**: Browse the web from the server using a temporary Chromium session
 - **Docker**: Monitor containers, images, volumes, and networks
 - **Disk**: Disk usage, I/O performance, and storage health monitoring
 - **Memory**: RAM and swap pressure analysis with top memory consumers
@@ -943,7 +944,11 @@ The following modules are currently implemented in the core system:
 - **Databases**: Deploy and operate Docker-based MongoDB, PostgreSQL, and MySQL databases
 - **Fleet**: Multi-node management with centralized administration, public routes, reverse proxies, RBAC policies, backup orchestration, and multi-channel alerting
 - **AI Agents**: Passive observability of AI coding agent sessions running on the server
+- **Orca**: Manage the local Orca service and open its paired workspace
+- **LLM**: Manage inference hosts, models, and authenticated endpoints
 - **AI Runner**: Configure AI automation profiles, workspaces, prompts, schedules, and run history with schedule visualization
+- **Script Runner**: Save, schedule, and run Bash, Python, and Node.js scripts in the background
+- **Python Environments**: Build and manage hash-locked Python environments for saved scripts
 - **Self Service**: Browse and install managed apps, CLI tools, and services
 - **Endpoints**: Define and execute custom API endpoints, scripts, and webhook proxies
 - **EnvVars**: Inspect and update host-level user environment variables with OS-aware system instructions
@@ -956,6 +961,7 @@ The following modules are currently implemented in the core system:
 - **Settings**: System configuration, appearance themes, branding, and module management
 - **System Logs**: Search and inspect host and application log output
 - **Users**: Manage user accounts, roles, and permissions
+- **WAHA**: Manage WAHA (WhatsApp HTTP API) Docker instances, sessions, and dashboards
 - **Guide**: Built-in interactive onboarding and documentation
 
 ---
