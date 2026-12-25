@@ -271,6 +271,8 @@ Common optional controls:
 | `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                            | `3`                                 |
 | `FLEET_HUB_PUBLIC_URL`          | Public hub URL used by fleet install scripts and pair callbacks          | unset                               |
 
+For managed database backups, configure private backup storage and separate encryption keys on each worker host. See [managed database recovery](docs/database-recovery.md#prepare-storage-and-keys) for the required environment variables, key retention, and restore drills.
+
 See [DEPLOY.md](DEPLOY.md#fleet-management-deployment) for the full fleet hub and agent environment variables.
 
 ### Disk capacity analysis
