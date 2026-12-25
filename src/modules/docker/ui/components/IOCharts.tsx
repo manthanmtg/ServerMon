@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -54,6 +55,11 @@ export function IOCharts({
   networkHistory,
   onContainerChange,
 }: IOChartsProps) {
+  const networkSeries = useMemo(
+    () => [0, 1, 2, 3].filter((index) => networkHistory.some((row) => row[`n${index}`])),
+    [networkHistory]
+  );
+
   return (
     <section className="grid gap-4 @min-[60rem]:grid-cols-2">
       <Card
@@ -184,23 +190,21 @@ export function IOCharts({
                 }}
               />
               <Legend iconType="circle" />
-              {[0, 1, 2, 3]
-                .filter((index) => networkHistory.some((row) => row[`n${index}`]))
-                .map((index) => (
-                  <Area
-                    key={index}
-                    type="monotone"
-                    dataKey={`c${index}`}
-                    stackId="1"
-                    stroke={chartColors[index]}
-                    fill={chartColors[index]}
-                    fillOpacity={0.15}
-                    strokeWidth={2}
-                    name={String(networkHistory.at(-1)?.[`n${index}`] || `Container ${index + 1}`)}
-                    animationDuration={1200}
-                    animationBegin={index * 100}
-                  />
-                ))}
+              {networkSeries.map((index) => (
+                <Area
+                  key={index}
+                  type="monotone"
+                  dataKey={`c${index}`}
+                  stackId="1"
+                  stroke={chartColors[index]}
+                  fill={chartColors[index]}
+                  fillOpacity={0.15}
+                  strokeWidth={2}
+                  name={String(networkHistory.at(-1)?.[`n${index}`] || `Container ${index + 1}`)}
+                  animationDuration={1200}
+                  animationBegin={index * 100}
+                />
+              ))}
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>
