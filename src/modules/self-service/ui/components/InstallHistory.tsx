@@ -31,16 +31,21 @@ interface InstallHistoryProps {
 export function InstallHistory({ onViewJob, onRollback }: InstallHistoryProps) {
   const [jobs, setJobs] = useState<InstallJob[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/modules/self-service/history', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        setJobs(data.jobs || []);
-      }
+      const res = await fetch('/api/modules/self-service/history', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) throw new Error('Failed to load history');
+      const data = await res.json();
+      if (!Array.isArray(data.jobs)) throw new Error('Invalid history response');
+      setJobs(data.jobs);
+      setError(false);
     } catch {
-      // silent
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -57,6 +62,14 @@ export function InstallHistory({ onViewJob, onRollback }: InstallHistoryProps) {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
       </div>
+    );
+  }
+
+  if (error && jobs.length === 0) {
+    return (
+      <p role="alert" className="text-center py-12 text-sm text-destructive">
+        Unable to load installation history. Retrying automatically.
+      </p>
     );
   }
 
@@ -78,6 +91,11 @@ export function InstallHistory({ onViewJob, onRollback }: InstallHistoryProps) {
         <CardTitle className="text-sm">Install History</CardTitle>
       </CardHeader>
       <CardContent>
+        {error && (
+          <p role="alert" className="mb-3 text-sm text-destructive">
+            Unable to refresh installation history. Retrying automatically.
+          </p>
+        )}
         <div className="space-y-2">
           {jobs.map((job) => {
             const conf = STATUS_CONFIG[job.status] || STATUS_CONFIG.pending;
