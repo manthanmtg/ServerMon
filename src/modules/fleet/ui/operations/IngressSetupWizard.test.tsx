@@ -332,4 +332,51 @@ describe('IngressSetupWizard', () => {
     });
     expect(screen.getByText(/Upstream reverse proxy handles TLS/i)).toBeDefined();
   });
+
+  it('surfaces an error alert with retry when initial server config returns non-OK', async () => {
+    let attempts = 0;
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === '/api/fleet/server') {
+        attempts += 1;
+        if (attempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 503,
+            json: async () => ({ error: 'Fleet state unavailable' }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            state: { enabled: false, subdomainHost: 'recovered.example.com' },
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await renderLoaded();
+
+    expect(screen.getByRole('alert').textContent).toContain('Fleet state unavailable');
+    const retryButton = screen.getByRole('button', { name: 'Retry' });
+
+    await act(async () => {
+      fireEvent.click(retryButton);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(screen.getByDisplayValue('recovered.example.com')).toBeDefined();
+  });
+
+  it('surfaces an error alert when initial server config fetch rejects', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network offline')));
+
+    await renderLoaded();
+
+    expect(screen.getByRole('alert').textContent).toContain('Network offline');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+  });
 });
