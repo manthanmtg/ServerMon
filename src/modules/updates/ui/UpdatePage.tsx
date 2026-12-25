@@ -1,29 +1,19 @@
 'use client';
 
 import { useEffect, useState, useMemo, useCallback } from 'react';
-import { CheckCircle2, Download, Loader2, RefreshCcw, XCircle } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Download, Loader2, RefreshCcw } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/components/ui/toast';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { OperationLogDialog } from '@/components/operations/OperationLogDialog';
-import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
 import { useOperationLogControls } from '@/components/operations/useOperationLogControls';
-import type { OperationStatus } from '@/components/operations/operation-status';
 import { AvailableUpdatesTable } from './AvailableUpdatesTable';
-import { UpdateRunHistoryPanel, formatElapsed } from './UpdateRunHistoryPanel';
+import { UpdateProgressPanel, updateRunOperationStatus } from './UpdateProgressPanel';
+import { UpdateRunHistoryPanel } from './UpdateRunHistoryPanel';
 import { UpdateStatusGrid } from './UpdateStatusGrid';
+import { UpdateTrendsChart } from './UpdateTrendsChart';
 import { cn } from '@/lib/utils';
 import type { UpdateSnapshot } from '../types';
 import type { UpdateRunStatus } from '@/types/updates';
@@ -43,13 +33,6 @@ const RUN_COPY: Record<
     failed: 'Update Failed',
   },
 };
-
-function updateRunOperationStatus(status: UpdateRunStatus['status']): OperationStatus {
-  if (status === 'completed') return 'succeeded';
-  if (status === 'skipped') return 'unchanged';
-  if (status === 'unknown') return 'failed';
-  return status;
-}
 
 export default function UpdatePage() {
   const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null);
@@ -363,111 +346,20 @@ export default function UpdatePage() {
       )}
       {/* Live Progress Panel */}
       {(phase === 'running' || phase === 'completed' || phase === 'failed') && activeRun && (
-        <Card
-          className={cn(
-            'overflow-hidden border-2 animate-in slide-in-from-top-2 duration-500',
-            phase === 'running'
-              ? 'border-primary/30 shadow-lg shadow-primary/10'
-              : phase === 'completed'
-                ? 'border-success/30 shadow-lg shadow-success/10'
-                : 'border-destructive/30 shadow-lg shadow-destructive/10'
-          )}
-        >
-          <div
-            className={cn(
-              'px-3 lg:px-6 py-4 flex flex-wrap gap-2 items-center justify-between',
-              phase === 'running'
-                ? 'bg-primary/5'
-                : phase === 'completed'
-                  ? 'bg-success/5'
-                  : 'bg-destructive/5'
-            )}
-          >
-            <div className="flex items-center gap-3">
-              {phase === 'running' && (
-                <div className="relative">
-                  <Loader2 className="w-5 h-5 text-primary animate-spin" />
-                  <div className="absolute inset-0 bg-primary/20 blur-md rounded-full animate-pulse" />
-                </div>
-              )}
-              {phase === 'completed' && <CheckCircle2 className="w-5 h-5 text-success" />}
-              {phase === 'failed' && <XCircle className="w-5 h-5 text-destructive" />}
-              <div>
-                <h3 className="text-sm font-bold">
-                  {phase === 'running'
-                    ? currentRunCopy.running
-                    : phase === 'completed'
-                      ? currentRunCopy.completed
-                      : activeRun.status === 'skipped'
-                        ? 'Update skipped'
-                        : activeRun.status === 'unknown'
-                          ? 'Update status unknown'
-                          : currentRunCopy.failed}
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {phase === 'running' ? (
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                      Running for {formatElapsed(activeRun.startedAt)}
-                    </span>
-                  ) : (
-                    <span>
-                      {activeRun.finishedAt &&
-                        `Duration ${formatElapsed(activeRun.startedAt, activeRun.finishedAt)}`}
-                      {activeRun.exitCode !== null && activeRun.exitCode !== 0 && (
-                        <span className="ml-2 text-destructive">
-                          (exit code {activeRun.exitCode})
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {phase === 'running' && (
-                <Badge className="bg-primary/20 text-primary border-primary/30 text-[10px] uppercase font-bold tracking-wider animate-pulse">
-                  Live
-                </Badge>
-              )}
-              {phase !== 'running' && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-11 lg:h-8 px-3 text-xs rounded-lg"
-                  onClick={handleDismissProgress}
-                >
-                  Dismiss
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* Progress bar for running state */}
-          {phase === 'running' && (
-            <div className="h-1 bg-muted/30 overflow-hidden">
-              <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
-            </div>
-          )}
-
-          <div className="p-4">
-            <OperationLogViewer
-              output={displayedActiveLog}
-              status={updateRunOperationStatus(activeRun.status)}
-              label="System update output"
-              follow={logControls.follow}
-              onFollowChange={handleFollowChange}
-              autoscroll={logControls.autoscroll}
-              onAutoscrollChange={logControls.setAutoscroll}
-              wrap={logControls.wrap}
-              onWrapChange={logControls.setWrap}
-              onRequestFullscreen={() => setActiveLogDialogOpen(true)}
-              emptyMessage="Waiting for update output…"
-              downloadableFilename={`system-update-${activeRun.runId}.log`}
-              maxHeightClassName="max-h-80"
-            />
-          </div>
-        </Card>
+        <UpdateProgressPanel
+          phase={phase}
+          activeRun={activeRun}
+          copy={currentRunCopy}
+          displayedLog={displayedActiveLog}
+          follow={logControls.follow}
+          onFollowChange={handleFollowChange}
+          autoscroll={logControls.autoscroll}
+          onAutoscrollChange={logControls.setAutoscroll}
+          wrap={logControls.wrap}
+          onWrapChange={logControls.setWrap}
+          onOpenFullscreen={() => setActiveLogDialogOpen(true)}
+          onDismiss={handleDismissProgress}
+        />
       )}
 
       <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
@@ -488,47 +380,7 @@ export default function UpdatePage() {
         onViewRun={handleViewHistoryRun}
       />
 
-      {historyData.length >= 2 && historyData.some((point) => point.count > 0) && (
-        <section className="rounded-xl border border-border bg-card p-4 text-card-foreground">
-          <h2 className="mb-3 font-semibold">Update trends</h2>
-          <div className="h-40">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={historyData}>
-                <CartesianGrid strokeDasharray="3 4" stroke="var(--border)" vertical={false} />
-                <XAxis
-                  dataKey="timestamp"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-                  minTickGap={20}
-                />
-                <YAxis
-                  width={36}
-                  allowDecimals={false}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--card)',
-                    borderRadius: 8,
-                    border: '1px solid var(--border)',
-                  }}
-                />
-                <Area
-                  dataKey="count"
-                  stroke="var(--primary)"
-                  fillOpacity={0.1}
-                  fill="var(--primary)"
-                  name="Packages updated"
-                  isAnimationActive={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      )}
+      <UpdateTrendsChart historyData={historyData} />
 
       {activeRun && (
         <OperationLogDialog
