@@ -25,6 +25,7 @@ describe('NodeLogsView', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('shows spinner then renders log rows', async () => {
@@ -113,5 +114,91 @@ describe('NodeLogsView', () => {
         );
       expect(calledWith).toBeDefined();
     });
+  });
+
+  it('reuses Intl.DateTimeFormat and skips reparsing when polled events are unchanged', async () => {
+    vi.useFakeTimers();
+    let responseEvents = mockEvents;
+    const fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ events: responseEvents, nextCursor: null }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const toLocaleSpy = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    const getTimeSpy = vi.spyOn(Date.prototype, 'getTime');
+
+    try {
+      await act(async () => {
+        render(<NodeLogsView nodeId="n1" />);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('proxy_registered')).toBeDefined();
+      expect(toLocaleSpy).not.toHaveBeenCalled();
+      expect(getTimeSpy).toHaveBeenCalledTimes(mockEvents.length);
+
+      getTimeSpy.mockClear();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(getTimeSpy).not.toHaveBeenCalled();
+
+      responseEvents = [
+        ...mockEvents,
+        {
+          _id: 'e3',
+          createdAt: new Date('2024-01-01T12:02:00Z').toISOString(),
+          service: 'frpc',
+          level: 'warn',
+          eventType: 'tunnel_retry',
+          message: 'Retrying tunnel connection',
+        },
+      ];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('tunnel_retry')).toBeDefined();
+      expect(getTimeSpy).toHaveBeenCalledTimes(responseEvents.length);
+    } finally {
+      toLocaleSpy.mockRestore();
+      getTimeSpy.mockRestore();
+    }
+  });
+
+  it('handles invalid createdAt values without throwing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          events: [
+            {
+              _id: 'bad-date',
+              createdAt: 'not-a-date',
+              service: 'frpc',
+              level: 'info',
+              eventType: 'invalid_ts',
+              message: 'Event with invalid timestamp',
+            },
+          ],
+          nextCursor: null,
+        }),
+      })
+    );
+
+    await act(async () => {
+      render(<NodeLogsView nodeId="n1" />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('invalid_ts')).toBeDefined();
+    });
+    expect(screen.getByText(/Invalid Date/)).toBeDefined();
   });
 });
