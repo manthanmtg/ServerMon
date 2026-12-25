@@ -138,7 +138,7 @@ export function formatCountdown(targetIso?: string, now = Date.now()): string {
   return diffMs > 0 ? `in ${parts.join(' ')}` : `overdue by ${parts.join(' ')}`;
 }
 
-export type ScheduleDashboardState<T extends Pick<AIRunnerScheduleDTO, '_id'>> = {
+type ScheduleDashboardState<T extends Pick<AIRunnerScheduleDTO, '_id'>> = {
   enabledScheduleCount: number;
   pausedScheduleCount: number;
   scheduledProfileCount: number;
@@ -147,7 +147,7 @@ export type ScheduleDashboardState<T extends Pick<AIRunnerScheduleDTO, '_id'>> =
   sortedSchedules: T[];
 };
 
-export interface RunnerInventoryCounts {
+interface RunnerInventoryCounts {
   enabledProfileCount: number;
   activeWorkspaceCount: number;
   blockingWorkspaceCount: number;
@@ -451,7 +451,7 @@ export function humanizeCron(expression: string): string {
   }
 }
 
-export interface RunsPerDaySummary {
+interface RunsPerDaySummary {
   runsPerDay: number;
   approximate: boolean;
 }
