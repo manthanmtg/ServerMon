@@ -39,6 +39,7 @@ export function isGitSubfolder(value: string): boolean {
   return (
     !value.includes('\\') &&
     !value.includes('\0') &&
+    !/^[A-Za-z]:/.test(value) &&
     !path.win32.isAbsolute(value) &&
     value.split('/').every((part) => part && part !== '.' && part !== '..' && part !== '.git')
   );

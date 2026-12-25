@@ -135,11 +135,16 @@ describe('git subfolder paths', () => {
   it.each([
     '',
     '/absolute',
+    'C:/projects/app',
+    'C:projects/app',
+    'c:app',
     '../outside',
     'src/../outside',
     'src/.',
     'src//nested',
     '.git/config',
+    'src/.git',
+    'src/.git/hooks',
     String.raw`src\nested`,
     'src/\0nested',
   ])('rejects unsafe subfolder %j', (subfolder) => {
