@@ -622,17 +622,19 @@ export function renderScriptRunStopHuman(data: unknown, columns?: number): strin
   const parsed = scriptRunStopSchema.safeParse(data);
   if (!parsed.success) return renderResult(data, columns);
   const run = parsed.data;
-  return renderResult(
+  const result = renderResult(
     {
       runId: run.id,
       status: scriptRunStatusLabels[run.status] ?? run.status,
       stopRequestedAt: run.stopRequestedAt ?? '—',
-      ...(run.status === 'running' && run.stopRequestedAt
-        ? { detail: 'Stop requested; poll get script-runner.runs to confirm.' }
-        : {}),
     },
     columns
   );
+  if (run.status !== 'running' || !run.stopRequestedAt) return result;
+  const id = z.uuid().safeParse(run.id);
+  return id.success
+    ? `${result}Stop requested; poll to confirm:\nservermon get script-runner.runs ${id.data}\n`
+    : `${result}Stop requested; check the run status to confirm.\n`;
 }
 
 export function renderScriptRunOutputHuman(data: unknown, columns?: number): string {
