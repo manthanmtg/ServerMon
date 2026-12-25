@@ -10,7 +10,7 @@ import {
 
 const log = createLogger('apps:process-tracking');
 
-export interface OperationCommandTracking {
+interface OperationCommandTracking {
   operationId: string;
   workerId: string;
   leaseGeneration: number;

@@ -13,7 +13,7 @@ export function isCertbotPythonConflict(output: string): boolean {
   return CERTBOT_PYTHON_CONFLICT_PATTERNS.some((pattern) => pattern.test(output));
 }
 
-export interface CertbotEnvOptions {
+interface CertbotEnvOptions {
   systemDistPackagesDir?: string;
   existsImpl?: (path: string) => boolean;
 }

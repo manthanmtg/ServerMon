@@ -6,7 +6,7 @@ import { getAgentToolAction } from './tool-catalog';
 const MAX_OUTPUT_CHARS = 80_000;
 const MAX_JOBS = 30;
 
-export interface AgentToolJobStore {
+interface AgentToolJobStore {
   start(toolType: AgentType, action: AgentToolAction): AgentToolJob;
   get(id: string): AgentToolJob | undefined;
   list(): AgentToolJob[];

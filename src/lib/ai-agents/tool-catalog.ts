@@ -5,7 +5,7 @@ import type {
   AgentType,
 } from '@/modules/ai-agents/types';
 
-export interface AgentToolDefinition {
+interface AgentToolDefinition {
   type: AgentType;
   name: string;
   description: string;
