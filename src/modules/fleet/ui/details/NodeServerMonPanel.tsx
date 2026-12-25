@@ -5,13 +5,19 @@ import { ExternalLink, RefreshCcw, RotateCw, Server } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
 import { useToast } from '@/components/ui/toast';
 import { ExposeServiceWizard } from './exposeService/ExposeServiceWizard';
 import { DatabaseHostingPanel } from './DatabaseHostingPanel';
 import { INITIAL_FORM } from './exposeService/schema';
+import { ServerMonInstallForm, type ServerMonInstallSource } from './ServerMonInstallForm';
+import {
+  ServerMonInstallLogsPanel,
+  shouldReplaceInstallLogs,
+  type InstallLogEvent,
+} from './ServerMonInstallLogsPanel';
+
+export { shouldReplaceInstallLogs };
 
 interface ServerMonStatus {
   installed: boolean;
@@ -59,18 +65,6 @@ interface ServerMonResponse {
   defaultRouteIntent: RouteIntent;
 }
 
-type ServerMonInstallSource = 'latest' | 'version' | 'source';
-
-interface InstallLogEvent {
-  _id: string;
-  createdAt?: string;
-  service?: string;
-  level: string;
-  eventType: string;
-  message: string;
-  metadata?: { commandId?: unknown };
-}
-
 function publicRouteUrl(route: ServerMonRoute): string {
   return `${route.tlsEnabled === false ? 'http' : 'https'}://${route.domain}`;
 }
@@ -103,25 +97,6 @@ function logEventTime(event: InstallLogEvent): number {
   if (!event.createdAt) return 0;
   const time = new Date(event.createdAt).getTime();
   return Number.isFinite(time) ? time : 0;
-}
-
-export function shouldReplaceInstallLogs(
-  current: InstallLogEvent[],
-  next: InstallLogEvent[]
-): boolean {
-  if (current.length !== next.length) return true;
-  return current.some((event, index) => {
-    const nextEvent = next[index];
-    return (
-      event._id !== nextEvent._id ||
-      event.createdAt !== nextEvent.createdAt ||
-      event.service !== nextEvent.service ||
-      event.level !== nextEvent.level ||
-      event.eventType !== nextEvent.eventType ||
-      event.message !== nextEvent.message ||
-      event.metadata?.commandId !== nextEvent.metadata?.commandId
-    );
-  });
 }
 
 export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
@@ -482,7 +457,7 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
 
         <DatabaseHostingPanel key={nodeId} nodeId={nodeId} />
         {installLogStartedAt && (
-          <InstallLogsPanel
+          <ServerMonInstallLogsPanel
             logs={installLogs}
             error={installLogsError}
             polling={installLogPolling}
@@ -573,134 +548,41 @@ export function NodeServerMonPanel({ nodeId }: { nodeId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Server className="h-4 w-4" aria-hidden="true" />
-          Install ServerMon
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {routeError && (
-          <div
-            role="alert"
-            className="rounded border border-destructive/30 p-3 text-sm text-destructive"
-          >
-            Public route: {routeError}
-          </div>
-        )}
-        {!data.canInstall && (
-          <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-            The agent must be connected before ServerMon can be installed.
-          </div>
-        )}
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <Input
-            label="MongoDB URI"
-            value={mongoUri}
-            error={mongoError ?? undefined}
-            placeholder="mongodb://host:27017/servermon"
-            onChange={(event) => setMongoUri(event.target.value)}
-          />
-          <Input
-            label="Port"
-            type="number"
-            value={port}
-            onChange={(event) => setPort(Number(event.target.value) || 8912)}
-          />
-        </div>
-
-        <div className="grid gap-3 rounded-lg border border-border p-3 md:grid-cols-2">
-          <label className="space-y-1.5 text-sm">
-            <span className="block font-medium text-foreground">ServerMon install source</span>
-            <select
-              aria-label="ServerMon install source"
-              value={installSource}
-              onChange={(event) => setInstallSource(event.target.value as ServerMonInstallSource)}
-              className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-            >
-              <option value="latest">Latest release artifact</option>
-              <option value="version">Pinned release artifact</option>
-              <option value="source">Build from source</option>
-            </select>
-          </label>
-          {installSource === 'version' && (
-            <Input
-              label="ServerMon release version"
-              value={versionTarget}
-              placeholder="v0.1.1"
-              onChange={(event) => setVersionTarget(event.target.value)}
-            />
-          )}
-          {installSource === 'source' && (
-            <Input
-              label="ServerMon source ref"
-              value={sourceRef}
-              placeholder="main"
-              onChange={(event) => setSourceRef(event.target.value)}
-            />
-          )}
-          {installSource !== 'source' && (
-            <div className="md:col-span-2">
-              <Input
-                label="ServerMon release base URL"
-                value={releaseBaseUrl}
-                placeholder="Optional mirror URL"
-                onChange={(event) => setReleaseBaseUrl(event.target.value)}
-              />
-            </div>
-          )}
-        </div>
-
-        <label className="flex min-h-[44px] items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={skipMongo}
-            onChange={(event) => setSkipMongo(event.target.checked)}
-            className="h-4 w-4"
-          />
-          Use remote MongoDB and skip local MongoDB install
-        </label>
-
-        <label className="flex min-h-[44px] items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={createPublicRoute}
-            onChange={(event) => setCreatePublicRoute(event.target.checked)}
-            className="h-4 w-4"
-            aria-label="Create public route"
-          />
-          Create public route
-        </label>
-
-        {createPublicRoute && (
-          <Input
-            label="Route domain"
-            value={routeDomain}
-            onChange={(event) => setRouteDomain(event.target.value)}
-          />
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || !data.canInstall} loading={busy} onClick={startInstall}>
-            Start install
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={queueRecheck}>
-            <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-            Recheck
-          </Button>
-        </div>
-
-        {installLogStartedAt && (
-          <InstallLogsPanel
+    <ServerMonInstallForm
+      canInstall={data.canInstall}
+      busy={busy}
+      routeError={routeError}
+      mongoUri={mongoUri}
+      mongoError={mongoError}
+      port={port}
+      skipMongo={skipMongo}
+      createPublicRoute={createPublicRoute}
+      routeDomain={routeDomain}
+      installSource={installSource}
+      versionTarget={versionTarget}
+      releaseBaseUrl={releaseBaseUrl}
+      sourceRef={sourceRef}
+      onMongoUriChange={setMongoUri}
+      onPortChange={setPort}
+      onSkipMongoChange={setSkipMongo}
+      onCreatePublicRouteChange={setCreatePublicRoute}
+      onRouteDomainChange={setRouteDomain}
+      onInstallSourceChange={setInstallSource}
+      onVersionTargetChange={setVersionTarget}
+      onReleaseBaseUrlChange={setReleaseBaseUrl}
+      onSourceRefChange={setSourceRef}
+      onStartInstall={startInstall}
+      onRecheck={queueRecheck}
+      logsPanel={
+        installLogStartedAt ? (
+          <ServerMonInstallLogsPanel
             logs={installLogs}
             error={installLogsError}
             polling={installLogPolling}
           />
-        )}
-      </CardContent>
-    </Card>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -709,51 +591,6 @@ function StatusCell({ label, children }: { label: string; children: React.ReactN
     <div className="rounded-md border border-border p-3">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-2 text-sm font-medium">{children}</div>
-    </div>
-  );
-}
-
-function InstallLogsPanel({
-  logs,
-  error,
-  polling,
-}: {
-  logs: InstallLogEvent[];
-  error: string | null;
-  polling: boolean;
-}) {
-  const lastEvent = logs.at(-1);
-  const status = polling
-    ? 'running'
-    : lastEvent?.eventType === 'servermon.install.succeeded'
-      ? 'succeeded'
-      : lastEvent?.eventType === 'servermon.install.failed'
-        ? 'failed'
-        : 'queued';
-  const output = logs
-    .map((event) => {
-      const time = event.createdAt ? new Date(event.createdAt).toLocaleTimeString() : '--:--:--';
-      return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
-    })
-    .join('\n');
-
-  return (
-    <div className="rounded-lg border border-border bg-muted/20">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="text-sm font-medium">Install logs</div>
-        <Badge variant={polling ? 'default' : 'outline'}>{polling ? 'running' : 'complete'}</Badge>
-      </div>
-      <div className="p-3">
-        <OperationLogViewer
-          output={output}
-          status={status}
-          label="ServerMon install output"
-          error={error}
-          emptyMessage="Waiting for agent output..."
-          downloadableFilename="servermon-install.log"
-          maxHeightClassName="max-h-72"
-        />
-      </div>
     </div>
   );
 }
