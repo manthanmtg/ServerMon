@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { KeyRound, Plus, Network } from 'lucide-react';
 import { endpoint, type Endpoint } from '@/lib/llm/contract';
 import {
@@ -87,7 +87,7 @@ function Clients({ e, embedding }: { e: Endpoint; embedding: boolean }) {
   const { d } = useLLM();
   const [lang, set] = useState('curl');
   const base = url(d, e);
-  const snippets = examples(e, base, embedding);
+  const snippets = useMemo(() => examples(e, base, embedding), [e, base, embedding]);
   return (
     <div className="ll-stack">
       <div className="ll-row">
@@ -122,6 +122,7 @@ function Clients({ e, embedding }: { e: Endpoint; embedding: boolean }) {
 function Keys({ e }: { e: Endpoint }) {
   const { run, d, busy } = useLLM();
   const [secret, show] = useState('');
+  const endpointKeys = useMemo(() => d.keys.filter((k) => k.endpointId === e._id), [d.keys, e._id]);
   return (
     <div className="ll-stack">
       {secret && (
@@ -174,47 +175,42 @@ function Keys({ e }: { e: Endpoint }) {
           Create key
         </Button>
       </form>
-      {d.keys
-        .filter((k) => k.endpointId === e._id)
-        .map((k) => (
-          <div className="ll-row ll-line" key={k._id}>
-            <div>
-              <strong>{k.name}</strong> · {k.scope} · <code>{k.prefix}…</code>
-              <p>
-                Last used {time(k.used)} · Expires {time(k.expires)}
-              </p>
-            </div>
-            {k.revoked ? (
-              <Badge>Revoked</Badge>
-            ) : (
-              <div className="ll-actions">
-                {['rotate', 'revoke'].map((op) => (
-                  <Button
-                    key={op}
-                    disabled={busy}
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      if (
-                        confirm(
-                          op +
-                            ' ' +
-                            k.name +
-                            '? Its current key will stop working for new requests.'
-                        )
-                      ) {
-                        const r = await run(op, null, k._id);
-                        if (r?.secret) show(r.secret);
-                      }
-                    }}
-                  >
-                    {op}
-                  </Button>
-                ))}
-              </div>
-            )}
+      {endpointKeys.map((k) => (
+        <div className="ll-row ll-line" key={k._id}>
+          <div>
+            <strong>{k.name}</strong> · {k.scope} · <code>{k.prefix}…</code>
+            <p>
+              Last used {time(k.used)} · Expires {time(k.expires)}
+            </p>
           </div>
-        ))}
+          {k.revoked ? (
+            <Badge>Revoked</Badge>
+          ) : (
+            <div className="ll-actions">
+              {['rotate', 'revoke'].map((op) => (
+                <Button
+                  key={op}
+                  disabled={busy}
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    if (
+                      confirm(
+                        op + ' ' + k.name + '? Its current key will stop working for new requests.'
+                      )
+                    ) {
+                      const r = await run(op, null, k._id);
+                      if (r?.secret) show(r.secret);
+                    }
+                  }}
+                >
+                  {op}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -448,6 +444,11 @@ export function Endpoints() {
   const [probe, report] = useState<{ id: string; text: string }>();
   const [selected, select] = useState(d.endpoints[0]?._id);
   const e = d.endpoints.find((x) => x._id === selected) ?? d.endpoints[0];
+  const selectedId = e?._id;
+  const endpointEvents = useMemo(
+    () => (selectedId ? d.events.filter((r) => r.endpointId === selectedId) : []),
+    [d.events, selectedId]
+  );
   const i = d.instances.find((i) => i._id === e?.instanceId);
   const m = i?.models.find((m) => m.name === e.model);
   const embedding = m?.capabilities.includes('embedding') && !m.capabilities.includes('completion');
@@ -556,7 +557,7 @@ export function Endpoints() {
                 </Panel>
               )}
               <Panel title="Usage">
-                <Trend events={d.events.filter((r) => r.endpointId === e._id)} />
+                <Trend events={endpointEvents} />
               </Panel>
             </div>
           </div>
