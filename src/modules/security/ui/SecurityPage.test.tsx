@@ -259,6 +259,27 @@ describe('SecurityPage', () => {
     });
   });
 
+  it('renders pending updates as compact cards below the md breakpoint', async () => {
+    await act(async () => render(<SecurityPage />));
+    const table = await waitFor(() => screen.getByRole('table', { name: 'Pending updates' }));
+    expect(table.className).toContain('max-md:block');
+    expect(table.parentElement?.className).toContain('md:overflow-x-auto');
+    expect(table.parentElement?.className).not.toMatch(/(?:^|\s)overflow-x-auto(?:\s|$)/);
+
+    const thead = table.querySelector('thead');
+    expect(thead?.className).toContain('max-md:sr-only');
+    for (const header of table.querySelectorAll('th')) {
+      expect(header.getAttribute('scope')).toBe('col');
+    }
+
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(1);
+    expect(rows[0].className).toContain('max-md:grid');
+    expect(rows[0].textContent).toContain('openssl');
+    expect(rows[0].textContent).toContain('3.0.2');
+    expect(rows[0].textContent).toContain('3.0.11');
+  });
+
   it('calls fetch again when refresh button is clicked', async () => {
     await act(async () => render(<SecurityPage />));
     await waitFor(() => expect(screen.getByTitle('Refresh')).toBeDefined());
