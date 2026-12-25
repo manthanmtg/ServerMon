@@ -76,7 +76,9 @@ describe('UpdateWidget', () => {
     });
 
     // Total updates = 2+5+1 = 8
-    expect(screen.getByText('8')).toBeDefined();
+    const totalBadge = screen.getByText('8');
+    expect(totalBadge).toBeDefined();
+    expect(totalBadge).toHaveClass('tabular-nums', 'motion-reduce:animate-none');
 
     // Security count
     expect(screen.getByText('Security')).toBeDefined();
@@ -86,8 +88,16 @@ describe('UpdateWidget', () => {
     expect(screen.getByText('Packages')).toBeDefined();
     expect(screen.getByText('6')).toBeDefined();
 
-    // Reboot badge
-    expect(screen.getByText('Reboot')).toBeDefined();
+    // Reboot badge and indicator glow
+    const rebootLabel = screen.getByText('Reboot');
+    expect(rebootLabel).toBeDefined();
+    const rebootRow = rebootLabel.closest('div.border-dashed');
+    expect(rebootRow).toHaveClass('motion-reduce:animate-none');
+    expect(
+      rebootRow?.querySelector(
+        '[class*="shadow-[0_0_8px_color-mix(in_oklab,var(--warning)_50%,transparent)]"]'
+      )
+    ).not.toBeNull();
   });
 
   it('retains the last verified snapshot when a refresh response is invalid', async () => {

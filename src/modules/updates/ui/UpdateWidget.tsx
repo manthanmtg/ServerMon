@@ -67,7 +67,7 @@ export default function UpdateWidget() {
           </span>
         </div>
         {total > 0 && (
-          <Badge className="text-[10px] font-black px-2 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm animate-pulse">
+          <Badge className="text-[10px] font-black px-2 py-0.5 rounded-full bg-primary text-primary-foreground shadow-sm tabular-nums animate-pulse motion-reduce:animate-none">
             {total}
           </Badge>
         )}
@@ -87,12 +87,12 @@ export default function UpdateWidget() {
         )}
 
         {snapshot.pendingRestart && (
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-warning/5 border border-warning/10 border-dashed animate-pulse">
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-warning/5 border border-warning/10 border-dashed animate-pulse motion-reduce:animate-none">
             <div className="flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 text-warning" />
               <span className="text-xs font-bold text-foreground">Reboot</span>
             </div>
-            <div className="h-2 w-2 rounded-full bg-warning shadow-[0_0_8px_rgba(var(--warning),0.5)]" />
+            <div className="h-2 w-2 rounded-full bg-warning shadow-[0_0_8px_color-mix(in_oklab,var(--warning)_50%,transparent)]" />
           </div>
         )}
 
