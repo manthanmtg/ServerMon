@@ -120,6 +120,8 @@ import {
   gitFetch,
   gitCommit,
   gitPull,
+  gitLog,
+  gitDiff,
 } from './file-browser';
 
 function mockExecFile(impl: ExecFileImplementation) {
@@ -736,6 +738,13 @@ describe('file-browser extra tests', () => {
         expect.any(Function)
       );
     });
+
+    it('rejects option-like or whitespace branch names', async () => {
+      await expect(gitCheckout('/repo', '--orphan')).rejects.toThrow(FileBrowserError);
+      await expect(gitCheckout('/repo', '-b evil')).rejects.toThrow(FileBrowserError);
+      await expect(gitCheckout('/repo', '   ')).rejects.toThrow(FileBrowserError);
+      expect(execFile).not.toHaveBeenCalled();
+    });
   });
 
   describe('gitFetch', () => {
@@ -768,6 +777,39 @@ describe('file-browser extra tests', () => {
       });
       const result = await gitPull('/repo');
       expect(result).toBe('Already up to date.');
+    });
+  });
+
+  describe('gitLog', () => {
+    it('rejects invalid limits and control characters in since', async () => {
+      await expect(gitLog('/repo', 0)).rejects.toThrow(FileBrowserError);
+      await expect(gitLog('/repo', 501)).rejects.toThrow(FileBrowserError);
+      await expect(gitLog('/repo', 10.5)).rejects.toThrow(FileBrowserError);
+      await expect(gitLog('/repo', 10, '2026-01-01\n--ext-diff')).rejects.toThrow(FileBrowserError);
+      expect(execFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('gitDiff', () => {
+    it('shows diff for valid commit hash and staged changes', async () => {
+      mockExecFile((...args: unknown[]) => {
+        const cb = args.pop() as (err: null, out: { stdout: string }) => void;
+        cb(null, { stdout: 'diff output' });
+      });
+      await expect(gitDiff('/repo', 'staged')).resolves.toBe('diff output');
+      await expect(gitDiff('/repo', 'abc1234')).resolves.toBe('diff output');
+      expect(execFile).toHaveBeenCalledWith(
+        'git',
+        ['-C', '/repo', 'show', '--format=', 'abc1234'],
+        expect.any(Function)
+      );
+    });
+
+    it('rejects option-like or whitespace revisions', async () => {
+      await expect(gitDiff('/repo', '--output=/tmp/pwn')).rejects.toThrow(FileBrowserError);
+      await expect(gitDiff('/repo', '--ext-diff')).rejects.toThrow(FileBrowserError);
+      await expect(gitDiff('/repo', '   ')).rejects.toThrow(FileBrowserError);
+      expect(execFile).not.toHaveBeenCalled();
     });
   });
 });

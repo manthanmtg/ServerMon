@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { getSession } from '@/lib/session';
 import {
+  FileBrowserError,
   gitStage,
   gitUnstage,
   gitStageAll,
@@ -41,7 +42,7 @@ const actionSchema = z.object({
   branch: z.string().optional(),
   message: z.string().optional(),
   hash: z.string().optional(),
-  limit: z.number().optional(),
+  limit: z.number().int().min(1).max(500).optional(),
   since: z.string().optional(),
 });
 
@@ -112,11 +113,14 @@ export async function POST(request: NextRequest) {
     log.info(`Git ${action}`, { root, result: result.slice(0, 200) });
     return NextResponse.json({ success: true, result });
   } catch (error) {
+    if (error instanceof FileBrowserError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : 'Git operation failed';
     log.error('Git operation failed', {
       error,
       stack: error instanceof Error ? error.stack : undefined,
     });
-    return NextResponse.json({ error: message, details: error }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
