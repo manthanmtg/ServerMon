@@ -43,6 +43,10 @@ import {
   renderCronRunsHuman,
   renderCronRunStatusHuman,
   renderCronsSnapshotHuman,
+  renderDatabaseBackupsListHuman,
+  renderDatabaseDetailHuman,
+  renderDatabaseEndpointsListHuman,
+  renderDatabaseListHuman,
   renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
   renderEndpointOutputHuman,
@@ -704,6 +708,35 @@ async function main(argv: string[]) {
       (args.positionals[0] === 'get' && args.positionals[1] === 'apps.operations')
     ) {
       process.stdout.write(renderAppOperationHuman(result.data));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'databases') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderDatabaseListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'databases') {
+      process.stdout.write(renderDatabaseDetailHuman(result.data, args.values.caFile));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'databases.backups') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderDatabaseBackupsListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'databases.endpoints') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderDatabaseEndpointsListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
     } else {
       const data =
         args.positionals[0] === 'modules'
@@ -712,25 +745,7 @@ async function main(argv: string[]) {
               description,
               actions: actions.map((action) => action.name).join(', '),
             }))
-          : args.positionals[0] === 'list' && args.positionals[1] === 'databases'
-            ? z
-                .array(record)
-                .parse(result.data)
-                .map(({ name, templateId, version, status, port, endpoint }) => ({
-                  name,
-                  engine: String(templateId) + ' ' + version,
-                  status,
-                  port,
-                  endpoint: endpoint ?? 'private',
-                }))
-            : args.positionals[0] === 'get' && args.positionals[1] === 'databases'
-              ? {
-                  ...record.parse(result.data),
-                  ca: record.parse(result.data).ca
-                    ? (args.values.caFile ?? 'Use --ca-file PATH to save the certificate.')
-                    : 'Unavailable',
-                }
-              : result.data;
+          : result.data;
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
           ? result.meta.nextCursor
