@@ -550,19 +550,28 @@ it('previews and saves a weekday schedule in a selected timezone', async () => {
     }
     return Response.json(overview);
   });
-  render(<ScriptRunnerPage />);
-  await screen.findByText('Worker online');
-  fireEvent.click(screen.getByRole('button', { name: 'Schedules' }));
-  await screen.findByText('No schedules yet.');
-  fireEvent.click(screen.getByRole('button', { name: 'Add schedule' }));
-  fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'weekdays' } });
-  fireEvent.change(screen.getByLabelText('Local time'), { target: { value: '09:15' } });
-  fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Asia/Kolkata' } });
-  expect(
-    within(screen.getByRole('list', { name: 'Upcoming runs' })).getAllByRole('listitem')
-  ).toHaveLength(3);
-  fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
-  expect(await screen.findByText('Weekdays at 09:15 · Asia/Kolkata · Enabled')).toBeVisible();
+  const timeZonesSpy = vi.spyOn(Intl, 'supportedValuesOf');
+  try {
+    render(<ScriptRunnerPage />);
+    await screen.findByText('Worker online');
+    fireEvent.click(screen.getByRole('button', { name: 'Schedules' }));
+    await screen.findByText('No schedules yet.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add schedule' }));
+    expect(timeZonesSpy).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'weekdays' } });
+    fireEvent.change(screen.getByLabelText('Local time'), { target: { value: '09:15' } });
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Invalid/Zone' } });
+    expect(screen.getByText('Enter a timezone such as Asia/Kolkata or UTC.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Asia/Kolkata' } });
+    expect(timeZonesSpy).toHaveBeenCalledTimes(1);
+    expect(
+      within(screen.getByRole('list', { name: 'Upcoming runs' })).getAllByRole('listitem')
+    ).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(await screen.findByText('Weekdays at 09:15 · Asia/Kolkata · Enabled')).toBeVisible();
+  } finally {
+    timeZonesSpy.mockRestore();
+  }
 });
 
 it('shows stored output and saves retention for a single script', async () => {
