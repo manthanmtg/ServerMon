@@ -47,6 +47,27 @@ const backupManifestSchema = z.object({
 
 const backupScopeDocsSchema = z.array(z.record(z.string(), z.unknown()));
 
+function isPathInsideDir(baseDir: string, candidatePath: string): boolean {
+  const relative = path.relative(baseDir, candidatePath);
+  return (
+    relative.length > 0 &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
+}
+
+function resolveScopePath(
+  manifestDir: string,
+  scope: string,
+  candidatePath?: string
+): string | null {
+  const rawPath = candidatePath ?? path.join(manifestDir, `${scope}.json`);
+  if (rawPath.includes('\0')) return null;
+  const resolved = path.resolve(rawPath);
+  return isPathInsideDir(manifestDir, resolved) ? resolved : null;
+}
+
 function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
   try {
     const value: unknown = JSON.parse(raw);
@@ -104,13 +125,30 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const manifest = parsedManifest.data;
 
     const restored: Record<string, number> = {};
+    const manifestDir = path.resolve(path.dirname(job.manifestPath));
+    const realManifestDir = await fs.realpath(manifestDir);
 
     for (const scope of manifest.scopes) {
+      if (!Object.hasOwn(SCOPE_MODELS, scope)) continue;
+      if (!manifest.files || !Object.hasOwn(manifest.files, scope)) continue;
       const model = SCOPE_MODELS[scope];
-      const entry = manifest.files?.[scope];
+      const entry = manifest.files[scope];
       if (!model || !entry) continue;
-      const scopePath = entry.path ?? path.join(path.dirname(job.manifestPath), `${scope}.json`);
-      const scopeRaw = await fs.readFile(scopePath, 'utf8');
+      const scopePath = resolveScopePath(manifestDir, scope, entry.path);
+      if (!scopePath) {
+        return NextResponse.json(
+          { error: `Invalid backup file path for scope ${scope}` },
+          { status: 400 }
+        );
+      }
+      const realScopePath = await fs.realpath(scopePath);
+      if (!isPathInsideDir(realManifestDir, realScopePath)) {
+        return NextResponse.json(
+          { error: `Invalid backup file path for scope ${scope}` },
+          { status: 400 }
+        );
+      }
+      const scopeRaw = await fs.readFile(realScopePath, 'utf8');
       const scopeJson = parseJson(scopeRaw);
       const parsedDocs = scopeJson.ok ? backupScopeDocsSchema.safeParse(scopeJson.value) : null;
       if (!parsedDocs || !parsedDocs.success) {
