@@ -134,8 +134,13 @@ export default function SelfServicePage() {
   return (
     <div className="space-y-6">
       {showingMainView && (
-        <div className="flex items-center gap-1 border-b border-border pb-0">
+        <nav
+          aria-label="Self-service views"
+          className="flex items-center gap-1 border-b border-border pb-0"
+        >
           <button
+            type="button"
+            aria-pressed={activeTab === 'catalog'}
             onClick={() => {
               setActiveTab('catalog');
               setView({ kind: 'catalog' });
@@ -147,10 +152,12 @@ export default function SelfServicePage() {
                 : 'border-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground active:bg-accent/60'
             )}
           >
-            <Package className="w-3.5 h-3.5" />
+            <Package className="w-3.5 h-3.5" aria-hidden="true" />
             Catalog
           </button>
           <button
+            type="button"
+            aria-pressed={activeTab === 'history'}
             onClick={() => {
               setActiveTab('history');
               setView({ kind: 'history' });
@@ -162,16 +169,24 @@ export default function SelfServicePage() {
                 : 'border-transparent text-muted-foreground hover:bg-accent/40 hover:text-foreground active:bg-accent/60'
             )}
           >
-            <History className="w-3.5 h-3.5" />
+            <History className="w-3.5 h-3.5" aria-hidden="true" />
             History
           </button>
-        </div>
+        </nav>
       )}
 
       {view.kind === 'catalog' &&
         (loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <div
+            role="status"
+            aria-label="Loading templates"
+            className="flex items-center justify-center py-20"
+          >
+            <div
+              aria-hidden="true"
+              className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"
+            />
+            <span className="sr-only">Loading templates…</span>
           </div>
         ) : (
           <TemplateCatalog templates={templates} onSelectTemplate={handleSelectTemplate} />
