@@ -5,7 +5,7 @@ import { enqueueAppOperation, AppsWorkerUnavailableError } from './application/e
 import { ActiveAppOperationError } from './repositories/operation-repository';
 import { nextRetryAt } from './domain/auto-update-policy';
 
-export interface GitAppAutoUpdateSummary {
+interface GitAppAutoUpdateSummary {
   checked: number;
   queued: number;
   busy: number;

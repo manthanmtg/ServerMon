@@ -15,7 +15,7 @@ export interface EnsureGitCheckoutOptions extends GitCommandOptions {
   pathExists?: (target: string) => Promise<boolean>;
 }
 
-export interface PrepareGitSourceOptions extends EnsureGitCheckoutOptions {
+interface PrepareGitSourceOptions extends EnsureGitCheckoutOptions {
   updateToRemote?: boolean;
 }
 
