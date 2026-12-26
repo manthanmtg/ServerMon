@@ -1,6 +1,6 @@
 'use client';
 import { useIsMobile } from '@/lib/useIsMobile';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -54,6 +54,8 @@ const views = {
   Activity: ActivityPage,
   Settings: Preferences,
 };
+const primaryTabs: Tab[] = ['Overview', 'Instances', 'Models', 'Playground'];
+const secondaryTabs = (Object.keys(tabs) as Tab[]).filter((name) => !primaryTabs.includes(name));
 export default function LLMPage() {
   const [tab, setTab] = useState<Tab>('Overview'),
     [target, setTarget] = useState<Destination>({}),
@@ -67,8 +69,7 @@ export default function LLMPage() {
   const mobile = useIsMobile();
   const seq = useRef(0);
   const [more, setMore] = useState(false);
-  const primary: Tab[] = ['Overview', 'Instances', 'Models', 'Playground'];
-  function go(next: Tab, t: Destination = {}) {
+  const go = useCallback((next: Tab, t: Destination = {}) => {
     const url = new URL(location.href);
     url.searchParams.set('view', next);
     for (const field of ['instanceId', 'model', 'endpoint', 'kind'] as const) {
@@ -88,7 +89,7 @@ export default function LLMPage() {
       ?.closest('main')
       ?.scrollTo({ top: 0 });
     if (window.scrollY) window.scrollTo(0, 0);
-  }
+  }, []);
   const refresh = useCallback(async () => {
     const n = ++seq.current;
     try {
@@ -138,26 +139,49 @@ export default function LLMPage() {
     }, 5000);
     return () => clearInterval(timer);
   }, [refresh]);
-  const run: Workspace['run'] = async (action, data, id) => {
-    working(true);
-    fail('');
-    const node = document.getElementById('ll-dialog-error');
-    if (node) node.textContent = '';
-    try {
-      const r = await send(action, data, id);
-      const result = await r.json();
-      if (!r.ok) throw new Error(result.error);
-      await refresh();
-      return result;
-    } catch (e) {
-      const text = e instanceof Error ? e.message : 'Operation failed';
-      if (node?.isConnected) node.textContent = text;
-      else fail(text);
-    } finally {
-      working(false);
-    }
-  };
-  if (!d)
+  const run = useCallback<Workspace['run']>(
+    async (action, data, id) => {
+      working(true);
+      fail('');
+      const node = document.getElementById('ll-dialog-error');
+      if (node) node.textContent = '';
+      try {
+        const r = await send(action, data, id);
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error);
+        await refresh();
+        return result;
+      } catch (e) {
+        const text = e instanceof Error ? e.message : 'Operation failed';
+        if (node?.isConnected) node.textContent = text;
+        else fail(text);
+      } finally {
+        working(false);
+      }
+    },
+    [refresh]
+  );
+  const admin = d?.role === 'admin';
+  const operator = admin || d?.role === 'operator';
+  const workspace = useMemo<Workspace | null>(
+    () =>
+      d
+        ? {
+            d,
+            admin,
+            operator,
+            go,
+            target,
+            run,
+            page,
+            setPage,
+            busy,
+          }
+        : null,
+    [admin, busy, d, go, operator, page, run, target]
+  );
+  const targetKey = useMemo(() => JSON.stringify(target), [target]);
+  if (!d || !workspace)
     return offline ? (
       <div role="alert">
         {offline} <Button onClick={refresh}>Retry</Button>
@@ -168,27 +192,14 @@ export default function LLMPage() {
         <Skeleton className="h-64" />
       </div>
     );
-  const admin = d.role === 'admin';
   const View = views[tab];
   return (
-    <Context.Provider
-      value={{
-        d,
-        admin,
-        operator: admin || d.role === 'operator',
-        go,
-        target,
-        run,
-        page,
-        setPage,
-        busy,
-      }}
-    >
+    <Context.Provider value={workspace}>
       <div className="ll ll-stack" data-view={tab}>
         {mobile ? (
           <>
             <nav className="ll-dock" aria-label="LLM sections">
-              {primary.map((name) => {
+              {primaryTabs.map((name) => {
                 const Icon = tabs[name];
                 return (
                   <button
@@ -204,7 +215,7 @@ export default function LLMPage() {
               <button
                 aria-haspopup="dialog"
                 aria-expanded={more}
-                aria-current={!primary.includes(tab) ? 'page' : undefined}
+                aria-current={!primaryTabs.includes(tab) ? 'page' : undefined}
                 onClick={() => setMore(true)}
               >
                 <Ellipsis size={19} />
@@ -213,22 +224,20 @@ export default function LLMPage() {
             </nav>
             {more && (
               <Modal title="More sections" close={() => setMore(false)}>
-                {(Object.keys(tabs) as Tab[])
-                  .filter((name) => !primary.includes(name))
-                  .map((name) => {
-                    const Icon = tabs[name];
-                    return (
-                      <Button
-                        key={name}
-                        variant={tab === name ? 'default' : 'outline'}
-                        aria-current={tab === name ? 'page' : undefined}
-                        onClick={() => go(name)}
-                      >
-                        <Icon size={18} />
-                        {name}
-                      </Button>
-                    );
-                  })}
+                {secondaryTabs.map((name) => {
+                  const Icon = tabs[name];
+                  return (
+                    <Button
+                      key={name}
+                      variant={tab === name ? 'default' : 'outline'}
+                      aria-current={tab === name ? 'page' : undefined}
+                      onClick={() => go(name)}
+                    >
+                      <Icon size={18} />
+                      {name}
+                    </Button>
+                  );
+                })}
               </Modal>
             )}
           </>
@@ -278,7 +287,7 @@ export default function LLMPage() {
         {tab === 'Overview' && !d.instances.length ? (
           <Welcome add={() => (admin ? register(true) : go('Settings'))} admin={admin} />
         ) : (
-          <View key={JSON.stringify(target)} />
+          <View key={targetKey} />
         )}
         {add && <Registration close={() => register(false)} />}
       </div>
