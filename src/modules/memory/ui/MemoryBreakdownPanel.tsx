@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { AlertTriangle, RefreshCcw, Terminal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn, formatBytes } from '@/lib/utils';
@@ -21,7 +22,7 @@ export interface MemoryBreakdownPanelProps {
   onRefresh: () => void;
 }
 
-export function MemoryBreakdownPanel({
+export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
   hasDetails,
   breakdownRows,
   swapTotal,
@@ -142,4 +143,4 @@ export function MemoryBreakdownPanel({
       )}
     </div>
   );
-}
+});
