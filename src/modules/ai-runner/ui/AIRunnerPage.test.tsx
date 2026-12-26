@@ -845,6 +845,7 @@ describe('AIRunnerPage', () => {
         .parentElement!.parentElement!;
       fireEvent.click(within(card).getByRole('button', { name: /edit/i }));
       const mode = await screen.findByLabelText('Run in');
+      expect(screen.getByLabelText('Workspace Path')).toHaveValue('/src/example');
       expect(mode).toHaveValue('worktree');
       fireEvent.change(mode, { target: { value: 'copy' } });
       expect(screen.getByRole('checkbox', { name: /Blocking workspace/i })).not.toBeChecked();
