@@ -12,12 +12,55 @@ import {
   History,
   ChevronRight,
   ArrowLeft,
+  RefreshCw,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AutoscrollButton } from '@/components/ui/AutoscrollButton';
 import type { UpdateRunStatus, UpdateRunType } from '@/types/updates';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { cn, formatDuration } from '@/lib/utils';
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const RETRY_DELAY_MS = 500;
+const RETRY_STATUSES = [502, 503, 504];
+
+const VALID_UPDATE_STATUSES = new Set<UpdateRunStatus['status']>([
+  'running',
+  'completed',
+  'failed',
+  'skipped',
+  'unknown',
+]);
+
+function isUpdateRunStatus(value: unknown): value is UpdateRunStatus {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.runId === 'string' &&
+    candidate.runId.length > 0 &&
+    typeof candidate.timestamp === 'string' &&
+    typeof candidate.startedAt === 'string' &&
+    typeof candidate.status === 'string' &&
+    VALID_UPDATE_STATUSES.has(candidate.status as UpdateRunStatus['status']) &&
+    typeof candidate.pid === 'number' &&
+    (candidate.exitCode === null || typeof candidate.exitCode === 'number')
+  );
+}
+
+function isUpdateRunList(value: unknown): value is UpdateRunStatus[] {
+  return Array.isArray(value) && value.every(isUpdateRunStatus);
+}
+
+function extractApiError(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const message = (value as { error?: unknown }).error;
+  return typeof message === 'string' && message.trim().length > 0 ? message : null;
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
+}
 
 interface UpdateHistoryModalProps {
   onClose: () => void;
@@ -27,11 +70,18 @@ interface UpdateHistoryModalProps {
 export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModalProps) {
   const [runs, setRuns] = useState<UpdateRunStatus[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [selectedRun, setSelectedRun] = useState<UpdateRunStatus | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
   const logContainerRef = useRef<HTMLPreElement | null>(null);
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const listRequestIdRef = useRef(0);
+  const detailRequestIdRef = useRef(0);
+  const lastDetailRunIdRef = useRef<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const hasRunningRun = useMemo(() => runs.some((r) => r.status === 'running'), [runs]);
   const shouldTrackElapsedTime = !selectedRun && hasRunningRun;
@@ -43,67 +93,165 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
     return () => clearInterval(interval);
   }, [shouldTrackElapsedTime]);
 
+  useEffect(() => {
+    return () => {
+      listAbortRef.current?.abort();
+      detailAbortRef.current?.abort();
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+    };
+  }, []);
+
   const loadRuns = useCallback(
     async (isSilent = false) => {
-      if (!isSilent) setLoading(true);
+      listAbortRef.current?.abort();
+      const controller = new AbortController();
+      listAbortRef.current = controller;
+      const requestId = ++listRequestIdRef.current;
+
+      if (!isSilent) {
+        setLoading(true);
+        setListError(null);
+      }
       try {
-        const res = await fetch(
+        const res = await resilientFetch(
           type
             ? `/api/system/update/history?type=${encodeURIComponent(type)}`
-            : '/api/system/update/history'
+            : '/api/system/update/history',
+          {
+            timeout: REQUEST_TIMEOUT_MS,
+            retries: isSilent ? 0 : 1,
+            retryDelay: RETRY_DELAY_MS,
+            retryOnStatuses: RETRY_STATUSES,
+            signal: controller.signal,
+          }
         );
-        if (res.ok) {
-          const data = await res.json();
-          setRuns(data);
+        if (controller.signal.aborted || listRequestIdRef.current !== requestId) return;
+
+        const data = await safeJson<unknown>(res);
+        if (controller.signal.aborted || listRequestIdRef.current !== requestId) return;
+
+        if (!res.ok) {
+          setListError(extractApiError(data) ?? `Failed to load update history (${res.status}).`);
+          return;
         }
+        if (!isUpdateRunList(data)) {
+          setListError('Received an invalid update history response.');
+          return;
+        }
+        setRuns(data);
+        setListError(null);
+      } catch (err) {
+        if (
+          isAbortError(err) ||
+          controller.signal.aborted ||
+          listRequestIdRef.current !== requestId
+        ) {
+          return;
+        }
+        setListError(getErrorMessage(err, 'Failed to load update history.'));
       } finally {
-        if (!isSilent) setLoading(false);
+        if (!isSilent && listRequestIdRef.current === requestId && !controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     },
     [type]
   );
 
   const loadDetails = useCallback(async (runId: string, isSilent = false) => {
-    if (!isSilent) setDetailsLoading(true);
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
+    const requestId = ++detailRequestIdRef.current;
+    lastDetailRunIdRef.current = runId;
+
+    if (!isSilent) {
+      setDetailsLoading(true);
+      setDetailsError(null);
+    }
     try {
-      const res = await fetch(`/api/system/update/history/${runId}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSelectedRun(data);
+      const res = await resilientFetch(`/api/system/update/history/${encodeURIComponent(runId)}`, {
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: isSilent ? 0 : 1,
+        retryDelay: RETRY_DELAY_MS,
+        retryOnStatuses: RETRY_STATUSES,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || detailRequestIdRef.current !== requestId) return;
+
+      const data = await safeJson<unknown>(res);
+      if (controller.signal.aborted || detailRequestIdRef.current !== requestId) return;
+
+      if (!res.ok) {
+        setDetailsError(extractApiError(data) ?? `Failed to load update log (${res.status}).`);
+        return;
       }
+      if (!isUpdateRunStatus(data)) {
+        setDetailsError('Received an invalid update log response.');
+        return;
+      }
+      setSelectedRun(data);
+      setDetailsError(null);
+    } catch (err) {
+      if (
+        isAbortError(err) ||
+        controller.signal.aborted ||
+        detailRequestIdRef.current !== requestId
+      ) {
+        return;
+      }
+      setDetailsError(getErrorMessage(err, 'Failed to load update log.'));
     } finally {
-      if (!isSilent) setDetailsLoading(false);
+      if (!isSilent && detailRequestIdRef.current === requestId && !controller.signal.aborted) {
+        setDetailsLoading(false);
+      }
     }
   }, []);
 
+  const handleBackToList = useCallback(() => {
+    detailAbortRef.current?.abort();
+    detailRequestIdRef.current += 1;
+    lastDetailRunIdRef.current = null;
+    setSelectedRun(null);
+    setDetailsError(null);
+    setDetailsLoading(false);
+  }, []);
+
   useEffect(() => {
-    loadRuns();
+    void loadRuns();
 
     const listPolling = setInterval(() => {
       if (hasRunningRun) {
-        loadRuns(true);
+        void loadRuns(true);
       }
     }, 5000);
 
     return () => {
-      if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
       clearInterval(listPolling);
     };
   }, [hasRunningRun, loadRuns]);
 
   useEffect(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+    }
+
     if (selectedRun?.status === 'running') {
-      if (!pollingIntervalRef.current) {
-        pollingIntervalRef.current = setInterval(() => {
-          loadDetails(selectedRun.runId, true);
-        }, 2000);
-      }
-    } else {
+      pollingIntervalRef.current = setInterval(() => {
+        void loadDetails(selectedRun.runId, true);
+      }, 2000);
+    }
+
+    return () => {
       if (pollingIntervalRef.current) {
         clearInterval(pollingIntervalRef.current);
         pollingIntervalRef.current = null;
       }
-    }
+    };
   }, [loadDetails, selectedRun?.status, selectedRun?.runId]);
 
   useEffect(() => {
@@ -129,7 +277,7 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setSelectedRun(null)}
+                onClick={handleBackToList}
                 aria-label="Back to update history list"
                 className="h-11 w-11 min-h-[44px] min-w-[44px] sm:h-10 sm:w-10 p-0 rounded-2xl hover:bg-white/10 transition-all active:scale-90"
               >
@@ -208,7 +356,28 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                 </div>
               </div>
 
-              <div className="flex-1 bg-[#050505]/60 relative min-h-0">
+              <div className="flex-1 bg-[#050505]/60 relative min-h-0 flex flex-col">
+                {detailsError && (
+                  <div
+                    role="alert"
+                    className="mx-6 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning shrink-0"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{detailsError}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void loadDetails(selectedRun.runId)}
+                      className="shrink-0"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Retry
+                    </Button>
+                  </div>
+                )}
                 {detailsLoading ? (
                   <div className="flex flex-col items-center justify-center h-full gap-5">
                     <div className="relative">
@@ -222,7 +391,7 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                 ) : (
                   <pre
                     ref={logContainerRef}
-                    className="p-6 sm:p-8 h-full font-mono text-[13px] leading-[1.8] text-zinc-400 whitespace-pre-wrap break-all focus:outline-none overflow-y-auto custom-scrollbar selection:bg-primary/40 scroll-smooth"
+                    className="p-6 sm:p-8 flex-1 min-h-0 font-mono text-[13px] leading-[1.8] text-zinc-400 whitespace-pre-wrap break-all focus:outline-none overflow-y-auto custom-scrollbar selection:bg-primary/40 scroll-smooth"
                   >
                     {selectedRun.logContent || 'No log output available for this run.'}
                     {selectedRun.status === 'running' && (
@@ -249,6 +418,27 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                     Analyzing History
                   </span>
                 </div>
+              ) : listError && runs.length === 0 ? (
+                <div
+                  role="alert"
+                  className="flex flex-col items-center justify-center py-40 px-10 text-center gap-4"
+                >
+                  <div className="w-20 h-20 rounded-[1.5rem] bg-destructive/10 border border-destructive/20 flex items-center justify-center">
+                    <AlertCircle className="w-9 h-9 text-destructive" />
+                  </div>
+                  <div className="space-y-2">
+                    <h3 className="text-xl font-bold text-foreground tracking-tight">
+                      Failed to Load History
+                    </h3>
+                    <p className="text-sm text-muted-foreground max-w-[360px] leading-[1.6]">
+                      {listError}
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void loadRuns()}>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </Button>
+                </div>
               ) : runs.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-40 px-10 text-center animate-in fade-in zoom-in-95 duration-700">
                   <div className="w-28 h-28 rounded-[2rem] bg-white/5 flex items-center justify-center mb-8 relative group transition-all duration-500 hover:scale-110">
@@ -265,6 +455,33 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4">
+                  {(listError || detailsError) && (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{detailsError ?? listError}</span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (detailsError && lastDetailRunIdRef.current) {
+                            void loadDetails(lastDetailRunIdRef.current);
+                          } else {
+                            void loadRuns();
+                          }
+                        }}
+                        className="shrink-0"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Retry
+                      </Button>
+                    </div>
+                  )}
                   {runs.map((run, index) => (
                     <button
                       key={run.runId}

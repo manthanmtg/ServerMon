@@ -105,7 +105,10 @@ describe('UpdateHistoryModal', () => {
     render(<UpdateHistoryModal type="agent" onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith('/api/system/update/history?type=agent');
+      expect(mockFetch).toHaveBeenCalledWith(
+        '/api/system/update/history?type=agent',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
       expect(screen.getByText('Agent Update History')).toBeDefined();
       expect(screen.getByText('ServerMon Agent Update')).toBeDefined();
       expect(screen.queryByText('ServerMon App Update')).toBeNull();
@@ -222,5 +225,89 @@ describe('UpdateHistoryModal', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(toggle).toHaveTextContent('OFF');
+  });
+
+  it('shows an error state with retry when history fetch fails and recovers on retry', async () => {
+    const run = makeRun({ runId: 'run-retry-success', type: 'servermon' });
+    let attempt = 0;
+    mockFetch.mockImplementation(async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        return { ok: false, status: 500, json: async () => ({ error: 'History unavailable' }) };
+      }
+      return { ok: true, status: 200, json: async () => [run] };
+    });
+
+    render(<UpdateHistoryModal onClose={vi.fn()} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('History unavailable');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('ServerMon App Update')).toBeDefined();
+  });
+
+  it('shows an error state instead of crashing when history payload is malformed', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ unexpected: true }),
+    });
+
+    render(<UpdateHistoryModal onClose={vi.fn()} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Received an invalid update history response.');
+  });
+
+  it('retries transient 503 responses when loading history', async () => {
+    const run = makeRun({ runId: 'run-503-recovered', type: 'agent' });
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Service temporarily unavailable' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [run],
+      });
+
+    render(<UpdateHistoryModal onClose={vi.fn()} />);
+
+    expect(await screen.findByText('ServerMon Agent Update')).toBeDefined();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('encodes runId and surfaces detail fetch errors with retry', async () => {
+    const run = makeRun({ runId: 'run/with spaces', logContent: 'Recovered log output' });
+    let detailCalls = 0;
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/system/update/history') {
+        return { ok: true, status: 200, json: async () => [run] };
+      }
+      detailCalls += 1;
+      if (detailCalls <= 2) {
+        throw new Error('Network down');
+      }
+      return { ok: true, status: 200, json: async () => run };
+    });
+
+    render(<UpdateHistoryModal onClose={vi.fn()} />);
+    await waitFor(() => screen.getByText('System Update'));
+
+    fireEvent.click(screen.getByText('System Update').closest('button')!);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Network down');
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/system/update/history/run%2Fwith%20spaces',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Recovered log output')).toBeDefined();
   });
 });
