@@ -3,6 +3,16 @@
 import Link from 'next/link';
 import { Waves, ArrowUpRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const REQUEST_TIMEOUT_MS = 5_000;
+const WIDGET_REQUEST_OPTIONS = {
+  cache: 'no-store' as const,
+  timeout: REQUEST_TIMEOUT_MS,
+  retries: 1,
+  retryDelay: 250,
+  retryOnStatuses: [502, 503, 504],
+};
 
 function parseOrcaWidgetStatus(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object' || !('status' in payload)) {
@@ -20,18 +30,19 @@ export default function OrcaWidget() {
 
     async function loadStatus() {
       try {
-        const response = await fetch('/api/modules/orca?widget=1', {
-          cache: 'no-store',
+        const response = await resilientFetch('/api/modules/orca?widget=1', {
+          ...WIDGET_REQUEST_OPTIONS,
           signal: controller.signal,
         });
         if (!response.ok) return;
-        const payload: unknown = await response.json();
+        const payload = await safeJson<unknown>(response);
         const nextStatus = parseOrcaWidgetStatus(payload);
         if (!controller.signal.aborted && nextStatus) {
           setStatus(nextStatus);
         }
-      } catch {
-        // Keep widget hidden when Orca is unavailable, disabled, or aborted.
+      } catch (err: unknown) {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        // Keep widget hidden when Orca is unavailable, disabled, or timed out.
       }
     }
 
