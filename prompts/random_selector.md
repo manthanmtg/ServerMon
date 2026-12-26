@@ -128,7 +128,7 @@ If the answer to **any** of these is "no", **do NOT make the change.** Instead:
 Selection is driven by `weight` in `prompts/prompts_metadata.json` (defaults to `1.0` when omitted) combined with `totalSelected` and a 3-run `lastSelectedAt` cooldown:
 
 - **Standard prompts (`1.0`)**: Equal target frequency; under-selected prompts get a smooth boost so new or stale prompts catch up without running back-to-back.
-- **Lower-frequency prompts (`0.4`–`0.6`)**: High-no-op or maintenance-heavy prompts (`build_verifier.md`, `test_corrector.md`, `documentation_ghostwriter_prompt.md`) run proportionally less often.
+- **Lower-frequency prompts (`0.4`–`0.6`)**: High-no-op or maintenance-heavy prompts (`build_verifier.md`, `issue_resolver.md`, `test_corrector.md`, `documentation_ghostwriter_prompt.md`) run proportionally less often.
 - **Excluded**: `module_generator_prompt.md` (only when explicitly requested by the user) and `random_selector.md`.
 - **Rare maintenance branch**: `prompts_optimizer.md` runs ~1 in 25 runs.
 
