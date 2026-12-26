@@ -381,6 +381,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/models/` — Terminal & Processes models: TerminalHistory, TerminalSession, TerminalSettings, SavedCommand, DockerAlert, DockerStatAggregate
 - `src/app/api/modules/processes/`, `src/app/api/terminal/`, `src/app/api/modules/docker/` — API handlers for OS processes, host terminal sessions, and Docker container management
+- `src/app/api/terminal/commands/route.ts` and `route.test.ts` — saved-command CRUD, Zod input validation, and route regression coverage
 - `src/lib/docker/` — Docker service layer for container snapshots/actions, image/network/volume discovery, lifecycle events, persisted alerts, and daily stats aggregation
 - `src/modules/processes/`, `src/modules/terminal/`, `src/modules/docker/` — UI modules for process monitoring, web terminal, and Docker management; uses extracted component pattern (e.g., `ProcessList.tsx`, `ProcessListChrome.tsx`, `ContainerTable.tsx`)
 
