@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowDown,
@@ -13,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { isActiveRun, SCRIPT_RUNTIMES, type ScriptRun } from '../types';
 import { workingDirectoryLabel } from './client';
-import { elapsed, RunBadge } from './RunConsole';
+import { RunBadge, RunElapsed } from './RunConsole';
 
 export type RunListTab = 'active' | 'history';
 
@@ -44,14 +43,6 @@ export default function RunList({
   onTab,
   loading,
 }: RunListProps) {
-  const [now, setNow] = useState(() => Date.now());
-  const ticking = tab === 'active' && active.length > 0;
-  useEffect(() => {
-    if (!ticking) return;
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [ticking]);
-
   const runs = tab === 'active' ? active : history;
   return (
     <section className="sr-panel sr-runs" aria-label="Script runs">
@@ -91,7 +82,7 @@ export default function RunList({
                 <RunBadge run={run} />
                 <span className="sr-row-time">
                   <Clock3 size={14} />
-                  {elapsed(run, now)}
+                  <RunElapsed run={run} active={isActiveRun(run.status)} />
                 </span>
                 <span className="sr-row-date">
                   {tab === 'active'

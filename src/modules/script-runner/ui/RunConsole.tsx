@@ -197,7 +197,7 @@ export function RunBadge({ run }: { run: ScriptRun }) {
   );
 }
 
-function RunElapsed({ run, active }: { run: ScriptRun; active: boolean }) {
+export function RunElapsed({ run, active }: { run: ScriptRun; active: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   const ticking = active && !run.finishedAt;
 
