@@ -26,7 +26,7 @@ Increase the quality and reliability of ServerMon by adding **5-15 meaningful te
 1. **Identify Gaps**: Prefer `pnpm test:coverage` when available. If coverage instrumentation is too slow or blocked, inspect existing `*.test.ts` and `*.test.tsx` files for shallow assertions, missing edge cases, or uncovered error paths.
 2. **Choose One Target**: Extend tests for one already-tested source file only. Do not mix unrelated coverage improvements in the same run.
 3. **Write Tests First**: Define the expected behavior before changing production code. If production code must change, keep it minimal and explain why in the commit body.
-4. **Verify**: Run the focused test file first, then `pnpm test`. Run `pnpm lint` if new test code was added.
+4. **Verify**: Format only the files changed by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check`, the focused test file, `pnpm test`, and `pnpm lint` if new test code was added.
 
 ## No-Op Protocol
 
