@@ -114,7 +114,9 @@ export default function MemoryPage() {
       const processesRequest = fetch('/api/modules/memory/processes?limit=15').then(
         async (response): Promise<MemoryProcess[]> => {
           if (!response.ok) throw new Error('Failed to fetch memory processes');
-          return response.json();
+          const data: unknown = await response.json();
+          if (!Array.isArray(data)) throw new Error('Invalid memory processes response');
+          return data;
         }
       );
       const [statsResult, processesResult] = await Promise.allSettled([

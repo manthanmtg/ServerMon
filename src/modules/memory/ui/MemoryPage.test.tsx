@@ -178,6 +178,20 @@ describe('MemoryPage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('keeps the page usable when the process list has an unexpected shape', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: async () => (url.includes('/stats') ? mockDetailedStats : { error: 'unavailable' }),
+      })
+    );
+
+    await renderWithToast(<MemoryPage />);
+
+    expect(screen.getByText('25.0% Used')).toBeDefined();
+    expect(screen.getByText('Top Memory Consumers')).toBeDefined();
+  });
+
   it('renders top memory-consuming processes', async () => {
     await renderWithToast(<MemoryPage />);
     await waitFor(() => {
