@@ -40,6 +40,24 @@ interface CustomTooltipProps {
   label?: string;
 }
 
+const sampleTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+function formatSampleTime(createdAt: string): string {
+  const date = new Date(createdAt);
+  return Number.isNaN(date.getTime())
+    ? date.toLocaleTimeString()
+    : sampleTimeFormatter.format(date);
+}
+
+const CHART_MARGIN = { top: 4, right: 4, left: 0, bottom: 0 };
+const AXIS_TICK = { fontSize: 10, fill: 'var(--muted-foreground)' };
+const formatCpuTick = (val: number) => `${val}%`;
+const formatRamTick = (val: number) => formatBytes(val, 0);
+
 function formatBytes(bytes: number, decimals = 2) {
   if (!+bytes) return '0 Bytes';
   const k = 1024;
@@ -57,7 +75,7 @@ export function toSamples(events: RawEvent[]): MetricsSample[] {
     const ramUsed = typeof md.ramUsed === 'number' ? md.ramUsed : undefined;
     if (cpuLoad === undefined && ramUsed === undefined) continue;
     samples.push({
-      timestamp: new Date(ev.createdAt).toLocaleTimeString(),
+      timestamp: formatSampleTime(ev.createdAt),
       cpuLoad: cpuLoad !== undefined ? Number(cpuLoad.toFixed(2)) : 0,
       ramUsed: ramUsed ?? 0,
       ramUsedFormatted: ramUsed !== undefined ? formatBytes(ramUsed) : '0 Bytes',
@@ -155,16 +173,10 @@ export function NodeHardwareCharts({ nodeId }: { nodeId: string }) {
           ) : (
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={samples} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <LineChart data={samples} margin={CHART_MARGIN}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.5} />
-                  <XAxis
-                    dataKey="timestamp"
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  />
-                  <YAxis
-                    tickFormatter={(val: number) => `${val}%`}
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  />
+                  <XAxis dataKey="timestamp" tick={AXIS_TICK} />
+                  <YAxis tickFormatter={formatCpuTick} tick={AXIS_TICK} />
                   <Tooltip content={<CustomTooltip />} />
                   <Legend />
                   <Line
@@ -192,16 +204,10 @@ export function NodeHardwareCharts({ nodeId }: { nodeId: string }) {
           ) : (
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={samples} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <LineChart data={samples} margin={CHART_MARGIN}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.5} />
-                  <XAxis
-                    dataKey="timestamp"
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  />
-                  <YAxis
-                    tickFormatter={(val: number) => formatBytes(val, 0)}
-                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  />
+                  <XAxis dataKey="timestamp" tick={AXIS_TICK} />
+                  <YAxis tickFormatter={formatRamTick} tick={AXIS_TICK} />
                   <Tooltip content={<CustomTooltip />} />
                   <Legend />
                   <Line
