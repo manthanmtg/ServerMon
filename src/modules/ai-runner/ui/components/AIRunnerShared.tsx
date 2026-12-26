@@ -42,7 +42,7 @@ export function CompactStat({
   return (
     <div
       className={cn(
-        'rounded-2xl border px-4 py-3',
+        'min-w-0 rounded-2xl border px-4 py-3',
         tone === 'primary' && 'border-primary/20 bg-primary/5',
         tone === 'success' && 'border-success/20 bg-success/5',
         tone === 'warning' && 'border-warning/20 bg-warning/5',
@@ -51,7 +51,7 @@ export function CompactStat({
     >
       <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
       <p className="mt-2 text-lg font-semibold tracking-tight">{value}</p>
-      {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
+      {detail ? <p className="mt-1 break-words text-xs text-muted-foreground">{detail}</p> : null}
     </div>
   );
 }
