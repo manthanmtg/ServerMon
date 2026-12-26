@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import MemoryPage, { deriveMemoryBreakdownRows, deriveMemoryStatCards } from './MemoryPage';
+import { MemoryBreakdownPanel } from './MemoryBreakdownPanel';
+import * as utils from '@/lib/utils';
 import { ToastProvider } from '@/components/ui/toast';
 
 // Mock recharts to avoid jsdom SVG issues
@@ -300,5 +302,29 @@ describe('MemoryPage', () => {
       ['Buffers', mockDetailedStats.buffers, mockDetailedStats.total],
       ['Slab', mockDetailedStats.slab, mockDetailedStats.total],
     ]);
+  });
+
+  it('skips re-rendering MemoryBreakdownPanel when parent re-renders with identical props', () => {
+    const formatBytesSpy = vi.spyOn(utils, 'formatBytes');
+    const breakdownRows = deriveMemoryBreakdownRows(mockDetailedStats);
+    const onRefresh = vi.fn();
+    const props = {
+      hasDetails: true,
+      breakdownRows,
+      swapTotal: mockDetailedStats.swaptotal,
+      swapUsed: mockDetailedStats.swapused,
+      isRefreshing: false,
+      detailsLoadFailed: false,
+      onRefresh,
+    };
+
+    const { rerender } = render(<MemoryBreakdownPanel {...props} />);
+    const callsAfterMount = formatBytesSpy.mock.calls.length;
+    expect(callsAfterMount).toBeGreaterThan(0);
+
+    rerender(<MemoryBreakdownPanel {...props} />);
+    expect(formatBytesSpy.mock.calls.length).toBe(callsAfterMount);
+
+    formatBytesSpy.mockRestore();
   });
 });
