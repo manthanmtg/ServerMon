@@ -43,6 +43,62 @@ describe('user request validation', () => {
     ).toBe(false);
   });
 
+  it('accepts each supported login and disabled shell', () => {
+    for (const shell of [
+      '/bin/bash',
+      '/bin/sh',
+      '/bin/zsh',
+      '/usr/bin/bash',
+      '/usr/bin/sh',
+      '/usr/bin/zsh',
+      '/usr/sbin/nologin',
+      '/bin/false',
+    ]) {
+      expect(CreateUserBodySchema.safeParse({ type: 'os', username: 'alice', shell }).success).toBe(
+        true
+      );
+    }
+  });
+
+  it('rejects missing or incorrectly typed create fields', () => {
+    for (const input of [
+      { username: 'alice' },
+      { type: 'web', username: 'alice' },
+      { type: 'os' },
+      { type: 'os', username: 123 },
+      { type: 'os', username: 'alice', shell: null },
+    ]) {
+      expect(CreateUserBodySchema.safeParse(input).success).toBe(false);
+    }
+  });
+
+  it('applies the same username validation to OS update and delete requests', () => {
+    for (const username of ['Root', '../root', 'a b', 'a$b']) {
+      expect(UpdateUserBodySchema.safeParse({ type: 'os', username, sudo: true }).success).toBe(
+        false
+      );
+      expect(DeleteUserQuerySchema.safeParse({ type: 'os', username }).success).toBe(false);
+    }
+  });
+
+  it('accepts both web roles and rejects a missing role', () => {
+    for (const role of ['admin', 'user']) {
+      expect(UpdateUserBodySchema.parse({ type: 'web', id: 'alice', role })).toEqual({
+        type: 'web',
+        id: 'alice',
+        role,
+      });
+    }
+    expect(UpdateUserBodySchema.safeParse({ type: 'web', id: 'alice' }).success).toBe(false);
+  });
+
+  it('rejects missing discriminators and identifiers in update and delete requests', () => {
+    expect(UpdateUserBodySchema.safeParse({ id: 'alice', role: 'user' }).success).toBe(false);
+    expect(UpdateUserBodySchema.safeParse({ type: 'web', role: 'user' }).success).toBe(false);
+    expect(DeleteUserQuerySchema.safeParse({ id: 'alice' }).success).toBe(false);
+    expect(DeleteUserQuerySchema.safeParse({ type: 'os' }).success).toBe(false);
+  });
+
   it('trims web user IDs and accepts only supported roles', () => {
     expect(UpdateUserBodySchema.parse({ type: 'web', id: ' alice ', role: 'admin' })).toEqual({
       type: 'web',
