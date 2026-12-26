@@ -32,6 +32,12 @@ Agent-facing guideline drift belongs to `project_guidelines_sync.md`; do not upd
 - **Imperative**: "Add X feature" instead of "Added X feature".
 - **Markdown Purity**: Use standard GFM (GitHub Flavored Markdown).
 
+## Verify
+
+- Run `pnpm exec prettier --check <changed-file>` on the updated document (or `pnpm format:check` for the repository).
+- Run `git diff --check`.
+- Confirm any newly documented commands, paths, or environment variables exist in the repository.
+
 ## Issue Management
 
 - If an issue from `issues_to_look/` is resolved or found to be resolved, move it to the `issues_to_look/resolved/` directory to keep things clean.
