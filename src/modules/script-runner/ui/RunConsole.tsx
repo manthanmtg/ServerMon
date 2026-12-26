@@ -13,11 +13,16 @@ import {
   WrapText,
 } from 'lucide-react';
 import { Button, ToggleButton } from '@/components/ui/button';
+import type { PythonEnvironmentSelection } from '@/modules/python-environments/types';
 import {
+  RUN_STATUSES,
+  SCRIPT_LANGUAGES,
   SCRIPT_RUNTIMES,
   isActiveRun,
   type OutputBatch,
   type OutputEntry,
+  type RunStatus,
+  type ScriptLanguage,
   type ScriptRun,
 } from '../types';
 import {
@@ -29,6 +34,147 @@ import {
 } from './client';
 
 const VIEW_CHARS = 400_000;
+const RUN_STATUS_SET: ReadonlySet<string> = new Set(RUN_STATUSES);
+const SCRIPT_LANGUAGE_SET: ReadonlySet<string> = new Set(SCRIPT_LANGUAGES);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRunStatus(value: unknown): value is RunStatus {
+  return typeof value === 'string' && RUN_STATUS_SET.has(value);
+}
+
+function isScriptLanguage(value: unknown): value is ScriptLanguage {
+  return typeof value === 'string' && SCRIPT_LANGUAGE_SET.has(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalFiniteNumber(value: unknown): value is number | undefined {
+  return value === undefined || isFiniteNumber(value);
+}
+
+function isOptionalNullableFiniteNumber(value: unknown): value is number | null | undefined {
+  return value === undefined || value === null || isFiniteNumber(value);
+}
+
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return value === undefined || typeof value === 'boolean';
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function parsePythonEnvironment(value: unknown): PythonEnvironmentSelection | null | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainRecord(value)) return null;
+  if (
+    typeof value.environmentId !== 'string' ||
+    typeof value.revisionId !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.pythonVersion !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    environmentId: value.environmentId,
+    revisionId: value.revisionId,
+    name: value.name,
+    pythonVersion: value.pythonVersion,
+  };
+}
+
+function parseOutputEntry(value: unknown): OutputEntry | null {
+  if (!isPlainRecord(value)) return null;
+  if (typeof value.time !== 'string' || typeof value.text !== 'string') return null;
+  if (value.stream !== 'stdout' && value.stream !== 'stderr') return null;
+  return { time: value.time, stream: value.stream, text: value.text };
+}
+
+function parseScriptRun(value: unknown): ScriptRun | null {
+  if (!isPlainRecord(value)) return null;
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.cwd !== 'string' ||
+    typeof value.requestedBy !== 'string' ||
+    typeof value.createdAt !== 'string' ||
+    !isFiniteNumber(value.timeoutSeconds) ||
+    !isStringArray(value.args) ||
+    !isRunStatus(value.status) ||
+    !isScriptLanguage(value.language) ||
+    !isOptionalString(value.scriptId) ||
+    !isOptionalFiniteNumber(value.attachmentCount) ||
+    !isOptionalString(value.scheduledFor) ||
+    !isOptionalString(value.startedAt) ||
+    !isOptionalString(value.finishedAt) ||
+    !isOptionalNullableFiniteNumber(value.exitCode) ||
+    !isOptionalNullableFiniteNumber(value.signal) ||
+    !isOptionalString(value.message) ||
+    !isOptionalString(value.stopRequestedAt) ||
+    !isOptionalBoolean(value.outputTruncated) ||
+    !isOptionalString(value.logsPurgedAt)
+  ) {
+    return null;
+  }
+  const pythonEnvironment = parsePythonEnvironment(value.pythonEnvironment);
+  if (pythonEnvironment === null) return null;
+
+  return {
+    id: value.id,
+    scriptId: value.scriptId,
+    title: value.title,
+    cwd: value.cwd,
+    attachmentCount: value.attachmentCount,
+    args: value.args,
+    timeoutSeconds: value.timeoutSeconds,
+    status: value.status,
+    language: value.language,
+    pythonEnvironment,
+    requestedBy: value.requestedBy,
+    scheduledFor: value.scheduledFor,
+    createdAt: value.createdAt,
+    startedAt: value.startedAt,
+    finishedAt: value.finishedAt,
+    exitCode: value.exitCode,
+    signal: value.signal,
+    message: value.message,
+    stopRequestedAt: value.stopRequestedAt,
+    outputTruncated: value.outputTruncated,
+    logsPurgedAt: value.logsPurgedAt,
+  };
+}
+
+function parseOutputBatch(raw: string): OutputBatch | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isPlainRecord(parsed) || !isFiniteNumber(parsed.cursor) || !Array.isArray(parsed.entries)) {
+    return null;
+  }
+  const run = parseScriptRun(parsed.run);
+  if (!run) return null;
+
+  const entries: OutputEntry[] = [];
+  for (const item of parsed.entries) {
+    const entry = parseOutputEntry(item);
+    if (!entry) return null;
+    entries.push(entry);
+  }
+
+  return { cursor: parsed.cursor, entries, run };
+}
 
 export function elapsed(run: ScriptRun, now: number) {
   const start = Date.parse(run.startedAt ?? run.createdAt);
@@ -113,17 +259,27 @@ function OutputConsole({
         });
       }
     };
-    stream.addEventListener('output', (event: MessageEvent<string>) =>
-      receive(JSON.parse(event.data) as OutputBatch)
-    );
-    stream.addEventListener('done', (event: MessageEvent<string>) => {
-      const batch = JSON.parse(event.data) as OutputBatch;
+    const onOutput: EventListener = (event) => {
+      if (!('data' in event) || typeof event.data !== 'string') return;
+      const batch = parseOutputBatch(event.data);
+      if (batch) receive(batch);
+    };
+    const onDone: EventListener = (event) => {
+      if (!('data' in event) || typeof event.data !== 'string') return;
+      const batch = parseOutputBatch(event.data);
+      if (!batch) return;
       receive(batch);
       onFinished?.(batch.run);
       stream.close();
       setConnection('done');
-    });
-    return () => stream.close();
+    };
+    stream.addEventListener('output', onOutput);
+    stream.addEventListener('done', onDone);
+    return () => {
+      stream.removeEventListener('output', onOutput);
+      stream.removeEventListener('done', onDone);
+      stream.close();
+    };
   }, [id, onFinished]);
 
   useEffect(() => {
