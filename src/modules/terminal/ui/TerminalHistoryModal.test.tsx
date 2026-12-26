@@ -255,4 +255,29 @@ describe('TerminalHistoryModal', () => {
       expect(screen.getByText('Session History')).toBeDefined();
     });
   });
+
+  it('renders history rows as compact accessible cards on mobile', async () => {
+    await act(async () => {
+      render(<TerminalHistoryModal onClose={onClose} />);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Main Terminal')).toBeDefined();
+    });
+
+    const table = screen.getByRole('table', { name: 'Terminal session history' });
+    expect(table.className).toContain('max-md:block');
+
+    const header = table.querySelector('thead');
+    expect(header?.className).toContain('max-md:sr-only');
+    expect(table.querySelectorAll('th[scope="col"]').length).toBe(6);
+
+    const firstRow = table.querySelector('tbody tr');
+    expect(firstRow?.className).toContain('max-md:grid');
+    expect(firstRow?.className).toContain('max-md:grid-cols-2');
+
+    const hiddenLabels = Array.from(
+      firstRow?.querySelectorAll('span[aria-hidden="true"]') ?? []
+    ).map((el) => el.textContent);
+    expect(hiddenLabels).toEqual(['Created by', 'PID', 'Started', 'Duration']);
+  });
 });
