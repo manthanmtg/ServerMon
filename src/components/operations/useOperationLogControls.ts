@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-export interface OperationLogControlDefaults {
+interface OperationLogControlDefaults {
   follow?: boolean;
   autoscroll?: boolean;
   wrap?: boolean;

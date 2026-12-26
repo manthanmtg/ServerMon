@@ -19,7 +19,7 @@ interface BackgroundState {
   ariaHidden: string | null;
 }
 
-export interface UseOverlayAccessibilityOptions {
+interface UseOverlayAccessibilityOptions {
   open: boolean;
   containerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
