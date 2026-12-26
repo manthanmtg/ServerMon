@@ -4838,7 +4838,6 @@ export default function AIRunnerPage() {
                   }
                 >
                   <div className="space-y-4">
-                    {' '}
                     <Input
                       label="Workspace Name"
                       value={workspaceForm.name}
@@ -4851,16 +4850,17 @@ export default function AIRunnerPage() {
                       placeholder="ServerMon Repo"
                     />
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="block text-sm font-medium">Workspace Path</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label htmlFor="workspace-path" className="block text-sm font-medium">
+                          Workspace Path
+                        </label>
                         {workspaceForm.path && (
                           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                             <span
+                              aria-hidden="true"
                               className={cn(
                                 'h-2 w-2 rounded-full',
-                                workspaceForm.isGitRepo
-                                  ? 'bg-green-500'
-                                  : 'bg-zinc-300 dark:bg-zinc-700'
+                                workspaceForm.isGitRepo ? 'bg-success' : 'bg-muted-foreground/40'
                               )}
                             />
                             {workspaceForm.isGitRepo
@@ -4870,6 +4870,7 @@ export default function AIRunnerPage() {
                         )}
                       </div>
                       <input
+                        id="workspace-path"
                         list="runner-directories"
                         value={workspaceForm.path}
                         onChange={(event) =>
@@ -4878,7 +4879,7 @@ export default function AIRunnerPage() {
                             path: event.target.value,
                           }))
                         }
-                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                        className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
                         placeholder="/root/repos/ServerMon"
                       />
                     </div>
