@@ -45,6 +45,28 @@ function eventSourceSupported(): boolean {
   return typeof window !== 'undefined' && typeof window.EventSource !== 'undefined';
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseFleetStreamEvent(raw: unknown): FleetStreamEvent | null {
+  if (!isPlainRecord(raw)) return null;
+  if (typeof raw.kind !== 'string' || raw.kind.length === 0) return null;
+  if (typeof raw.at !== 'string' || raw.at.length === 0) return null;
+  if (!isPlainRecord(raw.data)) return null;
+  if (raw.nodeId !== undefined && typeof raw.nodeId !== 'string') return null;
+  if (raw.routeId !== undefined && typeof raw.routeId !== 'string') return null;
+
+  const event: FleetStreamEvent = {
+    kind: raw.kind,
+    at: raw.at,
+    data: raw.data,
+  };
+  if (raw.nodeId !== undefined) event.nodeId = raw.nodeId;
+  if (raw.routeId !== undefined) event.routeId = raw.routeId;
+  return event;
+}
+
 export function useFleetStream(opts: UseFleetStreamOpts): UseFleetStreamState {
   const { nodeId, routeId, kind, enabled = true, onEvent } = opts;
   const supported = useState(() => eventSourceSupported())[0];
@@ -66,9 +88,11 @@ export function useFleetStream(opts: UseFleetStreamOpts): UseFleetStreamState {
     const url = buildUrl({ nodeId, routeId, kind });
     const es = new window.EventSource(url);
 
-    const handleMessage = (ev: MessageEvent) => {
+    const handleMessage: EventListener = (ev) => {
+      if (!('data' in ev) || typeof ev.data !== 'string') return;
       try {
-        const parsed = JSON.parse(ev.data) as FleetStreamEvent;
+        const parsed = parseFleetStreamEvent(JSON.parse(ev.data));
+        if (!parsed) return;
         setLastEvent({ kind: parsed.kind, at: parsed.at });
         if (onEventRef.current) onEventRef.current(parsed);
       } catch {
@@ -84,20 +108,20 @@ export function useFleetStream(opts: UseFleetStreamOpts): UseFleetStreamState {
       setError('stream error');
     };
 
-    es.addEventListener('open', handleOpen as EventListener);
-    es.addEventListener('error', handleError as EventListener);
+    es.addEventListener('open', handleOpen);
+    es.addEventListener('error', handleError);
     for (const k of EVENT_KINDS) {
-      es.addEventListener(k, handleMessage as EventListener);
+      es.addEventListener(k, handleMessage);
     }
-    es.addEventListener('message', handleMessage as EventListener);
+    es.addEventListener('message', handleMessage);
 
     return () => {
-      es.removeEventListener('open', handleOpen as EventListener);
-      es.removeEventListener('error', handleError as EventListener);
+      es.removeEventListener('open', handleOpen);
+      es.removeEventListener('error', handleError);
       for (const k of EVENT_KINDS) {
-        es.removeEventListener(k, handleMessage as EventListener);
+        es.removeEventListener(k, handleMessage);
       }
-      es.removeEventListener('message', handleMessage as EventListener);
+      es.removeEventListener('message', handleMessage);
       es.close();
     };
   }, [nodeId, routeId, kind, active]);

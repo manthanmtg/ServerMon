@@ -171,4 +171,28 @@ describe('useFleetStream', () => {
     });
     expect(onEvent).not.toHaveBeenCalled();
   });
+
+  it('ignores valid JSON frames that do not match FleetStreamEvent', () => {
+    const onEvent = vi.fn();
+    const { result } = renderHook(() => useFleetStream({ onEvent }));
+    const es = FakeEventSource.instances[0];
+    const invalidPayloads: unknown[] = [
+      null,
+      [],
+      { ok: true },
+      { kind: '', at: '2026-12-26T00:00:00.000Z', data: {} },
+      { kind: 'node.heartbeat', at: 123, data: {} },
+      { kind: 'node.heartbeat', at: '2026-12-26T00:00:00.000Z', data: [] },
+      { kind: 'node.heartbeat', at: '2026-12-26T00:00:00.000Z', data: {}, nodeId: 42 },
+      { kind: 'node.heartbeat', at: '2026-12-26T00:00:00.000Z', data: {}, routeId: false },
+    ];
+    act(() => {
+      for (const payload of invalidPayloads) {
+        es.dispatch('node.heartbeat', payload);
+      }
+      es.fireBare('message');
+    });
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(result.current.lastEvent).toBeNull();
+  });
 });
