@@ -322,12 +322,12 @@
       "category": "testing",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 68,
-      "totalCompleted": 65,
+      "totalSelected": 69,
+      "totalCompleted": 66,
       "totalNoop": 0,
       "totalFailed": 3,
-      "lastSelectedAt": "2026-12-25T19:40:45.150Z",
-      "lastCompletedAt": "2026-12-25T19:41:11.839Z",
+      "lastSelectedAt": "2026-12-26T12:20:47.127Z",
+      "lastCompletedAt": "2026-12-26T12:29:37.498Z",
       "lastOutcome": "completed",
       "updatedAt": "2026-12-25T19:41:11.839Z"
     },
@@ -364,6 +364,6 @@
       "updatedAt": "2026-12-26T05:07:40.000Z"
     }
   },
-  "updatedAt": "2026-12-26T12:06:25.296Z",
+  "updatedAt": "2026-12-26T12:29:37.498Z",
   "stats": {}
 }
