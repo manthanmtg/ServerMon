@@ -7,6 +7,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { PortCheckResult } from '../types';
 
+function isPortCheckResult(value: unknown, port: number): value is PortCheckResult {
+  if (typeof value !== 'object' || value === null) return false;
+  const result = value as Record<string, unknown>;
+  return (
+    result.port === port &&
+    typeof result.available === 'boolean' &&
+    (result.process === undefined || typeof result.process === 'string') &&
+    (result.pid === undefined || typeof result.pid === 'number')
+  );
+}
+
 function isValidPortValue(value: string): boolean {
   if (!value) return false;
   const port = parseInt(value, 10);
@@ -41,9 +52,13 @@ export function PortAvailabilityChecker() {
     try {
       const res = await fetch(`/api/modules/ports/check?port=${port}`, { signal });
       if (res.ok) {
-        const data: PortCheckResult = await res.json();
+        const data: unknown = await res.json();
         if (!signal.aborted && activeCheckRef.current === controller) {
-          setCheckResult(data);
+          if (isPortCheckResult(data, port)) {
+            setCheckResult(data);
+          } else {
+            setCheckError('The port check service returned an unexpected response.');
+          }
         }
       } else if (!signal.aborted && activeCheckRef.current === controller) {
         setCheckError('The port check service returned an unexpected response.');

@@ -71,6 +71,25 @@ describe('PortAvailabilityChecker', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('reports malformed successful responses instead of displaying a port result', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ port: 3000, available: 'false' }),
+    });
+
+    render(<PortAvailabilityChecker />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Port number' }), {
+      target: { value: '3000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The port check service returned an unexpected response.'
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check' })).not.toHaveAttribute('aria-busy');
+  });
+
   it('exposes accessible error, loading, and status semantics', async () => {
     const pending = deferred<Response>();
     global.fetch = vi.fn().mockImplementationOnce(() => pending.promise);
