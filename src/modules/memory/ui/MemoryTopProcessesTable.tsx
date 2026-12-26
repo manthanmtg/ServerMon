@@ -125,7 +125,7 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                       {proc.user}
                     </span>
                   </td>
-                  <td className="py-4 text-xs font-mono text-muted-foreground text-right max-md:col-start-2 max-md:row-start-3">
+                  <td className="py-4 text-xs font-mono tabular-nums text-muted-foreground text-right max-md:col-start-2 max-md:row-start-3">
                     <span
                       aria-hidden="true"
                       className="mb-0.5 block text-[10px] font-sans font-bold uppercase tracking-wider text-muted-foreground md:hidden"
@@ -143,7 +143,12 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                         >
                           Memory Usage
                         </span>
-                        <span className={cn(proc.mem > 5 ? 'text-primary' : 'text-emerald-500')}>
+                        <span
+                          className={cn(
+                            'tabular-nums',
+                            proc.mem > 5 ? 'text-primary' : 'text-success'
+                          )}
+                        >
                           {proc.mem.toFixed(1)}%
                         </span>
                       </div>
@@ -153,13 +158,13 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                           animate={{ width: `${Math.max(proc.mem * 2, 2)}%` }}
                           className={cn(
                             'h-full rounded-full transition-all duration-700 min-w-[2px]',
-                            proc.mem > 10 ? 'bg-primary' : 'bg-emerald-500'
+                            proc.mem > 10 ? 'bg-primary' : 'bg-success'
                           )}
                         />
                       </div>
                     </div>
                   </td>
-                  <td className="py-4 text-xs font-bold text-right text-foreground max-md:col-start-1 max-md:row-start-4 max-md:text-left">
+                  <td className="py-4 text-xs font-bold tabular-nums text-right text-foreground max-md:col-start-1 max-md:row-start-4 max-md:text-left">
                     <span
                       aria-hidden="true"
                       className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground md:hidden"
@@ -168,7 +173,7 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                     </span>
                     {formatBytes(proc.memRss * 1024)}
                   </td>
-                  <td className="py-4 text-xs text-muted-foreground text-right max-md:col-start-2 max-md:row-start-4">
+                  <td className="py-4 text-xs tabular-nums text-muted-foreground text-right max-md:col-start-2 max-md:row-start-4">
                     <span
                       aria-hidden="true"
                       className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground md:hidden"
@@ -181,7 +186,7 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                     <button
                       type="button"
                       onClick={() => onKillProcess(proc.pid)}
-                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
+                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                       title="Terminate Process"
                       aria-label={`Terminate process ${proc.name || proc.pid}`}
                     >
