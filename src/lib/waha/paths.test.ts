@@ -13,8 +13,6 @@ import {
   sanitizeWahaSlug,
 } from './paths';
 
-type NetworkInterfaces = ReturnType<typeof os.networkInterfaces>;
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -127,22 +125,82 @@ describe('paths helpers', () => {
 
   it('getLanBaseUrl picks the first external IPv4 address', () => {
     vi.spyOn(os, 'networkInterfaces').mockReturnValue({
-      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
-      en0: [
-        { address: 'fe80::1', family: 'IPv6', internal: false },
-        { address: '192.168.1.20', family: 'IPv4', internal: false },
-        { address: 'fe80::2', family: 'IPv6', internal: false },
+      lo0: [
+        {
+          address: '127.0.0.1',
+          family: 'IPv4',
+          internal: true,
+          netmask: '255.0.0.0',
+          mac: '00:00:00:00:00:00',
+          cidr: '127.0.0.1/8',
+        },
       ],
-      utun5: [{ address: '10.8.0.2', family: 'IPv4', internal: false }],
-    } as unknown as NetworkInterfaces);
+      en0: [
+        {
+          address: 'fe80::1',
+          family: 'IPv6',
+          internal: false,
+          netmask: 'ffff:ffff:ffff:ffff::',
+          mac: '00:00:00:00:00:00',
+          cidr: 'fe80::1/64',
+          scopeid: 0,
+        },
+        {
+          address: '192.168.1.20',
+          family: 'IPv4',
+          internal: false,
+          netmask: '255.255.255.0',
+          mac: '00:00:00:00:00:00',
+          cidr: '192.168.1.20/24',
+        },
+        {
+          address: 'fe80::2',
+          family: 'IPv6',
+          internal: false,
+          netmask: 'ffff:ffff:ffff:ffff::',
+          mac: '00:00:00:00:00:00',
+          cidr: 'fe80::2/64',
+          scopeid: 0,
+        },
+      ],
+      utun5: [
+        {
+          address: '10.8.0.2',
+          family: 'IPv4',
+          internal: false,
+          netmask: '255.255.255.0',
+          mac: '00:00:00:00:00:00',
+          cidr: '10.8.0.2/24',
+        },
+      ],
+    });
     expect(getLanBaseUrl(3000)).toBe('http://192.168.1.20:3000');
   });
 
   it('getLanBaseUrl falls back to localhost when no external IPv4 exists', () => {
     vi.spyOn(os, 'networkInterfaces').mockReturnValue({
-      lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
-      utun5: [{ address: 'fe80::1', family: 'IPv6', internal: false }],
-    } as unknown as NetworkInterfaces);
+      lo0: [
+        {
+          address: '127.0.0.1',
+          family: 'IPv4',
+          internal: true,
+          netmask: '255.0.0.0',
+          mac: '00:00:00:00:00:00',
+          cidr: '127.0.0.1/8',
+        },
+      ],
+      utun5: [
+        {
+          address: 'fe80::1',
+          family: 'IPv6',
+          internal: false,
+          netmask: 'ffff:ffff:ffff:ffff::',
+          mac: '00:00:00:00:00:00',
+          cidr: 'fe80::1/64',
+          scopeid: 0,
+        },
+      ],
+    });
     expect(getLanBaseUrl(3000)).toBe('http://localhost:3000');
   });
 
