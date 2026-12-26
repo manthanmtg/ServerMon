@@ -81,11 +81,42 @@ describe('servermon updates CLI', () => {
       fields: ['servermon updates start app --yes', 'servermon updates start agent --yes'],
     });
 
-    const missingConfirm = parseCliArguments(['updates', 'start', 'app']);
+    const missingConfirm = parseCliArguments(['--context', 'prod', 'updates', 'start', 'app']);
     if ('help' in missingConfirm) throw new Error('Expected args');
     await expect(invokeServermonUpdates(missingConfirm, true)).rejects.toMatchObject({
       code: 'INVALID_INPUT',
+      fields: ['servermon --context prod updates start app --yes'],
     });
+
+    const missingScheduleSetConfirm = parseCliArguments([
+      'updates',
+      'schedule',
+      'set',
+      'app',
+      '--time',
+      '03:00',
+      '--timezone',
+      'UTC',
+    ]);
+    if ('help' in missingScheduleSetConfirm) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(missingScheduleSetConfirm, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      fields: ['servermon updates schedule set app --time 03:00 --timezone UTC --yes'],
+    });
+
+    const missingScheduleDisableConfirm = parseCliArguments([
+      'updates',
+      'schedule',
+      'disable',
+      'agent',
+    ]);
+    if ('help' in missingScheduleDisableConfirm) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(missingScheduleDisableConfirm, true)).rejects.toMatchObject(
+      {
+        code: 'INVALID_INPUT',
+        fields: ['servermon updates schedule disable agent --yes'],
+      }
+    );
 
     const badTimeout = parseCliArguments([
       'updates',
@@ -283,5 +314,102 @@ describe('servermon updates CLI', () => {
     const result = await invokeServermonUpdates(args, true);
     expect(result.data).toMatchObject({ runId, status: 'completed', exitCode: 0 });
     expect(mockCliRequest).toHaveBeenCalledTimes(3);
+  });
+
+  it('renders run servermon.updates resource actions with human formatting instead of raw JSON', () => {
+    const statusArgs = parseCliArguments(['run', 'servermon.updates', 'status']);
+    if ('help' in statusArgs) throw new Error('Expected args');
+    const statusOutput = renderUpdatesHuman(
+      statusArgs,
+      [
+        {
+          target: 'servermon',
+          ready: true,
+          installed: true,
+          state: 'ready',
+          reason: null,
+          installMode: 'source',
+          versionTarget: null,
+          schedule: {
+            target: 'servermon',
+            enabled: false,
+            time: '03:00',
+            timezone: 'UTC',
+            nextRunAt: null,
+            lastRunStatus: null,
+            lastRunAt: null,
+          },
+          latestRun: null,
+        },
+      ],
+      100
+    );
+    expect(statusOutput).toContain('ServerMon app');
+    expect(statusOutput).toContain('Disabled');
+    expect(statusOutput).not.toContain('"target"');
+
+    const startArgs = parseCliArguments(['run', 'servermon.updates', 'start']);
+    if ('help' in startArgs) throw new Error('Expected args');
+    const startOutput = renderUpdatesHuman(
+      startArgs,
+      {
+        runId: '1712345678903',
+        target: 'agent',
+        status: 'running',
+        startedAt: '2026-01-01T03:00:00.000Z',
+      },
+      100
+    );
+    expect(startOutput).toContain('Local agent');
+    expect(startOutput).toContain('Running');
+    expect(startOutput).not.toContain('waitCommand');
+
+    const scheduleShowArgs = parseCliArguments(['run', 'servermon.updates', 'schedule-show']);
+    if ('help' in scheduleShowArgs) throw new Error('Expected args');
+    const scheduleShowOutput = renderUpdatesHuman(
+      scheduleShowArgs,
+      [
+        {
+          target: 'servermon',
+          enabled: true,
+          time: '03:00',
+          timezone: 'UTC',
+          nextRunAt: '2026-01-02T03:00:00.000Z',
+          lastRunStatus: 'completed',
+          lastRunAt: '2026-01-01T03:00:00.000Z',
+        },
+      ],
+      120
+    );
+    expect(scheduleShowOutput).toContain('Enabled');
+    expect(scheduleShowOutput).toContain('Completed (2026-01-01T03:00:00.000Z)');
+
+    const scheduleDisableArgs = parseCliArguments(['run', 'servermon.updates', 'schedule-disable']);
+    if ('help' in scheduleDisableArgs) throw new Error('Expected args');
+    const scheduleDisableOutput = renderUpdatesHuman(
+      scheduleDisableArgs,
+      {
+        target: 'agent',
+        enabled: false,
+        time: '04:00',
+        timezone: 'UTC',
+        nextRunAt: null,
+        lastRunStatus: null,
+        lastRunAt: null,
+      },
+      120
+    );
+    expect(scheduleDisableOutput).toContain('Local agent');
+    expect(scheduleDisableOutput).toContain('Disabled');
+  });
+
+  it('includes examples in schedule set and disable --help output', () => {
+    const setHelp = parseCliArguments(['updates', 'schedule', 'set', '--help']);
+    expect('help' in setHelp && setHelp.help).toContain('Examples:');
+    expect('help' in setHelp && setHelp.help).toContain('--time 03:00 --timezone Asia/Kolkata');
+
+    const disableHelp = parseCliArguments(['updates', 'schedule', 'disable', '--help']);
+    expect('help' in disableHelp && disableHelp.help).toContain('Examples:');
+    expect('help' in disableHelp && disableHelp.help).toContain('updates schedule disable agent');
   });
 });

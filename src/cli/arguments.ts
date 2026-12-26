@@ -488,6 +488,13 @@ Examples:
   add(scheduleSet, new Option('--time <HH:mm>', 'Daily run time in 24-hour HH:mm format.'));
   add(scheduleSet, new Option('--timezone <zone>', 'IANA timezone name (e.g. Asia/Kolkata).'));
   add(scheduleSet, new Option('-y, --yes', 'Confirm saving the schedule.'));
+  scheduleSet.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
+  servermon --context prod updates schedule set agent --time 04:30 --timezone UTC --yes`
+  );
   const scheduleDisable = action(
     updatesSchedule,
     'disable <target>',
@@ -496,6 +503,13 @@ Examples:
     'schedule'
   );
   add(scheduleDisable, new Option('-y, --yes', 'Confirm disabling the schedule.'));
+  scheduleDisable.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates schedule disable app --yes
+  servermon --context prod updates schedule disable agent --yes`
+  );
 
   const inputOption = () =>
     new Option('--input <file>', 'Read a JSON object from a file or - for stdin.');
