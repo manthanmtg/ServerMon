@@ -32,6 +32,7 @@ Pick one category per run:
 
 - **Search thoroughly**: Use ripgrep to confirm the export/file/dependency is genuinely unused. Check dynamic imports, string-based references, and test files.
 - **Be conservative**: If there's any ambiguity, do NOT remove it. Log it to `issues_to_look/` with your analysis.
+- **Respect the CLI release rule**: Check `CLAUDE.md` before removing code under `src/cli/`, `src/lib/cli/`, or shared modules imported by the CLI. Any change that alters the shipped CLI bundle requires bumping both versions and rebuilding the bundle and checksum via `pnpm cli:build`; otherwise leave the candidate untouched and log it to `issues_to_look/`.
 
 ### 3. Remove (Small Batches)
 
@@ -46,7 +47,7 @@ Pick one category per run:
 
 ### 5. Verify
 
-- Run `pnpm check` — must pass cleanly.
+- Run `pnpm format:check` and `pnpm check` — both must pass cleanly.
 - If anything breaks, revert immediately and log to `issues_to_look/`.
 
 ### 6. Commit
