@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react';
 import {
   Area,
@@ -35,32 +36,52 @@ function totals(stats: Pick<NetworkStats, 'rx_sec' | 'tx_sec' | 'iface'>[], sele
   return { received: hasReceived ? received : null, sent: hasSent ? sent : null };
 }
 
+const SAMPLE_TIME_FORMATTER = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
 function linkSpeed(mbps: number) {
   return mbps >= 1000 ? `${mbps / 1000} Gbps` : `${mbps} Mbps`;
 }
 
-export function TrafficOverview({
+export const TrafficOverview = memo(function TrafficOverview({
   snapshot,
   selected,
 }: {
   snapshot: NetworkSnapshot;
   selected: string;
 }) {
-  const current = totals(snapshot.stats, selected);
-  const data = snapshot.history.map((entry) => ({
-    time: new Date(entry.timestamp).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }),
-    ...totals(entry.stats, selected),
-  }));
-  const interfaces = snapshot.interfaces.filter(
-    (item) => selected === 'all' || item.iface === selected
+  const current = useMemo(() => totals(snapshot.stats, selected), [snapshot.stats, selected]);
+  const { data, hasHistory } = useMemo(() => {
+    let validPoints = 0;
+    const points = [];
+    for (const entry of snapshot.history) {
+      const point = totals(entry.stats, selected);
+      if (point.received !== null || point.sent !== null) validPoints += 1;
+      const timestampDate = new Date(entry.timestamp);
+      points.push({
+        time: Number.isNaN(timestampDate.getTime())
+          ? timestampDate.toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })
+          : SAMPLE_TIME_FORMATTER.format(timestampDate),
+        ...point,
+      });
+    }
+    return { data: points, hasHistory: validPoints >= 2 };
+  }, [snapshot.history, selected]);
+  const interfaces = useMemo(
+    () => snapshot.interfaces.filter((item) => selected === 'all' || item.iface === selected),
+    [snapshot.interfaces, selected]
   );
-  const statsByInterface = new Map(snapshot.stats.map((s) => [s.iface, s]));
-  const hasHistory =
-    data.filter((point) => point.received !== null || point.sent !== null).length >= 2;
+  const statsByInterface = useMemo(
+    () => new Map(snapshot.stats.map((s) => [s.iface, s])),
+    [snapshot.stats]
+  );
   return (
     <div className="grid gap-4 @min-[56rem]:grid-cols-[minmax(0,1.8fr)_minmax(21rem,1fr)]">
       <section className="min-w-0 rounded-xl border border-border bg-card p-4 text-card-foreground">
@@ -214,4 +235,4 @@ export function TrafficOverview({
       </section>
     </div>
   );
-}
+});
