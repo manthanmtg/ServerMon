@@ -126,11 +126,12 @@ servermon --context prod list apps --filter status running
 servermon --context prod get apps storefront
 servermon --context prod list endpoints --filter method POST --filter type webhook
 servermon --context prod get endpoints billing-hook
-servermon --context prod list python-environments
-servermon --context prod get python-environments "$environment_id" --format json
+servermon --context prod list python-environments --format json
+# Replace environment-id with an id from data in the list response.
+servermon --context prod get python-environments "environment-id" --format json
 ```
 
-Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments are limited to the ServerMon host and listed in name order. Each summary shows the active Python version, latest build stage, and total revision disk usage. The detail action includes revision history, newest first.
+Apps report their stored deployment status, domain, port, TLS setting, and last deployment time. Endpoints show their method, type, enabled state, execution count, and last response status. Python environments are limited to the ServerMon host and listed in name order. Each summary shows its `id`, active Python version, latest build stage, and total revision disk usage in bytes. If the desired environment is not on the first page, pass the response’s `meta.nextCursor` to the list command with `--cursor` until it is null. The detail action accepts the `id`, not the environment name, and includes revision history, newest first.
 
 ## Manage databases on a Fleet node
 
