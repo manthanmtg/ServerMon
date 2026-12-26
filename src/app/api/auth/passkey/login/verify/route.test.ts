@@ -95,6 +95,32 @@ describe('POST /api/auth/passkey/login/verify', () => {
     expect(json.error).toContain('challenge');
   });
 
+  it('returns 400 when credential id is not a non-empty string', async () => {
+    const req = makeRequest({ id: { $ne: '' }, response: {} }, 'challenge-xyz');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when response object is missing', async () => {
+    const req = makeRequest({ id: 'cred-1' }, 'challenge-xyz');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for malformed JSON body', async () => {
+    const req = new NextRequest('http://localhost/api/auth/passkey/login/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', host: 'localhost' },
+      body: '{invalid',
+    });
+    req.cookies.set('login-challenge', 'challenge-xyz');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when user not found', async () => {
     mockFindOne.mockResolvedValue(null);
     const req = makeRequest(loginBody, 'challenge-xyz');

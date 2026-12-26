@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { getPasskeyLoginOptions, getRPID } from '@/lib/passkey-utils';
@@ -9,9 +10,28 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const logger = createLogger('api:auth:passkey:login:options');
 
+const LoginOptionsSchema = z.object({
+  username: z.string().optional(),
+});
+
 export async function POST(req: NextRequest) {
   try {
-    const { username } = await req.json().catch(() => ({}));
+    const rawText = await req.text();
+    let rawBody: unknown = {};
+    if (rawText.trim().length > 0) {
+      try {
+        rawBody = JSON.parse(rawText);
+      } catch {
+        return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+      }
+    }
+
+    const parsed = LoginOptionsSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const username = parsed.data.username?.trim() || undefined;
 
     await connectDB();
 

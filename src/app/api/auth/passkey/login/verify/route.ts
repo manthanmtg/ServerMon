@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { verifyPasskeyLogin, getRPID, getOrigin } from '@/lib/passkey-utils';
@@ -10,6 +11,11 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const logger = createLogger('api:auth:passkey:login:verify');
 
+const PasskeyLoginVerifySchema = z.looseObject({
+  id: z.string().min(1),
+  response: z.record(z.string(), z.unknown()),
+});
+
 function redactCredentialId(credentialId: string | undefined): string {
   if (!credentialId) return 'missing';
   return `${credentialId.slice(0, 4)}...`;
@@ -17,12 +23,25 @@ function redactCredentialId(credentialId: string | undefined): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as AuthenticationResponseJSON;
     const challenge = req.cookies.get('login-challenge')?.value;
 
     if (!challenge) {
       return NextResponse.json({ error: 'Login challenge missing or expired' }, { status: 400 });
     }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const parsed = PasskeyLoginVerifySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const body = parsed.data as unknown as AuthenticationResponseJSON;
 
     const conn = await connectDB();
 

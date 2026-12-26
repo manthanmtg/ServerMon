@@ -103,4 +103,39 @@ describe('POST /api/auth/passkey/login/options', () => {
     const json = await res.json();
     expect(json.error).toBe('Failed to generate login options');
   });
+
+  it('allows an empty request body', async () => {
+    const req = new NextRequest('http://localhost/api/auth/passkey/login/options', {
+      method: 'POST',
+      headers: { host: 'localhost' },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
+  it('ignores blank username without querying database or setting cookie', async () => {
+    const res = await POST(makeRequest({ username: '   ' }));
+    expect(res.status).toBe(200);
+    expect(mockFindOne).not.toHaveBeenCalled();
+    expect(res.cookies.get('login-username')).toBeUndefined();
+  });
+
+  it('returns 400 for non-string username payloads', async () => {
+    const res = await POST(makeRequest({ username: { $ne: '' } }));
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+    expect(mockGetPasskeyLoginOptions).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for malformed JSON body', async () => {
+    const req = new NextRequest('http://localhost/api/auth/passkey/login/options', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', host: 'localhost' },
+      body: '{invalid',
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
 });

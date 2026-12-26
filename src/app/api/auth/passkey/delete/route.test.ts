@@ -73,6 +73,23 @@ describe('DELETE /api/auth/passkey/delete', () => {
     expect(json.error).toBe('Credential ID required');
   });
 
+  it('returns 400 when credentialID is not a non-empty string', async () => {
+    const res = await DELETE(makeRequest({ credentialID: { $ne: '' } }));
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for malformed JSON body', async () => {
+    const req = new NextRequest('http://localhost/api/auth/passkey/delete', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid',
+    });
+    const res = await DELETE(req);
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when user not found', async () => {
     mockFindById.mockResolvedValue(null);
     const res = await DELETE(makeRequest({ credentialID: 'cred-1' }));

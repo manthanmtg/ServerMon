@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSession } from '@/lib/session';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
@@ -8,6 +9,10 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const logger = createLogger('api:auth:passkey:delete');
 
+const DeletePasskeySchema = z.object({
+  credentialID: z.string().min(1),
+});
+
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getSession();
@@ -15,10 +20,19 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { credentialID } = await req.json();
-    if (!credentialID) {
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const parsed = DeletePasskeySchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json({ error: 'Credential ID required' }, { status: 400 });
     }
+
+    const { credentialID } = parsed.data;
 
     await connectDB();
     const userId = (session.user as { id: string }).id;
