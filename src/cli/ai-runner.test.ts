@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CliError,
+  findCliAction,
   getCliActionSuggestions,
   getCliCommandSuggestions,
   getCliResourceSuggestions,
@@ -1337,6 +1338,139 @@ describe('AI Runner CLI helpers', () => {
     );
     expect(getCliCommandSuggestions(['attachmnts'])).toContain(
       'servermon run ai-runner.attachments upload --file PATH'
+    );
+  });
+});
+
+describe('ai-runner.settings CLI', () => {
+  it('adds exampleInput for ai-runner.settings update during discovery', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.settings',
+        description: 'AI Runner global configuration',
+        actions: [
+          { name: 'get', scope: 'read' },
+          { name: 'update', scope: 'write' },
+        ],
+      },
+    ]);
+    const updateAction = described[0].actions.find((action) => action.name === 'update');
+    expect(updateAction).toMatchObject({
+      usage: 'servermon update ai-runner.settings --input FILE',
+      exampleInput: {
+        schedulesGloballyEnabled: true,
+        autoflowMode: 'sequential',
+        maxConcurrentRuns: 3,
+      },
+    });
+    const example = updateAction?.exampleInput;
+    const action = findCliAction('ai-runner.settings', 'update');
+    expect(action.schema.safeParse(example).success).toBe(true);
+  });
+
+  it('validates ai-runner.settings positional identifiers and missing input', async () => {
+    await expect(
+      invokeAiRunner(
+        { positionals: ['get', 'ai-runner.settings', 'extra'], values: {} },
+        'ai-runner.settings',
+        'get',
+        'extra'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('positional identifier'),
+      fields: ['servermon get ai-runner.settings'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        { positionals: ['update', 'ai-runner.settings'], values: {} },
+        'ai-runner.settings',
+        'update'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--input FILE'),
+      fields: ['servermon update ai-runner.settings --input FILE'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders ai-runner.settings get and update output cleanly', () => {
+    const defaultsOutput = renderAiRunnerHuman(
+      { positionals: ['get', 'ai-runner.settings'], values: {} },
+      {
+        schedulesGloballyEnabled: true,
+        autoflowMode: 'sequential',
+        artifactBaseDir: '/var/lib/servermon/ai-runner/artifacts',
+        maxConcurrentRuns: 3,
+        historyRetentionDays: 90,
+        mongoRetentionDays: 30,
+        artifactRetentionDays: 90,
+        defaultArtifactBaseDir: '/var/lib/servermon/ai-runner/artifacts',
+        defaultMaxConcurrentRuns: 3,
+        defaultHistoryRetentionDays: 90,
+        defaultMongoRetentionDays: 30,
+        defaultArtifactRetentionDays: 90,
+        updatedAt: '2026-12-26T10:00:00.000Z',
+      },
+      100
+    );
+
+    expect(defaultsOutput).toContain('Enabled');
+    expect(defaultsOutput).toContain('Sequential');
+    expect(defaultsOutput).toContain('3 (default)');
+    expect(defaultsOutput).toContain('/var/lib/servermon/ai-runner/artifacts (default)');
+    expect(defaultsOutput).toContain('90 days (default)');
+    expect(defaultsOutput).toContain('30 days (default)');
+    expect(defaultsOutput).toContain('2026-12-26T10:00:00.000Z');
+    expect(defaultsOutput).not.toContain('defaultMaxConcurrentRuns');
+    expect(defaultsOutput.split('\n').every((line: string) => line.length <= 100)).toBe(true);
+
+    const overriddenOutput = renderAiRunnerHuman(
+      { positionals: ['update', 'ai-runner.settings'], values: {} },
+      {
+        schedulesGloballyEnabled: false,
+        autoflowMode: 'parallel',
+        artifactBaseDir: '/custom/\u001b[31martifacts',
+        maxConcurrentRuns: 5,
+        historyRetentionDays: 1,
+        mongoRetentionDays: 14,
+        artifactRetentionDays: 60,
+        defaultArtifactBaseDir: '/var/lib/servermon/ai-runner/artifacts',
+        defaultMaxConcurrentRuns: 3,
+        defaultHistoryRetentionDays: 90,
+        defaultMongoRetentionDays: 30,
+        defaultArtifactRetentionDays: 90,
+      },
+      50
+    );
+
+    expect(overriddenOutput).toContain('Disabled');
+    expect(overriddenOutput).toContain('Parallel');
+    expect(overriddenOutput).toContain('5 (default: 3)');
+    expect(overriddenOutput).toContain('1 day (default: 90 days)');
+    expect(overriddenOutput).toContain('14 days (default: 30 days)');
+    expect(overriddenOutput).toContain('60 days (default: 90 days)');
+    expect(overriddenOutput).toContain('—');
+    expect(overriddenOutput).not.toContain('\u001b');
+    expect(overriddenOutput.split('\n').every((line: string) => line.length <= 50)).toBe(true);
+
+    expect(
+      renderAiRunnerHuman(
+        { positionals: ['get', 'ai-runner.settings'], values: {} },
+        { unexpected: true },
+        80
+      )
+    ).toContain('unexpected');
+  });
+
+  it('suggests ai-runner.settings for shorthand and mistyped commands', () => {
+    expect(getCliCommandSuggestions(['settings'])).toContain('servermon get ai-runner.settings');
+    expect(getCliCommandSuggestions(['update', 'settings'])).toContain(
+      'servermon update ai-runner.settings --input FILE'
+    );
+    expect(getCliCommandSuggestions(['ai-runner', 'setings'])).toContain(
+      'servermon get ai-runner.settings'
     );
   });
 });
