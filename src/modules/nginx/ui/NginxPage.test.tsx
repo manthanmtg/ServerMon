@@ -305,6 +305,7 @@ describe('NginxPage', () => {
     fireEvent.click(screen.getByText('Test Config'));
 
     await waitFor(() => screen.getByText('Config test passed'));
+    expect(screen.getByRole('status')).toHaveTextContent('Config test passed');
     expect(screen.getByText('syntax is ok')).toBeDefined();
   });
 
@@ -328,7 +329,7 @@ describe('NginxPage', () => {
     fireEvent.click(screen.getByText('Reload Nginx'));
 
     await waitFor(() => screen.getByText('reloaded successfully'));
-    expect(screen.getByText('reloaded successfully')).toBeDefined();
+    expect(screen.getByRole('status')).toHaveTextContent('reloaded successfully');
   });
 
   it('manual refresh works', async () => {
@@ -384,6 +385,7 @@ describe('NginxPage', () => {
     });
 
     await waitFor(() => screen.getByText('Config test failed'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Config test failed');
   });
 
   it('handles reload failure', async () => {

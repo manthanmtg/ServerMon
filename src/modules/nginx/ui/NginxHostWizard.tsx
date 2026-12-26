@@ -153,11 +153,12 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
           </div>
           <div className="flex flex-wrap gap-2">
             {open && (
-              <>
+              <div role="group" aria-label="Host configuration mode" className="flex gap-2">
                 <Button
                   type="button"
                   variant={mode === 'guided' ? 'default' : 'outline'}
                   size="sm"
+                  aria-pressed={mode === 'guided'}
                   onClick={() => setMode('guided')}
                 >
                   Guided
@@ -166,27 +167,33 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
                   type="button"
                   variant={mode === 'raw' ? 'default' : 'outline'}
                   size="sm"
+                  aria-pressed={mode === 'raw'}
                   onClick={() => setMode('raw')}
                 >
                   Raw config
                 </Button>
-              </>
+              </div>
             )}
             <Button
               type="button"
               variant={open ? 'outline' : 'default'}
               size="sm"
               aria-expanded={open}
+              aria-controls="nginx-host-wizard-panel"
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? <ChevronDown className="mr-2 h-4 w-4" /> : <Plus className="mr-2 h-4 w-4" />}
+              {open ? (
+                <ChevronDown className="mr-2 h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
               {open ? 'Collapse' : 'Add host'}
             </Button>
           </div>
         </div>
       </CardHeader>
       {!open ? null : (
-        <CardContent className="space-y-4">
+        <CardContent id="nginx-host-wizard-panel" className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Input
               label="Domain"
@@ -259,7 +266,10 @@ export function NginxHostWizard({ onCreated }: NginxHostWizardProps) {
           </div>
 
           {message && (
-            <div className="rounded border border-success/30 bg-success/5 p-2 text-sm">
+            <div
+              role="status"
+              className="rounded border border-success/30 bg-success/5 p-2 text-sm"
+            >
               {message}
             </div>
           )}

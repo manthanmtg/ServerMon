@@ -319,40 +319,44 @@ export default function NginxPage() {
         <CardContent>
           <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={handleTest}
               disabled={testing}
-              className="h-9 px-4 bg-secondary text-foreground border border-border rounded-lg text-sm font-medium hover:bg-accent disabled:opacity-50 transition-colors flex items-center gap-2"
+              className="h-9 px-4 bg-secondary text-foreground border border-border rounded-lg text-sm font-medium hover:bg-accent disabled:opacity-50 transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               {testing ? (
-                <LoaderCircle className="w-4 h-4 animate-spin" />
+                <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
-                <CheckCircle className="w-4 h-4" />
+                <CheckCircle className="w-4 h-4" aria-hidden="true" />
               )}
               Test Config
             </button>
             <button
+              type="button"
               onClick={handleReload}
               disabled={reloading}
-              className="h-9 px-4 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center gap-2"
+              className="h-9 px-4 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               {reloading ? (
-                <LoaderCircle className="w-4 h-4 animate-spin" />
+                <LoaderCircle className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
               )}
               Reload Nginx
             </button>
             <button
+              type="button"
               onClick={() => void refresh()}
-              className="h-9 px-4 bg-secondary text-foreground border border-border rounded-lg text-sm font-medium hover:bg-accent transition-colors flex items-center gap-2"
+              className="h-9 px-4 bg-secondary text-foreground border border-border rounded-lg text-sm font-medium hover:bg-accent transition-colors flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
               Refresh
             </button>
           </div>
 
           {testResult && (
             <div
+              role={testResult.success ? 'status' : 'alert'}
               className={cn(
                 'mt-3 rounded-lg border p-3',
                 testResult.success
@@ -362,9 +366,9 @@ export default function NginxPage() {
             >
               <div className="flex items-center gap-2 mb-1">
                 {testResult.success ? (
-                  <CheckCircle className="w-4 h-4 text-success" />
+                  <CheckCircle className="w-4 h-4 text-success" aria-hidden="true" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-destructive" />
+                  <XCircle className="w-4 h-4 text-destructive" aria-hidden="true" />
                 )}
                 <span className="text-sm font-medium">
                   {testResult.success ? 'Config test passed' : 'Config test failed'}
@@ -378,6 +382,7 @@ export default function NginxPage() {
 
           {reloadResult && (
             <div
+              role={reloadResult.success ? 'status' : 'alert'}
               className={cn(
                 'mt-3 rounded-lg border p-3',
                 reloadResult.success
@@ -387,9 +392,9 @@ export default function NginxPage() {
             >
               <div className="flex items-center gap-2">
                 {reloadResult.success ? (
-                  <CheckCircle className="w-4 h-4 text-success" />
+                  <CheckCircle className="w-4 h-4 text-success" aria-hidden="true" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-destructive" />
+                  <XCircle className="w-4 h-4 text-destructive" aria-hidden="true" />
                 )}
                 <span className="text-sm font-medium">{reloadResult.output}</span>
               </div>

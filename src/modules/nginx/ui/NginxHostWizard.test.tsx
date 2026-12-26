@@ -34,6 +34,7 @@ describe('NginxHostWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create host' }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(screen.getByRole('status')).toHaveTextContent('/etc/nginx/servermon/app.conf');
     expect(global.fetch).toHaveBeenCalledWith(
       '/api/modules/nginx/vhosts',
       expect.objectContaining({
@@ -58,8 +59,23 @@ describe('NginxHostWizard', () => {
   it('submits raw managed config mode', async () => {
     render(<NginxHostWizard />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add host' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Raw config' }));
+    const toggleButton = screen.getByRole('button', { name: 'Add host' });
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggleButton);
+    expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(document.getElementById('nginx-host-wizard-panel')).toBeInTheDocument();
+
+    const modeGroup = screen.getByRole('group', { name: 'Host configuration mode' });
+    expect(modeGroup).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guided' })).toHaveAttribute('aria-pressed', 'true');
+    const rawButton = screen.getByRole('button', { name: 'Raw config' });
+    expect(rawButton).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(rawButton);
+    expect(rawButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Guided' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.change(screen.getByLabelText('File name'), { target: { value: 'wildcard.conf' } });
     fireEvent.change(screen.getByLabelText('Raw config'), {
       target: { value: 'server { listen 80; server_name *.apps.example.com; }' },

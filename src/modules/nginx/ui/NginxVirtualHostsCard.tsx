@@ -59,7 +59,7 @@ export function NginxVirtualHostsCard({ virtualHosts, source }: NginxVirtualHost
                     aria-expanded={isExpanded}
                     aria-controls={detailsId}
                     onClick={() => setExpandedVhost(isExpanded ? null : vhostKey)}
-                    className="w-full p-4 flex items-center justify-between hover:bg-accent/30 transition-colors text-left"
+                    className="w-full p-4 flex items-center justify-between hover:bg-accent/30 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
                     <div className="flex items-center gap-3">
                       <Globe className="w-4 h-4 text-primary shrink-0" />
