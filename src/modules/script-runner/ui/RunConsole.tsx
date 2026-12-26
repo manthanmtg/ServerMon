@@ -51,6 +51,19 @@ export function RunBadge({ run }: { run: ScriptRun }) {
   );
 }
 
+function RunElapsed({ run, active }: { run: ScriptRun; active: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  const ticking = active && !run.finishedAt;
+
+  useEffect(() => {
+    if (!ticking) return;
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [ticking]);
+
+  return <>{elapsed(run, now)}</>;
+}
+
 function OutputConsole({
   initial,
   onRerun,
@@ -71,7 +84,6 @@ function OutputConsole({
   const [stopBusy, setStopBusy] = useState(false);
   const [error, setError] = useState('');
   const [clipped, setClipped] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const output = useRef<HTMLDivElement>(null);
   const id = initial.id;
   const run = initial.logsPurgedAt ? initial : (latest ?? initial);
@@ -113,12 +125,6 @@ function OutputConsole({
     });
     return () => stream.close();
   }, [id, onFinished]);
-
-  useEffect(() => {
-    if (!active) return;
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [active]);
 
   useEffect(() => {
     if (follow && output.current) output.current.scrollTop = output.current.scrollHeight;
@@ -251,7 +257,7 @@ function OutputConsole({
       )}
       <footer className="sr-console-footer">
         <span>
-          <Clock3 size={14} /> {elapsed(run, now)}{' '}
+          <Clock3 size={14} /> <RunElapsed run={run} active={active} />{' '}
           {run.exitCode != null && <span>· Exit {run.exitCode}</span>}
           {run.signal != null && <span>· Signal {run.signal}</span>}
         </span>
