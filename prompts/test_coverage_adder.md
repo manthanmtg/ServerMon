@@ -31,10 +31,11 @@ Coverage grows like a garden. Each run plants a few seeds. Over many runs, the e
 ### 2. Write Tests (One File Only)
 
 - Create the test file following existing patterns in the project.
-- Write **5–15 focused test cases** covering:
+- Write focused test cases for the file’s meaningful behavior, choosing only applicable cases:
   - Happy path (expected inputs → expected outputs)
   - Edge cases (empty arrays, null values, boundary conditions)
   - Error handling (invalid inputs, network failures via mocks)
+- Avoid a fixed test-count target or tests that merely repeat the implementation.
 - Use `vi.mock()` for external dependencies (DB, SSE, next/navigation).
 - Use `vi.useFakeTimers()` for time-dependent logic.
 
