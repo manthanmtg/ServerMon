@@ -112,7 +112,6 @@ describe('GitHistoryModal', () => {
   });
 
   it('keeps the last verified commits visible when a refreshed history request fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(global.fetch)
       .mockResolvedValueOnce({
         ok: true,
@@ -141,5 +140,121 @@ describe('GitHistoryModal', () => {
       })
     ).toBeDefined();
     expect(screen.getByText('Showing 2 commits')).toBeDefined();
+  });
+
+  it('shows an error alert with retry when loading a commit diff fails', async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: commits }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Unable to read commit diff' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: '+recovered line' }),
+      } as Response);
+
+    render(<GitHistoryModal root="/repo" onClose={vi.fn()} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /view commit abcdef1: Improve terminal rendering/i,
+      })
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Failed to load commit diff');
+    expect(alert).toHaveTextContent('Unable to read commit diff');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('+recovered line')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows an empty diff message when a commit has no file changes', async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: commits }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: '' }),
+      } as Response);
+
+    render(<GitHistoryModal root="/repo" onClose={vi.fn()} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /view commit abcdef1: Improve terminal rendering/i,
+      })
+    );
+
+    expect(await screen.findByText('No file changes in this commit')).toBeDefined();
+  });
+
+  it('ignores stale diff responses when switching commits quickly', async () => {
+    let resolveFirstDiff!: (res: Response) => void;
+    let resolveSecondDiff!: (res: Response) => void;
+
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: commits }),
+      } as Response)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFirstDiff = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecondDiff = resolve;
+          })
+      );
+
+    render(<GitHistoryModal root="/repo" onClose={vi.fn()} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /view commit abcdef1: Improve terminal rendering/i,
+      })
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /view commit 1234567: Document file browser shortcuts/i,
+      })
+    );
+
+    resolveSecondDiff({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, result: '+second commit diff' }),
+    } as Response);
+
+    expect(await screen.findByText('+second commit diff')).toBeDefined();
+
+    resolveFirstDiff({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, result: '+stale first commit diff' }),
+    } as Response);
+
+    await waitFor(() => {
+      expect(screen.getByText('+second commit diff')).toBeDefined();
+      expect(screen.queryByText('+stale first commit diff')).toBeNull();
+    });
   });
 });

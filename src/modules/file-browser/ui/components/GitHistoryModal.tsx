@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X,
   GitCommit,
@@ -15,6 +15,8 @@ import {
   Copy,
   Check,
   MessageSquare,
+  AlertCircle,
+  RotateCcw,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -91,9 +93,11 @@ export default function GitHistoryModal({ root, onClose }: Props) {
   const [commits, setCommits] = useState<GitCommitInfo[]>([]);
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const [diff, setDiff] = useState<string | null>(null);
+  const [diffError, setDiffError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingDiff, setLoadingDiff] = useState(false);
+  const diffRequestIdRef = useRef(0);
   const [since, setSince] = useState('30 days ago');
   const [limit, setLimit] = useState(100);
   const [searchQuery, setSearchQuery] = useState('');
@@ -121,7 +125,6 @@ export default function GitHistoryModal({ root, onClose }: Props) {
         description: message,
         variant: 'destructive',
       });
-      console.error('Failed to fetch git logs', err);
     } finally {
       setLoading(false);
     }
@@ -129,7 +132,9 @@ export default function GitHistoryModal({ root, onClose }: Props) {
 
   const fetchDiff = useCallback(
     async (hash: string) => {
+      const requestId = ++diffRequestIdRef.current;
       setLoadingDiff(true);
+      setDiffError(null);
       try {
         const res = await resilientFetch('/api/modules/file-browser/git', {
           method: 'POST',
@@ -138,18 +143,22 @@ export default function GitHistoryModal({ root, onClose }: Props) {
           timeout: FILE_BROWSER_REQUEST_TIMEOUT_MS,
         });
         const result = await readGitDiffPayload(res);
+        if (requestId !== diffRequestIdRef.current) return;
         setDiff(result);
       } catch (err) {
+        if (requestId !== diffRequestIdRef.current) return;
         const message = err instanceof Error ? err.message : 'Failed to fetch commit diff';
+        setDiffError(message);
+        setDiff(null);
         toast({
           title: 'Failed to load commit diff',
           description: message,
           variant: 'destructive',
         });
-        setDiff(null);
-        console.error('Failed to fetch diff', err);
       } finally {
-        setLoadingDiff(false);
+        if (requestId === diffRequestIdRef.current) {
+          setLoadingDiff(false);
+        }
       }
     },
     [root, toast]
@@ -163,8 +172,14 @@ export default function GitHistoryModal({ root, onClose }: Props) {
     if (selectedHash) {
       fetchDiff(selectedHash);
     } else {
+      diffRequestIdRef.current += 1;
       setDiff(null);
+      setDiffError(null);
+      setLoadingDiff(false);
     }
+    return () => {
+      diffRequestIdRef.current += 1;
+    };
   }, [selectedHash, fetchDiff]);
 
   const formatDate = (dateStr: string) => {
@@ -535,13 +550,41 @@ export default function GitHistoryModal({ root, onClose }: Props) {
 
               <div className="flex-1 overflow-y-auto py-6 custom-scrollbar bg-card/10">
                 {loadingDiff ? (
-                  <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
+                  <div
+                    role="status"
+                    className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground"
+                  >
                     <LoaderCircle className="w-10 h-10 animate-spin text-primary opacity-50" />
                     <span className="text-xs font-bold tracking-widest uppercase opacity-70">
                       Synthesizing Diff...
                     </span>
                   </div>
-                ) : diff ? (
+                ) : diffError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-col items-center justify-center h-full px-6 text-center gap-3"
+                  >
+                    <div className="p-3 rounded-2xl bg-destructive/10 text-destructive border border-destructive/20">
+                      <AlertCircle className="w-6 h-6" aria-hidden="true" />
+                    </div>
+                    <div className="space-y-1 max-w-md">
+                      <p className="text-sm font-bold text-foreground">
+                        Failed to load commit diff
+                      </p>
+                      <p className="text-xs text-muted-foreground">{diffError}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-[44px] px-4 gap-2 rounded-xl"
+                      onClick={() => fetchDiff(selectedHash)}
+                    >
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                      Retry
+                    </Button>
+                  </div>
+                ) : diff !== null && diff.trim().length > 0 ? (
                   <div className="px-6">
                     <div className="bg-card/50 border border-border rounded-2xl overflow-hidden shadow-sm">
                       <div className="px-4 py-2 bg-muted/30 border-b border-border flex items-center justify-between">
@@ -566,8 +609,10 @@ export default function GitHistoryModal({ root, onClose }: Props) {
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-widest opacity-30">
-                      Select a commit to view diff
+                    <span className="text-xs font-semibold uppercase tracking-widest opacity-60">
+                      {diff !== null
+                        ? 'No file changes in this commit'
+                        : 'Select a commit to view diff'}
                     </span>
                   </div>
                 )}
