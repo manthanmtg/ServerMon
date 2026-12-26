@@ -20,6 +20,7 @@ const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
 const attachmentsResource = 'ai-runner.attachments';
 const bundleResource = 'ai-runner.bundle';
+const settingsResource = 'ai-runner.settings';
 const workspacesResource = 'ai-runner.workspaces';
 const promptTemplatesResource = 'ai-runner.prompt-templates';
 const inputRequiredActions = new Set([
@@ -234,6 +235,34 @@ const aiRunnerStatusSchema = z.object({
   running: z.number(),
   retrying: z.number(),
 });
+const aiRunnerSettingsSchema = z
+  .object({
+    schedulesGloballyEnabled: z.boolean(),
+    autoflowMode: z.enum(['sequential', 'parallel']),
+    artifactBaseDir: z.string(),
+    maxConcurrentRuns: z.number(),
+    historyRetentionDays: z.number(),
+    mongoRetentionDays: z.number(),
+    artifactRetentionDays: z.number(),
+    defaultArtifactBaseDir: z.string(),
+    defaultMaxConcurrentRuns: z.number(),
+    defaultHistoryRetentionDays: z.number(),
+    defaultMongoRetentionDays: z.number(),
+    defaultArtifactRetentionDays: z.number(),
+    updatedAt: z.string().nullable().optional(),
+  })
+  .loose();
+
+function formatSettingValue(value: string | number, defaultValue: string | number): string {
+  return value === defaultValue ? `${value} (default)` : `${value} (default: ${defaultValue})`;
+}
+
+function formatRetentionDays(days: number, defaultDays: number): string {
+  const label = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
+  return days === defaultDays
+    ? `${label(days)} (default)`
+    : `${label(days)} (default: ${label(defaultDays)})`;
+}
 const bundlePreviewSchema = z.object({
   valid: z.boolean(),
   resources: z.record(
@@ -369,6 +398,13 @@ function exampleRunnerInput(
           data: 'aGVsbG8=',
         },
       ],
+    };
+  }
+  if (resourceName === settingsResource && actionName === 'update') {
+    return {
+      schedulesGloballyEnabled: true,
+      autoflowMode: 'sequential',
+      maxConcurrentRuns: 3,
     };
   }
   if (resourceName === bundleResource && actionName === 'preview') {
@@ -627,6 +663,39 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
         queued: parsed.data.queued,
         running: parsed.data.running,
         retrying: parsed.data.retrying,
+      },
+      columns
+    );
+  }
+  if (resource === settingsResource && (action === 'get' || action === 'update')) {
+    const parsed = aiRunnerSettingsSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const settings = parsed.data;
+    return renderResult(
+      {
+        schedules: settings.schedulesGloballyEnabled ? 'Enabled' : 'Disabled',
+        autoflowMode: autoflowModeLabels[settings.autoflowMode] ?? settings.autoflowMode,
+        maxConcurrentRuns: formatSettingValue(
+          settings.maxConcurrentRuns,
+          settings.defaultMaxConcurrentRuns
+        ),
+        artifactBaseDir: formatSettingValue(
+          settings.artifactBaseDir,
+          settings.defaultArtifactBaseDir
+        ),
+        historyRetention: formatRetentionDays(
+          settings.historyRetentionDays,
+          settings.defaultHistoryRetentionDays
+        ),
+        mongoRetention: formatRetentionDays(
+          settings.mongoRetentionDays,
+          settings.defaultMongoRetentionDays
+        ),
+        artifactRetention: formatRetentionDays(
+          settings.artifactRetentionDays,
+          settings.defaultArtifactRetentionDays
+        ),
+        updatedAt: settings.updatedAt || '—',
       },
       columns
     );
