@@ -130,6 +130,7 @@
       "category": "maintenance",
       "enabled": true,
       "autonomousSafe": true,
+      "weight": 0.4,
       "totalSelected": 37,
       "totalCompleted": 10,
       "totalNoop": 27,
@@ -209,15 +210,15 @@
       "category": "prompt-maintenance",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 37,
-      "totalCompleted": 37,
+      "totalSelected": 38,
+      "totalCompleted": 38,
       "totalNoop": 0,
       "totalFailed": 0,
       "lastOutcome": "completed",
       "notes": "Selected only by the rare maintenance branch, roughly 1 in 25 runs.",
-      "lastSelectedAt": "2026-12-26T10:20:48.231Z",
-      "updatedAt": "2026-12-26T10:07:30.000Z",
-      "lastCompletedAt": "2026-12-26T10:22:34.999Z"
+      "lastSelectedAt": "2026-12-26T13:05:47.000Z",
+      "updatedAt": "2026-12-26T13:07:12.000Z",
+      "lastCompletedAt": "2026-12-26T13:07:12.000Z"
     },
     "random_module_enhancer_prompt.md": {
       "id": "random-module-enhancer-prompt",
@@ -364,6 +365,6 @@
       "updatedAt": "2026-12-26T05:07:40.000Z"
     }
   },
-  "updatedAt": "2026-12-26T13:01:53.000Z",
+  "updatedAt": "2026-12-26T13:07:12.000Z",
   "stats": {}
 }
