@@ -49,11 +49,37 @@ describe('MemoryTopProcessesTable', () => {
       'min-w-[44px]',
       'opacity-100',
       'md:opacity-0',
-      'md:group-hover:opacity-100'
+      'md:group-hover:opacity-100',
+      'focus-visible:opacity-100',
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring'
     );
 
     fireEvent.click(killButton);
     expect(onKillProcess).toHaveBeenCalledWith(1234);
+  });
+
+  it('uses semantic success tokens and tabular numerals for process memory figures', () => {
+    const lowMemProcess: MemoryProcess = {
+      pid: 4321,
+      name: 'nginx',
+      user: 'www-data',
+      mem: 2.5,
+      memRss: 64 * 1024,
+      memVsz: 128 * 1024,
+    };
+
+    render(<MemoryTopProcessesTable topProcs={[lowMemProcess]} onKillProcess={vi.fn()} />);
+
+    const usageValue = screen.getByText('2.5%');
+    expect(usageValue).toHaveClass('tabular-nums', 'text-success');
+
+    const usageBarFill = usageValue.closest('td')?.querySelector('.rounded-full.bg-success');
+    expect(usageBarFill).not.toBeNull();
+
+    expect(screen.getByText('4321').closest('td')).toHaveClass('tabular-nums');
+    expect(screen.getByText('64 MiB').closest('td')).toHaveClass('tabular-nums');
+    expect(screen.getByText('128 MiB').closest('td')).toHaveClass('tabular-nums');
   });
 
   it('renders a responsive empty state when no processes are present', () => {
