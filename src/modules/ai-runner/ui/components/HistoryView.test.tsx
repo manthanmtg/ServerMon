@@ -149,4 +149,82 @@ describe('HistoryView', () => {
     expect(screen.getByText('7s')).toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  it('updates live duration without re-rendering history rows on each tick', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-04-26T10:00:05Z'));
+
+      const activeRun: AIRunnerRunDTO = {
+        ...run,
+        _id: 'run-live',
+        promptContent: 'Running deployment',
+        status: 'running',
+        exitCode: undefined,
+        durationSeconds: undefined,
+        queuedAt: '2026-04-26T10:00:00Z',
+        startedAt: '2026-04-26T10:00:00Z',
+      };
+      const completedRun: AIRunnerRunDTO = {
+        ...run,
+        _id: 'run-done',
+        promptContent: 'Finished deployment',
+        status: 'completed',
+        exitCode: 0,
+        durationSeconds: 42,
+      };
+      const historyRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>> = {
+        current: {},
+      };
+      const getRunDisplayName = vi.fn((item: AIRunnerRunDTO) =>
+        item._id === 'run-live' ? 'Live run' : 'Completed run'
+      );
+
+      render(
+        <HistoryView
+          runSearch=""
+          setRunSearch={vi.fn()}
+          historyStatusFilter="all"
+          setHistoryStatusFilter={vi.fn()}
+          historyTriggerFilter="all"
+          setHistoryTriggerFilter={vi.fn()}
+          historyProfileFilter="all"
+          setHistoryProfileFilter={vi.fn()}
+          historyScheduleFilter="all"
+          setHistoryScheduleFilter={vi.fn()}
+          profiles={[]}
+          profileMap={{}}
+          schedules={[]}
+          filteredHistoryRuns={[activeRun, completedRun]}
+          historyRowRefs={historyRowRefs}
+          openRunDetail={vi.fn()}
+          selectedRun={null}
+          focusedHistoryRunId={null}
+          loadAll={vi.fn(async () => {})}
+          isActionPending={() => false}
+          runExclusiveAction={vi.fn(async () => {})}
+          getRunDisplayName={getRunDisplayName}
+          getRunContextLabel={() => 'Manual'}
+          promptMap={{}}
+        />
+      );
+
+      expect(historyRowRefs.current['run-live']).toBe(screen.getByText('Live run').closest('tr'));
+      expect(historyRowRefs.current['run-done']).toBe(
+        screen.getByText('Completed run').closest('tr')
+      );
+      expect(screen.getByText('5s')).toBeInTheDocument();
+
+      getRunDisplayName.mockClear();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+
+      expect(screen.getByText('7s')).toBeInTheDocument();
+      expect(getRunDisplayName).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

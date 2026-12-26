@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { memo, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { ChevronRight, ListFilter, RefreshCcw, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -50,11 +50,16 @@ function isLiveRunStatus(status: AIRunnerRunDTO['status']): boolean {
   return status === 'running' || status === 'queued' || status === 'retrying';
 }
 
+function usesLiveDuration(run: AIRunnerRunDTO): boolean {
+  return (
+    !(run.durationSeconds !== undefined && run.durationSeconds > 0) &&
+    isLiveRunStatus(run.status) &&
+    Boolean(run.startedAt ?? run.queuedAt)
+  );
+}
+
 function formatRunDuration(run: AIRunnerRunDTO, now: number): string {
-  if (run.durationSeconds !== undefined && run.durationSeconds > 0) {
-    return formatDuration(run.durationSeconds);
-  }
-  if (isLiveRunStatus(run.status)) {
+  if (usesLiveDuration(run)) {
     const startIso = run.startedAt ?? run.queuedAt;
     if (startIso) {
       const startMs = new Date(startIso).getTime();
@@ -67,9 +72,57 @@ function formatRunDuration(run: AIRunnerRunDTO, now: number): string {
   return formatDuration(run.durationSeconds);
 }
 
+const tickerListeners = new Set<() => void>();
+let tickerInterval: number | null = null;
+let tickerNow = 0;
+
+function noopSubscribe(): () => void {
+  return () => {};
+}
+
+function subscribeToTicker(listener: () => void): () => void {
+  tickerListeners.add(listener);
+  if (tickerInterval === null && typeof window !== 'undefined') {
+    tickerNow = Date.now();
+    tickerInterval = window.setInterval(() => {
+      tickerNow = Date.now();
+      for (const callback of tickerListeners) {
+        callback();
+      }
+    }, 1000);
+  }
+  return () => {
+    tickerListeners.delete(listener);
+    if (tickerListeners.size === 0) {
+      if (tickerInterval !== null && typeof window !== 'undefined') {
+        window.clearInterval(tickerInterval);
+        tickerInterval = null;
+      }
+      tickerNow = 0;
+    }
+  };
+}
+
+function getTickerSnapshot(): number {
+  return tickerNow || Date.now();
+}
+
+function getTickerServerSnapshot(): number {
+  return 0;
+}
+
+function RunDuration({ run }: { run: AIRunnerRunDTO }) {
+  const isLive = usesLiveDuration(run);
+  const now = useSyncExternalStore(
+    isLive ? subscribeToTicker : noopSubscribe,
+    isLive ? getTickerSnapshot : getTickerServerSnapshot,
+    getTickerServerSnapshot
+  );
+  return <>{formatRunDuration(run, now)}</>;
+}
+
 interface HistoryRunRowProps {
   run: AIRunnerRunDTO;
-  now: number;
   isSelected: boolean;
   isFocused: boolean;
   profileMap: Record<string, AIRunnerProfileDTO>;
@@ -85,7 +138,6 @@ interface HistoryRunRowProps {
 
 const HistoryRunRow = memo(function HistoryRunRow({
   run,
-  now,
   isSelected,
   isFocused,
   profileMap,
@@ -151,7 +203,9 @@ const HistoryRunRow = memo(function HistoryRunRow({
           </p>
         </div>
       </td>
-      <td className="px-4 py-3 align-top tabular-nums">{formatRunDuration(run, now)}</td>
+      <td className="px-4 py-3 align-top tabular-nums">
+        <RunDuration run={run} />
+      </td>
       <td className="px-4 py-3 align-top">{run.exitCode === undefined ? '—' : run.exitCode}</td>
       <td className="px-4 py-3 align-top">
         <div className="text-xs text-muted-foreground">
@@ -191,17 +245,6 @@ export function HistoryView({
 }: HistoryViewProps) {
   const mobile = useRunnerMobile();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const hasActiveRun = useMemo(
-    () => filteredHistoryRuns.some((run) => isLiveRunStatus(run.status)),
-    [filteredHistoryRuns]
-  );
-
-  useEffect(() => {
-    if (!hasActiveRun) return;
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [hasActiveRun]);
   const filterCount = [
     historyStatusFilter,
     historyTriggerFilter,
@@ -359,9 +402,11 @@ export function HistoryView({
               <span className="flex flex-col items-end gap-1.5">
                 <Badge variant={getRunStatusVariant(run.status)}>{run.status}</Badge>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {run.status === 'failed' && run.exitCode !== undefined
-                    ? `Exit ${run.exitCode}`
-                    : formatRunDuration(run, now)}
+                  {run.status === 'failed' && run.exitCode !== undefined ? (
+                    `Exit ${run.exitCode}`
+                  ) : (
+                    <RunDuration run={run} />
+                  )}
                 </span>
               </span>
               <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -426,7 +471,6 @@ export function HistoryView({
                   <HistoryRunRow
                     key={run._id}
                     run={run}
-                    now={now}
                     isSelected={selectedRun?._id === run._id}
                     isFocused={focusedHistoryRunId === run._id}
                     profileMap={profileMap}
