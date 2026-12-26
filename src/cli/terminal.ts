@@ -1158,7 +1158,7 @@ function formatDatabaseEngine(templateId: string, version?: string): string {
   return version ? `${label} ${version}` : label;
 }
 
-function formatDatabaseBytes(bytes?: number): string {
+export function formatBytes(bytes?: number): string {
   if (bytes === undefined || !Number.isFinite(bytes)) return '—';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -1292,7 +1292,7 @@ export function renderDatabaseDetailHuman(
   if (!db.backups?.length) return summary;
   const backupRows = db.backups.map((backup) => ({
     id: backup.id,
-    size: formatDatabaseBytes(backup.bytes),
+    size: formatBytes(backup.bytes),
     createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
     restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
   }));
@@ -1306,7 +1306,7 @@ export function renderDatabaseBackupsListHuman(data: unknown, columns?: number):
   const rows = parsed.data.map((backup) => ({
     id: backup.id,
     engine: backup.templateId ? formatDatabaseEngine(backup.templateId, backup.version) : '—',
-    size: formatDatabaseBytes(backup.bytes),
+    size: formatBytes(backup.bytes),
     createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
     restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
   }));

@@ -12,12 +12,13 @@ import { CliError, findCliAction, parseCliInput } from '../lib/cli/contract';
 import { buildCliInput, checkOptions, readCliBytes, type CliArgs } from './arguments';
 import { cliRequest, type CliCatalog } from './client';
 import { resolveCredentials } from './contexts';
-import { escapeMultilineText, escapeText, renderResult } from './terminal';
+import { escapeMultilineText, escapeText, formatBytes, renderResult } from './terminal';
 
 const runResource = 'ai-runner.runs';
 const profilesResource = 'ai-runner.profiles';
 const flowResource = 'ai-runner.autoflows';
 const logsResource = 'ai-runner.logs';
+const attachmentsResource = 'ai-runner.attachments';
 const bundleResource = 'ai-runner.bundle';
 const workspacesResource = 'ai-runner.workspaces';
 const promptTemplatesResource = 'ai-runner.prompt-templates';
@@ -115,6 +116,19 @@ const autoflowSchema = z
   })
   .loose();
 const deletedResourceSchema = z.object({ id: z.string(), deleted: z.boolean() }).loose();
+const uploadedAttachmentSchema = z
+  .object({
+    name: z.string(),
+    size: z.number(),
+    contentType: z.string().nullable().optional(),
+    path: z.string(),
+  })
+  .loose();
+const uploadedAttachmentsSchema = z
+  .object({
+    attachments: z.array(uploadedAttachmentSchema),
+  })
+  .loose();
 const agentTypeLabels: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
@@ -345,6 +359,18 @@ function exampleRunnerInput(
       continueOnFailure: true,
     };
   }
+  if (resourceName === attachmentsResource && actionName === 'upload') {
+    return {
+      files: [
+        {
+          name: 'notes.txt',
+          contentType: 'text/plain',
+          size: 5,
+          data: 'aGVsbG8=',
+        },
+      ],
+    };
+  }
   if (resourceName === bundleResource && actionName === 'preview') {
     return {
       bundle: {
@@ -436,8 +462,13 @@ function pollUntil(deadline: number) {
 }
 
 async function readUploads(paths: string[]) {
+  const uploadUsage = 'servermon run ai-runner.attachments upload --file PATH';
   if (paths.length > MAX_PROMPT_ATTACHMENTS) {
-    throw new CliError('INVALID_INPUT', 'Upload at most ' + MAX_PROMPT_ATTACHMENTS + ' files.');
+    throw new CliError(
+      'INVALID_INPUT',
+      'Upload at most ' + MAX_PROMPT_ATTACHMENTS + ' files (received ' + paths.length + ').',
+      [uploadUsage]
+    );
   }
   let total = 0;
   const files = [];
@@ -447,7 +478,11 @@ async function readUploads(paths: string[]) {
       bytes = await readCliBytes(createReadStream(path), MAX_PROMPT_ATTACHMENT_BYTES);
     } catch (error) {
       if (error instanceof CliError) throw error;
-      throw new CliError('INVALID_INPUT', 'Could not read an attachment file.');
+      throw new CliError(
+        'INVALID_INPUT',
+        'Could not read attachment file "' + escapeText(path) + '".',
+        [uploadUsage]
+      );
     }
     total += bytes.length;
     if (total > MAX_PROMPT_ATTACHMENTS_TOTAL_BYTES) {
@@ -467,9 +502,10 @@ function runnerActionUsage(
   const direct = ['list', 'get', 'create', 'update'].includes(action);
   const command = direct ? action + ' ' + resource : 'run ' + resource + ' ' + action;
   const id = 'idField' in descriptor ? ' ID' : '';
+  const attachmentFlag = descriptor.key === 'ai.attachments.upload' ? ' --file PATH' : '';
   const inputFlag = options.includeInput ? ' --input FILE' : '';
   const confirmFlag = options.includeConfirm ? ' -y' : '';
-  return 'servermon ' + command + id + inputFlag + confirmFlag;
+  return 'servermon ' + command + id + attachmentFlag + inputFlag + confirmFlag;
 }
 
 export async function invokeAiRunner(
@@ -543,14 +579,26 @@ export async function invokeAiRunner(
     ]);
   }
   let input: unknown;
-  if (descriptor.key === 'ai.attachments.upload' && args.values.file) {
-    if (args.values.input || identifier) {
+  if (descriptor.key === 'ai.attachments.upload') {
+    const uploadUsage = 'servermon run ai-runner.attachments upload --file PATH';
+    if (args.values.file && args.values.file.length > 0) {
+      if (args.values.input || identifier) {
+        throw new CliError(
+          'INVALID_INPUT',
+          'Use --file alone or provide the upload JSON with --input.',
+          [uploadUsage]
+        );
+      }
+      input = parseCliInput(descriptor.schema, { files: await readUploads(args.values.file) });
+    } else if (args.values.input === undefined) {
       throw new CliError(
         'INVALID_INPUT',
-        'Use --file alone or provide the upload JSON with --input.'
+        'Provide at least one local file with --file PATH or upload JSON with --input FILE.',
+        [uploadUsage]
       );
+    } else {
+      input = await buildCliInput(args, resource, action, identifier);
     }
-    input = parseCliInput(descriptor.schema, { files: await readUploads(args.values.file) });
   } else {
     if (args.values.input === undefined && needsInput) {
       throw new CliError('INVALID_INPUT', 'Provide the JSON input as --input FILE or --input -.', [
@@ -582,6 +630,24 @@ export function renderAiRunnerHuman(args: CliArgs, data: unknown, columns?: numb
       },
       columns
     );
+  }
+  if (resource === attachmentsResource && action === 'upload') {
+    const parsed = uploadedAttachmentsSchema.safeParse(data);
+    if (!parsed.success) return renderResult(data, columns);
+    const { attachments } = parsed.data;
+    if (attachments.length === 0) return '(no attachments uploaded)\n';
+    const totalBytes = attachments.reduce((sum, item) => sum + item.size, 0);
+    const summary = `Uploaded ${attachments.length} ${attachments.length === 1 ? 'attachment' : 'attachments'} (${formatBytes(totalBytes)} total):`;
+    const table = renderResult(
+      attachments.map((item) => ({
+        name: item.name,
+        type: item.contentType || '—',
+        size: formatBytes(item.size),
+        path: item.path,
+      })),
+      columns
+    ).trimEnd();
+    return `${summary}\n${table}\n`;
   }
   if (resource === bundleResource && action === 'preview') {
     const parsed = bundlePreviewSchema.safeParse(data);
