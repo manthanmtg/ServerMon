@@ -132,6 +132,36 @@ describe('POST /api/terminal/commands', () => {
     expect(res.status).toBe(400);
   });
 
+  it('returns 400 on invalid JSON body', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const req = new Request('http://localhost/api/terminal/commands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid json',
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid JSON request body');
+    expect(mockCommandCreate).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when fields have non-string types', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const res = await POST(makeReq('POST', { name: 123, command: 'echo hi' }));
+    expect(res.status).toBe(400);
+    expect(mockCommandCreate).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when description is not a string', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const res = await POST(makeReq('POST', { name: 'Test', command: 'echo hi', description: {} }));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Description must be a string');
+    expect(mockCommandCreate).not.toHaveBeenCalled();
+  });
+
   it('creates a saved command successfully', async () => {
     mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
     const saved = {
@@ -252,6 +282,38 @@ describe('PUT /api/terminal/commands', () => {
     expect(res.status).toBe(400);
   });
 
+  it('returns 400 on invalid JSON body', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const req = new Request('http://localhost/api/terminal/commands', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid json',
+    });
+    const res = await PUT(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid JSON request body');
+    expect(mockCommandFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when id is a non-string object', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const res = await PUT(makeReq('PUT', { id: { $ne: null }, name: 'Test', command: 'echo hi' }));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Command ID is required');
+    expect(mockCommandFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when id is blank whitespace', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const res = await PUT(makeReq('PUT', { id: '   ', name: 'Test', command: 'echo hi' }));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Command ID is required');
+    expect(mockCommandFindByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when command not found', async () => {
     mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
     mockCommandFindByIdAndUpdate.mockReturnValue({ lean: () => Promise.resolve(null) });
@@ -322,6 +384,17 @@ describe('DELETE /api/terminal/commands', () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toBe('Command ID is required');
+  });
+
+  it('returns 400 when id query param is blank whitespace', async () => {
+    mockGetSession.mockResolvedValue({ user: { username: 'admin' } });
+    const res = await DELETE(
+      makeReq('DELETE', undefined, 'http://localhost/api/terminal/commands?id=%20%20')
+    );
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Command ID is required');
+    expect(mockCommandFindByIdAndDelete).not.toHaveBeenCalled();
   });
 
   it('returns 404 when command not found', async () => {

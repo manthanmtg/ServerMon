@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import connectDB from '@/lib/db';
 import SavedCommand from '@/models/SavedCommand';
 import { getSession } from '@/lib/session';
@@ -6,6 +7,32 @@ import { createLogger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
 const log = createLogger('api:terminal:commands');
+
+const createCommandSchema = z.object({
+  name: z
+    .string({ error: 'Name and command are required' })
+    .trim()
+    .min(1, 'Name and command are required')
+    .transform((value) => value.slice(0, 100)),
+  command: z
+    .string({ error: 'Name and command are required' })
+    .trim()
+    .min(1, 'Name and command are required')
+    .transform((value) => value.slice(0, 2000)),
+  description: z
+    .string({ error: 'Description must be a string' })
+    .optional()
+    .transform((value) => (value ?? '').trim().slice(0, 500)),
+  category: z
+    .string({ error: 'Category must be a string' })
+    .optional()
+    .transform((value) => (value?.trim() || 'General').slice(0, 50)),
+});
+
+const updateCommandSchema = z.object({
+  id: z.string({ error: 'Command ID is required' }).trim().min(1, 'Command ID is required'),
+  ...createCommandSchema.shape,
+});
 
 export async function GET() {
   try {
@@ -32,19 +59,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await connectDB();
-    const body = await request.json();
-
-    const { name, command, description, category } = body;
-    if (!name?.trim() || !command?.trim()) {
-      return NextResponse.json({ error: 'Name and command are required' }, { status: 400 });
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
 
+    const parsed = createCommandSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? 'Invalid request body' },
+        { status: 400 }
+      );
+    }
+
+    await connectDB();
+    const { name, command, description, category } = parsed.data;
+
     const saved = await SavedCommand.create({
-      name: name.trim().slice(0, 100),
-      command: command.trim().slice(0, 2000),
-      description: (description || '').trim().slice(0, 500),
-      category: (category || 'General').trim().slice(0, 50),
+      name,
+      command,
+      description,
+      category,
       createdBy: session.user.username || 'unknown',
     });
 
@@ -64,25 +101,32 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await connectDB();
-    const body = await request.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
 
-    const { id, name, command, description, category } = body;
-    if (!id) {
-      return NextResponse.json({ error: 'Command ID is required' }, { status: 400 });
+    const parsed = updateCommandSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? 'Invalid request body' },
+        { status: 400 }
+      );
     }
-    if (!name?.trim() || !command?.trim()) {
-      return NextResponse.json({ error: 'Name and command are required' }, { status: 400 });
-    }
+
+    await connectDB();
+    const { id, name, command, description, category } = parsed.data;
 
     const updated = await SavedCommand.findByIdAndUpdate(
       id,
       {
         $set: {
-          name: name.trim().slice(0, 100),
-          command: command.trim().slice(0, 2000),
-          description: (description || '').trim().slice(0, 500),
-          category: (category || 'General').trim().slice(0, 50),
+          name,
+          command,
+          description,
+          category,
         },
       },
       { new: true }
@@ -106,14 +150,14 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await connectDB();
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const id = searchParams.get('id')?.trim();
 
     if (!id) {
       return NextResponse.json({ error: 'Command ID is required' }, { status: 400 });
     }
 
+    await connectDB();
     const deleted = await SavedCommand.findByIdAndDelete(id);
     if (!deleted) {
       return NextResponse.json({ error: 'Command not found' }, { status: 404 });
