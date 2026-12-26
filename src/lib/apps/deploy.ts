@@ -29,7 +29,7 @@ import { readProcessStartTime } from './process-evidence';
 import { wrapCommandRunnerWithProcessTracking } from './process-tracking';
 import { buildCertbotShellPrefix, isCertbotPythonConflict } from '@/lib/certbot-env';
 
-export interface CommandSpawnInfo {
+interface CommandSpawnInfo {
   pid: number;
   startTime: string | null;
 }
@@ -41,7 +41,7 @@ export interface CommandRunRequest {
   onSpawn?: (info: CommandSpawnInfo) => void | Promise<void>;
 }
 
-export interface CommandRunResult {
+interface CommandRunResult {
   code: number;
   output: string;
 }
@@ -52,7 +52,7 @@ export type HealthCheck = (
   options?: { signal?: AbortSignal }
 ) => Promise<{ ok: boolean; status?: number; error?: string }>;
 
-export interface DeployNextJsAppOptions {
+interface DeployNextJsAppOptions {
   assertOwnership?: () => Promise<void>;
   commitSha?: string;
   app: Omit<CreateManagedAppInput, 'sourcePath'> & {
