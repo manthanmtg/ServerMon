@@ -362,7 +362,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/file-browser/` — File Browser page route and route-level tests
 - `src/modules/file-browser/lib/` — host filesystem helpers, path safety, and File Browser data shaping with colocated Vitest coverage
 - `src/modules/file-browser/ui/FileBrowserHeaderShortcuts.tsx` — header shortcuts and shared settings fetch helpers.
-- `src/modules/file-browser/ui/` — File Browser page shell, settings modal, and focused UI components including breadcrumbs, entry list/actions, tree panel, preview, panel resize handle (`FileBrowserResizeHandle.tsx`), status bars, Git bar (`FileBrowserGitBar.tsx`, `GitBranchSwitcher.tsx`, `GitStatusSection.tsx`), and editor/history modals
+- `src/modules/file-browser/ui/` — File Browser page shell, settings modal, and focused UI components including breadcrumbs, entry list/actions, tree panel, preview, panel resize handle (`FileBrowserResizeHandle.tsx`), status bars, Git bar (`FileBrowserGitBar.tsx`, `GitBranchSwitcher.tsx`, `GitStatusSection.tsx`), and editor/history modals (`GitHistoryModal.tsx`, `GitCommitList.tsx`, `GitCommitDiffPanel.tsx`)
 
 ### Nginx Module
 
