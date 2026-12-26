@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -30,11 +31,11 @@ vi.mock('@/lib/logger', () => ({
 import { GET, PUT } from './route';
 
 function putRequest(body?: unknown) {
-  return new Request('http://localhost/api/modules/apps/settings', {
+  return new NextRequest('http://localhost/api/modules/apps/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  }) as unknown as Parameters<typeof PUT>[0];
+  });
 }
 
 const storedSettings = { _id: 'apps-settings', releaseRetention: 10 };
