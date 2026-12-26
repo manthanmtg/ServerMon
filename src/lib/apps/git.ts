@@ -19,7 +19,7 @@ export interface PrepareGitSourceOptions extends EnsureGitCheckoutOptions {
   updateToRemote?: boolean;
 }
 
-export interface PrepareGitSourceResult {
+interface PrepareGitSourceResult {
   sourcePath: string;
   previousSha?: string;
   remoteSha?: string;

@@ -13,7 +13,7 @@ const MAX_APP_RELEASE_RETENTION = 50;
 
 const APPS_SETTINGS_ID = 'apps-settings';
 
-export interface AppReleasePruneResult {
+interface AppReleasePruneResult {
   removedReleaseIds: string[];
   diskErrors: Array<{ releaseId: string; message: string }>;
 }
@@ -32,7 +32,7 @@ export interface PrunableApp {
   releases?: PrunableAppRelease[];
 }
 
-export interface PruneAppReleasesOptions {
+interface PruneAppReleasesOptions {
   retention?: number;
   appsRoot?: string;
 }
