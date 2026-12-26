@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
-import DiskPage from './DiskPage';
+import DiskPage, { buildIoHistory } from './DiskPage';
 import { ToastProvider } from '@/components/ui/toast';
 
 const mockLatest = {
@@ -210,5 +210,40 @@ describe('DiskPage', () => {
     expect(healthAttempts).toBe(2);
     // Keeps default binary unit system when settings payload is invalid
     expect(screen.getAllByText(/GiB|MiB/i).length).toBeGreaterThan(0);
+  });
+});
+
+describe('buildIoHistory', () => {
+  it('formats valid timestamps using the same local time format and defaults missing io', () => {
+    const timestamp = '2026-01-15T12:34:56.000Z';
+    const expected = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(timestamp));
+
+    const result = buildIoHistory([
+      {
+        timestamp,
+        io: { r_sec: 120, w_sec: 240, t_sec: 360, r_wait: 0.1, w_wait: 0.2 },
+      },
+      {
+        timestamp: 'invalid-date',
+        io: null,
+      },
+    ]);
+
+    expect(result).toEqual([
+      { timestamp: expected, read: 120, write: 240 },
+      {
+        timestamp: new Date('invalid-date').toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+        read: 0,
+        write: 0,
+      },
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { useMetrics } from '@/lib/MetricsContext';
+import { useMetrics, type SystemMetric } from '@/lib/MetricsContext';
 import { HardDrive, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { motion } from 'framer-motion';
@@ -15,6 +15,36 @@ import { FilesystemsTable } from './components/FilesystemsTable';
 import { CapacityAnalysis } from './components/CapacityAnalysis';
 
 const logger = createLogger('disk:page');
+
+const SAMPLE_TIME_FORMATTER = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+const SECTION_MOTION = {
+  initial: { opacity: 0, y: 10 },
+  animate: { opacity: 1, y: 0 },
+};
+
+function formatSampleTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime())
+    ? date.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : SAMPLE_TIME_FORMATTER.format(date);
+}
+
+export function buildIoHistory(history: Pick<SystemMetric, 'timestamp' | 'io'>[]) {
+  return history.map((h) => ({
+    timestamp: formatSampleTime(h.timestamp),
+    read: h.io?.r_sec || 0,
+    write: h.io?.w_sec || 0,
+  }));
+}
 
 export interface DiskHealthDrive {
   smartStatus?: string;
@@ -142,19 +172,7 @@ export default function DiskPage() {
     };
   }, [fetchHealth]);
 
-  const ioData = useMemo(
-    () =>
-      history.map((h) => ({
-        timestamp: new Date(h.timestamp).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        read: h.io?.r_sec || 0,
-        write: h.io?.w_sec || 0,
-      })),
-    [history]
-  );
+  const ioData = useMemo(() => buildIoHistory(history), [history]);
 
   // Derived stats for top cards
   const disks = latest?.disks || [];
@@ -164,11 +182,6 @@ export default function DiskPage() {
     disks[0];
   const totalIORead = latest?.io?.r_sec || 0;
   const totalIOWrite = latest?.io?.w_sec || 0;
-
-  const sectionMotionClass = {
-    initial: { opacity: 0, y: 10 },
-    animate: { opacity: 1, y: 0 },
-  };
 
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden animate-in fade-in duration-500">
@@ -204,8 +217,8 @@ export default function DiskPage() {
 
       <div className="flex-1 lg:overflow-y-auto py-3 space-y-3 lg:p-6 lg:space-y-6 custom-scrollbar">
         <motion.div
-          initial={sectionMotionClass.initial}
-          animate={sectionMotionClass.animate}
+          initial={SECTION_MOTION.initial}
+          animate={SECTION_MOTION.animate}
           transition={{ duration: 0.32 }}
         >
           <DiskSummaryCards
@@ -222,8 +235,8 @@ export default function DiskPage() {
 
         <motion.div
           className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-6"
-          initial={sectionMotionClass.initial}
-          animate={sectionMotionClass.animate}
+          initial={SECTION_MOTION.initial}
+          animate={SECTION_MOTION.animate}
           transition={{ duration: 0.32, delay: 0.05 }}
         >
           {/* I/O Throughput Chart */}
@@ -235,8 +248,8 @@ export default function DiskPage() {
 
         <motion.div
           className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-6"
-          initial={sectionMotionClass.initial}
-          animate={sectionMotionClass.animate}
+          initial={SECTION_MOTION.initial}
+          animate={SECTION_MOTION.animate}
           transition={{ duration: 0.32, delay: 0.1 }}
         >
           {/* Capacity Analysis */}
