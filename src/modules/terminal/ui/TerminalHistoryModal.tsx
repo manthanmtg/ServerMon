@@ -113,19 +113,19 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:p-0">
       <div
         className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl border border-border bg-card shadow-2xl animate-slide-up overflow-hidden">
+      <div className="relative w-full max-w-4xl max-h-[85vh] max-sm:h-dvh max-sm:max-h-dvh flex flex-col rounded-2xl max-sm:rounded-none border border-border max-sm:border-0 bg-card shadow-2xl animate-slide-up overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/30">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-primary/10">
+        <div className="flex items-center justify-between gap-2 p-4 max-sm:pt-[max(1rem,env(safe-area-inset-top))] border-b border-border bg-secondary/30">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-primary/10 shrink-0">
               <History className="w-5 h-5 text-primary" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-foreground leading-none">
                 Session History
               </h2>
@@ -138,14 +138,14 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
             variant="ghost"
             size="icon"
             onClick={onClose}
-            className="rounded-full min-h-[44px] min-w-[44px] sm:h-8 sm:w-8"
+            className="rounded-full shrink-0 min-h-[44px] min-w-[44px] sm:h-8 sm:w-8"
           >
             <X className="w-4 h-4" />
           </Button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto p-0">
+        <div className="flex-1 overflow-y-auto md:overflow-auto p-0">
           {loading ? (
             <div className="h-64 flex flex-col items-center justify-center gap-3">
               <Spinner size="lg" />
@@ -170,51 +170,95 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
               </p>
             </div>
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-10 bg-card border-b border-border">
+            <table
+              aria-label="Terminal session history"
+              className="w-full text-left border-collapse max-md:block"
+            >
+              <thead className="sticky top-0 z-10 bg-card border-b border-border max-md:sr-only">
                 <tr className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  <th className="px-4 py-3 font-semibold">Terminal Name</th>
-                  <th className="px-4 py-3 font-semibold">Created By</th>
-                  <th className="px-4 py-3 font-semibold text-center">PID</th>
-                  <th className="px-4 py-3 font-semibold">Started At</th>
-                  <th className="px-4 py-3 font-semibold">Duration</th>
-                  <th className="px-4 py-3 font-semibold">Closed By</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Terminal Name
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Created By
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-center">
+                    PID
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Started At
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Duration
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Closed By
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50">
+              <tbody className="divide-y divide-border/50 max-md:block">
                 {history.map((record) => (
-                  <tr key={record._id} className="text-xs transition-colors hover:bg-secondary/20">
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2">
+                  <tr
+                    key={record._id}
+                    className="text-xs transition-colors hover:bg-secondary/20 max-md:grid max-md:grid-cols-2 max-md:items-start max-md:gap-x-3 max-md:gap-y-2.5 max-md:p-3.5 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                  >
+                    <td className="px-4 py-3.5 max-md:col-start-1 max-md:row-start-1">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div
                           className={cn(
                             'w-1.5 h-1.5 rounded-full shrink-0',
                             record.closedAt ? 'bg-muted-foreground/30' : 'bg-success animate-pulse'
                           )}
                         />
-                        <span className="font-medium text-foreground truncate max-w-[140px]">
+                        <span className="font-medium text-foreground max-md:text-sm max-md:break-words md:truncate md:max-w-[140px]">
                           {record.label}
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-1.5">
+                    <td className="px-4 py-3.5 max-md:col-start-1 max-md:row-start-2">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        Created by
+                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
                           {record.createdBy.charAt(0).toUpperCase()}
                         </div>
-                        <span className="text-muted-foreground truncate">{record.createdBy}</span>
+                        <span className="text-muted-foreground max-md:break-all md:truncate">
+                          {record.createdBy}
+                        </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-center font-mono text-[10px] text-muted-foreground/70">
+                    <td className="px-4 py-3.5 text-center font-mono text-[10px] text-muted-foreground/70 max-md:col-start-2 max-md:row-start-3 max-md:text-right">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        PID
+                      </span>
                       {record.pid || '-'}
                     </td>
-                    <td className="px-4 py-3.5 text-muted-foreground whitespace-nowrap font-mono tabular-nums">
+                    <td className="px-4 py-3.5 text-muted-foreground md:whitespace-nowrap font-mono tabular-nums max-md:col-start-1 max-md:row-start-3">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        Started
+                      </span>
                       {formatDate(record.createdAt)}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 max-md:col-start-2 max-md:row-start-2 max-md:text-right">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        Duration
+                      </span>
                       {record.closedAt ? (
-                        <div className="flex items-center gap-1.5 text-muted-foreground">
-                          <Clock className="w-3 h-3" />
+                        <div className="flex items-center gap-1.5 text-muted-foreground max-md:justify-end">
+                          <Clock className="w-3 h-3 shrink-0" />
                           <span>{record.durationMinutes ?? 0}m</span>
                         </div>
                       ) : (
@@ -223,7 +267,9 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
                         </Badge>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 min-w-[120px]">{getClosedByDisplay(record)}</td>
+                    <td className="px-4 py-3.5 md:min-w-[120px] max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:text-right">
+                      {getClosedByDisplay(record)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -232,8 +278,8 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-border bg-secondary/10 flex items-center justify-between text-[10px] text-muted-foreground">
-          <div className="flex gap-4">
+        <div className="p-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border bg-secondary/10 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-success" />
               <span>Active Session</span>
