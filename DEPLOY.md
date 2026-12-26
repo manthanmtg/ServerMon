@@ -170,25 +170,26 @@ sudo ./scripts/install.sh \
 
 Step by step, the installer:
 
-| Step | What happens                                                                                                              |
-| ---- | ------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`)                                                         |
-| 2    | Uses system-wide Node.js 20.9+ when available; otherwise installs Node.js 20, plus pnpm if needed                         |
-| 3    | Installs MongoDB 7.0 and starts it (skipped with `--skip-mongo`)                                                          |
-| 4    | Prepares a timestamped release in `/opt/servermon-releases/`; installs dependencies and builds unless `--prebuilt` is set |
-| 5    | Generates `/etc/servermon/env`, links `/opt/servermon`, and creates the web and Apps worker services                      |
-| 6    | _(optional)_ Installs Nginx, generates reverse proxy config, sets up SSL                                                  |
+| Step | What happens                                                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`)                                                           |
+| 2    | Uses system-wide Node.js 20.9+ when available; otherwise installs Node.js 20, plus pnpm if needed                           |
+| 3    | Installs MongoDB 7.0 and starts it (skipped with `--skip-mongo`)                                                            |
+| 4    | Prepares a timestamped release in `/opt/servermon-releases/`; installs dependencies and builds unless `--prebuilt` is set   |
+| 5    | Generates `/etc/servermon/env`, links `/opt/servermon`, and creates the web, Apps worker, and Script Runner worker services |
+| 6    | _(optional)_ Installs Nginx, generates reverse proxy config, sets up SSL                                                    |
 
 Files created:
 
-| Path                                                | Purpose                                         |
-| --------------------------------------------------- | ----------------------------------------------- |
-| `/opt/servermon/`                                   | Symlink to the active release                   |
-| `/opt/servermon-releases/`                          | Timestamped application releases                |
-| `/etc/servermon/env`                                | Environment config (secrets, MongoDB URI, port) |
-| `/etc/systemd/system/servermon.service`             | Web UI and API systemd service                  |
-| `/etc/systemd/system/servermon-apps-worker.service` | Apps deployment worker systemd service          |
-| `/etc/nginx/sites-available/servermon`              | Nginx config (if using Nginx)                   |
+| Path                                                         | Purpose                                         |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| `/opt/servermon/`                                            | Symlink to the active release                   |
+| `/opt/servermon-releases/`                                   | Timestamped application releases                |
+| `/etc/servermon/env`                                         | Environment config (secrets, MongoDB URI, port) |
+| `/etc/systemd/system/servermon.service`                      | Web UI and API systemd service                  |
+| `/etc/systemd/system/servermon-apps-worker.service`          | Apps deployment worker systemd service          |
+| `/etc/systemd/system/servermon-script-runner-worker.service` | Script Runner worker systemd service            |
+| `/etc/nginx/sites-available/servermon`                       | Nginx config (if using Nginx)                   |
 
 ---
 
@@ -298,7 +299,7 @@ sudo ./scripts/install.sh --uninstall
 
 This removes:
 
-- The systemd service
+- The systemd services (`servermon`, `servermon-apps-worker`, and `servermon-script-runner-worker`)
 - `/opt/servermon/` (application files)
 - `/etc/servermon/` (config)
 - The `servermon` system user
@@ -320,26 +321,28 @@ mongosh --eval 'use servermon; db.dropDatabase()'
 
 ## Managing the Service
 
-The Linux installer manages two units. The web unit serves ServerMon; the Apps
+The Linux installer manages three units. The web unit serves ServerMon; the Apps
 worker is the only supported consumer for queued deploy, update, rollback, and
-delete operations.
+delete operations; and the Script Runner worker executes queued and scheduled
+scripts.
 
 ```bash
-# Check both required services
-sudo systemctl status servermon servermon-apps-worker
+# Check all required services
+sudo systemctl status servermon servermon-apps-worker servermon-script-runner-worker
 
-# View web/API or Apps operation logs
+# View web/API, Apps operation, or Script Runner logs
 sudo journalctl -u servermon -f
 sudo journalctl -u servermon-apps-worker -f
+sudo journalctl -u servermon-script-runner-worker -f
 
 # Restart after config changes
-sudo systemctl restart servermon servermon-apps-worker
+sudo systemctl restart servermon servermon-apps-worker servermon-script-runner-worker
 
-# Stop safely: prevent new host mutations before stopping the web service
-sudo systemctl stop servermon-apps-worker servermon
+# Stop safely: prevent new host work before stopping the web service
+sudo systemctl stop servermon-apps-worker servermon-script-runner-worker servermon
 
-# Start the API first, then its operation consumer
-sudo systemctl start servermon servermon-apps-worker
+# Start the API first, then its workers
+sudo systemctl start servermon servermon-apps-worker servermon-script-runner-worker
 ```
 
 The worker writes a MongoDB heartbeat every five seconds. New Apps operations
@@ -399,30 +402,29 @@ sudo systemctl restart servermon
 
 Common optional controls:
 
-| Variable                        | Description                                                              | Default                           |
-| ------------------------------- | ------------------------------------------------------------------------ | --------------------------------- |
-| `LOG_LEVEL`                     | Structured log verbosity (`debug`, `info`, `warn`, `error`)              | `info`                            |
-| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                           | `2000`                            |
-| `SERVERMON_REPO_DIR`            | Source checkout used by source-mode update actions                       | `/opt/servermon/repo`             |
-| `SERVERMON_INSTALL_MODE`        | Update mode, either `source` or `release`                                | `source`                          |
-| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                         | `latest`                          |
-| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL                                            | GitHub Releases URL               |
-| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                            | `main`                            |
-| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                  | `/var/lib/servermon/apps`         |
-| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                           | `/var/lib/servermon/databases`    |
-| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection URLs             | unset                             |
-| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections              | unset                             |
-| `PUBLIC_IP`                     | Legacy public IP fallback used when ServerMon-specific values are unset  | unset                             |
-| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                  | `/etc/servermon/auto-update.json` |
-| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                          | unset                             |
-| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                     | unset                             |
-| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Set to a positive integer to cap concurrent AI Runner jobs (`3` default) | `3`                               |
-| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                           | unset                             |
-| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup and schedulers)   | `unset`                           |
-| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                       | unset                             |
-| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                    | request host                      |
-| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                             | request origin                    |
-| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                            | `3`                               |
+| Variable                        | Description                                                             | Default                           |
+| ------------------------------- | ----------------------------------------------------------------------- | --------------------------------- |
+| `LOG_LEVEL`                     | Structured log verbosity (`debug`, `info`, `warn`, `error`)             | `info`                            |
+| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                          | `2000`                            |
+| `SERVERMON_REPO_DIR`            | Source checkout used by source-mode update actions                      | `/opt/servermon/repo`             |
+| `SERVERMON_INSTALL_MODE`        | Update mode, either `source` or `release`                               | `source`                          |
+| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                        | `latest`                          |
+| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL                                           | GitHub Releases URL               |
+| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                           | `main`                            |
+| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                 | `/var/lib/servermon/apps`         |
+| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                          | `/var/lib/servermon/databases`    |
+| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection URLs            | unset                             |
+| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections             | unset                             |
+| `PUBLIC_IP`                     | Legacy public IP fallback used when ServerMon-specific values are unset | unset                             |
+| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                 | `/etc/servermon/auto-update.json` |
+| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                         | unset                             |
+| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                    | unset                             |
+| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                          | unset                             |
+| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup and schedulers)  | unset                             |
+| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                      | unset                             |
+| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                   | request host                      |
+| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                            | request origin                    |
+| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                           | `3`                               |
 
 Fleet hub installs may also write these values:
 
