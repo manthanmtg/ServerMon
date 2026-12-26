@@ -86,7 +86,11 @@ function parseTarget(
 ): WireTarget | undefined {
   if (raw === undefined) {
     if (required) {
-      throw new CliError('INVALID_INPUT', 'Target is required: specify "app" or "agent".');
+      throw new CliError(
+        'INVALID_INPUT',
+        'Target is required: specify "app" or "agent".',
+        commandForTarget ? (['app', 'agent'] as const).map(commandForTarget) : undefined
+      );
     }
     return undefined;
   }
@@ -390,10 +394,8 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
     );
     const argTarget = formatTargetArg(target);
     if (!args.values.yes) {
-      throw new CliError(
-        'INVALID_INPUT',
-        `Confirm launching the update with --yes: servermon ${ctxPrefix}updates start ${argTarget} --yes`
-      );
+      const confirmCmd = `servermon ${ctxPrefix}updates start ${argTarget} --yes`;
+      throw new CliError('INVALID_INPUT', 'Confirm launching the update with --yes.', [confirmCmd]);
     }
 
     const runId = randomUUID().toLowerCase();
@@ -503,10 +505,10 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
       const timezone = validateTimezoneInput(args.values.timezone);
       const argTarget = formatTargetArg(target);
       if (!args.values.yes) {
-        throw new CliError(
-          'INVALID_INPUT',
-          `Confirm saving the schedule with --yes: servermon ${ctxPrefix}updates schedule set ${argTarget} --time ${time} --timezone ${timezone} --yes`
-        );
+        const confirmCmd = `servermon ${ctxPrefix}updates schedule set ${argTarget} --time ${time} --timezone ${timezone} --yes`;
+        throw new CliError('INVALID_INPUT', 'Confirm saving the schedule with --yes.', [
+          confirmCmd,
+        ]);
       }
       const credentials = await resolveCredentials(args.values.context);
       return requestUpdates(credentials, 'schedule-set', {
@@ -526,10 +528,10 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
       );
       const argTarget = formatTargetArg(target);
       if (!args.values.yes) {
-        throw new CliError(
-          'INVALID_INPUT',
-          `Confirm disabling the schedule with --yes: servermon ${ctxPrefix}updates schedule disable ${argTarget} --yes`
-        );
+        const confirmCmd = `servermon ${ctxPrefix}updates schedule disable ${argTarget} --yes`;
+        throw new CliError('INVALID_INPUT', 'Confirm disabling the schedule with --yes.', [
+          confirmCmd,
+        ]);
       }
       const credentials = await resolveCredentials(args.values.context);
       return requestUpdates(credentials, 'schedule-disable', {
@@ -549,9 +551,30 @@ export async function invokeServermonUpdates(args: CliArgs, machine: boolean) {
   );
 }
 
+function resolveUpdatesRenderTarget(args: CliArgs): {
+  action: string;
+  isScheduleList: boolean;
+} {
+  const [command, subcommand, third] = args.positionals;
+  if (command === 'run' && subcommand === 'servermon.updates') {
+    switch (third) {
+      case 'schedule-show':
+        return { action: 'schedule', isScheduleList: true };
+      case 'schedule-set':
+      case 'schedule-disable':
+        return { action: 'schedule', isScheduleList: false };
+      default:
+        return { action: third ?? '', isScheduleList: false };
+    }
+  }
+  return {
+    action: subcommand ?? 'status',
+    isScheduleList: subcommand === 'schedule' && third === 'show',
+  };
+}
+
 export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: number): string {
-  const [, subcommand, third] = args.positionals;
-  const action = subcommand ?? 'status';
+  const { action, isScheduleList } = resolveUpdatesRenderTarget(args);
 
   if (action === 'status') {
     const items = z.array(targetStatusSchema).parse(data);
@@ -575,20 +598,26 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
   if (action === 'start') {
     const parsed = startResponseSchema
       .extend({
-        context: z.string().nullable(),
-        server: z.string(),
-        commands: z.object({ wait: z.string(), logs: z.string() }),
+        context: z.string().nullable().optional(),
+        server: z.string().optional(),
+        commands: z.object({ wait: z.string(), logs: z.string() }).optional(),
       })
       .parse(data);
     return renderResult(
       {
         target: formatTargetLabel(parsed.target),
-        server: parsed.context ? `${parsed.context} (${parsed.server})` : parsed.server,
+        ...(parsed.server
+          ? { server: parsed.context ? `${parsed.context} (${parsed.server})` : parsed.server }
+          : {}),
         runId: parsed.runId,
         status: 'Running',
         startedAt: parsed.startedAt,
-        waitCommand: parsed.commands.wait,
-        logsCommand: parsed.commands.logs,
+        ...(parsed.commands
+          ? {
+              waitCommand: parsed.commands.wait,
+              logsCommand: parsed.commands.logs,
+            }
+          : {}),
       },
       columns
     );
@@ -642,10 +671,9 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
   }
 
   if (action === 'schedule') {
-    const items =
-      third === 'show'
-        ? z.array(scheduleSummarySchema).parse(data)
-        : [scheduleSummarySchema.parse(data)];
+    const items = isScheduleList
+      ? z.array(scheduleSummarySchema).parse(data)
+      : [scheduleSummarySchema.parse(data)];
     return renderResult(
       items.map((item) => {
         const lastStatus = item.lastRunStatus ? formatStatusValueLabel(item.lastRunStatus) : null;

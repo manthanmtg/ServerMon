@@ -559,7 +559,10 @@ async function main(argv: string[]) {
       const { source } = z.object({ source: z.string() }).parse(result.data);
       const output = escapeMultilineText(source, { preserveTabs: true });
       process.stdout.write(output.endsWith('\n') ? output : output + '\n');
-    } else if (args.positionals[0] === 'updates') {
+    } else if (
+      args.positionals[0] === 'updates' ||
+      (args.positionals[0] === 'run' && args.positionals[1] === 'servermon.updates')
+    ) {
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
           ? result.meta.nextCursor
