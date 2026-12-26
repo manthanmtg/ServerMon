@@ -72,4 +72,69 @@ describe('OrcaWidget', () => {
     unmount();
     expect(signal?.aborted).toBe(true);
   });
+
+  it('retries once on a transient 503 response and renders status on recovery', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: 'ready' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<OrcaWidget />);
+
+    const link = await screen.findByRole('link', { name: /Orca/i });
+    expect(link).toHaveAttribute('href', '/orca');
+    expect(screen.getByText('ready')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays hidden when the response returns non-JSON content', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<OrcaWidget />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('stays hidden when the request exceeds the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      let aborted = false;
+      const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            aborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const { container } = render(<OrcaWidget />);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(250);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(container.firstChild).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
