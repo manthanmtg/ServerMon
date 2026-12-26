@@ -59,6 +59,25 @@ describe('toSamples', () => {
     const samples = toSamples(events);
     expect(samples).toHaveLength(1);
     expect(samples[0].cpuLoad).toBe(0.2);
+    expect(samples[0].timestamp).toBe(new Date('y').toLocaleTimeString());
+  });
+
+  it('formats valid timestamps with Intl.DateTimeFormat output matching local time', () => {
+    const createdAt = '2024-01-01T12:00:00Z';
+    const expected = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    }).format(new Date(createdAt));
+    const samples = toSamples([
+      {
+        _id: 'e1',
+        createdAt,
+        eventType: 'metrics_sample',
+        metadata: { cpuLoad: 0.5, ramUsed: 100 },
+      },
+    ]);
+    expect(samples[0].timestamp).toBe(expected);
   });
 
   it('returns empty array when no events', () => {
