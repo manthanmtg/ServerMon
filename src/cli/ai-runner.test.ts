@@ -1158,4 +1158,185 @@ describe('AI Runner CLI helpers', () => {
       'servermon run ai-runner.profiles test ID -y'
     );
   });
+
+  it('adds usage and valid exampleInput when describing ai-runner.attachments', () => {
+    const described = describeRunnerResources([
+      {
+        name: 'ai-runner.attachments',
+        description: 'Temporary AI Runner prompt attachments',
+        actions: [
+          {
+            name: 'upload',
+            scope: 'write',
+            description: 'Upload base64 files and return server attachment references',
+          },
+        ],
+      },
+    ]);
+
+    const upload = described[0].actions[0] as {
+      name: string;
+      usage: string;
+      exampleInput?: {
+        files: Array<{ name: string; contentType: string; size: number; data: string }>;
+      };
+    };
+    expect(upload.name).toBe('upload');
+    expect(upload.usage).toBe('servermon run ai-runner.attachments upload --file PATH');
+    expect(upload.exampleInput?.files).toHaveLength(1);
+    const exampleFile = upload.exampleInput!.files[0];
+    expect(Buffer.from(exampleFile.data, 'base64').byteLength).toBe(exampleFile.size);
+  });
+
+  it('validates file flags, positional ids, limits, and unreadable paths for ai-runner.attachments', async () => {
+    await expect(
+      invokeAiRunner(
+        { positionals: ['run', 'ai-runner.attachments', 'upload'], values: {} },
+        'ai-runner.attachments',
+        'upload'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--file PATH'),
+      fields: ['servermon run ai-runner.attachments upload --file PATH'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.attachments', 'upload'],
+          values: { file: ['/tmp/example.txt'], input: 'payload.json' },
+        },
+        'ai-runner.attachments',
+        'upload'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('--file alone'),
+      fields: ['servermon run ai-runner.attachments upload --file PATH'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.attachments', 'upload', 'extra-id'],
+          values: {},
+        },
+        'ai-runner.attachments',
+        'upload',
+        'extra-id'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('positional identifier'),
+      fields: ['servermon run ai-runner.attachments upload --file PATH'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.attachments', 'upload'],
+          values: { file: Array.from({ length: 9 }, (_, index) => `/tmp/file-${index}.txt`) },
+        },
+        'ai-runner.attachments',
+        'upload'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('received 9'),
+      fields: ['servermon run ai-runner.attachments upload --file PATH'],
+    } satisfies Partial<CliError>);
+
+    await expect(
+      invokeAiRunner(
+        {
+          positionals: ['run', 'ai-runner.attachments', 'upload'],
+          values: { file: ['/tmp/nonexistent-servermon-cli-attachment-\u001b[31m.txt'] },
+        },
+        'ai-runner.attachments',
+        'upload'
+      )
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('nonexistent-servermon-cli-attachment'),
+      fields: ['servermon run ai-runner.attachments upload --file PATH'],
+    } satisfies Partial<CliError>);
+  });
+
+  it('renders ai-runner.attachments upload output cleanly', () => {
+    const output = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.attachments', 'upload'], values: {} },
+      {
+        attachments: [
+          {
+            name: 'report\u001b[31m.txt',
+            size: 2048,
+            contentType: 'text/plain',
+            path: '/tmp/servermon-ai-runner-attachments/abc-report.txt',
+          },
+          {
+            name: 'image.png',
+            size: 512,
+            contentType: null,
+            path: '/tmp/servermon-ai-runner-attachments/def-image.png',
+          },
+        ],
+      },
+      100
+    );
+
+    expect(output).toContain('Uploaded 2 attachments (2.5 KiB total):');
+    expect(output).toContain('2.0 KiB');
+    expect(output).toContain('512 B');
+    expect(output).toContain('text/plain');
+    expect(output).toContain('—');
+    expect(output).not.toContain('\u001b');
+    expect(output).not.toContain('[{"name"');
+    expect(output.split('\n').every((line: string) => line.length <= 100)).toBe(true);
+
+    const single = renderAiRunnerHuman(
+      { positionals: ['run', 'ai-runner.attachments', 'upload'], values: {} },
+      {
+        attachments: [
+          {
+            name: 'note.md',
+            size: 100,
+            contentType: 'text/markdown',
+            path: '/tmp/note.md',
+          },
+        ],
+      },
+      40
+    );
+    expect(single).toContain('Uploaded 1 attachment (100 B total):');
+    expect(single.split('\n').every((line: string) => line.length <= 40)).toBe(true);
+
+    expect(
+      renderAiRunnerHuman(
+        { positionals: ['run', 'ai-runner.attachments', 'upload'], values: {} },
+        { attachments: [] },
+        80
+      )
+    ).toBe('(no attachments uploaded)\n');
+
+    expect(
+      renderAiRunnerHuman(
+        { positionals: ['run', 'ai-runner.attachments', 'upload'], values: {} },
+        { unexpected: true },
+        80
+      )
+    ).toContain('unexpected');
+  });
+
+  it('suggests ai-runner.attachments for shorthand and mistyped commands', () => {
+    expect(getCliCommandSuggestions(['attachments'])).toContain(
+      'servermon run ai-runner.attachments upload --file PATH'
+    );
+    expect(getCliCommandSuggestions(['upload', 'attachment'])).toContain(
+      'servermon run ai-runner.attachments upload --file PATH'
+    );
+    expect(getCliCommandSuggestions(['attachmnts'])).toContain(
+      'servermon run ai-runner.attachments upload --file PATH'
+    );
+  });
 });
