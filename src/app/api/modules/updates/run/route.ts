@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { normalizeUpdateRunId } from '@/lib/updates/run-id';
 import { systemUpdateService } from '@/lib/updates/system-service';
@@ -8,7 +9,9 @@ import { getSession } from '@/lib/session';
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:updates:run');
-type UpdateRunType = 'servermon' | 'packages' | 'agent';
+const UpdateRunBodySchema = z.object({
+  type: z.enum(['servermon', 'packages', 'agent']).default('servermon'),
+});
 
 // GET — list runs or get details for a specific run
 export async function GET(request: Request) {
@@ -50,14 +53,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    let type: UpdateRunType = 'servermon';
-    try {
-      const body = await request.json();
-      if (body?.type === 'packages') type = 'packages';
-      if (body?.type === 'agent') type = 'agent';
-    } catch {
-      // no body — default to servermon
+    const rawBody = await request.text();
+    let parsedBody: unknown = {};
+    if (rawBody.trim().length > 0) {
+      try {
+        parsedBody = JSON.parse(rawBody);
+      } catch {
+        return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+      }
     }
+
+    const validation = UpdateRunBodySchema.safeParse(parsedBody);
+    if (!validation.success) {
+      return NextResponse.json(
+        {
+          error: validation.error.issues
+            .map((issue) => `${issue.path.join('.') || 'request'}: ${issue.message}`)
+            .join(', '),
+        },
+        { status: 400 }
+      );
+    }
+
+    const { type } = validation.data;
 
     log.info(`Manual ${type} update triggered via API`);
     const result = await (type === 'packages'

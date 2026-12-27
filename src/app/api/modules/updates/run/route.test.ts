@@ -168,6 +168,58 @@ describe('POST /api/modules/updates/run', () => {
     expect(mockTriggerUpdate).not.toHaveBeenCalled();
   });
 
+  it('defaults to servermon update when body is empty JSON object or whitespace', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    mockTriggerUpdate.mockResolvedValue({
+      success: true,
+      message: 'Update started',
+      pid: 1235,
+      runId: 'run-2',
+    });
+    for (const body of ['{}', '   ']) {
+      const req = new Request('http://localhost/api/modules/updates/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+    }
+    expect(mockTriggerUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns 400 when body is invalid JSON', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    const req = new Request('http://localhost/api/modules/updates/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid',
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid JSON request body');
+    expect(mockTriggerUpdate).not.toHaveBeenCalled();
+    expect(mockTriggerSystemPackageUpdate).not.toHaveBeenCalled();
+    expect(mockTriggerAgentUpdate).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when type is invalid or body has wrong shape', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    for (const payload of [{ type: 'unknown' }, { type: 123 }, 'packages', null, []]) {
+      const req = new Request('http://localhost/api/modules/updates/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(400);
+    }
+    expect(mockTriggerUpdate).not.toHaveBeenCalled();
+    expect(mockTriggerSystemPackageUpdate).not.toHaveBeenCalled();
+    expect(mockTriggerAgentUpdate).not.toHaveBeenCalled();
+  });
+
   it('returns 500 when update trigger fails', async () => {
     mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
     mockTriggerUpdate.mockResolvedValue({ success: false, message: 'Already running' });
