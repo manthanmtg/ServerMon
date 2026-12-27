@@ -154,7 +154,10 @@ export function BackupRestorePanel() {
                 <div className="text-sm font-medium mb-2">Scopes</div>
                 <div className="flex flex-wrap gap-3">
                   {SCOPES.map((s) => (
-                    <label key={s} className="flex items-center gap-2 text-sm">
+                    <label
+                      key={s}
+                      className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent focus-within:ring-2 focus-within:ring-ring"
+                    >
                       <input
                         type="checkbox"
                         checked={!!selectedScopes[s]}
