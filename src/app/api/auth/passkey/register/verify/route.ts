@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSession } from '@/lib/session';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
@@ -10,6 +11,44 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const logger = createLogger('api:auth:passkey:register:verify');
 
+const AuthenticatorTransportSchema = z.enum([
+  'ble',
+  'cable',
+  'hybrid',
+  'internal',
+  'nfc',
+  'smart-card',
+  'usb',
+]);
+
+const AuthenticatorAttestationResponseSchema = z.looseObject({
+  clientDataJSON: z.string().min(1),
+  attestationObject: z.string().min(1),
+  authenticatorData: z.string().optional(),
+  transports: z.array(AuthenticatorTransportSchema).optional(),
+  publicKeyAlgorithm: z.number().optional(),
+  publicKey: z.string().optional(),
+});
+
+const AuthenticationExtensionsClientOutputsSchema = z.looseObject({
+  appid: z.boolean().optional(),
+  credProps: z
+    .looseObject({
+      rk: z.boolean().optional(),
+    })
+    .optional(),
+  hmacCreateSecret: z.boolean().optional(),
+});
+
+const PasskeyRegisterVerifySchema: z.ZodType<RegistrationResponseJSON> = z.looseObject({
+  id: z.string().min(1),
+  rawId: z.string().min(1),
+  response: AuthenticatorAttestationResponseSchema,
+  authenticatorAttachment: z.enum(['cross-platform', 'platform']).optional(),
+  clientExtensionResults: AuthenticationExtensionsClientOutputsSchema,
+  type: z.literal('public-key'),
+});
+
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
@@ -17,7 +56,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await req.json()) as RegistrationResponseJSON;
     const challenge = req.cookies.get('reg-challenge')?.value;
 
     if (!challenge) {
@@ -26,6 +64,20 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const parsed = PasskeyRegisterVerifySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+
+    const body = parsed.data;
 
     await connectDB();
     const userId = (session.user as { id: string }).id;
@@ -56,7 +108,7 @@ export async function POST(req: NextRequest) {
           credentialID,
           publicKey: Buffer.from(publicKey),
           counter,
-          transports: (body.response as { transports?: string[] }).transports || [],
+          transports: body.response.transports ?? [],
           createdAt: new Date(),
         });
 
