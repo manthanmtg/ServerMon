@@ -459,6 +459,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/ai-runner/` — AI Runner routes for prompts, prompt templates, prompt attachments, profiles (including validation, lock, and test actions), workspaces, schedules (including bulk update), AutoFlows (including start/cancel actions), runs, logs/stream, settings, bundle import/export, directories, and direct run dispatch
 - `src/modules/env-vars/` — EnvVars module definition and UI for managing host-level environment variables (stateless, bypassing MongoDB)
 - `src/cli/ai-runner.ts`, `src/lib/cli/ai-runner.ts`, `src/lib/cli/ai-runner-contract.ts`, `src/lib/cli/ai-runner-output.ts` — AI Runner CLI subcommands, action schemas, and output formatters
+- `src/lib/ai-runner/logs.ts` and `logs.test.ts` — structured run-log parsing with runtime validation and focused coverage
 - `docs/ai-runner-module.md` — technical architecture for automation runner
 
 ### Script Runner
