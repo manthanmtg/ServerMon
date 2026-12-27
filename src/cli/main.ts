@@ -46,6 +46,7 @@ import {
   renderDatabaseBackupsListHuman,
   renderDatabaseDetailHuman,
   renderDatabaseEndpointsListHuman,
+  renderDatabaseJobHuman,
   renderDatabaseListHuman,
   renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
@@ -730,8 +731,13 @@ async function main(argv: string[]) {
         renderDatabaseListHuman(result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
-    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'databases') {
+    } else if (
+      (args.positionals[0] === 'get' && args.positionals[1] === 'databases') ||
+      (args.positionals[0] === 'create' && args.positionals[1] === 'databases' && args.values.wait)
+    ) {
       process.stdout.write(renderDatabaseDetailHuman(result.data, args.values.caFile));
+    } else if (args.positionals[0] === 'run' && args.positionals[1] === 'databases') {
+      process.stdout.write(renderDatabaseJobHuman(result.data));
     } else if (args.positionals[0] === 'list' && args.positionals[1] === 'databases.backups') {
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'

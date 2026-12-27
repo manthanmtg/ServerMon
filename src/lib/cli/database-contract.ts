@@ -246,6 +246,7 @@ export const databaseResources = [
         confirmation: true,
         idField: 'id',
         description: 'Cancel automatic publication and keep the database private',
+        usage: 'servermon run databases cancel-setup ID --yes',
         schema: z.strictObject({ ...instance, ...confirm }),
       },
       {
@@ -265,6 +266,7 @@ export const databaseResources = [
         description: 'Withdraw the public endpoint. Use immutable IDs for offline nodes.',
         confirmation: true,
         idField: 'id',
+        usage: 'servermon run databases revoke ID --yes',
         schema: z.strictObject({ ...instance, ...confirm }),
       },
     ],
@@ -292,6 +294,7 @@ export const databaseResources = [
         key: 'database',
         scope: 'read',
         description: 'List published routes including offline targets',
+        usage: 'servermon list databases.endpoints [--node SLUG]',
         schema: z.strictObject({ ...page, node: node.optional() }),
       },
     ],

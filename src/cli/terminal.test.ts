@@ -11,6 +11,7 @@ import {
   renderDatabaseBackupsListHuman,
   renderDatabaseDetailHuman,
   renderDatabaseEndpointsListHuman,
+  renderDatabaseJobHuman,
   renderDatabaseListHuman,
   renderEndpointDeleteHuman,
   renderEndpointLogsHuman,
@@ -963,6 +964,20 @@ describe('CLI table rendering', () => {
     expect(output).not.toContain('{"host"');
     expect(output).not.toContain('internal log');
 
+    const fullUuid = '11111111-1111-1111-1111-111111111111';
+    const withRenewalWarning = renderDatabaseDetailHuman(
+      {
+        ...detail,
+        endpoint: { ...detail.endpoint, renewalFailed: true },
+        backups: [{ id: fullUuid, bytes: 1024, createdAt: '2026-12-25T10:00:00.000Z' }],
+      },
+      undefined,
+      100
+    );
+    expect(withRenewalWarning).toContain('tlsRenewal');
+    expect(withRenewalWarning).toContain('Failed');
+    expect(withRenewalWarning).toContain(fullUuid);
+
     const withCaPath = renderDatabaseDetailHuman(detail, '/tmp/orders-ca.pem', 100);
     expect(withCaPath).toContain('/tmp/orders-ca.pem');
 
@@ -1051,5 +1066,61 @@ describe('CLI table rendering', () => {
     expect(wideEndpoints).toContain('ENDPOINT');
     expect(wideEndpoints).toContain('orders.db.example.com:15432');
     expect(renderDatabaseEndpointsListHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats database job submissions and waited health results without raw JSON blobs', () => {
+    const queued = renderDatabaseJobHuman(
+      {
+        id: '660000000000000000000001',
+        nodeId: 'fleet-01',
+        operationId: '26c07a77-108f-48e2-8f6f-0335db88a6e0',
+      },
+      100
+    );
+    expect(queued).toContain('660000000000000000000001');
+    expect(queued).toContain('fleet-01');
+    expect(queued).toContain('26c07a77-108f-48e2-8f6f-0335db88a6e0');
+    expect(queued).toContain('Queued');
+
+    const completed = renderDatabaseJobHuman(
+      {
+        id: '660000000000000000000001',
+        nodeId: 'hub',
+        operationId: '26c07a77-108f-48e2-8f6f-0335db88a6e0',
+        operation: {
+          id: '26c07a77-108f-48e2-8f6f-0335db88a6e0',
+          state: 'succeeded',
+          stage: 'done',
+        },
+        observed: { healthy: true, latencyMs: 5, connections: 1 },
+      },
+      100
+    );
+    expect(completed).toContain('Succeeded');
+    expect(completed).toContain('done');
+    expect(completed).toContain('Healthy · 5ms · 1 conn');
+    expect(completed).not.toContain('{"id"');
+    expect(completed).not.toContain('{"healthy"');
+
+    const unhealthy = renderDatabaseJobHuman(
+      {
+        id: '660000000000000000000001',
+        nodeId: 'hub',
+        operationId: '26c07a77-108f-48e2-8f6f-0335db88a6e0',
+        operation: {
+          id: '26c07a77-108f-48e2-8f6f-0335db88a6e0',
+          state: 'succeeded',
+          stage: 'done',
+        },
+        observed: { healthy: false, error: 'TLS handshake failed\u001b[31m' },
+      },
+      36
+    );
+    expect(unhealthy).toContain('Unhealthy: TLS hand');
+    expect(unhealthy).toContain('shake failed');
+    expect(unhealthy).not.toContain('\u001b');
+    expect(unhealthy.split('\n').every((line) => line.length <= 36)).toBe(true);
+
+    expect(renderDatabaseJobHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });

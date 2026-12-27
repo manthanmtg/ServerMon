@@ -52,8 +52,22 @@ export async function invokeDatabase(
   const confirmation =
     ('confirmation' in descriptor && descriptor.confirmation) ||
     (action === 'create' && (options.publish || body.publish === true));
-  if (confirmation && !options.yes)
-    throw new CliError('INVALID_INPUT', 'Confirm this database operation with --yes.');
+  if (confirmation && !options.yes) {
+    const suggestion =
+      'usage' in descriptor
+        ? descriptor.usage
+        : action === 'create'
+          ? 'servermon create databases --name NAME --engine ENGINE --publish --hostname HOST --allow CIDR --yes'
+          : 'servermon run ' +
+            resource +
+            ' ' +
+            action +
+            (identifier ? ' ' + identifier : '') +
+            ' --yes';
+    throw new CliError('INVALID_INPUT', 'Confirm this database operation with --yes.', [
+      suggestion,
+    ]);
+  }
   if (options.yes && !confirmation)
     throw new CliError('INVALID_INPUT', 'This command does not accept --yes.');
   if (
