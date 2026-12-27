@@ -158,4 +158,23 @@ describe('FirewallPage', () => {
     expect(bodyRows[0].className).toContain('max-md:grid');
     expect(bodyRows[0].className).toContain('max-md:grid-cols-3');
   });
+
+  it('exposes accessible alert, refresh focus, and decorative icon semantics', async () => {
+    global.fetch = vi.fn(async () => new Response('boom', { status: 500 }));
+    await act(async () => render(<FirewallPage />));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Could not load firewall snapshot');
+
+    const refreshButton = screen.getByRole('button', { name: 'Refresh' });
+    expect(refreshButton.className).toContain('focus-visible:ring-2');
+    expect(refreshButton.getAttribute('aria-busy')).toBe('false');
+    expect(refreshButton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    const decorativeSvgs = document.querySelectorAll('svg');
+    expect(decorativeSvgs.length).toBeGreaterThan(0);
+    for (const svg of decorativeSvgs) {
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
 });

@@ -181,7 +181,7 @@ export default function FirewallPage() {
       {error && (
         <div
           className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          role="status"
+          role="alert"
         >
           <div className="mb-2 font-medium">Could not load firewall snapshot</div>
           <p className="text-sm text-destructive/90">{error.message}</p>
@@ -192,7 +192,7 @@ export default function FirewallPage() {
           title="Firewall Posture"
           value={snapshot?.summary.healthScore ?? 0}
           detail={snapshot?.enabled ? 'Active firewall' : 'Review required'}
-          icon={<Shield className="h-5 w-5" />}
+          icon={<Shield className="h-5 w-5" aria-hidden="true" />}
           tone={scoreTone(snapshot?.summary.healthScore ?? 0)}
         />
         <SummaryCard
@@ -201,19 +201,19 @@ export default function FirewallPage() {
           detail={`${snapshot?.summary.allowCount ?? 0} allow, ${
             snapshot?.summary.limitCount ?? 0
           } limited`}
-          icon={<ShieldCheck className="h-5 w-5" />}
+          icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
         />
         <SummaryCard
           title="Default Incoming"
           value={snapshot?.defaultIncoming || '--'}
           detail={`Outgoing ${snapshot?.defaultOutgoing || 'unknown'}`}
-          icon={<LockKeyhole className="h-5 w-5" />}
+          icon={<LockKeyhole className="h-5 w-5" aria-hidden="true" />}
         />
         <SummaryCard
           title="Sensitive Exposure"
           value={snapshot?.summary.exposedWellKnownCount ?? 0}
           detail="Global sensitive allows"
-          icon={<AlertTriangle className="h-5 w-5" />}
+          icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
           tone={(snapshot?.summary.exposedWellKnownCount ?? 0) > 0 ? 'text-destructive' : undefined}
         />
       </div>
@@ -223,7 +223,7 @@ export default function FirewallPage() {
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldAlert className="h-4 w-4 text-primary" />
+                <ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />
                 Firewall Checks
               </CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -233,12 +233,13 @@ export default function FirewallPage() {
             <button
               type="button"
               onClick={handleRefresh}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-accent"
+              aria-busy={refreshing}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {refreshing ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <RefreshCw className="h-4 w-4" />
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
               )}
               Refresh
             </button>
@@ -251,9 +252,15 @@ export default function FirewallPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 gap-2">
                     {check.status === 'pass' ? (
-                      <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                      <CheckCircle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                      <AlertTriangle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                        aria-hidden="true"
+                      />
                     )}
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">{check.title}</p>
@@ -274,12 +281,15 @@ export default function FirewallPage() {
         <CardHeader className="border-b border-border/40 pb-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Filter className="h-4 w-4 text-primary" />
+              <Filter className="h-4 w-4 text-primary" aria-hidden="true" />
               Firewall Rules
             </CardTitle>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
