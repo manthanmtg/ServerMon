@@ -106,51 +106,102 @@ export function Overview() {
     [id, setId] = useState(''),
     [model, setModel] = useState(''),
     [hours, setHours] = useState('24');
-  const hosts = d.instances.filter((i) => !host || i.serverId === host);
-  const rows = hosts.filter((i) => !id || i._id === id);
-  const models = rows.flatMap((i) => i.models);
-  const selected = models.filter((m) => !model || m.name === model);
-  const matches = (e: { instanceId?: string; model?: string }) =>
-    ((!host && !id) || rows.some((i) => i._id === e.instanceId)) && (!model || model === e.model);
-  const within = (e: Event) => d.now - e.at < Number(hours) * 3600000;
-  const events = d.events.filter((e) => within(e) && matches(e));
-  const traffic = events.filter((e) => ['gateway', 'playground'].includes(e.action));
-  const jobs = d.jobs.filter((j) => matches(j) && !j.finished);
-  const tiles: [Tab, typeof Server, string, string | number, string][] = [
-    [
-      'Instances',
-      Server,
-      'Instances',
-      rows.length,
-      ['Healthy', 'Degraded', 'Offline', 'Stale', 'Maintenance', 'Disabled']
-        .map((s) => [s, rows.filter((i) => health(i, d.now) === s).length])
-        .filter((x) => x[1])
-        .map((x) => x.reverse().join(' '))
-        .join(' · '),
-    ],
-    [
-      'Models',
-      Boxes,
-      'Models',
-      selected.length,
-      selected.filter((m) => m.loaded).length +
-        ' loaded · ' +
-        bytes(selected.reduce((a, m) => a + m.size, 0)) +
-        ' logical',
-    ],
-    [
-      'Endpoints',
-      Network,
-      'Endpoints',
-      d.endpoints.filter(matches).length,
-      traffic.filter((e) => e.status >= 400 && e.status !== 499).length +
-        ' failed' +
-        ' · ' +
-        traffic.filter((e) => e.status === 499).length +
-        ' stopped',
-    ],
-    ['Activity', Activity, 'Requests', traffic.length, jobs.length + ' active jobs'],
-  ];
+  const hosts = useMemo(
+    () => d.instances.filter((i) => !host || i.serverId === host),
+    [d.instances, host]
+  );
+  const rows = useMemo(() => hosts.filter((i) => !id || i._id === id), [hosts, id]);
+  const models = useMemo(() => rows.flatMap((i) => i.models), [rows]);
+  const modelItems = useMemo(
+    () => [...new Set(models.map((m) => m.name))].map((m) => [m, m] as [string, string]),
+    [models]
+  );
+  const selected = useMemo(() => models.filter((m) => !model || m.name === model), [models, model]);
+  const { recentEvents, traffic, samples, tiles, performanceMetrics } = useMemo(() => {
+    const rowIds = new Set(rows.map((i) => i._id));
+    const hasInstanceFilter = Boolean(host || id);
+    const matches = (e: { instanceId?: string; model?: string }) =>
+      (!hasInstanceFilter || (e.instanceId !== undefined && rowIds.has(e.instanceId))) &&
+      (!model || model === e.model);
+    const windowMs = Number(hours) * 3600000;
+    const within = (e: Event) => d.now - e.at < windowMs;
+    const filteredEvents = d.events.filter((e) => within(e) && matches(e));
+    const filteredTraffic = filteredEvents.filter((e) =>
+      ['gateway', 'playground'].includes(e.action)
+    );
+    const activeJobs = d.jobs.filter((j) => matches(j) && !j.finished);
+    const filteredSamples = d.samples.filter(
+      (e) => within(e) && e.instanceId !== undefined && rowIds.has(e.instanceId)
+    );
+    const healthCounts = new Map<string, number>();
+    for (const row of rows) {
+      const status = health(row, d.now);
+      healthCounts.set(status, (healthCounts.get(status) ?? 0) + 1);
+    }
+    const instanceSummary = ['Healthy', 'Degraded', 'Offline', 'Stale', 'Maintenance', 'Disabled']
+      .flatMap((status) => {
+        const count = healthCounts.get(status);
+        return count ? [`${count} ${status}`] : [];
+      })
+      .join(' · ');
+    const loadedModels = selected.filter((m) => m.loaded).length;
+    const logicalBytes = selected.reduce((a, m) => a + m.size, 0);
+    const failedTraffic = filteredTraffic.filter((e) => e.status >= 400 && e.status !== 499).length;
+    const stoppedTraffic = filteredTraffic.filter((e) => e.status === 499).length;
+    const nextTiles: [Tab, typeof Server, string, string | number, string][] = [
+      ['Instances', Server, 'Instances', rows.length, instanceSummary],
+      [
+        'Models',
+        Boxes,
+        'Models',
+        selected.length,
+        `${loadedModels} loaded · ${bytes(logicalBytes)} logical`,
+      ],
+      [
+        'Endpoints',
+        Network,
+        'Endpoints',
+        d.endpoints.filter(matches).length,
+        `${failedTraffic} failed · ${stoppedTraffic} stopped`,
+      ],
+      [
+        'Activity',
+        Activity,
+        'Requests',
+        filteredTraffic.length,
+        `${activeJobs.length} active jobs`,
+      ],
+    ];
+    const nextMetrics: [string, string][] = [
+      [
+        'Median latency',
+        num(
+          percentile(
+            filteredTraffic.filter((e) => e.status === 200).map((e) => e.duration),
+            0.5
+          ),
+          ' ms'
+        ),
+      ],
+      [
+        'Median speed',
+        num(
+          percentile(
+            filteredTraffic.map((e) => e.speed),
+            0.5
+          ),
+          ' tok/s'
+        ),
+      ],
+    ];
+    return {
+      recentEvents: filteredEvents.slice(0, 4),
+      traffic: filteredTraffic,
+      samples: filteredSamples,
+      tiles: nextTiles,
+      performanceMetrics: nextMetrics,
+    };
+  }, [d.endpoints, d.events, d.jobs, d.now, d.samples, host, hours, id, model, rows, selected]);
   return (
     <>
       <MobileOptions
@@ -186,10 +237,7 @@ export function Overview() {
             label="Model"
             value={model}
             onChange={setModel}
-            items={[
-              ['', 'All models'],
-              ...[...new Set(models.map((m) => m.name))].map((m) => [m, m] as [string, string]),
-            ]}
+            items={[['', 'All models'], ...modelItems]}
           />
           <Select
             label="Time window"
@@ -240,32 +288,14 @@ export function Overview() {
           }
         >
           <dl className="ll-data">
-            {Object.entries({
-              'Median latency': num(
-                percentile(
-                  traffic.filter((e) => e.status === 200).map((e) => e.duration),
-                  0.5
-                ),
-                ' ms'
-              ),
-              'Median speed': num(
-                percentile(
-                  traffic.map((e) => e.speed),
-                  0.5
-                ),
-                ' tok/s'
-              ),
-            }).map(([k, val]) => (
+            {performanceMetrics.map(([k, val]) => (
               <div key={k}>
                 <dt>{k}</dt>
                 <dd>{val}</dd>
               </div>
             ))}
           </dl>
-          <Trend
-            events={traffic}
-            samples={d.samples.filter((e) => within(e) && rows.some((i) => i._id === e.instanceId))}
-          />
+          <Trend events={traffic} samples={samples} />
           <small>
             Gateway and playground only · latest 500 events and 300 host samples. Loaded models may
             be idle.
@@ -279,7 +309,7 @@ export function Overview() {
             </Button>
           }
         >
-          <Events events={events.slice(0, 4)} />
+          <Events events={recentEvents} />
         </Panel>
       </div>
       <div className="ll-grid">
