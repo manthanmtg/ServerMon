@@ -195,7 +195,9 @@ curl -fsSL https://servermon.example.com/cli/install.sh | sh -s -- https://serve
 ```
 
 Create a token in **Settings → CLI access**. Use `--context` to choose a saved
-instance and `--format json` for scripts and agents.
+instance and `--format json` for scripts and agents. Open an interactive shell with
+`servermon terminal`, or connect to a Fleet node with `servermon terminal --node web-01`.
+Both shell commands require the token’s **Execute** permission.
 
 Linux installations run three ServerMon units: `servermon` serves the UI/API,
 `servermon-apps-worker` performs Apps deploy, update, rollback, and delete jobs,
