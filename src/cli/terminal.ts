@@ -1212,6 +1212,52 @@ export function renderDatabaseListHuman(data: unknown, columns?: number): string
   return renderResult(rows, columns);
 }
 
+const databaseJobResponseSchema = z
+  .object({
+    id: z.string(),
+    nodeId: z.string(),
+    operationId: z.string(),
+    operation: z
+      .object({
+        id: z.string(),
+        state: z.string(),
+        stage: z.string().optional(),
+      })
+      .loose()
+      .optional(),
+    observed: z
+      .object({
+        healthy: z.boolean(),
+        latencyMs: z.number().optional(),
+        connections: z.number().optional(),
+        error: z.string().optional(),
+      })
+      .loose()
+      .optional(),
+  })
+  .loose();
+
+function formatDatabaseOperationState(state: string): string {
+  return state.charAt(0).toUpperCase() + state.slice(1).toLowerCase();
+}
+
+export function renderDatabaseJobHuman(data: unknown, columns?: number): string {
+  const parsed = databaseJobResponseSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const job = parsed.data;
+  const fieldsMap: Record<string, unknown> = {
+    id: job.id,
+    target: job.nodeId,
+    operationId: job.operationId,
+    status: job.operation ? formatDatabaseOperationState(job.operation.state) : 'Queued',
+    ...(job.operation?.stage ? { stage: job.operation.stage } : {}),
+  };
+  if (job.observed) {
+    fieldsMap.health = formatDatabaseObservation(job.observed);
+  }
+  return renderResult(fieldsMap, columns);
+}
+
 export function renderDatabaseDetailHuman(
   data: unknown,
   caFile?: string,
@@ -1253,8 +1299,7 @@ export function renderDatabaseDetailHuman(
     ca: db.ca ? (caFile ?? 'Use --ca-file PATH to save the certificate.') : 'Unavailable',
   };
   if (db.operation) {
-    const state =
-      db.operation.state.charAt(0).toUpperCase() + db.operation.state.slice(1).toLowerCase();
+    const state = formatDatabaseOperationState(db.operation.state);
     fieldsMap.operation = db.operation.stage
       ? `${db.operation.action} — ${state} (${db.operation.stage})`
       : `${db.operation.action} — ${state}`;
@@ -1272,6 +1317,9 @@ export function renderDatabaseDetailHuman(
     }
     if (db.endpoint.tlsExpiresAt) {
       fieldsMap.tlsExpiresAt = formatRunTimestamp(db.endpoint.tlsExpiresAt);
+    }
+    if (db.endpoint.renewalFailed) {
+      fieldsMap.tlsRenewal = 'Failed';
     }
     fieldsMap.endpointAccess = formatDatabaseAccess(db.endpoint);
     if (db.endpoint.firewall) {
@@ -1296,7 +1344,12 @@ export function renderDatabaseDetailHuman(
     createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
     restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
   }));
-  return `${summary}Recovery points (${backupRows.length}):\n${renderResult(backupRows, columns)}`;
+  const width = Math.max(columns ?? process.stdout.columns ?? 100, 24);
+  const renderedBackups =
+    width < 120
+      ? backupRows.map((row) => fields(row, width)).join('\n\n') + '\n'
+      : renderResult(backupRows, width);
+  return `${summary}Recovery points (${backupRows.length}):\n${renderedBackups}`;
 }
 
 export function renderDatabaseBackupsListHuman(data: unknown, columns?: number): string {

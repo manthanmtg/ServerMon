@@ -140,7 +140,12 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       '192.0.2.2/32',
     ];
     publish.push('--manage-firewall');
-    expect((await cli(publish, '', env)).exit).toBe(2);
+    const missingConfirm = await cli(publish, '', env);
+    expect(missingConfirm.exit).toBe(2);
+    expect(JSON.parse(missingConfirm.stderr).error.fields[0]).toContain(
+      'servermon run databases publish ID'
+    );
+    expect(JSON.parse(missingConfirm.stderr).error.fields[0]).toContain('--yes');
     expect((await cli([...publish, '--yes'], '', env)).exit).toBe(0);
     expect(received).toEqual([
       {
@@ -198,7 +203,13 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     ];
     const input = JSON.stringify({ password: 'temporary-input-only' });
     expect((await cli(args, input, env)).exit).toBe(2);
-    expect((await cli([...args, '--publish'], input, env)).exit).toBe(2);
+    const missingCreateConfirm = await cli([...args, '--publish'], input, env);
+    expect(missingCreateConfirm.exit).toBe(2);
+    expect(JSON.parse(missingCreateConfirm.stderr).error.fields[0]).toContain(
+      'servermon create databases'
+    );
+    expect(JSON.parse(missingCreateConfirm.stderr).error.fields[0]).toContain('--yes');
+    expect(missingCreateConfirm.stderr).not.toContain('temporary-input-only');
     const result = await cli([...args, '--publish', '--yes', '--wait'], input, env);
     expect(result.exit, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).data.endpoint.status).toBe('listening');
