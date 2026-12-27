@@ -994,6 +994,11 @@ describe('CLI table rendering', () => {
       ],
       120
     );
+    const narrowBackups = renderDatabaseBackupsListHuman(
+      [{ id: '11111111-1111-1111-1111-111111111111', templateId: 'mysql' }],
+      80
+    );
+    expect(narrowBackups).toContain('11111111-1111-1111-1111-111111111111');
     expect(backups).toContain('MySQL 8.4');
     expect(backups).toContain('1.5 KiB');
     expect(backups).toContain('PostgreSQL 17');

@@ -1310,7 +1310,9 @@ export function renderDatabaseBackupsListHuman(data: unknown, columns?: number):
     createdAt: backup.createdAt ? formatRunTimestamp(backup.createdAt) : '—',
     restored: backup.restoredAt ? formatRunTimestamp(backup.restoredAt) : '—',
   }));
-  return renderResult(rows, columns);
+  const width = Math.max(columns ?? process.stdout.columns ?? 100, 24);
+  if (width < 120) return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  return renderResult(rows, width);
 }
 
 export function renderDatabaseEndpointsListHuman(
