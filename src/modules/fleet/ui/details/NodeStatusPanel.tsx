@@ -10,6 +10,40 @@ import type { ReconcileReport } from '@/lib/fleet/reconcile';
 import { useFleetStream } from '../lib/useFleetStream';
 import { useToast } from '@/components/ui/toast';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const NODE_FETCH_TIMEOUT_MS = 10_000;
+const ACTION_FETCH_TIMEOUT_MS = 15_000;
+const TRANSIENT_RETRY_STATUSES = [502, 503, 504];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function getErrorMessage(body: unknown, status: number): string {
+  if (isRecord(body) && typeof body.error === 'string' && body.error.trim().length > 0) {
+    return body.error;
+  }
+  return `HTTP ${status}`;
+}
+
+function isNodePayload(value: unknown): value is Node {
+  return isRecord(value) && typeof value._id === 'string' && typeof value.tunnelStatus === 'string';
+}
+
+function isAgentUpdateLogEvent(value: unknown): value is AgentUpdateLogEvent {
+  return (
+    isRecord(value) &&
+    typeof value._id === 'string' &&
+    typeof value.level === 'string' &&
+    typeof value.eventType === 'string' &&
+    typeof value.message === 'string'
+  );
+}
+
+function isReconcileReport(value: unknown): value is ReconcileReport {
+  return isRecord(value) && typeof value.healthy === 'boolean' && Array.isArray(value.gaps);
+}
 
 interface Node {
   _id: string;
@@ -81,6 +115,7 @@ export function shouldReplaceAgentUpdateLogs(
 export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
   const { toast } = useToast();
   const [node, setNode] = useState<Node | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [computedStatus, setComputedStatus] = useState<string>('unknown');
   const [busy, setBusy] = useState(false);
   const [reconcileReport, setReconcileReport] = useState<ReconcileReport | null>(null);
@@ -91,9 +126,16 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
   const [updateLogsError, setUpdateLogsError] = useState<string | null>(null);
   const [updateLogPolling, setUpdateLogPolling] = useState(false);
   const refreshRef = useRef<() => void>(() => {});
+  const logsAbortRef = useRef<AbortController | null>(null);
+  const logsRequestIdRef = useRef(0);
 
   const loadUpdateLogs = useCallback(
     async (startedAt: string, commandId: string | null) => {
+      logsAbortRef.current?.abort();
+      const controller = new AbortController();
+      logsAbortRef.current = controller;
+      const requestId = ++logsRequestIdRef.current;
+
       try {
         const params = new URLSearchParams({
           nodeId,
@@ -101,10 +143,22 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
           since: startedAt,
           limit: '100',
         });
-        const res = await fetch(`/api/fleet/logs?${params.toString()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = (await res.json()) as { events?: AgentUpdateLogEvent[] };
-        const events = (body.events ?? [])
+        const res = await resilientFetch(`/api/fleet/logs?${params.toString()}`, {
+          timeout: NODE_FETCH_TIMEOUT_MS,
+          retries: 1,
+          retryDelay: 500,
+          retryOnStatuses: TRANSIENT_RETRY_STATUSES,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || requestId !== logsRequestIdRef.current) return;
+        const body = await safeJson<unknown>(res);
+        if (!res.ok) throw new Error(getErrorMessage(body, res.status));
+        if (!isRecord(body) || (body.events !== undefined && !Array.isArray(body.events))) {
+          throw new Error('Invalid update logs response');
+        }
+        const rawEvents = Array.isArray(body.events) ? body.events : [];
+        const events = rawEvents
+          .filter(isAgentUpdateLogEvent)
           .filter(isAgentUpdateEvent)
           .filter((event) => {
             if (!commandId) return true;
@@ -112,39 +166,92 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
             return eventCommandId == null || String(eventCommandId) === commandId;
           })
           .sort((a, b) => logEventTime(a) - logEventTime(b));
+        if (controller.signal.aborted || requestId !== logsRequestIdRef.current) return;
         setUpdateLogs((current) =>
           shouldReplaceAgentUpdateLogs(current, events) ? events : current
         );
         setUpdateLogsError(null);
         setUpdateLogPolling(!events.some(isTerminalAgentUpdateEvent));
       } catch (err) {
+        if (
+          isAbortError(err) ||
+          controller.signal.aborted ||
+          requestId !== logsRequestIdRef.current
+        ) {
+          return;
+        }
         setUpdateLogsError(err instanceof Error ? err.message : 'Failed to load update logs');
+      } finally {
+        if (logsAbortRef.current === controller) {
+          logsAbortRef.current = null;
+        }
       }
     },
     [nodeId]
   );
 
   useEffect(() => {
+    return () => {
+      logsAbortRef.current?.abort();
+    };
+  }, [nodeId]);
+
+  useEffect(() => {
     let cancelled = false;
+    let activeController: AbortController | null = null;
     const load = async () => {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
       try {
-        const res = await fetch(`/api/fleet/nodes/${nodeId}`);
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (cancelled) return;
-        setNode(data.node ?? data);
-        setComputedStatus(data.computedStatus ?? data.node?.status ?? 'unknown');
-      } catch {
-        // ignore polling errors
+        const res = await resilientFetch(`/api/fleet/nodes/${nodeId}`, {
+          timeout: NODE_FETCH_TIMEOUT_MS,
+          retries: 1,
+          retryDelay: 500,
+          retryOnStatuses: TRANSIENT_RETRY_STATUSES,
+          signal: controller.signal,
+        });
+        if (cancelled || controller.signal.aborted) return;
+        const data = await safeJson<unknown>(res);
+        if (!res.ok) {
+          throw new Error(getErrorMessage(data, res.status));
+        }
+        if (!isRecord(data)) {
+          throw new Error('Invalid node status response');
+        }
+        const candidateNode = data.node ?? data;
+        if (!isNodePayload(candidateNode)) {
+          throw new Error('Invalid node status response');
+        }
+        if (cancelled || controller.signal.aborted) return;
+        const nextComputedStatus =
+          typeof data.computedStatus === 'string'
+            ? data.computedStatus
+            : typeof candidateNode.status === 'string'
+              ? candidateNode.status
+              : 'unknown';
+        setNode(candidateNode);
+        setComputedStatus(nextComputedStatus);
+        setLoadError(null);
+      } catch (err) {
+        if (cancelled || isAbortError(err) || controller.signal.aborted) return;
+        setLoadError(err instanceof Error ? err.message : 'Failed to load node status');
+      } finally {
+        if (activeController === controller) {
+          activeController = null;
+        }
       }
     };
     refreshRef.current = () => {
       if (!cancelled) void load();
     };
-    load();
-    const iv = setInterval(load, 30000);
+    void load();
+    const iv = setInterval(() => {
+      void load();
+    }, 30000);
     return () => {
       cancelled = true;
+      activeController?.abort();
       clearInterval(iv);
     };
   }, [nodeId]);
@@ -175,13 +282,26 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
   const toggleMaintenance = async (enabled: boolean) => {
     setBusy(true);
     try {
-      await fetch(`/api/fleet/nodes/${nodeId}/maintenance`, {
+      const res = await resilientFetch(`/api/fleet/nodes/${nodeId}/maintenance`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           enabled,
           reason: enabled ? 'Manual pause from UI' : undefined,
         }),
+        timeout: ACTION_FETCH_TIMEOUT_MS,
+        retries: 0,
+      });
+      if (!res.ok) {
+        const body = await safeJson<unknown>(res);
+        throw new Error(getErrorMessage(body, res.status));
+      }
+      refreshRef.current();
+    } catch (err) {
+      toast({
+        title: 'Maintenance Update Failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
       });
     } finally {
       setBusy(false);
@@ -191,7 +311,21 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
   const runDiagnose = async () => {
     setBusy(true);
     try {
-      await fetch(`/api/fleet/nodes/${nodeId}/diagnose`, { method: 'POST' });
+      const res = await resilientFetch(`/api/fleet/nodes/${nodeId}/diagnose`, {
+        method: 'POST',
+        timeout: ACTION_FETCH_TIMEOUT_MS,
+        retries: 0,
+      });
+      if (!res.ok) {
+        const body = await safeJson<unknown>(res);
+        throw new Error(getErrorMessage(body, res.status));
+      }
+    } catch (err) {
+      toast({
+        title: 'Diagnostic Failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      });
     } finally {
       setBusy(false);
     }
@@ -206,10 +340,15 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
     setUpdateLogPolling(true);
     setBusy(true);
     try {
-      const res = await fetch(`/api/fleet/nodes/${nodeId}/updates`, { method: 'POST' });
+      const res = await resilientFetch(`/api/fleet/nodes/${nodeId}/updates`, {
+        method: 'POST',
+        timeout: ACTION_FETCH_TIMEOUT_MS,
+        retries: 0,
+      });
+      const body = await safeJson<unknown>(res);
       if (res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { commandId?: unknown };
-        const commandId = typeof body.commandId === 'string' ? body.commandId : null;
+        const commandId =
+          isRecord(body) && typeof body.commandId === 'string' ? body.commandId : null;
         setUpdateCommandId(commandId);
         toast({
           title: 'Update Queued',
@@ -218,7 +357,11 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
         });
         void loadUpdateLogs(startedAt, commandId);
       } else {
-        throw new Error('Failed to queue update');
+        throw new Error(
+          isRecord(body) && typeof body.error === 'string' && body.error.trim().length > 0
+            ? body.error
+            : 'Failed to queue update'
+        );
       }
     } catch (err) {
       toast({
@@ -235,22 +378,50 @@ export function NodeStatusPanel({ nodeId }: { nodeId: string }) {
   const runReconcile = async () => {
     setReconcileBusy(true);
     try {
-      const res = await fetch(`/api/fleet/nodes/${nodeId}/reconcile`, { method: 'POST' });
-      if (res.ok) {
-        const data = (await res.json()) as { report?: ReconcileReport };
-        if (data.report) setReconcileReport(data.report);
+      const res = await resilientFetch(`/api/fleet/nodes/${nodeId}/reconcile`, {
+        method: 'POST',
+        timeout: ACTION_FETCH_TIMEOUT_MS,
+        retries: 0,
+      });
+      const data = await safeJson<unknown>(res);
+      if (!res.ok) {
+        throw new Error(getErrorMessage(data, res.status));
       }
+      if (isRecord(data) && isReconcileReport(data.report)) {
+        setReconcileReport(data.report);
+      } else {
+        throw new Error('Invalid reconcile response');
+      }
+    } catch (err) {
+      toast({
+        title: 'Reconcile Failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      });
     } finally {
       setReconcileBusy(false);
     }
   };
 
-  if (!node)
+  if (!node) {
+    if (loadError) {
+      return (
+        <Card role="alert" className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm text-destructive">
+            <span>Failed to load node status: {loadError}</span>
+            <Button variant="outline" size="sm" onClick={() => refreshRef.current()}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      );
+    }
     return (
       <div className="flex justify-center py-12">
         <Spinner />
       </div>
     );
+  }
 
   const transition = deriveNodeTransition({
     lastBootAt: node.lastBootAt ? new Date(node.lastBootAt) : undefined,
