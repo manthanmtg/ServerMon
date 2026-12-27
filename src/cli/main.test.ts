@@ -1632,6 +1632,102 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(JSON.parse(json.stdout).data).toEqual(runPayload);
   });
 
+  it('formats script-runner.scripts list, detail, and mutations cleanly and suggests missing inputs', async () => {
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const scriptSummary = {
+      id: scriptId,
+      title: 'Nightly backup',
+      folder: 'Ops',
+      language: 'python',
+      updatedAt: '2026-12-27T12:34:56.789Z',
+    };
+
+    const missingGetId = await cli(['get', 'script-runner.scripts', '--format=table']);
+    expect(missingGetId.exit).toBe(2);
+    expect(missingGetId.stderr).toContain('Try: servermon get script-runner.scripts ID');
+
+    const missingSourceId = await cli([
+      'get',
+      'script-runner.scripts',
+      '--source',
+      '--format=table',
+    ]);
+    expect(missingSourceId.exit).toBe(2);
+    expect(missingSourceId.stderr).toContain(
+      'Try: servermon get script-runner.scripts ID --source'
+    );
+
+    const missingScheduleId = await cli([
+      'run',
+      'script-runner.scripts',
+      'schedule',
+      '--format=table',
+    ]);
+    expect(missingScheduleId.exit).toBe(2);
+    expect(missingScheduleId.stderr).toContain(
+      'Try: servermon run script-runner.scripts schedule ID'
+    );
+
+    const missingEditInput = await cli([
+      'run',
+      'script-runner.scripts',
+      'edit',
+      scriptId,
+      '--format=json',
+    ]);
+    expect(missingEditInput.exit).toBe(2);
+    expect(JSON.parse(missingEditInput.stderr).error.fields).toContain(
+      `servermon update script-runner.scripts ${scriptId} --input FILE`
+    );
+
+    const origin = await instance('script-scripts-render-test', token, (url) => {
+      if (url?.endsWith('/script-runner.scripts/list')) return [scriptSummary];
+      if (url?.endsWith('/script-runner.scripts/get')) return scriptSummary;
+      if (url?.endsWith('/script-runner.scripts/create')) return scriptSummary;
+      if (url?.endsWith('/script-runner.scripts/update')) return { id: scriptId, updated: true };
+      if (url?.endsWith('/script-runner.scripts/delete')) return { id: scriptId, deleted: true };
+      return null;
+    });
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const listTable = await cli(['list', 'script-runner.scripts', '--format=table'], '', env);
+    expect(listTable.exit, listTable.stderr).toBe(0);
+    expect(listTable.stdout).toContain('Nightly backup');
+    expect(listTable.stdout).toContain('Python');
+    expect(listTable.stdout).toContain('2026-12-27 12:34Z');
+
+    const getTable = await cli(
+      ['get', 'script-runner.scripts', scriptId, '--format=table'],
+      '',
+      env
+    );
+    expect(getTable.exit, getTable.stderr).toBe(0);
+    expect(getTable.stdout).toContain('Ops');
+    expect(getTable.stdout).toContain('Python');
+
+    const updateTable = await cli(
+      ['update', 'script-runner.scripts', scriptId, '--title', 'Renamed', '--format=table'],
+      '',
+      env
+    );
+    expect(updateTable.exit, updateTable.stderr).toBe(0);
+    expect(updateTable.stdout).toContain('Updated');
+    expect(updateTable.stdout).not.toContain('true');
+
+    const deleteTable = await cli(
+      ['run', 'script-runner.scripts', 'delete', scriptId, '-y', '--format=table'],
+      '',
+      env
+    );
+    expect(deleteTable.exit, deleteTable.stderr).toBe(0);
+    expect(deleteTable.stdout).toContain('Deleted');
+    expect(deleteTable.stdout).not.toContain('true');
+
+    const listJson = await cli(['list', 'script-runner.scripts', '--format=json'], '', env);
+    expect(listJson.exit, listJson.stderr).toBe(0);
+    expect(JSON.parse(listJson.stdout).data).toEqual([scriptSummary]);
+  });
+
   it('validates apps rollback flags with actionable suggestions and renders app detail and operation tables cleanly', async () => {
     const missingSlug = await cli(['run', 'apps', 'rollback', '--format=json']);
     expect(missingSlug.exit).toBe(2);

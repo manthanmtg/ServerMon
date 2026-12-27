@@ -18,6 +18,9 @@ import {
   renderEndpointOutputHuman,
   renderEndpointSummaryHuman,
   renderResult,
+  renderScriptDetailHuman,
+  renderScriptListHuman,
+  renderScriptMutationHuman,
   renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
   renderScriptRunListHuman,
@@ -116,6 +119,54 @@ describe('CLI table rendering', () => {
     );
     expect(unavailable).toContain('Unavailable');
     expect(unavailable).toContain('No');
+  });
+
+  it('formats script-runner.scripts list, detail, and mutations cleanly across widths', () => {
+    const scriptId = 'c16587f2-d387-4a94-a773-2d44ebe53827';
+    const script = {
+      id: scriptId,
+      title: 'Nightly backup\u001b[31m',
+      folder: null,
+      language: 'python',
+      updatedAt: '2026-12-27T12:34:56.789Z',
+    };
+
+    expect(renderScriptListHuman([], 100)).toBe('(no scripts)\n');
+
+    const list = renderScriptListHuman([script], 100);
+    expect(list).toContain(scriptId);
+    expect(list).toContain('Nightly backup');
+    expect(list).toContain('Python');
+    expect(list).toContain('2026-12-27 12:34Z');
+    expect(list).toContain('—');
+    expect(list).not.toContain('\u001b');
+    expect(list.split('\n').every((line) => line.length <= 100)).toBe(true);
+
+    const narrowList = renderScriptListHuman([script], 60);
+    expect(narrowList).toContain('FIELD');
+    expect(narrowList).toContain('Nightly backup');
+    expect(narrowList).toContain('Python');
+    expect(narrowList.split('\n').every((line) => line.length <= 60)).toBe(true);
+
+    const detail = renderScriptDetailHuman({ ...script, folder: 'Ops', language: 'node' }, 80);
+    expect(detail).toContain(scriptId);
+    expect(detail).toContain('Ops');
+    expect(detail).toContain('Node.js');
+    expect(detail).toContain('2026-12-27T12:34:56.789Z');
+
+    const updated = renderScriptMutationHuman({ id: scriptId, updated: true }, 80);
+    expect(updated).toContain('Updated');
+    expect(updated).not.toContain('true');
+    expect(renderScriptMutationHuman({ id: scriptId, updated: false }, 80)).toContain('Unchanged');
+
+    const deleted = renderScriptMutationHuman({ id: scriptId, deleted: true }, 80);
+    expect(deleted).toContain('Deleted');
+    expect(deleted).not.toContain('true');
+    expect(renderScriptMutationHuman({ id: scriptId, deleted: false }, 80)).toContain('Unchanged');
+
+    expect(renderScriptListHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptDetailHuman({ unexpected: true }, 80)).toContain('unexpected');
+    expect(renderScriptMutationHuman({ id: scriptId }, 80)).toContain(scriptId);
   });
 
   it('formats endpoint logs cleanly without raw JSON arrays and handles empty or narrow views', () => {

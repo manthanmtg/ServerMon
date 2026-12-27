@@ -88,6 +88,24 @@ const scriptRunnerStatusSchema = z.object({
   runtimes: z.array(z.string()),
 });
 
+const scriptSummarySchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    folder: z.string().nullable().optional(),
+    language: z.string().default('bash'),
+    updatedAt: z.string(),
+  })
+  .loose();
+
+const scriptMutationSchema = z
+  .object({
+    id: z.string(),
+    updated: z.boolean().optional(),
+    deleted: z.boolean().optional(),
+  })
+  .loose();
+
 const scriptRunSummarySchema = z
   .object({
     id: z.string(),
@@ -554,6 +572,78 @@ function formatRunTimestamp(value: string): string {
   return Number.isNaN(date.getTime())
     ? escapeText(value)
     : date.toISOString().slice(0, 19).replace('T', ' ') + 'Z';
+}
+
+function formatScriptUpdatedAt(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? escapeText(value)
+    : date.toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+}
+
+export function renderScriptListHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const parsed = z.array(scriptSummarySchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no scripts)\n';
+  const width = Math.max(columns, 24);
+  const rows = parsed.data.map((script) => ({
+    id: script.id,
+    title: script.title,
+    folder: script.folder?.trim() ? script.folder : '—',
+    language: scriptLanguageLabels[script.language] ?? script.language,
+    updatedAt: formatScriptUpdatedAt(script.updatedAt),
+  }));
+  if (width < 100) {
+    return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  }
+  const labels = ['ID', 'TITLE', 'FOLDER', 'LANG', 'UPDATED'];
+  const values = rows.map((row) => [
+    escapeText(row.id),
+    escapeText(row.title),
+    escapeText(row.folder),
+    escapeText(row.language),
+    escapeText(row.updatedAt),
+  ]);
+  const langWidth = 9;
+  const updatedWidth = 19;
+  const remaining = width - 6 - langWidth - updatedWidth;
+  const idWidth = Math.min(38, Math.max(24, remaining - 26));
+  const afterId = remaining - idWidth;
+  const folderWidth = Math.min(18, Math.max(8, Math.floor(afterId * 0.3)));
+  const titleWidth = afterId - folderWidth;
+  return table(labels, values, [idWidth, titleWidth, folderWidth, langWidth, updatedWidth]) + '\n';
+}
+
+export function renderScriptDetailHuman(data: unknown, columns?: number): string {
+  const parsed = scriptSummarySchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const script = parsed.data;
+  return renderResult(
+    {
+      id: script.id,
+      title: script.title,
+      folder: script.folder?.trim() ? script.folder : '—',
+      language: scriptLanguageLabels[script.language] ?? script.language,
+      updatedAt: script.updatedAt,
+    },
+    columns
+  );
+}
+
+export function renderScriptMutationHuman(data: unknown, columns?: number): string {
+  const parsed = scriptMutationSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const { id, updated, deleted } = parsed.data;
+  if (typeof deleted === 'boolean') {
+    return renderResult({ id, status: deleted ? 'Deleted' : 'Unchanged' }, columns);
+  }
+  if (typeof updated === 'boolean') {
+    return renderResult({ id, status: updated ? 'Updated' : 'Unchanged' }, columns);
+  }
+  return renderResult(data, columns);
 }
 
 export function renderScriptRunListHuman(
