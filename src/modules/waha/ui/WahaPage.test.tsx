@@ -94,14 +94,30 @@ describe('WahaPage', () => {
     expect(screen.queryByText(/Sessions — Primary/i)).not.toBeInTheDocument();
   });
 
-  it('opens the dashboard via the API redirect target', async () => {
+  it('opens the dashboard via the API redirect target with noopener and noreferrer', async () => {
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /dashboard/i }));
     expect(openSpy).toHaveBeenCalledWith(
       '/api/modules/waha/instances/inst-1/dashboard',
       '_blank',
-      'noopener'
+      'noopener,noreferrer'
+    );
+  });
+
+  it('encodes special characters in the instance id when opening the dashboard', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    instancesPayload = {
+      ok: true,
+      status: 200,
+      body: { instances: [{ ...instances[0], id: 'inst/1?x=2' }] },
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /dashboard/i }));
+    expect(openSpy).toHaveBeenCalledWith(
+      '/api/modules/waha/instances/inst%2F1%3Fx%3D2/dashboard',
+      '_blank',
+      'noopener,noreferrer'
     );
   });
 
