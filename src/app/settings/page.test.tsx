@@ -408,7 +408,13 @@ describe('SettingsPage', () => {
           ok: true,
           json: async () => ({
             settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
-            schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+            schedule: {
+              enabled: true,
+              nextRunAt: '2026-04-26T21:30:00.000Z',
+              localDate: '2026-04-27',
+              localTime: '03:00',
+              timezone: 'Asia/Kolkata',
+            },
             readiness: {
               target: 'servermon',
               ready: true,
@@ -426,7 +432,13 @@ describe('SettingsPage', () => {
           ok: true,
           json: async () => ({
             settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
-            schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+            schedule: {
+              enabled: true,
+              nextRunAt: '2026-04-26T21:30:00.000Z',
+              localDate: '2026-04-27',
+              localTime: '03:00',
+              timezone: 'Asia/Kolkata',
+            },
             readiness: {
               target: 'agent',
               ready: true,
@@ -580,7 +592,13 @@ describe('SettingsPage', () => {
             ok: true,
             json: async () => ({
               settings: { enabled: false, time: '04:30', timezone: 'Asia/Kolkata' },
-              schedule: { nextRunAt: null },
+              schedule: {
+                enabled: false,
+                nextRunAt: null,
+                localDate: '',
+                localTime: '',
+                timezone: 'Asia/Kolkata',
+              },
             }),
           });
         }
@@ -589,7 +607,13 @@ describe('SettingsPage', () => {
             ok: true,
             json: async () => ({
               settings: { enabled: true, time: '03:00', timezone: 'Asia/Kolkata' },
-              schedule: { nextRunAt: '2026-04-26T21:30:00.000Z' },
+              schedule: {
+                enabled: true,
+                nextRunAt: '2026-04-26T21:30:00.000Z',
+                localDate: '2026-04-27',
+                localTime: '03:00',
+                timezone: 'Asia/Kolkata',
+              },
             }),
           });
         }
@@ -598,7 +622,13 @@ describe('SettingsPage', () => {
             ok: true,
             json: async () => ({
               settings: { enabled: false, time: '03:00', timezone: 'Asia/Kolkata' },
-              schedule: { nextRunAt: null },
+              schedule: {
+                enabled: false,
+                nextRunAt: null,
+                localDate: '',
+                localTime: '',
+                timezone: 'Asia/Kolkata',
+              },
             }),
           });
         }
