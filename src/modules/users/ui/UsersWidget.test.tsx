@@ -55,8 +55,8 @@ describe('UsersWidget', () => {
 
     expect(screen.getByText('Active Admins')).toBeDefined();
 
-    // The admin count is shown in a span with text-emerald-600
-    const adminCount = screen.getByText('2', { selector: '.text-emerald-600' });
+    // The admin count uses the semantic success token with tabular numerals
+    const adminCount = screen.getByText('2', { selector: '.text-success.tabular-nums' });
     expect(adminCount).toBeDefined();
   });
 
