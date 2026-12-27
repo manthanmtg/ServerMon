@@ -118,9 +118,12 @@ describe('CertificatesPage', () => {
   });
 
   it('provides accessible names for certificate actions', async () => {
-    await renderPage();
+    const { container } = await renderPage();
 
     await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Certificate summary' })).toBeDefined();
+      expect(screen.getByRole('list', { name: 'Managed certificates' })).toBeDefined();
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
       expect(screen.getByRole('button', { name: 'Refresh certificates' })).toBeDefined();
       expect(
         screen.getByRole('button', { name: 'Renew certificate for example.com' })
@@ -129,6 +132,10 @@ describe('CertificatesPage', () => {
         screen.getByRole('button', { name: 'Renew certificate for expired.com' })
       ).toBeDefined();
     });
+
+    const svgs = Array.from(container.querySelectorAll('svg'));
+    expect(svgs.length).toBeGreaterThan(0);
+    expect(svgs.every((svg) => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
   it('handles certificate renewal', async () => {

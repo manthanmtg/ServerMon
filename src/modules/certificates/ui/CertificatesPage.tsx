@@ -130,7 +130,7 @@ export default function CertificatesPage() {
               {error?.message || 'An unexpected error occurred while fetching certificate status.'}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void refresh()}>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
             Retry
           </Button>
@@ -150,7 +150,7 @@ export default function CertificatesPage() {
                 Refresh failed: {error.message}. Showing last known status.
               </span>
             </div>
-            <Button variant="outline" size="sm" onClick={() => void refresh()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
               Retry
             </Button>
@@ -158,12 +158,12 @@ export default function CertificatesPage() {
         </Card>
       )}
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <section aria-label="Certificate summary" className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="border-border/60">
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5 text-primary" />
+                <ShieldCheck aria-hidden="true" className="w-5 h-5 text-primary" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{snapshot.summary.total}</p>
@@ -176,7 +176,7 @@ export default function CertificatesPage() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center">
-                <CheckCircle className="w-5 h-5 text-success" />
+                <CheckCircle aria-hidden="true" className="w-5 h-5 text-success" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{snapshot.summary.valid}</p>
@@ -189,7 +189,7 @@ export default function CertificatesPage() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center">
-                <AlertTriangle className="w-5 h-5 text-warning" />
+                <AlertTriangle aria-hidden="true" className="w-5 h-5 text-warning" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{snapshot.summary.expiringSoon}</p>
@@ -202,7 +202,7 @@ export default function CertificatesPage() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <XCircle className="w-5 h-5 text-destructive" />
+                <XCircle aria-hidden="true" className="w-5 h-5 text-destructive" />
               </div>
               <div>
                 <p className="text-2xl font-bold">{snapshot.summary.expired}</p>
@@ -211,7 +211,7 @@ export default function CertificatesPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </section>
 
       {/* Certbot Timer */}
       {snapshot.certbotTimer && (
@@ -219,7 +219,7 @@ export default function CertificatesPage() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <Clock className="w-4 h-4 text-primary shrink-0" />
+                <Clock aria-hidden="true" className="w-4 h-4 text-primary shrink-0" />
                 <span className="text-sm font-medium">Auto-Renewal Timer</span>
               </div>
               <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -299,7 +299,7 @@ export default function CertificatesPage() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Globe className="w-4 h-4 text-primary shrink-0" />
+              <Globe aria-hidden="true" className="w-4 h-4 text-primary shrink-0" />
               Certificates
             </CardTitle>
             <div className="flex items-center flex-wrap gap-2">
@@ -336,22 +336,22 @@ export default function CertificatesPage() {
         <CardContent>
           {snapshot.certificates.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-              <ShieldCheck className="w-8 h-8 text-muted-foreground/50" />
+              <ShieldCheck aria-hidden="true" className="w-8 h-8 text-muted-foreground/50" />
               <p className="text-sm font-medium text-muted-foreground">No certificates found</p>
               <p className="text-xs text-muted-foreground/80">
                 Managed TLS certificates will appear here once provisioned.
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <ul aria-label="Managed certificates" className="space-y-3">
               {snapshot.certificates.map((cert) => (
-                <div
+                <li
                   key={cert.name}
                   className={cn('rounded-lg border p-4 space-y-3', expiryBg(cert.daysUntilExpiry))}
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Globe className="w-4 h-4 text-primary shrink-0" />
+                      <Globe aria-hidden="true" className="w-4 h-4 text-primary shrink-0" />
                       <span className="font-medium text-sm truncate">{cert.name}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -382,14 +382,20 @@ export default function CertificatesPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div className="flex items-start gap-1.5 min-w-0">
-                      <Globe className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5" />
+                      <Globe
+                        aria-hidden="true"
+                        className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5"
+                      />
                       <span className="text-muted-foreground shrink-0">Domains:</span>
                       <span className="font-medium break-words min-w-0">
                         {cert.domains.join(', ')}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
+                      <Calendar
+                        aria-hidden="true"
+                        className="w-3 h-3 text-muted-foreground shrink-0"
+                      />
                       <span className="text-muted-foreground shrink-0">Expires:</span>
                       <span className="font-medium">
                         {new Date(cert.expiryDate).toLocaleDateString()}
@@ -411,16 +417,16 @@ export default function CertificatesPage() {
                       aria-label={`Renew certificate for ${cert.name}`}
                     >
                       {renewing === cert.name ? (
-                        <LoaderCircle className="w-3 h-3 animate-spin" />
+                        <LoaderCircle aria-hidden="true" className="w-3 h-3 animate-spin" />
                       ) : (
-                        <RefreshCw className="w-3 h-3" />
+                        <RefreshCw aria-hidden="true" className="w-3 h-3" />
                       )}
                       Renew
                     </Button>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>
