@@ -177,6 +177,51 @@ describe('git subfolder paths', () => {
     }
   });
 
+  it('rejects a symbolic link as the final directory', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await mkdir(path.join(root, 'real'));
+      await symlink(path.join(root, 'real'), path.join(root, 'link'));
+      await expect(resolveGitSubfolder(root, 'link')).rejects.toThrow(
+        'Git subfolder must be a directory without symbolic links'
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects dangling symbolic links', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await symlink(path.join(root, 'missing'), path.join(root, 'link'));
+      await expect(resolveGitSubfolder(root, 'link')).rejects.toThrow(
+        'Git subfolder must be a directory without symbolic links'
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a file in an intermediate component', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
+    try {
+      await writeFile(path.join(root, 'file'), 'content');
+      await expect(resolveGitSubfolder(root, 'file/nested')).rejects.toThrow(
+        'Git subfolder must be a directory without symbolic links'
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts directory names that resemble reserved components', () => {
+    expect(isGitSubfolder('.github/git.config/...')).toBe(true);
+  });
+
+  it('rejects trailing separators in subfolders', () => {
+    expect(isGitSubfolder('src/nested/')).toBe(false);
+  });
+
   it('rejects files and missing directories', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'servermon-paths-'));
     try {
