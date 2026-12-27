@@ -103,21 +103,38 @@ export async function writeAIRunnerLogEntry(input: {
   }
 }
 
+const AI_RUNNER_LOG_LEVEL_MAP: Record<AIRunnerLogLevel, true> = {
+  debug: true,
+  info: true,
+  warn: true,
+  error: true,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isAIRunnerLogLevel(value: unknown): value is AIRunnerLogLevel {
+  return typeof value === 'string' && Object.hasOwn(AI_RUNNER_LOG_LEVEL_MAP, value);
+}
+
 export function parseAIRunnerLogLine(line: string): AIRunnerLogEntry | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
   try {
-    const parsed = JSON.parse(trimmed) as Partial<AIRunnerLogEntry>;
+    const parsed: unknown = JSON.parse(trimmed);
     if (
+      !isRecord(parsed) ||
       typeof parsed.id !== 'string' ||
       typeof parsed.timestamp !== 'string' ||
-      typeof parsed.level !== 'string' ||
+      !isAIRunnerLogLevel(parsed.level) ||
       typeof parsed.component !== 'string' ||
       typeof parsed.event !== 'string' ||
       typeof parsed.message !== 'string' ||
       typeof parsed.sessionId !== 'string' ||
-      typeof parsed.pid !== 'number'
+      typeof parsed.pid !== 'number' ||
+      !Number.isFinite(parsed.pid)
     ) {
       return null;
     }
@@ -125,16 +142,13 @@ export function parseAIRunnerLogLine(line: string): AIRunnerLogEntry | null {
     return {
       id: parsed.id,
       timestamp: parsed.timestamp,
-      level: parsed.level as AIRunnerLogLevel,
+      level: parsed.level,
       component: parsed.component,
       event: parsed.event,
       message: parsed.message,
       sessionId: parsed.sessionId,
       pid: parsed.pid,
-      data:
-        parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)
-          ? (parsed.data as Record<string, unknown>)
-          : undefined,
+      data: isRecord(parsed.data) ? parsed.data : undefined,
     };
   } catch {
     return null;

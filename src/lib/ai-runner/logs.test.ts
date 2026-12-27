@@ -1,3 +1,4 @@
+/** @vitest-environment node */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('node:fs/promises', () => {
@@ -154,6 +155,45 @@ describe('ai-runner/logs', () => {
 
     it('should return null for empty line', () => {
       expect(parseAIRunnerLogLine('  ')).toBeNull();
+    });
+
+    it('should return null for non-object JSON payloads', () => {
+      expect(parseAIRunnerLogLine('null')).toBeNull();
+      expect(parseAIRunnerLogLine('[]')).toBeNull();
+      expect(parseAIRunnerLogLine('"text"')).toBeNull();
+      expect(parseAIRunnerLogLine('42')).toBeNull();
+    });
+
+    it('should return null for unknown or prototype-key log levels', () => {
+      const base = {
+        id: '1',
+        timestamp: '2024-01-01T00:00:00Z',
+        component: 'test',
+        event: 'test-event',
+        message: 'test-message',
+        sessionId: 'session-1',
+        pid: 123,
+      };
+      expect(parseAIRunnerLogLine(JSON.stringify({ ...base, level: 'fatal' }))).toBeNull();
+      expect(parseAIRunnerLogLine(JSON.stringify({ ...base, level: 'toString' }))).toBeNull();
+    });
+
+    it('should drop non-record data fields while preserving valid entries', () => {
+      const entry = {
+        id: '1',
+        timestamp: '2024-01-01T00:00:00Z',
+        level: 'warn',
+        component: 'test',
+        event: 'test-event',
+        message: 'test-message',
+        sessionId: 'session-1',
+        pid: 123,
+        data: ['not', 'a', 'record'],
+      };
+      expect(parseAIRunnerLogLine(JSON.stringify(entry))).toEqual({
+        ...entry,
+        data: undefined,
+      });
     });
   });
 
