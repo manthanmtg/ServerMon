@@ -147,4 +147,33 @@ describe('LogsPage', () => {
     expect(getFilteredLogs(prepared, 'warn', '').map((log) => log._id)).toEqual(['2']);
     expect(getFilteredLogs(prepared, 'all', 'SYSTEM').map((log) => log._id)).toEqual(['3']);
   });
+
+  it('reuses cached time formatters and preserves invalid timestamp handling', () => {
+    const timestamp = '2026-12-27T12:34:56.000Z';
+    const expectedTime = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(timestamp));
+    const expectedTimeWithSeconds = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(timestamp));
+    const dateTimeFormatSpy = vi.spyOn(Intl, 'DateTimeFormat');
+
+    try {
+      const prepared = buildSearchableLogEntries([
+        { ...mockLogs[0], timestamp },
+        { ...mockLogs[1], timestamp: 'not-a-timestamp' },
+      ]);
+
+      expect(dateTimeFormatSpy).not.toHaveBeenCalled();
+      expect(prepared[0].displayTime).toBe(expectedTime);
+      expect(prepared[0].displayTimeWithSeconds).toBe(expectedTimeWithSeconds);
+      expect(prepared[1].displayTime).toBe('Invalid Date');
+      expect(prepared[1].displayTimeWithSeconds).toBe('Invalid Date');
+    } finally {
+      dateTimeFormatSpy.mockRestore();
+    }
+  });
 });
