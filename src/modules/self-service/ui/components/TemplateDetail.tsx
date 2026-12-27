@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Workflow,
   Bot,
@@ -21,9 +21,11 @@ import {
   XCircle,
   AlertCircle,
   Star,
+  RotateCcw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { cn } from '@/lib/utils';
 import type { InstallTemplate, DetectionResult, InstallMethod } from '../../types';
 import { PROVISION_STEP_LABELS } from '../../types';
@@ -63,34 +65,89 @@ interface TemplateDetailData {
   detection: DetectionResult[];
 }
 
+function isTemplateDetailData(value: unknown): value is TemplateDetailData {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.template === 'object' &&
+    candidate.template !== null &&
+    Array.isArray(candidate.detection)
+  );
+}
+
 export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetailProps) {
   const [data, setData] = useState<TemplateDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
 
   const load = useCallback(async () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
+    setLoading(true);
+    setError(null);
+    setData(null);
+
     try {
-      const res = await fetch(`/api/modules/self-service/templates/${templateId}`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) throw new Error('Failed to load template');
-      const json = await res.json();
+      const res = await resilientFetch(
+        `/api/modules/self-service/templates/${encodeURIComponent(templateId)}`,
+        {
+          cache: 'no-store',
+          signal: controller.signal,
+          timeout: 10000,
+        }
+      );
+      if (requestId !== requestIdRef.current) return;
+
+      const json = await safeJson<unknown>(res);
+      if (requestId !== requestIdRef.current) return;
+
+      if (!res.ok) {
+        const errorMessage =
+          json &&
+          typeof json === 'object' &&
+          typeof (json as { error?: unknown }).error === 'string'
+            ? (json as { error: string }).error
+            : 'Failed to load template';
+        throw new Error(errorMessage);
+      }
+
+      if (!isTemplateDetailData(json)) {
+        throw new Error('Invalid template response');
+      }
+
       setData(json);
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setError(e.message || 'Failed to load');
+      if (controller.signal.aborted || isAbortError(err) || requestId !== requestIdRef.current) {
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Failed to load template');
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [templateId]);
 
   useEffect(() => {
-    load();
+    void load();
+    return () => {
+      requestIdRef.current += 1;
+      abortControllerRef.current?.abort();
+    };
   }, [load]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div
+        role="status"
+        aria-label="Loading template details"
+        className="flex items-center justify-center py-20"
+      >
         <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -98,22 +155,34 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
 
   if (error || !data) {
     return (
-      <div className="text-center py-12">
-        <p className="text-sm text-destructive">{error || 'Template not found'}</p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-sm text-primary mt-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
-        >
-          Go back
-        </button>
+      <div className="text-center py-12 space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          {error || 'Template not found'}
+        </p>
+        <div className="flex items-center justify-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 text-sm font-medium rounded-md border border-border hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center min-h-[44px] px-4 py-2 text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md"
+          >
+            Go back
+          </button>
+        </div>
       </div>
     );
   }
 
   const { template, detection } = data;
-  const IconComponent = template.icon ? ICON_MAP[template.icon] : Package;
-  const Icon = IconComponent || Package;
+  const Icon =
+    template.icon && Object.hasOwn(ICON_MAP, template.icon) ? ICON_MAP[template.icon] : Package;
   const isInstalled = detection.some((d) => d.installed);
   const installedVersion = detection.find((d) => d.installed && d.version)?.version;
   const pipeline = template.defaultPipeline;
@@ -123,22 +192,22 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
       <button
         onClick={onBack}
         type="button"
-        className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
+        className="flex items-center gap-1.5 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
       >
-        <ArrowLeft className="w-4 h-4" />
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         Back to catalog
       </button>
 
       <div className="flex items-start gap-5">
         <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-          <Icon className="w-7 h-7 text-primary" />
+          <Icon className="w-7 h-7 text-primary" aria-hidden="true" />
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-3 mb-1">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 flex-wrap mb-1">
             <h1 className="text-xl font-bold">{template.name}</h1>
             {isInstalled ? (
-              <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20">
-                <CheckCircle2 className="w-3 h-3 mr-1" />
+              <Badge className="bg-success/10 text-success border-success/20">
+                <CheckCircle2 className="w-3 h-3 mr-1" aria-hidden="true" />
                 Installed{installedVersion ? ` (${installedVersion})` : ''}
               </Badge>
             ) : (
@@ -188,23 +257,28 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
             </CardHeader>
             <CardContent className="space-y-2">
               {template.installMethods.map((method) => {
-                const MethodIcon = METHOD_ICONS[method.executionMethod] || Terminal;
+                const MethodIcon = Object.hasOwn(METHOD_ICONS, method.executionMethod)
+                  ? METHOD_ICONS[method.executionMethod]
+                  : Terminal;
                 return (
                   <div
                     key={method.id}
                     className={cn(
-                      'flex items-center justify-between p-3 rounded-lg border transition-colors',
+                      'flex items-center justify-between gap-3 flex-wrap p-3 rounded-lg border transition-colors',
                       'hover:border-primary/40 hover:bg-accent/50'
                     )}
                   >
-                    <div className="flex items-center gap-3">
-                      <MethodIcon className="w-4 h-4 text-muted-foreground" />
-                      <div>
-                        <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <MethodIcon
+                        className="w-4 h-4 text-muted-foreground shrink-0"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium">{method.label}</span>
                           {method.recommended && (
-                            <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-[10px] px-1.5 py-0">
-                              <Star className="w-2.5 h-2.5 mr-0.5" />
+                            <Badge className="bg-warning/10 text-warning border-warning/20 text-[10px] px-1.5 py-0">
+                              <Star className="w-2.5 h-2.5 mr-0.5" aria-hidden="true" />
                               Recommended
                             </Badge>
                           )}
@@ -217,7 +291,7 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
                     <button
                       type="button"
                       onClick={() => onInstall(template, method)}
-                      className="px-3 py-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background shrink-0"
                     >
                       Install
                     </button>
@@ -253,9 +327,15 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
               {detection.map((d, i) => (
                 <div key={i} className="flex items-center gap-2 text-xs">
                   {d.installed ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <CheckCircle2
+                      className="w-3.5 h-3.5 text-success shrink-0"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <XCircle className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    <XCircle
+                      className="w-3.5 h-3.5 text-muted-foreground shrink-0"
+                      aria-hidden="true"
+                    />
                   )}
                   <span className={cn(d.installed ? 'text-foreground' : 'text-muted-foreground')}>
                     {d.method}: {d.details || template.detection[i]?.value}
@@ -298,7 +378,9 @@ export function TemplateDetail({ templateId, onBack, onInstall }: TemplateDetail
                   <div key={field.key} className="text-xs">
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium">{field.label}</span>
-                      {field.required && <AlertCircle className="w-3 h-3 text-amber-500" />}
+                      {field.required && (
+                        <AlertCircle className="w-3 h-3 text-warning" aria-hidden="true" />
+                      )}
                     </div>
                     {field.description && (
                       <p className="text-muted-foreground mt-0.5">{field.description}</p>
