@@ -62,7 +62,11 @@ function WahaPageInner() {
   }, [refresh]);
 
   const openDashboard = (instance: WahaInstanceDTO) => {
-    window.open(`/api/modules/waha/instances/${instance.id}/dashboard`, '_blank', 'noopener');
+    window.open(
+      `/api/modules/waha/instances/${encodeURIComponent(instance.id)}/dashboard`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   const handleSave = async (values: InstanceFormValues, instance: WahaInstanceDTO | null) => {
