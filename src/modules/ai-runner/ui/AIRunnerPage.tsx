@@ -4704,6 +4704,7 @@ export default function AIRunnerPage() {
                                 <button
                                   key={preset.key}
                                   type="button"
+                                  aria-pressed={selected}
                                   onClick={() =>
                                     setProfileForm((current) => ({
                                       ...current,
