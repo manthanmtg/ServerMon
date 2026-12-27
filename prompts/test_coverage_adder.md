@@ -46,8 +46,9 @@ Coverage grows like a garden. Each run plants a few seeds. Over many runs, the e
 
 ### 4. Verify
 
-- Run `pnpm test` — all tests (old + new) must pass.
-- Run `pnpm lint` — no lint issues from new test files.
+- Format only the file(s) created or modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check`.
+- Run the focused test file, then `pnpm test` — all tests (old + new) must pass.
+- Run `pnpm lint` and `pnpm typecheck` — no lint or type issues from new test files.
 
 ### 5. Commit
 
