@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { servicesService } from '@/lib/services/service';
+import { clampServiceLogLines, isValidServiceName } from '@/lib/services/validation';
 import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,11 @@ export async function GET(request: Request, context: { params: Promise<{ service
     }
 
     const { serviceName } = await context.params;
+    if (!isValidServiceName(serviceName)) {
+      return NextResponse.json({ error: 'Invalid service name' }, { status: 400 });
+    }
     const url = new URL(request.url);
-    const lines = Math.min(Number(url.searchParams.get('lines')) || 50, 500);
+    const lines = clampServiceLogLines(url.searchParams.get('lines'), 50);
 
     const logs = await servicesService.getServiceLogs(serviceName, lines);
     return NextResponse.json({ logs });

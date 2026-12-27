@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import connectDB from '@/lib/db';
 import ServiceAlert from '@/models/ServiceAlert';
 import { createLogger } from '@/lib/logger';
+import { isValidServiceName } from '@/lib/services/validation';
 import type {
   ServiceUnit,
   ServiceState,
@@ -256,15 +257,19 @@ async function listTimers(): Promise<ServiceTimerInfo[]> {
 }
 
 async function getServiceLogs(serviceName: string, lines = 100): Promise<ServiceLogEntry[]> {
+  if (!isValidServiceName(serviceName)) {
+    return [];
+  }
+  const safeLines = Number.isFinite(lines) && lines > 0 ? Math.min(Math.floor(lines), 500) : 100;
   const hasSystemd = await checkSystemd();
-  if (!hasSystemd) return generateMockLogs(serviceName, lines);
+  if (!hasSystemd) return generateMockLogs(serviceName, safeLines);
 
   try {
     const raw = await execCmd('journalctl', [
       '-u',
       `${serviceName}.service`,
       '-n',
-      String(Math.min(lines, 500)),
+      String(safeLines),
       '--no-pager',
       '-o',
       'json',
@@ -310,13 +315,16 @@ async function performAction(
   serviceName: string,
   action: 'start' | 'stop' | 'restart' | 'enable' | 'disable' | 'reload'
 ): Promise<{ success: boolean; message: string }> {
+  if (!isValidServiceName(serviceName)) {
+    return { success: false, message: 'Invalid service name' };
+  }
   const hasSystemd = await checkSystemd();
   if (!hasSystemd) {
     return { success: true, message: `[mock] ${action} ${serviceName} completed` };
   }
 
   try {
-    await execCmd('systemctl', [action, `${serviceName}.service`], 30000);
+    await execCmd('systemctl', [action, '--', `${serviceName}.service`], 30000);
     return { success: true, message: `${action} ${serviceName} completed` };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error';

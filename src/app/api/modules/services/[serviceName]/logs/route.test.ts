@@ -64,6 +64,22 @@ describe('GET /api/modules/services/[serviceName]/logs', () => {
     expect(mockGetServiceLogs).toHaveBeenCalledWith('nginx', 500);
   });
 
+  it('returns 400 for invalid service name', async () => {
+    const res = await GET(makeRequest(), makeContext('--output=short'));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid service name');
+    expect(mockGetServiceLogs).not.toHaveBeenCalled();
+  });
+
+  it('falls back to 50 lines for negative or invalid lines param', async () => {
+    mockGetServiceLogs.mockResolvedValue([]);
+    await GET(makeRequest({ lines: '-10' }), makeContext('nginx'));
+    expect(mockGetServiceLogs).toHaveBeenCalledWith('nginx', 50);
+    await GET(makeRequest({ lines: 'abc' }), makeContext('nginx'));
+    expect(mockGetServiceLogs).toHaveBeenLastCalledWith('nginx', 50);
+  });
+
   it('defaults to 50 lines', async () => {
     mockGetServiceLogs.mockResolvedValue([]);
     await GET(makeRequest(), makeContext('ssh'));
