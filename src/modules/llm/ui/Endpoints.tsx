@@ -19,7 +19,7 @@ import {
   useLLM,
   time,
 } from './shared';
-import { Trend } from './Overview';
+import { Trend } from './Trend';
 function examples(e: Endpoint, base: string, embedding: boolean) {
   const native = e.protocol === 'native';
   const path = embedding ? (native ? 'embed' : 'embeddings') : native ? 'chat' : 'chat/completions';
