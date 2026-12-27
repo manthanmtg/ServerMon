@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
   ChevronRight,
   ExternalLink,
@@ -100,12 +100,15 @@ export function AppWorkspace({
 }: AppWorkspaceProps) {
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const tabsId = useId();
-  const runningOperations = app.operations
-    .filter((operation) => operation.status === 'running')
-    .reverse();
-  const activeOperation =
-    runningOperations.find((operation) => !isWorkerQueueOperation(operation)) ??
-    runningOperations[0];
+  const activeOperation = useMemo(() => {
+    const runningOperations = app.operations
+      .filter((operation) => operation.status === 'running')
+      .reverse();
+    return (
+      runningOperations.find((operation) => !isWorkerQueueOperation(operation)) ??
+      runningOperations[0]
+    );
+  }, [app.operations]);
 
   function selectTab(next: AppWorkspaceTab) {
     if (next !== tab) {
