@@ -142,6 +142,105 @@ describe('ToolsPanel', () => {
     });
   });
 
+  it('retries once on transient 503 when loading tool jobs', async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Service temporarily unavailable' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jobs: [
+            {
+              id: 'job-retry',
+              toolType: 'codex',
+              action: 'update',
+              status: 'succeeded',
+              output: 'recovered output\n',
+            },
+          ],
+        }),
+      } as Response);
+
+    render(<ToolsPanel snapshot={snapshot} />);
+    fireEvent.click(screen.getByRole('button', { name: /Codex/i }));
+
+    expect(await screen.findByText(/recovered output/)).toBeDefined();
+    expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(2);
+  });
+
+  it('surfaces job load errors and recovers when clicking Retry', async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Job store unavailable' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jobs: [
+            {
+              id: 'job-after-retry',
+              toolType: 'codex',
+              action: 'update',
+              status: 'succeeded',
+              output: 'loaded after retry\n',
+            },
+          ],
+        }),
+      } as Response);
+
+    render(<ToolsPanel snapshot={snapshot} />);
+    fireEvent.click(screen.getByRole('button', { name: /Codex/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Job store unavailable');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/loaded after retry/)).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('rejects malformed job list payloads with a clear error', async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ jobs: [{ id: 'bad-job' }] }),
+    } as Response);
+
+    render(<ToolsPanel snapshot={snapshot} />);
+    fireEvent.click(screen.getByRole('button', { name: /Codex/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Received an invalid tool jobs response.');
+  });
+
+  it('surfaces failed action requests instead of failing silently', async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ jobs: [] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Update command failed to start' }),
+      } as Response);
+
+    render(<ToolsPanel snapshot={snapshot} />);
+    fireEvent.click(screen.getByRole('button', { name: /Codex/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Update$/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Update command failed to start');
+  });
+
   it('derives catalog metrics and selected tool from sorted cards', () => {
     const cards = sortAgentToolCards({
       statuses: snapshot.tools,
