@@ -93,10 +93,15 @@ export default function DatabasesPage({ initialTarget = 'all' }: { initialTarget
   }, [load, pending]);
 
   const summary = useMemo(() => deriveDatabaseSummary(databases), [databases]);
-  const standaloneListeners = useMemo(
-    () => listeners.filter((l) => !databases.some((d) => d.nodeId === l.nodeId && d.id === l.id)),
-    [listeners, databases]
-  );
+  const standaloneListeners = useMemo(() => {
+    const idsByNode = new Map<string | null, Set<string>>();
+    for (const database of databases) {
+      const ids = idsByNode.get(database.nodeId) ?? new Set<string>();
+      ids.add(database.id);
+      idsByNode.set(database.nodeId, ids);
+    }
+    return listeners.filter((listener) => !idsByNode.get(listener.nodeId)?.has(listener.id));
+  }, [listeners, databases]);
 
   const updateForm = <K extends keyof DatabaseFormState>(key: K, value: DatabaseFormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
