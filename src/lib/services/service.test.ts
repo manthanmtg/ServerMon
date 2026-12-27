@@ -74,9 +74,42 @@ describe('servicesService', () => {
       expect(result.success).toBe(false);
       expect(result.message).toContain('Failed to start');
     });
+
+    it('passes option terminator -- before the unit name', async () => {
+      mockExec({ 'systemctl --version': 'systemd 245' });
+      await servicesService.performAction('nginx', 'reload');
+      expect(execFile).toHaveBeenCalledWith(
+        'systemctl',
+        ['reload', '--', 'nginx.service'],
+        expect.any(Object),
+        expect.any(Function)
+      );
+    });
+
+    it('rejects invalid service names without invoking systemctl', async () => {
+      const result = await servicesService.performAction('--root=/tmp', 'start');
+      expect(result).toEqual({ success: false, message: 'Invalid service name' });
+      expect(execFile).not.toHaveBeenCalled();
+    });
   });
 
   describe('getServiceLogs', () => {
+    it('returns empty logs for invalid service names without invoking journalctl', async () => {
+      const logs = await servicesService.getServiceLogs('--no-pager', 10);
+      expect(logs).toEqual([]);
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('clamps non-positive lines safely when calling journalctl', async () => {
+      mockExec({ 'systemctl --version': 'systemd 245', journalctl: '' });
+      await servicesService.getServiceLogs('test-service', -5);
+      expect(execFile).toHaveBeenCalledWith(
+        'journalctl',
+        ['-u', 'test-service.service', '-n', '100', '--no-pager', '-o', 'json'],
+        expect.any(Object),
+        expect.any(Function)
+      );
+    });
     it('should parse journalctl JSON output correctly', async () => {
       const mockLogs = [
         JSON.stringify({

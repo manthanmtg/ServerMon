@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { servicesService } from '@/lib/services/service';
+import { isValidServiceName } from '@/lib/services/validation';
 import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,9 @@ export async function POST(
     }
 
     const { serviceName } = await context.params;
+    if (!isValidServiceName(serviceName)) {
+      return NextResponse.json({ error: 'Invalid service name' }, { status: 400 });
+    }
     const parsed = actionSchema.safeParse(await request.json());
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid action payload' }, { status: 400 });

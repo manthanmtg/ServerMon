@@ -79,6 +79,14 @@ describe('POST /api/modules/services/[serviceName]/action', () => {
     expect(res.status).toBe(200);
   });
 
+  it('returns 400 for invalid service name', async () => {
+    const res = await POST(makeRequest({ action: 'start' }), makeContext('--root=/tmp'));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Invalid service name');
+    expect(mockPerformAction).not.toHaveBeenCalled();
+  });
+
   it('returns 400 for invalid action', async () => {
     const res = await POST(makeRequest({ action: 'delete' }), makeContext('nginx'));
     expect(res.status).toBe(400);
