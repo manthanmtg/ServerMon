@@ -22,6 +22,29 @@ const colors = [
   'var(--muted-foreground)',
 ];
 
+const sampleTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+function formatSampleTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime())
+    ? date.toLocaleTimeString()
+    : sampleTimeFormatter.format(date);
+}
+
+const AXIS_TICK = { fill: 'var(--muted-foreground)', fontSize: 11 };
+const TOOLTIP_CONTENT_STYLE = {
+  background: 'var(--card)',
+  border: '1px solid var(--border)',
+  maxWidth: 'min(60vw,22rem)',
+  fontSize: 12,
+};
+const TOOLTIP_ITEM_STYLE = { whiteSpace: 'normal', overflowWrap: 'anywhere' } as const;
+const formatTooltipValue = (value: unknown) => `${Number(value).toFixed(1)}%`;
+
 function Ranking({
   services,
   metric,
@@ -94,10 +117,13 @@ export function ServicesChartsPanel({ snapshot }: { snapshot: ServicesSnapshot }
     () =>
       history.map((sample) => {
         const values = new Map(sample.services.map((s) => [s.name, s.cpuPercent]));
-        return {
-          time: new Date(sample.timestamp).toLocaleTimeString(),
-          ...Object.fromEntries(names.map((name, index) => [`cpu${index}`, values.get(name)])),
+        const point: Record<string, string | number | undefined> = {
+          time: formatSampleTime(sample.timestamp),
         };
+        for (let index = 0; index < names.length; index += 1) {
+          point[`cpu${index}`] = values.get(names[index]);
+        }
+        return point;
       }),
     [history, names]
   );
@@ -138,25 +164,12 @@ export function ServicesChartsPanel({ snapshot }: { snapshot: ServicesSnapshot }
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={points}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis
-                    dataKey="time"
-                    tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                    minTickGap={16}
-                  />
-                  <YAxis
-                    unit="%"
-                    width={43}
-                    tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-                  />
+                  <XAxis dataKey="time" tick={AXIS_TICK} minTickGap={16} />
+                  <YAxis unit="%" width={43} tick={AXIS_TICK} />
                   <Tooltip
-                    formatter={(value) => `${Number(value).toFixed(1)}%`}
-                    contentStyle={{
-                      background: 'var(--card)',
-                      border: '1px solid var(--border)',
-                      maxWidth: 'min(60vw,22rem)',
-                      fontSize: 12,
-                    }}
-                    itemStyle={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+                    formatter={formatTooltipValue}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
+                    itemStyle={TOOLTIP_ITEM_STYLE}
                   />
                   {names.map((name, index) => (
                     <Line
