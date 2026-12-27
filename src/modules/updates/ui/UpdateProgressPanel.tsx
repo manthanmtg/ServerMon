@@ -50,8 +50,21 @@ export function UpdateProgressPanel({
   onOpenFullscreen,
   onDismiss,
 }: UpdateProgressPanelProps) {
+  const statusHeading =
+    phase === 'running'
+      ? copy.running
+      : phase === 'completed'
+        ? copy.completed
+        : activeRun.status === 'skipped'
+          ? 'Update skipped'
+          : activeRun.status === 'unknown'
+            ? 'Update status unknown'
+            : copy.failed;
+
   return (
     <Card
+      role="region"
+      aria-label={statusHeading}
       className={cn(
         'overflow-hidden border-2 animate-in slide-in-from-top-2 duration-500',
         phase === 'running'
@@ -73,29 +86,32 @@ export function UpdateProgressPanel({
       >
         <div className="flex items-center gap-3">
           {phase === 'running' && (
-            <div className="relative">
+            <div className="relative" aria-hidden="true">
               <Loader2 className="w-5 h-5 text-primary animate-spin" />
               <div className="absolute inset-0 bg-primary/20 blur-md rounded-full animate-pulse" />
             </div>
           )}
-          {phase === 'completed' && <CheckCircle2 className="w-5 h-5 text-success" />}
-          {phase === 'failed' && <XCircle className="w-5 h-5 text-destructive" />}
+          {phase === 'completed' && (
+            <CheckCircle2 className="w-5 h-5 text-success" aria-hidden="true" />
+          )}
+          {phase === 'failed' && (
+            <XCircle className="w-5 h-5 text-destructive" aria-hidden="true" />
+          )}
           <div>
-            <h3 className="text-sm font-bold">
-              {phase === 'running'
-                ? copy.running
-                : phase === 'completed'
-                  ? copy.completed
-                  : activeRun.status === 'skipped'
-                    ? 'Update skipped'
-                    : activeRun.status === 'unknown'
-                      ? 'Update status unknown'
-                      : copy.failed}
+            <h3
+              role={phase === 'failed' ? 'alert' : 'status'}
+              aria-atomic="true"
+              className="text-sm font-bold"
+            >
+              {statusHeading}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               {phase === 'running' ? (
                 <span className="flex items-center gap-1.5">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse"
+                  />
                   Running for {formatElapsed(activeRun.startedAt)}
                 </span>
               ) : (
@@ -131,7 +147,11 @@ export function UpdateProgressPanel({
 
       {/* Progress bar for running state */}
       {phase === 'running' && (
-        <div className="h-1 bg-muted/30 overflow-hidden">
+        <div
+          role="progressbar"
+          aria-label={copy.running}
+          className="h-1 bg-muted/30 overflow-hidden"
+        >
           <div className="h-full bg-primary rounded-full animate-progress-indeterminate" />
         </div>
       )}
