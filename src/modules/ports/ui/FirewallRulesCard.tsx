@@ -15,7 +15,7 @@ export function FirewallRulesCard({ firewall }: FirewallRulesCardProps) {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Shield className="w-4 h-4 text-primary" />
+            <Shield className="w-4 h-4 text-primary" aria-hidden="true" />
             Firewall Rules
           </CardTitle>
           <div className="flex items-center gap-2">
@@ -35,14 +35,25 @@ export function FirewallRulesCard({ firewall }: FirewallRulesCardProps) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table aria-label="Firewall rules" className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border bg-secondary/50">
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">Rule</th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
+                    Rule
+                  </th>
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Action
                   </th>
-                  <th className="text-left font-medium text-muted-foreground px-4 py-2.5">
+                  <th
+                    scope="col"
+                    className="text-left font-medium text-muted-foreground px-4 py-2.5"
+                  >
                     Source
                   </th>
                 </tr>
