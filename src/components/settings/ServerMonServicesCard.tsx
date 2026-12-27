@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
   Download,
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { useToast } from '@/components/ui/toast';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import { cn } from '@/lib/utils';
 import type {
   LocalAutoUpdateScheduleState,
@@ -26,6 +27,65 @@ import type {
 } from '@/types/updates';
 import { AutoUpdateScheduleModal } from './AutoUpdateScheduleModal';
 import { formatNextRun, formatScheduleTime, getTimezoneLabel } from './AutoUpdateScheduleUtils';
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const UPDATE_TRIGGER_TIMEOUT_MS = 20_000;
+const RETRY_DELAY_MS = 500;
+const RETRY_STATUSES = [502, 503, 504];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function getOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
+}
+
+function isAgentStatus(value: unknown): value is ServermonAgentStatus {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.serviceName === 'string' &&
+    typeof value.installed === 'boolean' &&
+    typeof value.active === 'boolean' &&
+    typeof value.enabled === 'boolean' &&
+    typeof value.updateSupported === 'boolean'
+  );
+}
+
+function isAutoUpdateSettings(value: unknown): value is LocalAutoUpdateSettings {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.enabled === 'boolean' &&
+    typeof value.time === 'string' &&
+    typeof value.timezone === 'string'
+  );
+}
+
+function isAutoUpdateSchedule(value: unknown): value is LocalAutoUpdateScheduleState {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.enabled === 'boolean' &&
+    (value.nextRunAt === null || typeof value.nextRunAt === 'string') &&
+    typeof value.localDate === 'string' &&
+    typeof value.localTime === 'string' &&
+    typeof value.timezone === 'string'
+  );
+}
+
+function isUpdateReadiness(value: unknown): value is LocalUpdateReadiness {
+  if (!isRecord(value)) return false;
+  return (
+    (value.target === 'servermon' || value.target === 'agent') &&
+    typeof value.ready === 'boolean' &&
+    typeof value.installed === 'boolean' &&
+    (value.state === 'ready' || value.state === 'not-installed' || value.state === 'unavailable') &&
+    typeof value.managedAvailable === 'boolean'
+  );
+}
 
 type ServiceUpdateType = 'servermon' | 'agent';
 
@@ -58,14 +118,16 @@ interface AutoUpdateState {
   schedule: LocalAutoUpdateScheduleState | null;
   readiness: LocalUpdateReadiness | null;
   loading: boolean;
+  error: string | null;
 }
 
 export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServicesCardProps) {
   const { toast } = useToast();
   const [agentStatus, setAgentStatus] = useState<ServermonAgentStatus | null>(null);
+  const [agentError, setAgentError] = useState<string | null>(null);
   const [autoUpdates, setAutoUpdates] = useState<Record<LocalAutoUpdateTarget, AutoUpdateState>>({
-    servermon: { settings: null, schedule: null, readiness: null, loading: true },
-    agent: { settings: null, schedule: null, readiness: null, loading: true },
+    servermon: { settings: null, schedule: null, readiness: null, loading: true, error: null },
+    agent: { settings: null, schedule: null, readiness: null, loading: true, error: null },
   });
   const [agentLoading, setAgentLoading] = useState(true);
   const [isHubConfigured, setIsHubConfigured] = useState(false);
@@ -78,34 +140,118 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     time: '03:00',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   });
+  const agentAbortRef = useRef<AbortController | null>(null);
+  const agentRequestIdRef = useRef(0);
+  const autoAbortRefs = useRef<Record<LocalAutoUpdateTarget, AbortController | null>>({
+    servermon: null,
+    agent: null,
+  });
+  const autoRequestIdRefs = useRef<Record<LocalAutoUpdateTarget, number>>({
+    servermon: 0,
+    agent: 0,
+  });
 
   const loadAgentStatus = useCallback(async () => {
+    agentAbortRef.current?.abort();
+    const controller = new AbortController();
+    agentAbortRef.current = controller;
+    const requestId = ++agentRequestIdRef.current;
+
     setAgentLoading(true);
+    setAgentError(null);
     try {
-      const res = await fetch('/api/modules/updates/agent');
-      if (!res.ok) return;
-      const data = (await res.json()) as { agent?: ServermonAgentStatus };
+      const res = await resilientFetch('/api/modules/updates/agent', {
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 1,
+        retryDelay: RETRY_DELAY_MS,
+        retryOnStatuses: RETRY_STATUSES,
+        signal: controller.signal,
+      });
+      const data = await safeJson<unknown>(res);
+      if (controller.signal.aborted || requestId !== agentRequestIdRef.current) return;
+
+      if (!res.ok) {
+        const apiError = isRecord(data) ? getOptionalString(data.error) : undefined;
+        setAgentStatus(null);
+        setAgentError(apiError ?? `Failed to check agent status (HTTP ${res.status})`);
+        return;
+      }
+
+      if (!isRecord(data) || (data.agent != null && !isAgentStatus(data.agent))) {
+        setAgentStatus(null);
+        setAgentError('Received invalid agent status response.');
+        return;
+      }
+
       setAgentStatus(data.agent ?? null);
-    } catch {
+    } catch (error) {
+      if (
+        isAbortError(error) ||
+        controller.signal.aborted ||
+        requestId !== agentRequestIdRef.current
+      ) {
+        return;
+      }
       setAgentStatus(null);
+      setAgentError(getErrorMessage(error, 'Failed to check agent status.'));
     } finally {
-      setAgentLoading(false);
+      if (requestId === agentRequestIdRef.current && !controller.signal.aborted) {
+        setAgentLoading(false);
+      }
     }
   }, []);
 
   const loadAutoSettings = useCallback(async (target: LocalAutoUpdateTarget) => {
+    autoAbortRefs.current[target]?.abort();
+    const controller = new AbortController();
+    autoAbortRefs.current[target] = controller;
+    const requestId = ++autoRequestIdRefs.current[target];
+
     setAutoUpdates((state) => ({
       ...state,
-      [target]: { ...state[target], loading: true },
+      [target]: { ...state[target], loading: true, error: null },
     }));
     try {
-      const res = await fetch(`/api/system/update/auto?type=${target}`);
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        settings?: LocalAutoUpdateSettings;
-        schedule?: LocalAutoUpdateScheduleState;
-        readiness?: LocalUpdateReadiness | null;
-      };
+      const res = await resilientFetch(`/api/system/update/auto?type=${target}`, {
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 1,
+        retryDelay: RETRY_DELAY_MS,
+        retryOnStatuses: RETRY_STATUSES,
+        signal: controller.signal,
+      });
+      const data = await safeJson<unknown>(res);
+      if (controller.signal.aborted || requestId !== autoRequestIdRefs.current[target]) return;
+
+      if (!res.ok) {
+        const apiError = isRecord(data) ? getOptionalString(data.error) : undefined;
+        setAutoUpdates((state) => ({
+          ...state,
+          [target]: {
+            ...state[target],
+            loading: false,
+            error: apiError ?? `Failed to load schedule (HTTP ${res.status})`,
+          },
+        }));
+        return;
+      }
+
+      if (
+        !isRecord(data) ||
+        (data.settings != null && !isAutoUpdateSettings(data.settings)) ||
+        (data.schedule != null && !isAutoUpdateSchedule(data.schedule)) ||
+        (data.readiness != null && !isUpdateReadiness(data.readiness))
+      ) {
+        setAutoUpdates((state) => ({
+          ...state,
+          [target]: {
+            ...state[target],
+            loading: false,
+            error: 'Received invalid schedule response.',
+          },
+        }));
+        return;
+      }
+
       setAutoUpdates((state) => ({
         ...state,
         [target]: {
@@ -113,17 +259,26 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
           schedule: data.schedule ?? null,
           readiness: data.readiness ?? null,
           loading: false,
+          error: null,
         },
       }));
-    } catch {
+    } catch (error) {
+      if (
+        isAbortError(error) ||
+        controller.signal.aborted ||
+        requestId !== autoRequestIdRefs.current[target]
+      ) {
+        return;
+      }
       setAutoUpdates((state) => ({
         ...state,
-        [target]: { settings: null, schedule: null, readiness: null, loading: false },
-      }));
-    } finally {
-      setAutoUpdates((state) => ({
-        ...state,
-        [target]: { ...state[target], loading: false },
+        [target]: {
+          settings: null,
+          schedule: null,
+          readiness: null,
+          loading: false,
+          error: getErrorMessage(error, 'Failed to load schedule.'),
+        },
       }));
     }
   }, []);
@@ -133,19 +288,36 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     void loadAutoSettings('servermon');
     void loadAutoSettings('agent');
 
-    let cancelled = false;
+    const hubController = new AbortController();
+    const autoAborts = autoAbortRefs.current;
     if (typeof fetch === 'function') {
-      fetch('/api/fleet/server')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { state?: { enabled?: boolean; subdomainHost?: string } } | null) => {
-          if (!cancelled && data?.state?.enabled && data?.state?.subdomainHost) {
+      resilientFetch('/api/fleet/server', {
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 1,
+        retryDelay: RETRY_DELAY_MS,
+        retryOnStatuses: RETRY_STATUSES,
+        signal: hubController.signal,
+      })
+        .then(async (res) => (res.ok ? safeJson<unknown>(res) : null))
+        .then((data) => {
+          if (
+            !hubController.signal.aborted &&
+            isRecord(data) &&
+            isRecord(data.state) &&
+            data.state.enabled === true &&
+            typeof data.state.subdomainHost === 'string' &&
+            data.state.subdomainHost.trim().length > 0
+          ) {
             setIsHubConfigured(true);
           }
         })
         .catch(() => {});
     }
     return () => {
-      cancelled = true;
+      hubController.abort();
+      agentAbortRef.current?.abort();
+      autoAborts.servermon?.abort();
+      autoAborts.agent?.abort();
     };
   }, [loadAgentStatus, loadAutoSettings]);
 
@@ -167,39 +339,51 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     setUpdating(type);
 
     try {
-      const res = await fetch('/api/modules/updates/run', {
+      const res = await resilientFetch('/api/modules/updates/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type }),
+        timeout: UPDATE_TRIGGER_TIMEOUT_MS,
+        retries: 0,
       });
-      const data = await res.json();
+      const data = await safeJson<unknown>(res);
+      const record = isRecord(data) ? data : null;
+      const status = record ? getOptionalString(record.status) : undefined;
+      const apiError = record ? getOptionalString(record.error) : undefined;
+      const runId = record ? getOptionalString(record.runId) : undefined;
+      const success = record?.success === true;
 
-      if (!res.ok || !data.success) {
+      if (!res.ok || !success) {
         if (res.status === 409) {
           toast({
-            title: data.status === 'busy' ? 'Update already in progress' : 'Update unavailable',
-            description: data.error || 'Another update is currently running.',
+            title: status === 'busy' ? 'Update already in progress' : 'Update unavailable',
+            description: apiError ?? 'Another update is currently running.',
             variant: 'destructive',
           });
           return;
         }
-        if (res.status === 503 || data.status === 'uncertain') {
+        if (res.status === 503 || status === 'uncertain') {
           toast({
             title: 'Update outcome uncertain',
-            description: data.runId
-              ? `${data.error || 'Timed out waiting for admission.'} Run ID: ${data.runId}`
-              : data.error || 'Timed out waiting for update admission.',
+            description: runId
+              ? `${apiError ?? 'Timed out waiting for admission.'} Run ID: ${runId}`
+              : (apiError ?? 'Timed out waiting for update admission.'),
             variant: 'destructive',
           });
           return;
         }
-        throw new Error(data.error || 'Failed to trigger update');
+        throw new Error(
+          apiError ??
+            (!record && res.ok
+              ? 'Received invalid update response from server'
+              : `Failed to trigger update (HTTP ${res.status})`)
+        );
       }
 
       toast({
         title: UPDATE_COPY[type].toastTitle,
-        description: data.runId
-          ? `${UPDATE_COPY[type].toastDescription} Run ID: ${data.runId}`
+        description: runId
+          ? `${UPDATE_COPY[type].toastDescription} Run ID: ${runId}`
           : UPDATE_COPY[type].toastDescription,
         variant: 'success',
       });
@@ -208,7 +392,7 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     } catch (error) {
       toast({
         title: 'Update failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        description: getErrorMessage(error, 'Unknown error'),
         variant: 'destructive',
       });
     } finally {
@@ -220,22 +404,34 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     setScheduleSaving(true);
     try {
       if (!scheduleTarget) return;
-      const res = await fetch(`/api/system/update/auto?type=${scheduleTarget}`, {
+      const res = await resilientFetch(`/api/system/update/auto?type=${scheduleTarget}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(scheduleForm),
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 0,
       });
-      const data = await res.json();
+      const data = await safeJson<unknown>(res);
+      const record = isRecord(data) ? data : null;
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to save auto-update schedule');
+        const apiError = record ? getOptionalString(record.error) : undefined;
+        throw new Error(apiError ?? `Failed to save auto-update schedule (HTTP ${res.status})`);
+      }
+      if (
+        !record ||
+        (record.settings != null && !isAutoUpdateSettings(record.settings)) ||
+        (record.schedule != null && !isAutoUpdateSchedule(record.schedule))
+      ) {
+        throw new Error('Received invalid schedule response from server.');
       }
       setAutoUpdates((state) => ({
         ...state,
         [scheduleTarget]: {
           ...state[scheduleTarget],
-          settings: data.settings ?? null,
-          schedule: data.schedule ?? null,
+          settings: record.settings ?? null,
+          schedule: record.schedule ?? null,
           loading: false,
+          error: null,
         },
       }));
       setScheduleTarget(null);
@@ -251,7 +447,7 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
     } catch (error) {
       toast({
         title: 'Schedule save failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        description: getErrorMessage(error, 'Unknown error'),
         variant: 'destructive',
       });
     } finally {
@@ -359,14 +555,16 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <Badge
-              variant={agentStatus?.installed ? 'success' : 'outline'}
+              variant={agentError ? 'destructive' : agentStatus?.installed ? 'success' : 'outline'}
               className="text-[10px] uppercase font-bold tracking-wider"
             >
               {agentLoading
                 ? 'Checking Agent'
-                : agentStatus?.installed
-                  ? 'Agent Installed'
-                  : 'Agent Not Installed'}
+                : agentError
+                  ? 'Agent Check Failed'
+                  : agentStatus?.installed
+                    ? 'Agent Installed'
+                    : 'Agent Not Installed'}
             </Badge>
             {!isAgentInstalled && isHubConfigured && (
               <Badge variant="secondary" className="text-[10px] uppercase font-bold tracking-wider">
@@ -392,7 +590,11 @@ export default function ServerMonServicesCard({ onOpenHistory }: ServerMonServic
             )}
           </div>
 
-          {isAgentInstalled ? (
+          {agentError && !isAgentInstalled ? (
+            <p className="text-sm text-destructive" role="alert">
+              {agentError}
+            </p>
+          ) : isAgentInstalled ? (
             <div className="space-y-2 text-sm">
               <div className="min-w-0">
                 <span className="text-muted-foreground">Service: </span>
@@ -549,10 +751,17 @@ function UpdateSchedulePanel({
             <p className="text-sm font-bold text-foreground">
               {state.loading
                 ? 'Loading schedule'
-                : isEnabled
-                  ? `Enabled at ${formatScheduleTime(settings?.time ?? '03:00')}`
-                  : 'Disabled'}
+                : state.error
+                  ? 'Schedule unavailable'
+                  : isEnabled
+                    ? `Enabled at ${formatScheduleTime(settings?.time ?? '03:00')}`
+                    : 'Disabled'}
             </p>
+            {state.error && !state.loading && (
+              <p className="mt-0.5 text-xs text-destructive" role="alert">
+                {state.error}
+              </p>
+            )}
           </div>
         </div>
         <button
