@@ -196,7 +196,14 @@ describe('PortsPage', () => {
   it('renders firewall rules', async () => {
     await renderPage();
     await waitFor(() => {
-      expect(screen.getByText('Firewall Rules')).toBeTruthy();
+      const heading = screen.getByText('Firewall Rules');
+      expect(heading).toBeTruthy();
+      expect(heading.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      const table = screen.getByRole('table', { name: 'Firewall rules' });
+      expect(table).toBeTruthy();
+      for (const name of ['Rule', 'Action', 'Source']) {
+        expect(screen.getByRole('columnheader', { name })).toHaveAttribute('scope', 'col');
+      }
       expect(screen.getByText('22')).toBeTruthy();
       expect(screen.getAllByText('ALLOW').length).toBeGreaterThanOrEqual(1);
     });
