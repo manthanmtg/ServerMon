@@ -273,6 +273,8 @@ Common optional controls:
 
 For managed database backups, configure private backup storage and separate encryption keys on each worker host. See [managed database recovery](docs/database-recovery.md#prepare-storage-and-keys) for the required environment variables, key retention, and restore drills.
 
+For LLM endpoints, `SERVERMON_LLM_PUBLIC_URL` sets the advertised gateway origin. Enable `SERVERMON_LLM_TRUST_PROXY=1` for IP allowlists only when trusted ingress overwrites `X-Real-IP` and direct access to the server port is blocked. See [LLM endpoint setup](docs/llm.md) for details.
+
 See [DEPLOY.md](DEPLOY.md#fleet-management-deployment) for the full fleet hub and agent environment variables.
 
 ### Disk capacity analysis
