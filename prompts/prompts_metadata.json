@@ -339,14 +339,14 @@
       "category": "verification",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 77,
-      "totalCompleted": 66,
+      "totalSelected": 78,
+      "totalCompleted": 67,
       "totalNoop": 11,
       "totalFailed": 0,
       "lastOutcome": "completed",
-      "lastCompletedAt": "2026-12-27T00:07:37.251Z",
-      "updatedAt": "2026-12-26T08:08:05.000Z",
-      "lastSelectedAt": "2026-12-27T00:06:14.424Z"
+      "lastCompletedAt": "2026-12-27T07:01:41.000Z",
+      "updatedAt": "2026-12-27T07:01:41.000Z",
+      "lastSelectedAt": "2026-12-27T07:00:35.000Z"
     },
     "visual_polish_artist_prompt.md": {
       "id": "visual-polish-artist-prompt",
@@ -365,6 +365,6 @@
       "updatedAt": "2026-12-26T05:07:40.000Z"
     }
   },
-  "updatedAt": "2026-12-27T06:27:29.980Z",
+  "updatedAt": "2026-12-27T07:01:41.000Z",
   "stats": {}
 }

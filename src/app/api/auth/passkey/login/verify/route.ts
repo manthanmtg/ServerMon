@@ -11,9 +11,30 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const logger = createLogger('api:auth:passkey:login:verify');
 
-const PasskeyLoginVerifySchema = z.looseObject({
+const AuthenticatorAssertionResponseSchema = z.looseObject({
+  clientDataJSON: z.string().min(1),
+  authenticatorData: z.string().min(1),
+  signature: z.string().min(1),
+  userHandle: z.string().optional(),
+});
+
+const AuthenticationExtensionsClientOutputsSchema = z.looseObject({
+  appid: z.boolean().optional(),
+  credProps: z
+    .looseObject({
+      rk: z.boolean().optional(),
+    })
+    .optional(),
+  hmacCreateSecret: z.boolean().optional(),
+});
+
+const PasskeyLoginVerifySchema: z.ZodType<AuthenticationResponseJSON> = z.looseObject({
   id: z.string().min(1),
-  response: z.record(z.string(), z.unknown()),
+  rawId: z.string().min(1),
+  response: AuthenticatorAssertionResponseSchema,
+  authenticatorAttachment: z.enum(['cross-platform', 'platform']).optional(),
+  clientExtensionResults: AuthenticationExtensionsClientOutputsSchema,
+  type: z.literal('public-key'),
 });
 
 function redactCredentialId(credentialId: string | undefined): string {
@@ -41,7 +62,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
     }
 
-    const body = parsed.data as unknown as AuthenticationResponseJSON;
+    const body = parsed.data;
 
     const conn = await connectDB();
 

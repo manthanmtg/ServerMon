@@ -55,7 +55,17 @@ const mockUser = {
   save: vi.fn().mockResolvedValue(undefined),
 };
 
-const loginBody = { id: 'cred-1', response: {} };
+const loginBody = {
+  id: 'cred-1',
+  rawId: 'cred-1',
+  type: 'public-key' as const,
+  response: {
+    clientDataJSON: 'client-data',
+    authenticatorData: 'auth-data',
+    signature: 'sig',
+  },
+  clientExtensionResults: {},
+};
 
 describe('POST /api/auth/passkey/login/verify', () => {
   beforeEach(() => {
@@ -96,14 +106,32 @@ describe('POST /api/auth/passkey/login/verify', () => {
   });
 
   it('returns 400 when credential id is not a non-empty string', async () => {
-    const req = makeRequest({ id: { $ne: '' }, response: {} }, 'challenge-xyz');
+    const req = makeRequest({ ...loginBody, id: { $ne: '' } }, 'challenge-xyz');
     const res = await POST(req);
     expect(res.status).toBe(400);
     expect(mockFindOne).not.toHaveBeenCalled();
   });
 
   it('returns 400 when response object is missing', async () => {
-    const req = makeRequest({ id: 'cred-1' }, 'challenge-xyz');
+    const { response: _response, ...withoutResponse } = loginBody;
+    const req = makeRequest(withoutResponse, 'challenge-xyz');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when required assertion fields are missing', async () => {
+    const req = makeRequest(
+      { ...loginBody, response: { clientDataJSON: 'client-data' } },
+      'challenge-xyz'
+    );
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindOne).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when credential type is not public-key', async () => {
+    const req = makeRequest({ ...loginBody, type: 'invalid' }, 'challenge-xyz');
     const res = await POST(req);
     expect(res.status).toBe(400);
     expect(mockFindOne).not.toHaveBeenCalled();
