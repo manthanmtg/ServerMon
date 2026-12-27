@@ -1,16 +1,21 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 
-const { mockUseFleetStream } = vi.hoisted(() => ({
+const { mockUseFleetStream, mockToast } = vi.hoisted(() => ({
   mockUseFleetStream: vi.fn((_opts: unknown) => ({
     connected: false,
     error: null as string | null,
     lastEvent: null as { kind: string; at: string } | null,
   })),
+  mockToast: vi.fn(),
 }));
 
 vi.mock('../lib/useFleetStream', () => ({
   useFleetStream: mockUseFleetStream,
+}));
+
+vi.mock('@/components/ui/toast', () => ({
+  useToast: () => ({ toast: mockToast }),
 }));
 
 import { NodeStatusPanel, shouldReplaceAgentUpdateLogs } from './NodeStatusPanel';
@@ -440,5 +445,248 @@ describe('NodeStatusPanel', () => {
       expect(screen.getByText('online')).toBeDefined();
     });
     expect(screen.queryByTestId('reboot-banner')).toBeNull();
+  });
+
+  it('shows an error alert with retry when initial node load returns malformed data', async () => {
+    let attempts = 0;
+    const fetchMock = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ node: { bad: true } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ node: baseNode, computedStatus: 'online' }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<NodeStatusPanel nodeId="n1" />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Invalid node status response');
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('online')).toBeDefined();
+    });
+  });
+
+  it('toasts server errors when maintenance, diagnose, or reconcile fail', async () => {
+    mockToast.mockClear();
+    const now = new Date();
+    const transitionalNode = {
+      ...baseNode,
+      lastBootAt: new Date(now.getTime() - 30_000).toISOString(),
+      lastSeen: new Date(now.getTime() - 2_000).toISOString(),
+      tunnelStatus: 'disconnected',
+      proxyRules: [{ name: 'http', enabled: true, status: 'active' }],
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/maintenance')) {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({ error: 'Maintenance toggle rejected' }),
+          };
+        }
+        if (url.endsWith('/diagnose')) {
+          return {
+            ok: false,
+            status: 502,
+            json: async () => {
+              throw new SyntaxError('Unexpected token');
+            },
+          };
+        }
+        if (url.endsWith('/reconcile')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ report: { healthy: 'yes' } }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ node: transitionalNode, computedStatus: 'connecting' }),
+        };
+      })
+    );
+
+    await act(async () => {
+      render(<NodeStatusPanel nodeId="n1" />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Enter maintenance')).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Enter maintenance'));
+    });
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Maintenance Update Failed',
+          description: 'Maintenance toggle rejected',
+          variant: 'destructive',
+        })
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Run diagnose'));
+    });
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Diagnostic Failed',
+          description: 'HTTP 502',
+          variant: 'destructive',
+        })
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Run reconcile'));
+    });
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Reconcile Failed',
+          description: 'Invalid reconcile response',
+          variant: 'destructive',
+        })
+      );
+    });
+  });
+
+  it('retries transient 503 responses for node status GET requests', async () => {
+    let nodeCalls = 0;
+    const fetchMock = vi.fn(async () => {
+      nodeCalls += 1;
+      if (nodeCalls === 1) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: 'Temporarily unavailable' }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ node: baseNode, computedStatus: 'online' }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<NodeStatusPanel nodeId="n1" />);
+    });
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('online')).toBeDefined();
+      },
+      { timeout: 3000 }
+    );
+    expect(nodeCalls).toBe(2);
+  });
+
+  it('shows server errors on update failure', async () => {
+    mockToast.mockClear();
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/fleet/nodes/n1/updates' && init?.method === 'POST') {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({ error: 'Update already queued' }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ node: baseNode, computedStatus: 'online' }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<NodeStatusPanel nodeId="n1" />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Update Agent')).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Update Agent'));
+    });
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Update Failed',
+          description: 'Update already queued',
+          variant: 'destructive',
+        })
+      );
+    });
+  });
+
+  it('surfaces an error message when update logs response has invalid shape', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/fleet/nodes/n1/updates' && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, commandId: 'cmd-1' }),
+        };
+      }
+      if (url.startsWith('/api/fleet/logs?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ events: 'not-an-array' }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ node: baseNode, computedStatus: 'online' }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<NodeStatusPanel nodeId="n1" />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Update Agent')).toBeDefined();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Update Agent'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Invalid update logs response')).toBeDefined();
+    });
   });
 });
