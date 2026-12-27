@@ -39,8 +39,9 @@ For each failing test, determine the root cause:
 
 ### 4. Verify
 
+- Format only the file(s) modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check`.
 - Run `pnpm test` again — confirm your fixes resolved the failures without introducing new ones.
-- Run `pnpm lint` to confirm no lint regressions.
+- Run `pnpm lint` and `pnpm typecheck` to confirm no lint or type regressions.
 
 ### 5. Commit
 
