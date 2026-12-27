@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { ChevronRight, Layers, LockKeyhole, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,9 +32,10 @@ function GroupDialog({
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const matching = variables.filter(({ key }) =>
-    key.toLowerCase().includes(search.trim().toLowerCase())
-  );
+  const matching = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return variables.filter(({ key }) => key.toLowerCase().includes(query));
+  }, [variables, search]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
