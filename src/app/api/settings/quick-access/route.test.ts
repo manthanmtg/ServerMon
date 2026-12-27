@@ -268,4 +268,42 @@ describe('PUT /api/settings/quick-access', () => {
       { upsert: true, new: true }
     );
   });
+
+  it.each(['//evil.example/path', '/\\evil.example/path', 'javascript:alert(1)'])(
+    'rejects external or scheme-relative href %s without writing',
+    async (href) => {
+      mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+      const res = await PUT(makePutRequest({ items: [{ ...sampleItem, href }] }));
+      expect(res.status).toBe(400);
+      expect(mockConnectDB).not.toHaveBeenCalled();
+      expect(mockFindOneAndUpdate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts an internal path with query and fragment', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    mockFindOneAndUpdate.mockResolvedValue({});
+    const item = { ...sampleItem, href: '/terminal?tab=1#session' };
+    const res = await PUT(makePutRequest({ items: [item] }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).items).toEqual([item]);
+  });
+
+  it('accepts exactly 64 items', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    mockFindOneAndUpdate.mockResolvedValue({});
+    const items = Array.from({ length: 64 }, (_, i) => ({ ...sampleItem, id: String(i) }));
+    const res = await PUT(makePutRequest({ items }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).items).toEqual(items);
+  });
+
+  it('does not write when the database connection fails', async () => {
+    mockGetSession.mockResolvedValue({ user: { role: 'admin' } });
+    mockConnectDB.mockRejectedValueOnce(new Error('connection failed'));
+    const res = await PUT(makePutRequest({ items: [sampleItem] }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to update settings' });
+    expect(mockFindOneAndUpdate).not.toHaveBeenCalled();
+  });
 });
