@@ -32,6 +32,64 @@ const DockerTerminal = dynamic(
 
 const DOCKER_SNAPSHOT_TIMEOUT_MS = 8000;
 
+const IO_TIME_FORMATTER = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+const NETWORK_TIME_FORMATTER = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatHistoryTime(timestamp: string, formatter: Intl.DateTimeFormat): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? 'Invalid Date' : formatter.format(date);
+}
+
+export function buildIoHistory(
+  history: DockerSnapshot['history'],
+  containerId: string
+): Array<{ timestamp: string; read: number; write: number }> {
+  return history.map((entry) => {
+    const point = entry.containers.find((container) => container.id === containerId);
+    return {
+      timestamp: formatHistoryTime(entry.timestamp, IO_TIME_FORMATTER),
+      read: point?.blockReadBytes || 0,
+      write: point?.blockWriteBytes || 0,
+    };
+  });
+}
+
+export function buildNetworkHistory(
+  containers: DockerSnapshot['containers'],
+  history: DockerSnapshot['history']
+): Array<Record<string, number | string> & { timestamp: string }> {
+  // Use the same container for each series even when traffic rankings change.
+  const top = [...containers]
+    .sort((a, b) => b.networkInBytes + b.networkOutBytes - (a.networkInBytes + a.networkOutBytes))
+    .slice(0, 4);
+  const topIndexById = new Map(top.map((container, index) => [container.id, index]));
+
+  return history.map((entry) => {
+    const row: Record<string, number | string> & { timestamp: string } = {
+      timestamp: formatHistoryTime(entry.timestamp, NETWORK_TIME_FORMATTER),
+    };
+    const seen = new Set<string>();
+    for (const point of entry.containers) {
+      const index = topIndexById.get(point.id);
+      if (index === undefined || seen.has(point.id)) continue;
+      seen.add(point.id);
+      row[`c${index}`] = point.networkInBytes + point.networkOutBytes;
+    }
+    top.forEach((container, index) => {
+      row[`n${index}`] = container.name;
+    });
+    return row;
+  });
+}
+
 type DockerAssetType = 'images' | 'volumes' | 'networks';
 
 type DockerRemovalTarget =
@@ -151,40 +209,12 @@ export default function DockerPage() {
 
   const ioHistory = useMemo(() => {
     if (view !== 'Metrics' || !snapshot || !selectedContainer) return [];
-    return snapshot.history.map((entry) => {
-      const point = entry.containers.find((container) => container.id === selectedContainer.id);
-      return {
-        timestamp: new Date(entry.timestamp).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        read: point?.blockReadBytes || 0,
-        write: point?.blockWriteBytes || 0,
-      };
-    });
+    return buildIoHistory(snapshot.history, selectedContainer.id);
   }, [selectedContainer, snapshot, view]);
 
   const networkHistory = useMemo(() => {
     if (view !== 'Metrics' || !snapshot) return [];
-    // Use the same container for each series even when traffic rankings change.
-    const top = [...snapshot.containers]
-      .sort((a, b) => b.networkInBytes + b.networkOutBytes - (a.networkInBytes + a.networkOutBytes))
-      .slice(0, 4);
-    return snapshot.history.map((entry) => {
-      const row: Record<string, number | string> & { timestamp: string } = {
-        timestamp: new Date(entry.timestamp).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      };
-      top.forEach((container, index) => {
-        const point = entry.containers.find((item) => item.id === container.id);
-        if (point) row[`c${index}`] = point.networkInBytes + point.networkOutBytes;
-        row[`n${index}`] = container.name;
-      });
-      return row;
-    });
+    return buildNetworkHistory(snapshot.containers, snapshot.history);
   }, [snapshot, view]);
 
   const runAction = useCallback(

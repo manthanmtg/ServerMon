@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import DockerPage, { selectDockerContainer } from './DockerPage';
+import DockerPage, {
+  buildIoHistory,
+  buildNetworkHistory,
+  selectDockerContainer,
+} from './DockerPage';
 import { ToastProvider } from '@/components/ui/toast';
 
 // Mock TerminalUI to avoid complex terminal dependencies in unit tests
@@ -183,6 +187,74 @@ describe('DockerPage', () => {
     expect(selectDockerContainer(mockSnapshot.containers, 'container-2')?.name).toBe('db-server');
     expect(selectDockerContainer(mockSnapshot.containers, 'missing')?.name).toBe('web-server');
     expect(selectDockerContainer([], 'missing')).toBeNull();
+  });
+
+  it('builds io history using cached time formatting and handles missing/invalid samples', () => {
+    const sampleTimestamp = '2026-12-27T11:05:30.000Z';
+    const expectedTimestamp = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(sampleTimestamp));
+
+    const result = buildIoHistory(
+      [
+        {
+          timestamp: sampleTimestamp,
+          containers: mockSnapshot.history[0].containers,
+        },
+        {
+          timestamp: 'invalid-date',
+          containers: [],
+        },
+      ],
+      'container-1'
+    );
+
+    expect(result).toEqual([
+      { timestamp: expectedTimestamp, read: 1024, write: 2048 },
+      { timestamp: 'Invalid Date', read: 0, write: 0 },
+    ]);
+  });
+
+  it('builds network history for top 4 containers with cached formatting and first-match parity', () => {
+    const sampleTimestamp = '2026-12-27T11:05:30.000Z';
+    const expectedTimestamp = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(sampleTimestamp));
+
+    const result = buildNetworkHistory(mockSnapshot.containers, [
+      {
+        timestamp: sampleTimestamp,
+        containers: [
+          ...mockSnapshot.history[0].containers,
+          {
+            ...mockSnapshot.history[0].containers[0],
+            networkInBytes: 9999,
+            networkOutBytes: 9999,
+          },
+        ],
+      },
+      {
+        timestamp: 'invalid-date',
+        containers: [],
+      },
+    ]);
+
+    expect(result).toEqual([
+      {
+        timestamp: expectedTimestamp,
+        c0: 768,
+        n0: 'web-server',
+        n1: 'db-server',
+      },
+      {
+        timestamp: 'Invalid Date',
+        n0: 'web-server',
+        n1: 'db-server',
+      },
+    ]);
   });
 
   it('renders loading state initially', async () => {
