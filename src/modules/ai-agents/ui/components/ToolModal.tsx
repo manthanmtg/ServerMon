@@ -1,14 +1,60 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, RefreshCcw, Terminal, X, XCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  RefreshCcw,
+  Terminal,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getAgentToolAction, type AgentToolCardModel } from '@/lib/ai-agents/tool-catalog';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { AgentSession, AgentToolAction, AgentToolJob, AgentToolStatus } from '../../types';
 import { agentIcons } from '../constants';
 
 const JOBS_ENDPOINT = '/api/modules/ai-agents/tools/jobs';
+const REQUEST_TIMEOUT_MS = 10_000;
+const RETRY_DELAY_MS = 400;
+const RETRY_STATUSES = [502, 503, 504];
+const VALID_JOB_STATUSES = new Set<AgentToolJob['status']>([
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+]);
+const VALID_TOOL_ACTIONS = new Set<AgentToolAction>(['install', 'update']);
+
+function isAgentToolJob(value: unknown): value is AgentToolJob {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.length > 0 &&
+    typeof candidate.toolType === 'string' &&
+    typeof candidate.action === 'string' &&
+    VALID_TOOL_ACTIONS.has(candidate.action as AgentToolAction) &&
+    typeof candidate.status === 'string' &&
+    VALID_JOB_STATUSES.has(candidate.status as AgentToolJob['status']) &&
+    typeof candidate.output === 'string' &&
+    (candidate.exitCode === undefined || typeof candidate.exitCode === 'number') &&
+    (candidate.error === undefined || typeof candidate.error === 'string')
+  );
+}
+
+function extractApiError(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const message = (value as { error?: unknown }).error;
+  return typeof message === 'string' && message.trim().length > 0 ? message : null;
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message.trim().length > 0 ? err.message : fallback;
+}
 
 function primaryActionFor(tool: AgentToolCardModel): AgentToolAction | null {
   if (!tool.command) return null;
@@ -19,11 +65,23 @@ function commandText(command?: string[]): string {
   return command?.join(' ') ?? 'No command configured';
 }
 
-async function fetchToolJobs(): Promise<AgentToolJob[]> {
-  const res = await fetch(JOBS_ENDPOINT, { cache: 'no-store' });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { jobs?: AgentToolJob[] };
-  return data.jobs ?? [];
+async function fetchToolJobs(signal: AbortSignal, isSilent: boolean): Promise<AgentToolJob[]> {
+  const res = await resilientFetch(JOBS_ENDPOINT, {
+    cache: 'no-store',
+    signal,
+    timeout: REQUEST_TIMEOUT_MS,
+    retries: isSilent ? 0 : 1,
+    retryDelay: RETRY_DELAY_MS,
+    retryOnStatuses: RETRY_STATUSES,
+  });
+  const data = await safeJson<{ jobs?: unknown; error?: unknown }>(res);
+  if (!res.ok) {
+    throw new Error(extractApiError(data) ?? `Failed to load tool jobs (HTTP ${res.status})`);
+  }
+  if (!data || !Array.isArray(data.jobs) || !data.jobs.every(isAgentToolJob)) {
+    throw new Error('Received an invalid tool jobs response.');
+  }
+  return data.jobs;
 }
 
 export interface ToolModalProps {
@@ -36,26 +94,63 @@ export interface ToolModalProps {
 
 export function ToolModal({ tool, sessions, status, statusLabel, onClose }: ToolModalProps) {
   const [jobs, setJobs] = useState<AgentToolJob[]>([]);
+  const [jobsError, setJobsError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [startingAction, setStartingAction] = useState<AgentToolAction | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const jobsAbortRef = useRef<AbortController | null>(null);
+  const actionAbortRef = useRef<AbortController | null>(null);
+  const jobsRequestIdRef = useRef(0);
+  const mountedRef = useRef(true);
   const action = primaryActionFor(tool);
   const configuredAction = action ? getAgentToolAction(tool.type, action) : undefined;
   const activeJob = jobs.find((job) => job.toolType === tool.type);
   const hasRunningJob = activeJob?.status === 'running' || activeJob?.status === 'queued';
 
-  const refreshJobs = useCallback(async () => {
-    const nextJobs = await fetchToolJobs();
-    setJobs(nextJobs.filter((job) => job.toolType === tool.type));
-  }, [tool.type]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      jobsAbortRef.current?.abort();
+      actionAbortRef.current?.abort();
+    };
+  }, []);
+
+  const refreshJobs = useCallback(
+    async (isSilent = false) => {
+      jobsAbortRef.current?.abort();
+      const controller = new AbortController();
+      jobsAbortRef.current = controller;
+      const requestId = ++jobsRequestIdRef.current;
+
+      try {
+        const nextJobs = await fetchToolJobs(controller.signal, isSilent);
+        if (!mountedRef.current || requestId !== jobsRequestIdRef.current) return;
+        setJobsError(null);
+        setJobs(nextJobs.filter((job) => job.toolType === tool.type));
+      } catch (err) {
+        if (
+          isAbortError(err) ||
+          controller.signal.aborted ||
+          !mountedRef.current ||
+          requestId !== jobsRequestIdRef.current
+        ) {
+          return;
+        }
+        setJobsError(getErrorMessage(err, 'Failed to load tool jobs.'));
+      }
+    },
+    [tool.type]
+  );
 
   useEffect(() => {
-    void refreshJobs();
+    void refreshJobs(false);
   }, [refreshJobs]);
 
   useEffect(() => {
     if (!hasRunningJob) return;
     const interval = window.setInterval(() => {
-      void refreshJobs();
+      void refreshJobs(true);
     }, 1_000);
     return () => window.clearInterval(interval);
   }, [hasRunningJob, refreshJobs]);
@@ -79,20 +174,42 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
 
   const startAction = useCallback(
     async (nextAction: AgentToolAction) => {
+      actionAbortRef.current?.abort();
+      const controller = new AbortController();
+      actionAbortRef.current = controller;
+      setActionError(null);
+      setJobsError(null);
       setStartingAction(nextAction);
       try {
-        const res = await fetch(JOBS_ENDPOINT, {
+        const res = await resilientFetch(JOBS_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ toolType: tool.type, action: nextAction }),
+          signal: controller.signal,
+          timeout: REQUEST_TIMEOUT_MS,
         });
-        if (res.ok) {
-          const data = (await res.json()) as { job: AgentToolJob };
-          setJobs((current) => [data.job, ...current.filter((job) => job.id !== data.job.id)]);
-          await refreshJobs();
+        const data = await safeJson<{ job?: unknown; error?: unknown }>(res);
+        if (!res.ok) {
+          throw new Error(
+            extractApiError(data) ?? `Failed to start ${nextAction} (HTTP ${res.status})`
+          );
         }
+        if (!data || !isAgentToolJob(data.job)) {
+          throw new Error('Received an invalid tool job response.');
+        }
+        const createdJob = data.job;
+        if (!mountedRef.current) return;
+        setJobs((current) => [createdJob, ...current.filter((job) => job.id !== createdJob.id)]);
+        await refreshJobs(true);
+      } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted || !mountedRef.current) {
+          return;
+        }
+        setActionError(getErrorMessage(err, `Failed to start ${nextAction}.`));
       } finally {
-        setStartingAction(null);
+        if (mountedRef.current) {
+          setStartingAction(null);
+        }
       }
     },
     [refreshJobs, tool.type]
@@ -158,7 +275,12 @@ export function ToolModal({ tool, sessions, status, statusLabel, onClose }: Tool
                 loading={startingAction !== null}
                 onRun={startAction}
               />
-              <ConsolePanel job={activeJob} />
+              <ConsolePanel
+                job={activeJob}
+                jobsError={jobsError}
+                actionError={actionError}
+                onRetry={() => void refreshJobs(false)}
+              />
             </section>
             <section className="space-y-4">
               <SettingsPanel tool={tool} />
@@ -252,7 +374,19 @@ function ActionPanel({
   );
 }
 
-function ConsolePanel({ job }: { job?: AgentToolJob }) {
+function ConsolePanel({
+  job,
+  jobsError,
+  actionError,
+  onRetry,
+}: {
+  job?: AgentToolJob;
+  jobsError: string | null;
+  actionError: string | null;
+  onRetry: () => void;
+}) {
+  const errorMessage = actionError ?? jobsError;
+
   return (
     <div className="rounded-lg border border-border bg-background p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -271,6 +405,22 @@ function ConsolePanel({ job }: { job?: AgentToolJob }) {
           {job?.status ?? 'no jobs yet'}
         </Badge>
       </div>
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span className="break-words">{errorMessage}</span>
+          </div>
+          {jobsError ? (
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <pre
         role="region"
         aria-label="Console output"
