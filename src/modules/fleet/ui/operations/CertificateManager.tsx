@@ -103,7 +103,10 @@ export function CertificateManager() {
                     </thead>
                     <tbody>
                       {routes.map((r) => (
-                        <tr key={r._id} className="border-b border-border/50 last:border-none">
+                        <tr
+                          key={r._id}
+                          className="border-b border-border/50 hover:bg-muted/25 last:border-none"
+                        >
                           <td className="py-2 pr-2 font-mono text-xs">{r.domain}</td>
                           <td className="py-2 pr-2">
                             <Badge variant={tlsVariant(r.tlsStatus)}>
