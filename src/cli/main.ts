@@ -53,6 +53,9 @@ import {
   renderEndpointOutputHuman,
   renderEndpointSummaryHuman,
   renderResult,
+  renderScriptDetailHuman,
+  renderScriptListHuman,
+  renderScriptMutationHuman,
   renderScriptRunDetailHuman,
   renderScriptRunLaunchHuman,
   renderScriptRunListHuman,
@@ -304,7 +307,26 @@ async function execute(args: CliArgs, machine: boolean) {
       } else if (resource === 'script-runner.scripts' && action === 'edit') {
         checkOptions(args, ['input']);
         if (args.values.input === undefined) {
-          throw new CliError('INVALID_INPUT', 'Provide changes as --input FILE or --input -.');
+          throw new CliError('INVALID_INPUT', 'Provide changes as --input FILE or --input -.', [
+            identifier
+              ? `servermon update script-runner.scripts ${identifier} --input FILE`
+              : 'servermon update script-runner.scripts ID --input FILE',
+            'servermon describe script-runner.scripts edit --format json',
+          ]);
+        }
+      } else if (resource === 'script-runner.scripts' && action === 'get') {
+        checkOptions(args, ['input', 'source']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the script ID.', [
+            'servermon get script-runner.scripts ID',
+          ]);
+        }
+      } else if (resource === 'script-runner.scripts' && action === 'schedule') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the script ID.', [
+            'servermon run script-runner.scripts schedule ID',
+          ]);
         }
       } else if (resource === 'script-runner.schedules' && action === 'update') {
         checkOptions(args, ['input']);
@@ -322,6 +344,11 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (isScriptSourceRequest(args)) {
         checkOptions(args, ['input', 'source']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the script ID.', [
+            'servermon get script-runner.scripts ID --source',
+          ]);
+        }
       } else if (resource === 'script-runner.runs' && action === 'output') {
         checkOptions(args, ['cursor']);
         if (!identifier) {
@@ -625,6 +652,26 @@ async function main(argv: string[]) {
       args.positionals[2] === 'status'
     ) {
       process.stdout.write(renderScriptRunnerStatusHuman(result.data));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'script-runner.scripts') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderScriptListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (
+      (args.positionals[0] === 'get' || args.positionals[0] === 'create') &&
+      args.positionals[1] === 'script-runner.scripts'
+    ) {
+      process.stdout.write(renderScriptDetailHuman(result.data));
+    } else if (
+      args.positionals[1] === 'script-runner.scripts' &&
+      (args.positionals[0] === 'update' ||
+        (args.positionals[0] === 'run' && ['edit', 'delete'].includes(args.positionals[2])))
+    ) {
+      process.stdout.write(renderScriptMutationHuman(result.data));
     } else if (args.positionals[0] === 'list' && args.positionals[1] === 'script-runner.runs') {
       const cursor =
         'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
