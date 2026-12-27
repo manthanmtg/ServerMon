@@ -1,10 +1,13 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 
+const { mockExecFile } = vi.hoisted(() => ({
+  mockExecFile: vi.fn<(cmd: unknown, args: unknown, options: unknown, callback: unknown) => void>(),
+}));
+
 vi.mock('node:child_process', () => ({
-  execFile: vi.fn(),
+  execFile: mockExecFile,
 }));
 
 vi.mock('node:fs/promises', () => ({
@@ -23,7 +26,7 @@ vi.mock('@/lib/logger', () => ({
 
 // Helper to mock execFile with a specific stdout/stderr
 function mockExecSuccess(stdout: string, stderr = '') {
-  (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+  mockExecFile.mockImplementation(
     (_cmd: unknown, _args: unknown, opts: unknown, callback: unknown) => {
       const cb = (typeof opts === 'function' ? opts : callback) as (
         err: Error | null,
@@ -35,7 +38,7 @@ function mockExecSuccess(stdout: string, stderr = '') {
 }
 
 function mockExecFail(message: string, stderr = '', stdout = '') {
-  (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+  mockExecFile.mockImplementation(
     (_cmd: unknown, _args: unknown, opts: unknown, callback: unknown) => {
       const cb = (typeof opts === 'function' ? opts : callback) as (
         err: Error | null,
@@ -95,7 +98,7 @@ describe('nginxService', () => {
       const originalPlatform = process.platform;
       Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
 
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
@@ -148,7 +151,7 @@ describe('nginxService', () => {
 
   describe('getSnapshot() — virtual host parsing', () => {
     it('parses sites-available configs into virtual hosts', async () => {
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
@@ -197,7 +200,7 @@ describe('nginxService', () => {
     });
 
     it('falls back to conf.d when sites-available is missing', async () => {
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
@@ -240,7 +243,7 @@ describe('nginxService', () => {
     });
 
     it('skips non-.conf files in conf.d fallback', async () => {
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
@@ -299,7 +302,7 @@ describe('nginxService', () => {
 
       // Throw an error with NO stderr/stdout so execCmd re-throws and testConfig
       // catches it in its own catch block.
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, _args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
@@ -371,7 +374,7 @@ describe('nginxService', () => {
 
       // Error must have no stdout/no stderr so execCmd re-throws it and
       // reloadNginx's catch block sets success=false.
-      (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      mockExecFile.mockImplementation(
         (_cmd: unknown, _args: unknown, opts: unknown, callback: unknown) => {
           const cb = (typeof opts === 'function' ? opts : callback) as (
             err: Error | null,
