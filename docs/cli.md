@@ -571,7 +571,20 @@ Cron inventory, commands, and captured output require an execute-scoped token. U
 `servermon list crons` to inspect the snapshot (including whether crontab is available),
 `servermon get crons ID` for a job, and `servermon run crons runs ID` for manual run history.
 Create a current-user job with `servermon create crons --input job.json`; the JSON fields are
-`minute`, `hour`, `dayOfMonth`, `month`, `dayOfWeek`, and `command`. Update those fields or
+`minute`, `hour`, `dayOfMonth`, `month`, `dayOfWeek`, and `command`. For example:
+
+```json
+{
+  "minute": "0",
+  "hour": "3",
+  "dayOfMonth": "*",
+  "month": "*",
+  "dayOfWeek": "*",
+  "command": "/usr/local/bin/backup"
+}
+```
+
+Schedule fields and `command` are strings. Update one or more of those fields or the boolean
 `enabled` using `servermon update crons ID --input changes.json`. Job IDs can change when
 the schedule or command changes, so list jobs again after editing. Run or delete a user job
 with `servermon run crons start ID -y` or `servermon run crons delete ID -y`. System jobs
