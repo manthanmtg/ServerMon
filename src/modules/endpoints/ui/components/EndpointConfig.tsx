@@ -126,10 +126,10 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
           {(form.tags || []).map((tag, i) => (
             <span
               key={i}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs font-bold text-primary group animate-in zoom-in-50 duration-300"
+              className="inline-flex max-w-full min-w-0 items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs font-bold text-primary group animate-in zoom-in-50 duration-300"
             >
-              <Tag className="w-3.5 h-3.5" />
-              {tag}
+              <Tag className="w-3.5 h-3.5 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">{tag}</span>
               <button
                 onClick={() =>
                   onUpdateForm(
@@ -137,7 +137,7 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
                     (form.tags || []).filter((_, j) => j !== i)
                   )
                 }
-                className="ml-1 text-primary/40 hover:text-destructive hover:bg-destructive/10 p-0.5 rounded-md transition-colors"
+                className="ml-1 shrink-0 text-primary/40 hover:text-destructive hover:bg-destructive/10 p-0.5 rounded-md transition-colors"
                 title="Remove tag"
               >
                 <X className="w-3.5 h-3.5" />
