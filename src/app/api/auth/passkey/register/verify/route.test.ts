@@ -54,7 +54,14 @@ const mockUser = {
 
 const verifyBody = {
   id: 'cred-new',
-  response: { transports: ['usb'] },
+  rawId: 'cred-new',
+  type: 'public-key' as const,
+  response: {
+    clientDataJSON: 'client-data',
+    attestationObject: 'attestation-object',
+    transports: ['usb'],
+  },
+  clientExtensionResults: {},
 };
 
 describe('POST /api/auth/passkey/register/verify', () => {
@@ -93,6 +100,45 @@ describe('POST /api/auth/passkey/register/verify', () => {
     expect(res.status).toBe(400);
     const json = await res.json();
     expect(json.error).toContain('challenge');
+  });
+
+  it('returns 400 for malformed JSON body', async () => {
+    const req = new NextRequest('http://localhost/api/auth/passkey/register/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', host: 'localhost' },
+      body: '{invalid',
+    });
+    req.cookies.set('reg-challenge', 'challenge-abc');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when required attestation fields are missing', async () => {
+    const req = makeRequest(
+      { ...verifyBody, response: { clientDataJSON: 'client-data' } },
+      'challenge-abc'
+    );
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when credential type is not public-key', async () => {
+    const req = makeRequest({ ...verifyBody, type: 'invalid' }, 'challenge-abc');
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when transports contain invalid values', async () => {
+    const req = makeRequest(
+      { ...verifyBody, response: { ...verifyBody.response, transports: ['invalid-transport'] } },
+      'challenge-abc'
+    );
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(mockFindById).not.toHaveBeenCalled();
   });
 
   it('returns 404 when user not found', async () => {
