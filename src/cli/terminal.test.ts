@@ -17,6 +17,8 @@ import {
   renderEndpointLogsHuman,
   renderEndpointOutputHuman,
   renderEndpointSummaryHuman,
+  renderPythonEnvironmentDetailHuman,
+  renderPythonEnvironmentsListHuman,
   renderResult,
   renderScriptDetailHuman,
   renderScriptListHuman,
@@ -1206,5 +1208,125 @@ describe('CLI table rendering', () => {
     expect(unhealthy.split('\n').every((line) => line.length <= 36)).toBe(true);
 
     expect(renderDatabaseJobHuman({ unexpected: true }, 80)).toContain('unexpected');
+  });
+
+  it('formats python environments list and detail views cleanly without raw JSON blobs', () => {
+    const empty = renderPythonEnvironmentsListHuman([], 120);
+    expect(empty).toBe('(no python environments)\n');
+
+    const envs = [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'data-pipeline\u001b[31m',
+        activeRevisionId: 'rev-2',
+        pythonVersion: '3.12.7',
+        latestStage: 'ready',
+        revisionCount: 2,
+        diskBytes: 104857600,
+        deleting: false,
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'old-env',
+        activeRevisionId: null,
+        pythonVersion: null,
+        latestStage: 'removing',
+        revisionCount: 1,
+        diskBytes: 512,
+        deleting: true,
+      },
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        name: 'draft-env',
+        activeRevisionId: null,
+        pythonVersion: null,
+        latestStage: null,
+        revisionCount: 0,
+        diskBytes: 0,
+        deleting: false,
+      },
+    ];
+
+    const wide = renderPythonEnvironmentsListHuman(envs, 140);
+    expect(wide).toContain('ID');
+    expect(wide).toContain('data-pipeline');
+    expect(wide).toContain('3.12.7');
+    expect(wide).toContain('Ready');
+    expect(wide).toContain('Active');
+    expect(wide).toContain('100.0 MiB');
+    expect(wide).toContain('Removing');
+    expect(wide).toContain('Deleting');
+    expect(wide).toContain('512 B');
+    expect(wide).toContain('Inactive');
+    expect(wide).not.toContain('\u001b');
+    expect(wide).not.toContain('[{"id"');
+
+    const narrow = renderPythonEnvironmentsListHuman([envs[0]], 50);
+    expect(narrow).toContain('FIELD');
+    expect(narrow).toContain('100.0 MiB');
+    expect(narrow.split('\n').every((line) => line.length <= 50)).toBe(true);
+
+    expect(renderPythonEnvironmentsListHuman({ unexpected: true }, 80)).toContain('unexpected');
+
+    const detail = renderPythonEnvironmentDetailHuman(
+      {
+        ...envs[0],
+        revisions: [
+          {
+            id: 'rev-2',
+            stage: 'ready',
+            pythonVersion: '3.12.7',
+            packageCount: 14,
+            diskBytes: 62914560,
+            createdAt: '2026-12-20T10:00:00.000Z',
+            finishedAt: '2026-12-20T10:02:00.000Z',
+          },
+          {
+            id: 'rev-1',
+            stage: 'failed',
+            pythonVersion: '3.12.6',
+            packageCount: null,
+            diskBytes: null,
+            createdAt: '2026-12-19T08:30:00.000Z',
+            finishedAt: null,
+          },
+        ],
+      },
+      140
+    );
+    expect(detail).toContain('Revisions (2):');
+    expect(detail).toContain('rev-2');
+    expect(detail).toContain('Yes');
+    expect(detail).toContain('60.0 MiB');
+    expect(detail).toContain('Failed');
+    expect(detail).toContain('2026-12-20 10:00:00Z');
+    expect(detail).toContain('2026-12-20 10:02:00Z');
+    expect(detail).toContain('2026-12-19 08:30:00Z');
+    expect(detail).not.toContain('[{"id"');
+
+    const narrowDetail = renderPythonEnvironmentDetailHuman(
+      {
+        ...envs[0],
+        revisions: [
+          {
+            id: 'rev-2',
+            stage: 'ready',
+            pythonVersion: '3.12.7',
+            packageCount: 14,
+            diskBytes: 1024,
+            createdAt: '2026-12-20T10:00:00.000Z',
+            finishedAt: null,
+          },
+        ],
+      },
+      60
+    );
+    expect(narrowDetail).toContain('Revisions (1):');
+    expect(narrowDetail).toContain('1.0 KiB');
+    expect(narrowDetail.split('\n').every((line) => line.length <= 60)).toBe(true);
+
+    const noRevisions = renderPythonEnvironmentDetailHuman({ ...envs[2], revisions: [] }, 100);
+    expect(noRevisions).toContain('Revisions:\n(no revisions)\n');
+    expect(renderPythonEnvironmentDetailHuman({ unexpected: true }, 80)).toContain('unexpected');
   });
 });

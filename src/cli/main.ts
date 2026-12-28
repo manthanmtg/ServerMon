@@ -52,6 +52,8 @@ import {
   renderEndpointLogsHuman,
   renderEndpointOutputHuman,
   renderEndpointSummaryHuman,
+  renderPythonEnvironmentDetailHuman,
+  renderPythonEnvironmentsListHuman,
   renderResult,
   renderScriptDetailHuman,
   renderScriptListHuman,
@@ -446,6 +448,14 @@ async function execute(args: CliArgs, machine: boolean) {
             'servermon get endpoints SLUG',
           ]);
         }
+      } else if (resource === 'python-environments' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide a Python environment ID.', [
+            'servermon get python-environments ID',
+            'servermon list python-environments',
+          ]);
+        }
       } else if (resource === 'endpoints' && action === 'update') {
         checkOptions(args, ['input']);
         if (args.values.input === undefined) {
@@ -817,6 +827,17 @@ async function main(argv: string[]) {
       );
     } else if (args.positionals[0] === 'get' && args.positionals[1] === 'apps') {
       process.stdout.write(renderAppDetailHuman(result.data));
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'python-environments') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderPythonEnvironmentsListHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (args.positionals[0] === 'get' && args.positionals[1] === 'python-environments') {
+      process.stdout.write(renderPythonEnvironmentDetailHuman(result.data));
     } else if (
       (args.positionals[0] === 'run' &&
         args.positionals[1] === 'apps' &&
