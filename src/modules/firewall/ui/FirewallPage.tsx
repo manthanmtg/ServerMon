@@ -315,6 +315,12 @@ export default function FirewallPage() {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
+          {snapshot && (
+            <p role="status" className="sr-only">
+              {filteredRules.length} firewall{' '}
+              {filteredRules.length === 1 ? 'rule matches' : 'rules match'} the current filters.
+            </p>
+          )}
           <div className="md:overflow-x-auto">
             <table
               aria-label="Firewall rules"
