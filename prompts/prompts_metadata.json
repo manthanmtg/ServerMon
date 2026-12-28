@@ -194,12 +194,12 @@
       "category": "documentation",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 71,
-      "totalCompleted": 62,
+      "totalSelected": 72,
+      "totalCompleted": 63,
       "totalNoop": 8,
       "totalFailed": 1,
-      "lastSelectedAt": "2026-12-27T21:05:42.364Z",
-      "lastCompletedAt": "2026-12-27T21:06:06.169Z",
+      "lastSelectedAt": "2026-12-28T10:20:29.965Z",
+      "lastCompletedAt": "2026-12-28T10:27:05.072Z",
       "lastOutcome": "completed",
       "updatedAt": "2026-12-27T11:01:20.000Z"
     },
@@ -365,6 +365,6 @@
       "updatedAt": "2026-12-28T08:07:27.000Z"
     }
   },
-  "updatedAt": "2026-12-28T10:09:32.305Z",
+  "updatedAt": "2026-12-28T10:27:05.072Z",
   "stats": {}
 }
