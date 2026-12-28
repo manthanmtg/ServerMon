@@ -272,4 +272,23 @@ describe('PortsPage', () => {
     expect(rows[1].querySelectorAll('td')[1]).toHaveClass('max-md:hidden');
     expect(rows[1].querySelectorAll('td')[4]).toHaveClass('max-md:col-span-full');
   });
+
+  it('renders firewall rules as compact stacked cards below md', async () => {
+    await renderPage();
+
+    const table = screen.getByRole('table', { name: 'Firewall rules' });
+    expect(table).toHaveClass('max-md:block');
+
+    const header = table.querySelector('thead');
+    expect(header).toHaveClass('max-md:sr-only');
+
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveClass('max-md:grid');
+
+    const cells = rows[0].querySelectorAll('td');
+    expect(cells[0]).toHaveClass('max-md:break-words');
+    expect(cells[1]).toHaveClass('max-md:justify-self-end');
+    expect(cells[2]).toHaveClass('max-md:col-span-full', 'max-md:break-all');
+  });
 });
