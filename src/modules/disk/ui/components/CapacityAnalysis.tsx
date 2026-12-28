@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { memo, useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircle, Maximize2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,7 +53,11 @@ function send<T>(method: 'POST' | 'DELETE', body: object) {
   });
 }
 
-export function CapacityAnalysis({ settings }: { settings: DiskSettings }) {
+export const CapacityAnalysis = memo(function CapacityAnalysis({
+  settings,
+}: {
+  settings: DiskSettings;
+}) {
   const [scanPath, setScanPath] = useState('/');
   const [location, setLocation] = useState<ScanLocation | null>(null);
   const [scan, setScan] = useState<DiskExplorerScan | null>(null);
@@ -285,4 +289,4 @@ export function CapacityAnalysis({ settings }: { settings: DiskSettings }) {
       )}
     </Card>
   );
-}
+});
