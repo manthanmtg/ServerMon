@@ -1,11 +1,19 @@
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import type { AppLogEntry, AppRuntimeSnapshot } from '@/modules/apps/types';
 import { toSystemdServiceName } from './rendering';
 
 const execFileAsync = promisify(execFile);
 const UNSET_SYSTEMD_MEMORY = 18446744073709551615;
+
+const journalLogLineSchema = z.object({
+  __REALTIME_TIMESTAMP: z.string().optional(),
+  PRIORITY: z.union([z.string(), z.number(), z.null()]).optional(),
+  MESSAGE: z.unknown().optional(),
+  _PID: z.union([z.string(), z.number(), z.null()]).optional(),
+});
 
 export type RuntimeCommandRunner = (
   command: string,
@@ -101,26 +109,33 @@ function mapJournalPriority(priority: number): AppLogEntry['priority'] {
   return map[priority] || 'info';
 }
 
+function parseJournalTimestamp(raw?: string): string {
+  if (!raw) return new Date().toISOString();
+  const parsedMs = Number(raw) / 1000;
+  if (!Number.isFinite(parsedMs)) return new Date().toISOString();
+  const date = new Date(parsedMs);
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
 export function parseJournalJsonLogs(raw: string, serviceName: string): AppLogEntry[] {
   const entries: AppLogEntry[] = [];
 
   for (const line of raw.split('\n')) {
     if (!line.trim()) continue;
     try {
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      const timestamp =
-        typeof parsed.__REALTIME_TIMESTAMP === 'string'
-          ? new Date(Number(parsed.__REALTIME_TIMESTAMP) / 1000).toISOString()
-          : new Date().toISOString();
+      const parsed = journalLogLineSchema.safeParse(JSON.parse(line));
+      if (!parsed.success) continue;
+      const data = parsed.data;
+      const timestamp = parseJournalTimestamp(data.__REALTIME_TIMESTAMP);
       const parsedPriority =
-        parsed.PRIORITY !== undefined && parsed.PRIORITY !== null && parsed.PRIORITY !== ''
-          ? Number(parsed.PRIORITY)
+        data.PRIORITY !== undefined && data.PRIORITY !== null && data.PRIORITY !== ''
+          ? Number(data.PRIORITY)
           : 6;
-      const pid = Number(parsed._PID);
+      const pid = Number(data._PID);
       entries.push({
         timestamp,
         priority: mapJournalPriority(parsedPriority),
-        message: typeof parsed.MESSAGE === 'string' ? parsed.MESSAGE : '',
+        message: typeof data.MESSAGE === 'string' ? data.MESSAGE : '',
         unit: serviceName,
         ...(Number.isFinite(pid) && pid > 0 ? { pid } : {}),
       });

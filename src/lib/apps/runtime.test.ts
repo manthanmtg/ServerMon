@@ -200,6 +200,48 @@ describe('apps runtime helpers', () => {
         expect(entry.unit).toBe('servermon-app-demo.service');
       }
     });
+
+    it('skips non-object JSON lines and mismatched journal field types', () => {
+      const logs = parseJournalJsonLogs(
+        [
+          'null',
+          '[]',
+          '"plain-string"',
+          '42',
+          'true',
+          JSON.stringify({ __REALTIME_TIMESTAMP: 1778068800000000, MESSAGE: 'bad-ts-type' }),
+          JSON.stringify({ PRIORITY: { nested: true }, MESSAGE: 'bad-priority-type' }),
+          JSON.stringify({ _PID: ['4242'], MESSAGE: 'bad-pid-type' }),
+          JSON.stringify({
+            __REALTIME_TIMESTAMP: 'not-a-number',
+            PRIORITY: 4,
+            MESSAGE: 'fallback-ts',
+            _PID: 101,
+          }),
+          JSON.stringify({
+            __REALTIME_TIMESTAMP: '999999999999999999999999',
+            PRIORITY: '6',
+            MESSAGE: 'out-of-range-ts',
+          }),
+        ].join('\n'),
+        'servermon-app-demo.service'
+      );
+
+      expect(logs).toHaveLength(2);
+      expect(logs[0]).toMatchObject({
+        priority: 'warning',
+        message: 'fallback-ts',
+        unit: 'servermon-app-demo.service',
+        pid: 101,
+      });
+      expect(Number.isNaN(Date.parse(logs[0]?.timestamp ?? ''))).toBe(false);
+      expect(logs[1]).toMatchObject({
+        priority: 'info',
+        message: 'out-of-range-ts',
+        unit: 'servermon-app-demo.service',
+      });
+      expect(Number.isNaN(Date.parse(logs[1]?.timestamp ?? ''))).toBe(false);
+    });
   });
 
   describe('getManagedAppRuntime', () => {
