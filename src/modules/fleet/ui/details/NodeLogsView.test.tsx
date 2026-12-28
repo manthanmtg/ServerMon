@@ -201,4 +201,112 @@ describe('NodeLogsView', () => {
     });
     expect(screen.getByText(/Invalid Date/)).toBeDefined();
   });
+
+  it('retries transient 503 responses and renders events on recovery', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Service unavailable' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ events: mockEvents, nextCursor: null }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await act(async () => {
+      render(<NodeLogsView nodeId="n1" />);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('proxy_registered')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('surfaces server error details without an infinite spinner and retries on click', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Database offline' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ events: mockEvents, nextCursor: null }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<NodeLogsView nodeId="n1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Database offline');
+    });
+    expect(container.querySelector('.animate-spin')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('proxy_registered')).toBeDefined();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('rejects malformed logs payloads with a clear error message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ events: [{ _id: 'broken' }] }),
+      })
+    );
+
+    render(<NodeLogsView nodeId="n1" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Malformed logs response');
+    });
+  });
+
+  it('aborts in-flight requests on unmount and times out stalled requests', async () => {
+    vi.useFakeTimers();
+    let capturedSignal: AbortSignal | undefined;
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true }
+        );
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount } = render(<NodeLogsView nodeId="n1" />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Retry fires after 500ms and times out again after 10s
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_500);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('alert').textContent).toContain('Request timed out after 10000ms');
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });
