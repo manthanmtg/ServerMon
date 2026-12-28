@@ -43,11 +43,27 @@ describe('CertificateManager', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/fleet/routes?limit=200');
 
     // Renew buttons should be disabled in phase 1
-    const renewButtons = screen.getAllByText('Renew');
+    const renewButtons = screen.getAllByRole('button', { name: 'Renew' });
     expect(renewButtons.length).toBe(2);
     for (const b of renewButtons) {
       expect((b as HTMLButtonElement).disabled).toBe(true);
+      expect(b.className).toContain('max-md:min-h-[44px]');
     }
+
+    const table = screen.getByRole('table', { name: 'Certificate status' });
+    expect(table.className).toContain('max-md:block');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers).toHaveLength(4);
+    headers.forEach((header) => {
+      expect(header.getAttribute('scope')).toBe('col');
+    });
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+    expect(row?.querySelectorAll('td')[0]?.className).toContain('max-md:break-all');
+    expect(row?.querySelectorAll('td')[2]?.className).toContain('max-md:break-words');
   });
 
   it('renders empty state when no routes', async () => {

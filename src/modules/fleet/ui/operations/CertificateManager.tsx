@@ -91,35 +91,54 @@ export function CertificateManager() {
                 )}
               </div>
               {routes.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
+                <div className="md:overflow-x-auto">
+                  <table aria-label="Certificate status" className="w-full text-sm max-md:block">
+                    <thead className="max-md:sr-only">
                       <tr className="border-b border-border text-left text-muted-foreground">
-                        <th className="py-2 pr-2 font-medium">Domain</th>
-                        <th className="py-2 pr-2 font-medium">TLS status</th>
-                        <th className="py-2 pr-2 font-medium">Provider</th>
-                        <th className="py-2 pr-2 font-medium"></th>
+                        <th scope="col" className="py-2 pr-2 font-medium">
+                          Domain
+                        </th>
+                        <th scope="col" className="py-2 pr-2 font-medium">
+                          TLS status
+                        </th>
+                        <th scope="col" className="py-2 pr-2 font-medium">
+                          Provider
+                        </th>
+                        <th scope="col" className="py-2 pr-2 font-medium">
+                          <span className="sr-only">Actions</span>
+                        </th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                       {routes.map((r) => (
                         <tr
                           key={r._id}
-                          className="border-b border-border/50 hover:bg-muted/25 last:border-none"
+                          className="border-b border-border/50 hover:bg-muted/25 last:border-none max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                         >
-                          <td className="py-2 pr-2 font-mono text-xs">{r.domain}</td>
-                          <td className="py-2 pr-2">
+                          <td className="py-2 pr-2 font-mono text-xs max-md:col-start-1 max-md:row-start-1 max-md:self-center max-md:break-all">
+                            {r.domain}
+                          </td>
+                          <td className="py-2 pr-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                             <Badge variant={tlsVariant(r.tlsStatus)}>
                               {r.tlsStatus ?? 'unknown'}
                             </Badge>
                           </td>
-                          <td className="py-2 pr-2 text-xs">{r.tlsProvider ?? '—'}</td>
-                          <td className="py-2 pr-2 text-right">
+                          <td className="py-2 pr-2 text-xs max-md:col-start-1 max-md:row-start-2 max-md:self-center max-md:break-words">
+                            <span
+                              aria-hidden="true"
+                              className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                            >
+                              Provider
+                            </span>
+                            {r.tlsProvider ?? '—'}
+                          </td>
+                          <td className="py-2 pr-2 text-right max-md:col-start-2 max-md:row-start-2 max-md:justify-self-end">
                             <Button
                               variant="outline"
                               size="sm"
                               disabled
                               title="Automatic renewal starts in Phase 2"
+                              className="max-md:min-h-[44px]"
                             >
                               Renew
                             </Button>
