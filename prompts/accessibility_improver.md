@@ -46,7 +46,7 @@ Check for these common gaps:
 
 ### 5. Verify
 
-- Run `pnpm check` to ensure no regressions.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` to ensure no regressions (`pnpm check` does not run Prettier).
 - If the app is running, manually verify keyboard navigation works on the changed component.
 
 ### 6. Commit
