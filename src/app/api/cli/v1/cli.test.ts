@@ -993,6 +993,13 @@ describe('CLI v1 API', () => {
         .actions.map((entry: { name: string }) => entry.name)
     ).toEqual(['list', 'get', 'schedule']);
     managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    const executeCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(executeCatalog.data.permissions.confirmation).toContain('script-runner.runs rerun');
+    expect(
+      executeCatalog.data.resources
+        .find(({ name }: { name: string }) => name === 'script-runner.runs')
+        .actions.find(({ name }: { name: string }) => name === 'rerun')
+    ).toMatchObject({ scope: 'execute', confirmation: true });
     expect((await action('script-runner.scripts', 'start', '{"confirm":true}')).status).toBe(400);
     expect((await action('script-runner.scripts', 'start', `{"scriptId":"${id}"}`)).status).toBe(
       400

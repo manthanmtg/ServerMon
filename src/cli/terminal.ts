@@ -699,10 +699,10 @@ export function renderScriptRunDetailHuman(data: unknown, columns?: number): str
       status: scriptRunStatusLabels[run.status] ?? run.status,
       language: scriptLanguageLabels[run.language] ?? run.language,
       exitCode: run.exitCode !== null && run.exitCode !== undefined ? String(run.exitCode) : '—',
-      createdAt: run.createdAt,
-      startedAt: run.startedAt ?? '—',
-      finishedAt: run.finishedAt ?? '—',
-      ...(run.stopRequestedAt ? { stopRequestedAt: run.stopRequestedAt } : {}),
+      createdAt: formatRunTimestamp(run.createdAt),
+      startedAt: run.startedAt ? formatRunTimestamp(run.startedAt) : '—',
+      finishedAt: run.finishedAt ? formatRunTimestamp(run.finishedAt) : '—',
+      ...(run.stopRequestedAt ? { stopRequestedAt: formatRunTimestamp(run.stopRequestedAt) } : {}),
     },
     columns
   );
@@ -716,7 +716,7 @@ export function renderScriptRunStopHuman(data: unknown, columns?: number): strin
     {
       runId: run.id,
       status: scriptRunStatusLabels[run.status] ?? run.status,
-      stopRequestedAt: run.stopRequestedAt ?? '—',
+      stopRequestedAt: run.stopRequestedAt ? formatRunTimestamp(run.stopRequestedAt) : '—',
     },
     columns
   );
@@ -767,7 +767,7 @@ export function renderScriptRunLaunchHuman(data: unknown, columns?: number): str
         : {}),
       ...(run.attachmentCount ? { attachments: String(run.attachmentCount) } : {}),
       requestedBy: run.requestedBy,
-      createdAt: run.createdAt,
+      createdAt: formatRunTimestamp(run.createdAt),
     },
     columns
   );
