@@ -42,7 +42,7 @@ Check for these gaps:
 
 ### 5. Verify
 
-- Run `pnpm check` to ensure the new types satisfy the entire compiler tree.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` to ensure formatting passes and the new types satisfy the entire compiler tree (`pnpm check` does not run Prettier).
 
 ### 6. Commit
 
