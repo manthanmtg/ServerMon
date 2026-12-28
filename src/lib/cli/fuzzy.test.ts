@@ -176,6 +176,13 @@ describe('CLI fuzzy matching', () => {
       'servermon run crons start ID -y'
     );
     expect(getCliCommandSuggestions(['cron', 'logs'])).toContain('servermon run crons runs ID');
+    expect(getCliCommandSuggestions(['show', 'cron'])).toContain('servermon get crons ID');
+    expect(getCliCommandSuggestions(['add', 'cron'])).toContain(
+      'servermon create crons --input FILE'
+    );
+    expect(getCliCommandSuggestions(['new', 'cron'])).toContain(
+      'servermon create crons --input FILE'
+    );
     expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(
       'servermon run ai-runner status'
     );

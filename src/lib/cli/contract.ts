@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.57';
+export const CLI_CLIENT_VERSION = '0.1.58';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1063,6 +1063,14 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon list crons',
     terms: ['cron', 'crons', 'crontab', 'cron jobs', 'scheduled jobs'],
+  },
+  {
+    usage: 'servermon get crons ID',
+    terms: ['get cron', 'get crons', 'show cron', 'inspect cron', 'cron details'],
+  },
+  {
+    usage: 'servermon create crons --input FILE',
+    terms: ['create cron', 'create crons', 'add cron', 'new cron', 'schedule cron'],
   },
   {
     usage: 'servermon run crons start ID -y',

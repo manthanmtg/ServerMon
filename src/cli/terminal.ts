@@ -972,8 +972,8 @@ function cronJobFields(job: z.infer<typeof cronJobSchema>) {
     command: job.command,
     ...(job.comment ? { comment: job.comment } : {}),
     ...(job.description ? { description: job.description } : {}),
-    ...(job.lastRun ? { lastRun: job.lastRun } : {}),
-    nextRuns: job.nextRuns.length ? job.nextRuns.join(', ') : '—',
+    ...(job.lastRun ? { lastRun: formatRunTimestamp(job.lastRun) } : {}),
+    nextRuns: job.nextRuns.length ? job.nextRuns.map(formatRunTimestamp).join(', ') : '—',
   };
 }
 
@@ -993,7 +993,7 @@ export function renderCronsSnapshotHuman(data: unknown, columns?: number): strin
       user: summary.userCrons,
       system: summary.systemCrons,
       nextRun: summary.nextRunJob ?? '—',
-      nextRunTime: summary.nextRunTime ?? '—',
+      nextRunTime: summary.nextRunTime ? formatRunTimestamp(summary.nextRunTime) : '—',
       recentLogs: recentLogs.length,
     },
     columns
@@ -1006,7 +1006,7 @@ export function renderCronsSnapshotHuman(data: unknown, columns?: number): strin
           user: job.user,
           source: cronSourceLabels[job.source] ?? job.source,
           status: job.enabled ? 'Enabled' : 'Disabled',
-          nextRun: job.nextRuns[0] ?? '—',
+          nextRun: job.nextRuns[0] ? formatRunTimestamp(job.nextRuns[0]) : '—',
           command: job.command,
         })),
         columns
@@ -1039,8 +1039,8 @@ export function renderCronRunsHuman(data: unknown, jobId?: string, columns?: num
     status: cronRunStatusLabels[run.status] ?? run.status,
     exitCode: run.exitCode !== null ? String(run.exitCode) : '—',
     pid: run.pid,
-    startedAt: run.startedAt,
-    finishedAt: run.finishedAt ?? '—',
+    startedAt: formatRunTimestamp(run.startedAt),
+    finishedAt: run.finishedAt ? formatRunTimestamp(run.finishedAt) : '—',
   }));
   const outputs = runs
     .map((run) => {
@@ -1069,8 +1069,8 @@ export function renderCronRunStatusHuman(data: unknown, columns?: number): strin
       pid: run.pid,
       exitCode: run.exitCode !== null ? String(run.exitCode) : '—',
       command: run.command,
-      startedAt: run.startedAt,
-      ...(run.finishedAt ? { finishedAt: run.finishedAt } : {}),
+      startedAt: formatRunTimestamp(run.startedAt),
+      ...(run.finishedAt ? { finishedAt: formatRunTimestamp(run.finishedAt) } : {}),
     },
     columns
   );

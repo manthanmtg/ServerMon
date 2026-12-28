@@ -595,6 +595,7 @@ describe('CLI table rendering', () => {
     expect(snapshot).toContain('Enabled');
     expect(snapshot).toContain('Disabled');
     expect(snapshot).toContain('cron.d');
+    expect(snapshot).toContain('2026-12-21 03:00:00Z');
     expect(snapshot).toContain('System directories: etc-cron.d (1)');
     expect(snapshot).not.toContain('\u001b');
     expect(snapshot).not.toContain('[{"id":');
@@ -618,7 +619,7 @@ describe('CLI table rendering', () => {
 
     const jobView = renderCronJobHuman(job, 100);
     expect(jobView).toContain('abc123def456');
-    expect(jobView).toContain('2026-12-21T03:00:00.000Z, 2026-12-22T03:00:00.000Z');
+    expect(jobView).toContain('2026-12-21 03:00:00Z, 2026-12-22 03:00:00Z');
     expect(jobView).not.toContain('["2026-');
     expect(jobView).not.toContain('\u001b');
 
@@ -642,6 +643,8 @@ describe('CLI table rendering', () => {
     );
     expect(runsView).toContain('Job: abc123def456 (1 run)');
     expect(runsView).toContain('Completed');
+    expect(runsView).toContain('2026-12-20 03:00:00Z');
+    expect(runsView).toContain('2026-12-20 03:00:02Z');
     expect(runsView).not.toContain('FIELD');
     expect(runsView).not.toContain('output:');
     expect(runsView).not.toContain('errors:');
@@ -687,6 +690,8 @@ describe('CLI table rendering', () => {
       80
     );
     expect(runStatus).toContain('Failed');
+    expect(runStatus).toContain('2026-12-20 03:00:00Z');
+    expect(runStatus).toContain('2026-12-20 03:00:01Z');
     expect(runStatus).toContain('Output:\nline1\n [31mline2\n');
     expect(runStatus).toContain('Errors:\nboom\n');
     expect(runStatus).not.toContain('\u001b');

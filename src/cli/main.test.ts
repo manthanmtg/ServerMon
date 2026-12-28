@@ -1937,6 +1937,14 @@ describe('cron CLI', () => {
     expect(getMissingId.exit).toBe(2);
     expect(JSON.parse(getMissingId.stderr).error.fields).toEqual(['servermon get crons ID']);
 
+    const createMissingInput = await cli(['create', 'crons', '--format=json']);
+    expect(createMissingInput.exit).toBe(2);
+    expect(createMissingInput.stderr).toContain('--input');
+    expect(JSON.parse(createMissingInput.stderr).error.fields).toEqual([
+      'servermon create crons --input FILE',
+      'servermon describe crons create --format json',
+    ]);
+
     const updateMissingId = await cli(['update', 'crons', '--format=json']);
     expect(updateMissingId.exit).toBe(2);
     expect(JSON.parse(updateMissingId.stderr).error.fields).toEqual([
