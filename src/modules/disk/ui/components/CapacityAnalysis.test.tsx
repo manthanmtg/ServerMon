@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import * as toastModule from '@/components/ui/toast';
 import { CapacityAnalysis } from './CapacityAnalysis';
 
 const settings = { unitSystem: 'decimal' as const };
@@ -136,5 +137,18 @@ describe('CapacityAnalysis', () => {
         body: JSON.stringify({ id: scan.id, token: 'delete-token' }),
       });
     });
+  });
+
+  it('skips re-rendering when parent re-renders with the same settings reference', () => {
+    const useToastSpy = vi.spyOn(toastModule, 'useToast');
+    const { rerender } = render(<CapacityAnalysis settings={settings} />);
+    expect(useToastSpy).toHaveBeenCalledTimes(1);
+
+    rerender(<CapacityAnalysis settings={settings} />);
+    expect(useToastSpy).toHaveBeenCalledTimes(1);
+
+    rerender(<CapacityAnalysis settings={{ unitSystem: 'binary' }} />);
+    expect(useToastSpy).toHaveBeenCalledTimes(2);
+    useToastSpy.mockRestore();
   });
 });
