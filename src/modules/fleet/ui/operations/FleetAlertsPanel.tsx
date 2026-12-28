@@ -3,12 +3,17 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const ALERTS_FETCH_TIMEOUT_MS = 10_000;
+const TRANSIENT_RETRY_STATUSES = [502, 503, 504];
 
 interface NodeRow {
   _id: string;
   name: string;
-  slug: string;
+  slug?: string;
   status: string;
   tunnelStatus?: string;
   computedStatus?: string;
@@ -16,8 +21,8 @@ interface NodeRow {
 
 interface RouteRow {
   _id: string;
-  name: string;
-  slug: string;
+  name?: string;
+  slug?: string;
   domain: string;
   status?: string;
   dnsStatus?: string;
@@ -41,6 +46,75 @@ interface Alert {
   href?: string;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+function isNodeRow(value: unknown): value is NodeRow {
+  return (
+    isRecord(value) &&
+    typeof value._id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.status === 'string' &&
+    isOptionalString(value.computedStatus)
+  );
+}
+
+function isRouteRow(value: unknown): value is RouteRow {
+  return (
+    isRecord(value) &&
+    typeof value._id === 'string' &&
+    typeof value.domain === 'string' &&
+    isOptionalString(value.dnsStatus) &&
+    isOptionalString(value.tlsStatus)
+  );
+}
+
+function isLogEvent(value: unknown): value is LogEvent {
+  return (
+    isRecord(value) &&
+    typeof value._id === 'string' &&
+    typeof value.createdAt === 'string' &&
+    isOptionalString(value.message) &&
+    isOptionalString(value.eventType)
+  );
+}
+
+function getErrorMessage(body: unknown, status: number): string {
+  if (isRecord(body) && typeof body.error === 'string' && body.error.trim().length > 0) {
+    return body.error;
+  }
+  return `HTTP ${status}`;
+}
+
+async function fetchAlertSource<T>(
+  url: string,
+  key: string,
+  guard: (value: unknown) => value is T,
+  signal: AbortSignal
+): Promise<T[]> {
+  const res = await resilientFetch(url, {
+    cache: 'no-store',
+    timeout: ALERTS_FETCH_TIMEOUT_MS,
+    retries: 1,
+    retryDelay: 500,
+    retryOnStatuses: TRANSIENT_RETRY_STATUSES,
+    signal,
+  });
+  const data = await safeJson<unknown>(res);
+  if (!res.ok) {
+    throw new Error(getErrorMessage(data, res.status));
+  }
+  if (!isRecord(data) || !Array.isArray(data[key]) || !data[key].every(guard)) {
+    throw new Error(`Malformed ${key} response`);
+  }
+  return data[key];
+}
+
 function severityVariant(s: Alert['severity']): BadgeVariant {
   if (s === 'error') return 'destructive';
   if (s === 'warning') return 'warning';
@@ -51,22 +125,33 @@ export function FleetAlertsPanel() {
   const [loading, setLoading] = useState(true);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
-      try {
-        const [nRes, rRes, lRes] = await Promise.all([
-          fetch('/api/fleet/nodes?limit=200'),
-          fetch('/api/fleet/routes?limit=200'),
-          fetch('/api/fleet/logs?level=error&limit=50'),
-        ]);
-        const derived: Alert[] = [];
+    const controller = new AbortController();
 
-        if (nRes.ok) {
-          const data: { nodes?: NodeRow[] } = await nRes.json();
-          const nodes = data.nodes ?? [];
-          const bad = nodes.filter((n) => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [nodesResult, routesResult, logsResult] = await Promise.allSettled([
+          fetchAlertSource('/api/fleet/nodes?limit=200', 'nodes', isNodeRow, controller.signal),
+          fetchAlertSource('/api/fleet/routes?limit=200', 'routes', isRouteRow, controller.signal),
+          fetchAlertSource(
+            '/api/fleet/logs?level=error&limit=50',
+            'events',
+            isLogEvent,
+            controller.signal
+          ),
+        ]);
+
+        if (cancelled) return;
+
+        const derived: Alert[] = [];
+        const errors: string[] = [];
+
+        if (nodesResult.status === 'fulfilled') {
+          const bad = nodesResult.value.filter((n) => {
             const s = n.computedStatus ?? n.status;
             return s === 'offline' || s === 'error' || s === 'degraded';
           });
@@ -84,12 +169,14 @@ export function FleetAlertsPanel() {
               href: '/fleet',
             });
           }
+        } else if (!isAbortError(nodesResult.reason)) {
+          errors.push(
+            `Nodes: ${nodesResult.reason instanceof Error ? nodesResult.reason.message : 'failed to load'}`
+          );
         }
 
-        if (rRes.ok) {
-          const data: { routes?: RouteRow[] } = await rRes.json();
-          const routes = data.routes ?? [];
-          const bad = routes.filter(
+        if (routesResult.status === 'fulfilled') {
+          const bad = routesResult.value.filter(
             (r) =>
               (r.dnsStatus && r.dnsStatus !== 'ok' && r.dnsStatus !== 'unknown') ||
               (r.tlsStatus && r.tlsStatus !== 'active' && r.tlsStatus !== 'unknown')
@@ -106,11 +193,14 @@ export function FleetAlertsPanel() {
               href: '/fleet/routes',
             });
           }
+        } else if (!isAbortError(routesResult.reason)) {
+          errors.push(
+            `Routes: ${routesResult.reason instanceof Error ? routesResult.reason.message : 'failed to load'}`
+          );
         }
 
-        if (lRes.ok) {
-          const data: { events?: LogEvent[] } = await lRes.json();
-          const events = data.events ?? [];
+        if (logsResult.status === 'fulfilled') {
+          const events = logsResult.value;
           if (events.length > 0) {
             derived.push({
               id: 'logs.errors',
@@ -124,22 +214,28 @@ export function FleetAlertsPanel() {
               href: '/fleet/logs',
             });
           }
+        } else if (!isAbortError(logsResult.reason)) {
+          errors.push(
+            `Logs: ${logsResult.reason instanceof Error ? logsResult.reason.message : 'failed to load'}`
+          );
         }
 
-        if (cancelled) return;
         setAlerts(derived);
-        setError(null);
+        setError(errors.length > 0 ? `Failed to load fleet alerts (${errors.join('; ')})` : null);
       } catch (e) {
-        if (!cancelled) setError((e as Error).message);
+        if (!cancelled && !isAbortError(e)) {
+          setError(e instanceof Error ? e.message : 'Failed to load fleet alerts');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
-    load();
+    void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, []);
+  }, [reloadToken]);
 
   return (
     <Card>
@@ -150,9 +246,17 @@ export function FleetAlertsPanel() {
         {error && (
           <div
             role="alert"
-            className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
+            className="flex flex-wrap items-center justify-between gap-2 rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
           >
-            {error}
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadToken((token) => token + 1)}
+            >
+              Retry
+            </Button>
           </div>
         )}
         {loading && (
@@ -160,7 +264,7 @@ export function FleetAlertsPanel() {
             <Spinner />
           </div>
         )}
-        {!loading && alerts.length === 0 && (
+        {!loading && !error && alerts.length === 0 && (
           <p className="text-sm text-muted-foreground">All fleet systems healthy.</p>
         )}
         {!loading && alerts.length > 0 && (
