@@ -40,6 +40,30 @@ describe('CommandSearch', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('scrolls the keyboard-selected result into view', () => {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(<CommandSearch isOpen={true} onClose={vi.fn()} />);
+      const input = screen.getByRole('combobox');
+      const options = screen.getAllByRole('option');
+
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expect(options[1]).toHaveAttribute('aria-selected', 'true');
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scrollIntoView.mock.instances[0]).toBe(options[1]);
+
+      fireEvent.keyDown(input, { key: 'ArrowUp' });
+      expect(options[0]).toHaveAttribute('aria-selected', 'true');
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView.mock.instances[1]).toBe(options[0]);
+      expect(input).toHaveFocus();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it('closes on Escape', () => {
     const onClose = vi.fn();
     render(<CommandSearch isOpen={true} onClose={onClose} />);

@@ -32,6 +32,7 @@ export default function CommandSearch({ isOpen, onClose, items }: CommandSearchP
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const mounted = useSyncExternalStore(
     subscribeToClient,
     () => true,
@@ -89,12 +90,24 @@ export default function CommandSearch({ isOpen, onClose, items }: CommandSearchP
     (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
+        const nextIndex = Math.min(selectedIndex + 1, Math.max(results.length - 1, 0));
+        resultsRef.current
+          ?.querySelector<HTMLElement>(`[data-index="${nextIndex}"]`)
+          ?.scrollIntoView({
+            block: 'nearest',
+          });
         setSelectedIndex((current) => Math.min(current + 1, Math.max(results.length - 1, 0)));
         return;
       }
 
       if (event.key === 'ArrowUp') {
         event.preventDefault();
+        const nextIndex = Math.max(selectedIndex - 1, 0);
+        resultsRef.current
+          ?.querySelector<HTMLElement>(`[data-index="${nextIndex}"]`)
+          ?.scrollIntoView({
+            block: 'nearest',
+          });
         setSelectedIndex((current) => Math.max(current - 1, 0));
         return;
       }
@@ -104,7 +117,7 @@ export default function CommandSearch({ isOpen, onClose, items }: CommandSearchP
         selectItem(selectedItem);
       }
     },
-    [results, selectedItem, selectItem]
+    [results, selectedIndex, selectedItem, selectItem]
   );
 
   if (!mounted || !isOpen) return null;
@@ -154,6 +167,7 @@ export default function CommandSearch({ isOpen, onClose, items }: CommandSearchP
         </div>
 
         <div
+          ref={resultsRef}
           id="command-search-results"
           role="listbox"
           className="max-h-[60vh] overflow-y-auto p-2"
