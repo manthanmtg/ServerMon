@@ -261,6 +261,8 @@ async function execute(args: CliArgs, machine: boolean) {
         const suggestions = ['servermon create ' + resource + ' --input FILE'];
         if (resource === 'script-runner.scripts') {
           suggestions.push('servermon describe script-runner.scripts create --format json');
+        } else if (resource === 'crons') {
+          suggestions.push('servermon describe crons create --format json');
         }
         throw new CliError(
           'INVALID_INPUT',
