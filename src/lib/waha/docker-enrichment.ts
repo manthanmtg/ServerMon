@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import type { WahaContainerInfo } from '@/modules/waha/types';
 import { WAHA_IMAGE } from './paths';
@@ -12,6 +13,12 @@ export interface DockerCommandRunner {
   run(args: string[], timeoutMs?: number): Promise<{ code: number; output: string }>;
 }
 
+const execErrorSchema = z.object({
+  code: z.unknown().optional(),
+  stdout: z.string().optional().catch(undefined),
+  stderr: z.string().optional().catch(undefined),
+});
+
 export const defaultDockerCommandRunner: DockerCommandRunner = {
   run: async (args, timeoutMs = 5_000) => {
     try {
@@ -21,24 +28,29 @@ export const defaultDockerCommandRunner: DockerCommandRunner = {
       });
       return { code: 0, output: stdout };
     } catch (error: unknown) {
-      const err = error as { code?: number | null; stdout?: string; stderr?: string };
+      const parsed = execErrorSchema.safeParse(error);
+      if (!parsed.success) {
+        return { code: 1, output: '' };
+      }
       return {
-        code: typeof err.code === 'number' ? err.code : 1,
-        output: `${err.stdout ?? ''}${err.stderr ?? ''}`,
+        code: typeof parsed.data.code === 'number' ? parsed.data.code : 1,
+        output: `${parsed.data.stdout ?? ''}${parsed.data.stderr ?? ''}`,
       };
     }
   },
 };
 
-interface DockerPsLine {
-  ID?: string;
-  Names?: string;
-  Image?: string;
-  State?: string;
-  Status?: string;
-  Ports?: string;
-  CreatedAt?: string;
-}
+const dockerPsLineSchema = z.object({
+  ID: z.string().optional(),
+  Names: z.string().optional(),
+  Image: z.string().optional(),
+  State: z.string().optional(),
+  Status: z.string().optional(),
+  Ports: z.string().optional(),
+  CreatedAt: z.string().optional(),
+});
+
+type DockerPsLine = z.infer<typeof dockerPsLineSchema>;
 
 export function parseDockerPsOutput(output: string): DockerPsLine[] {
   return output
@@ -47,7 +59,8 @@ export function parseDockerPsOutput(output: string): DockerPsLine[] {
     .filter(Boolean)
     .map((line) => {
       try {
-        return JSON.parse(line) as DockerPsLine;
+        const parsed = dockerPsLineSchema.safeParse(JSON.parse(line));
+        return parsed.success ? parsed.data : null;
       } catch {
         return null;
       }
