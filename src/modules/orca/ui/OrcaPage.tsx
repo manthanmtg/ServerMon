@@ -5,20 +5,17 @@ import { OrcaSetup, GatewayStep, verifyGateway, type Setup, type GatewayStatus }
 import { Fields } from './Fields';
 import { OrcaServiceActivity } from './OrcaServiceActivity';
 import { OrcaBrowserAccess } from './OrcaBrowserAccess';
+import { OrcaNavigation } from './OrcaNavigation';
 import { flushSync } from 'react-dom';
 import {
-  Activity,
   ArrowUpRight,
   CheckCircle2,
   Copy,
   Expand,
   KeyRound,
-  LayoutGrid,
   LoaderCircle,
   Minimize2,
   RefreshCw,
-  Settings2,
-  SquareTerminal,
   Waves,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,12 +23,6 @@ import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import type { Snapshot } from '@/lib/orca/runtime';
 import type { history } from '@/lib/orca/jobs';
 
-const tabs = [
-  ['Overview', LayoutGrid],
-  ['Workspace', SquareTerminal],
-  ['Diagnostics', Activity],
-  ['Settings', Settings2],
-] as const;
 type State = Snapshot &
   GatewayStatus & {
     connections: number;
@@ -299,35 +290,15 @@ export default function OrcaPage() {
       }
     >
       {!(expanded && workspace) && (
-        <nav aria-label="Orca views" className="flex flex-wrap items-center gap-1 border-b pb-2">
-          {tabs.map(([name, Icon]) => (
-            <Button
-              key={name}
-              variant="ghost"
-              aria-pressed={name === tab}
-              onClick={() => setTab(name)}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {name}
-            </Button>
-          ))}
-          <Button
-            className="ml-auto"
-            variant="ghost"
-            aria-label="Refresh status"
-            disabled={refreshing}
-            onClick={() => {
-              setError('');
-              void refresh();
-            }}
-          >
-            <RefreshCw
-              size={16}
-              aria-hidden="true"
-              className={refreshing ? 'animate-spin' : undefined}
-            />
-          </Button>
-        </nav>
+        <OrcaNavigation
+          tab={tab}
+          onTabChange={setTab}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setError('');
+            void refresh();
+          }}
+        />
       )}
       {error && (
         <p
