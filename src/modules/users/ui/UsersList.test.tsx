@@ -78,4 +78,38 @@ describe('UsersList', () => {
 
     expect(onUpdateRole).toHaveBeenCalledWith('web-2', 'user');
   });
+
+  it('renders a clear empty state in the desktop table when no users exist', () => {
+    render(
+      <UsersList
+        activeTab="os"
+        users={[]}
+        isLoading={false}
+        searchQuery="   "
+        onDeleteUser={vi.fn()}
+        onToggleSudo={vi.fn()}
+        onUpdateRole={vi.fn()}
+      />
+    );
+
+    expect(within(screen.getByRole('table')).getByText('No users found.')).toBeDefined();
+  });
+
+  it('includes the trimmed search query in the empty state', () => {
+    render(
+      <UsersList
+        activeTab="web"
+        users={[]}
+        isLoading={false}
+        searchQuery="  alice  "
+        onDeleteUser={vi.fn()}
+        onToggleSudo={vi.fn()}
+        onUpdateRole={vi.fn()}
+      />
+    );
+
+    expect(
+      within(screen.getByRole('table')).getByText('No users found matching "alice"')
+    ).toBeDefined();
+  });
 });
