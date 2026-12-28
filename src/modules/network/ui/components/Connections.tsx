@@ -1,18 +1,25 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState, type ChangeEvent } from 'react';
 import { Search, Shield } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { NetworkConnection } from '../../types';
 
-export function Connections({ connections }: { connections: NetworkConnection[] }) {
+const PAGE_SIZE = 50;
+
+export const Connections = memo(function Connections({
+  connections,
+}: {
+  connections: NetworkConnection[];
+}) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState('');
-  const [limit, setLimit] = useState(50);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const counts = useMemo(() => {
     const result = new Map<string, number>();
     for (const conn of connections) result.set(conn.state, (result.get(conn.state) ?? 0) + 1);
     return result;
   }, [connections]);
+  const stateOptions = useMemo(() => [...counts].sort(([a], [b]) => a.localeCompare(b)), [counts]);
   const searchableConnections = useMemo(
     () =>
       connections.map((connection) => ({
@@ -26,7 +33,7 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
       })),
     [connections]
   );
-  const search = query.trim().toLowerCase();
+  const search = useMemo(() => query.trim().toLowerCase(), [query]);
   const matches = useMemo(
     () =>
       searchableConnections
@@ -38,7 +45,18 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
         .map(({ connection }) => connection),
     [searchableConnections, state, search]
   );
-  const visibleConnections = matches.slice(0, limit);
+  const visibleConnections = useMemo(() => matches.slice(0, limit), [matches, limit]);
+  const handleStateChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+    setState(event.target.value);
+    setLimit(PAGE_SIZE);
+  }, []);
+  const handleQueryChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    setQuery(event.target.value);
+    setLimit(PAGE_SIZE);
+  }, []);
+  const handleShowMore = useCallback(() => {
+    setLimit((current) => current + PAGE_SIZE);
+  }, []);
   return (
     <section className="min-w-0 rounded-xl border border-border bg-card p-4 text-card-foreground">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -52,21 +70,16 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
           <select
             aria-label="Connection state"
             value={state}
-            onChange={(e) => {
-              setState(e.target.value);
-              setLimit(50);
-            }}
+            onChange={handleStateChange}
             className="h-11 max-w-full rounded-lg border border-border bg-background px-2 text-sm @max-[30rem]:w-full"
           >
             <option value="">All states</option>
             {state && !counts.has(state) && <option value={state}>{state} (0)</option>}
-            {[...counts]
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([key, count]) => (
-                <option key={key} value={key}>
-                  {key} ({count})
-                </option>
-              ))}
+            {stateOptions.map(([key, count]) => (
+              <option key={key} value={key}>
+                {key} ({count})
+              </option>
+            ))}
           </select>
           <label className="flex h-11 w-64 max-w-full items-center gap-2 rounded-lg border border-border bg-background px-3 focus-within:ring-2 focus-within:ring-primary @max-[30rem]:w-full">
             <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -75,10 +88,7 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
               aria-label="Search connections"
               placeholder="Process, address or port"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setLimit(50);
-              }}
+              onChange={handleQueryChange}
               className="w-full min-w-0 bg-transparent text-sm outline-none"
             />
           </label>
@@ -159,7 +169,7 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
                   <button
                     type="button"
                     className="min-h-11 text-primary hover:underline"
-                    onClick={() => setLimit(limit + 50)}
+                    onClick={handleShowMore}
                   >
                     Show more ({visibleConnections.length} of {matches.length})
                   </button>
@@ -171,4 +181,4 @@ export function Connections({ connections }: { connections: NetworkConnection[] 
       </div>
     </section>
   );
-}
+});
