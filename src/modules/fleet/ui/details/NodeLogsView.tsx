@@ -1,10 +1,15 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { FLEET_LOG_LEVELS, FLEET_LOG_SERVICES } from '@/lib/fleet/enums';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const LOGS_FETCH_TIMEOUT_MS = 10_000;
+const TRANSIENT_RETRY_STATUSES = [502, 503, 504];
 
 interface LogEvent {
   _id: string;
@@ -15,6 +20,29 @@ interface LogEvent {
   message: string;
   nodeId?: string;
   correlationId?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isLogEvent(value: unknown): value is LogEvent {
+  return (
+    isRecord(value) &&
+    typeof value._id === 'string' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.service === 'string' &&
+    typeof value.level === 'string' &&
+    typeof value.eventType === 'string' &&
+    typeof value.message === 'string'
+  );
+}
+
+function getErrorMessage(body: unknown, status: number): string {
+  if (isRecord(body) && typeof body.error === 'string' && body.error.trim().length > 0) {
+    return body.error;
+  }
+  return `HTTP ${status}`;
 }
 
 interface PreparedLogEvent extends LogEvent {
@@ -62,6 +90,8 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
   const [level, setLevel] = useState<string>('');
   const [service, setService] = useState<string>('');
   const [eventType, setEventType] = useState<string>('');
+  const [reloadToken, setReloadToken] = useState(0);
+  const requestIdRef = useRef(0);
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
@@ -75,13 +105,30 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    let inFlight = false;
+    const controller = new AbortController();
     const load = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      const requestId = ++requestIdRef.current;
       try {
-        const res = await fetch(`/api/fleet/logs?${query}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (cancelled) return;
-        const nextEvents: LogEvent[] = data.events ?? [];
+        const res = await resilientFetch(`/api/fleet/logs?${query}`, {
+          cache: 'no-store',
+          timeout: LOGS_FETCH_TIMEOUT_MS,
+          retries: 1,
+          retryDelay: 500,
+          retryOnStatuses: TRANSIENT_RETRY_STATUSES,
+          signal: controller.signal,
+        });
+        const data = await safeJson<unknown>(res);
+        if (cancelled || requestId !== requestIdRef.current) return;
+        if (!res.ok) {
+          throw new Error(getErrorMessage(data, res.status));
+        }
+        if (!isRecord(data) || !Array.isArray(data.events) || !data.events.every(isLogEvent)) {
+          throw new Error('Malformed logs response');
+        }
+        const nextEvents = data.events;
         setEvents((current) =>
           current !== null && logEventsEqual(current, nextEvents)
             ? current
@@ -89,16 +136,22 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
         );
         setError(null);
       } catch (e) {
-        if (!cancelled) setError((e as Error).message);
+        if (cancelled || requestId !== requestIdRef.current || isAbortError(e)) return;
+        setError(e instanceof Error ? e.message : 'Failed to load logs');
+      } finally {
+        inFlight = false;
       }
     };
-    load();
-    const iv = setInterval(load, 5000);
+    void load();
+    const iv = setInterval(() => {
+      void load();
+    }, 5000);
     return () => {
       cancelled = true;
+      controller.abort();
       clearInterval(iv);
     };
-  }, [query]);
+  }, [query, reloadToken]);
 
   return (
     <Card>
@@ -145,12 +198,20 @@ export function NodeLogsView({ nodeId }: { nodeId: string }) {
         {error && (
           <div
             role="alert"
-            className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive mb-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive mb-2"
           >
-            {error}
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadToken((token) => token + 1)}
+            >
+              Retry
+            </Button>
           </div>
         )}
-        {!events && (
+        {!events && !error && (
           <div className="flex justify-center py-12">
             <Spinner />
           </div>
