@@ -26,6 +26,16 @@ describe('parseDockerPsOutput', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0].Names).toBe('servermon-waha-primary');
   });
+
+  it('skips valid JSON lines that do not match the DockerPsLine schema', () => {
+    const lines = parseDockerPsOutput(
+      ['null', '123', '"hello"', '[]', '{"Names":123,"State":"running"}', NON_WAHA_OUTPUT].join(
+        '\n'
+      )
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0].Names).toBe('other-app');
+  });
 });
 
 describe('findWahaContainer', () => {
