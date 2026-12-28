@@ -889,7 +889,7 @@ export async function buildCliInput(
     if (separator < 1 || !filters.includes(key) || Object.hasOwn(body, key)) {
       throw new CliError(
         'INVALID_INPUT',
-        'Use each declared filter once. Run servermon describe RESOURCE list.'
+        'Use each declared filter once. Run servermon describe ' + resource + ' ' + action + '.'
       );
     }
     body[key] = entry.slice(separator + 1);

@@ -811,7 +811,7 @@ export function renderEndpointSummaryHuman(data: unknown, columns?: number): str
       state: ep.enabled ? 'Enabled' : 'Disabled',
       runs: ep.executionCount,
       lastStatus: ep.lastStatus ?? '—',
-      lastRun: ep.lastExecutedAt ?? '—',
+      lastRun: ep.lastExecutedAt ? formatRunTimestamp(ep.lastExecutedAt) : '—',
     }));
     return renderResult(rows, columns);
   }
@@ -827,7 +827,7 @@ export function renderEndpointSummaryHuman(data: unknown, columns?: number): str
       state: ep.enabled ? 'Enabled' : 'Disabled',
       executions: ep.executionCount,
       lastStatus: ep.lastStatus ?? '—',
-      lastExecutedAt: ep.lastExecutedAt ?? '—',
+      lastExecutedAt: ep.lastExecutedAt ? formatRunTimestamp(ep.lastExecutedAt) : '—',
     },
     columns
   );
@@ -858,7 +858,7 @@ export function renderEndpointOutputHuman(data: unknown, columns?: number): stri
       duration:
         entry.duration !== null && entry.duration !== undefined ? `${entry.duration}ms` : '—',
       trigger: entry.triggeredBy || '—',
-      createdAt: entry.createdAt,
+      createdAt: formatRunTimestamp(entry.createdAt),
     },
     columns
   );
@@ -875,6 +875,7 @@ export function renderEndpointOutputHuman(data: unknown, columns?: number): stri
       const text = escapeMultilineText(value as string, { preserveTabs: true });
       return `\n${label}:\n${text.endsWith('\n') ? text : `${text}\n`}`;
     });
+  if (!renderedSections.length) return `${header}(no output)\n`;
   return `${header}${renderedSections.join('')}`;
 }
 
@@ -890,7 +891,7 @@ export function renderEndpointLogsHuman(data: unknown, columns?: number): string
     status: log.statusCode,
     duration: log.duration !== null && log.duration !== undefined ? `${log.duration}ms` : '—',
     trigger: log.triggeredBy || '—',
-    createdAt: log.createdAt,
+    createdAt: formatRunTimestamp(log.createdAt),
   }));
   return `${summary}\n${renderResult(rows, columns)}`;
 }

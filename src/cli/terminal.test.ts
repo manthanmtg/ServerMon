@@ -197,6 +197,7 @@ describe('CLI table rendering', () => {
     );
     expect(output).toContain('Endpoint: billing-hook (12 total)');
     expect(output).toContain('18ms');
+    expect(output).toContain('2026-12-14 08:00:00Z');
     expect(output).toContain('—');
     expect(output).not.toContain('\u001b');
     expect(output).not.toContain('[{"id":');
@@ -256,6 +257,7 @@ describe('CLI table rendering', () => {
     );
     expect(list).toContain('Webhook');
     expect(list).toContain('Enabled');
+    expect(list).toContain('2026-12-21 12:00:00Z');
     expect(list).toContain('Script');
     expect(list).toContain('Disabled');
     expect(list).toContain('—');
@@ -311,12 +313,33 @@ describe('CLI table rendering', () => {
     );
     expect(output).toContain('42ms');
     expect(output).toContain('external');
+    expect(output).toContain('2026-12-21 12:00:00Z');
     expect(output).toContain('\nError:\nExit code 1\n');
     expect(output).toContain('\nStdout:\nline one\nline two');
     expect(output).toContain('\nStderr:\nboom\n');
     expect(output).toContain('\nResponse body:\n{"ok":false}\n');
     expect(output).not.toContain('Request body:');
     expect(output).not.toContain('\u001b');
+
+    const emptyOutput = renderEndpointOutputHuman(
+      {
+        id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+        slug: 'billing-hook',
+        method: 'GET',
+        statusCode: 204,
+        duration: 5,
+        triggeredBy: 'manual',
+        createdAt: '2026-12-21T12:00:00.000Z',
+        error: null,
+        stdout: '',
+        stderr: null,
+        requestBody: null,
+        responseBody: null,
+      },
+      100
+    );
+    expect(emptyOutput).toContain('2026-12-21 12:00:00Z');
+    expect(emptyOutput.endsWith('(no output)\n')).toBe(true);
 
     const fallback = renderEndpointOutputHuman({ unexpected: true }, 80);
     expect(fallback).toContain('unexpected');

@@ -745,6 +745,13 @@ describe('CLI v1 API', () => {
     expect((await action('endpoints', 'duplicate', '{"slug":"ghost"}')).status).toBe(404);
 
     managedToken.mockReturnValue({ ...row, permissions: ['execute'] });
+    const executeCatalog = await (await capabilities(request('capabilities'))).json();
+    expect(executeCatalog.data.permissions.confirmation).toContain('endpoints.delete');
+    expect(
+      executeCatalog.data.resources
+        .find(({ name }: { name: string }) => name === 'endpoints')
+        .actions.find(({ name }: { name: string }) => name === 'delete')
+    ).toMatchObject({ scope: 'execute', confirmation: true });
     expect((await action('endpoints', 'delete', '{"slug":"web"}')).status).toBe(400);
     endpoints.delete.mockResolvedValue({ slug: 'web', deleted: true });
     expect(

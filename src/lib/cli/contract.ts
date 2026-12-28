@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.54';
+export const CLI_CLIENT_VERSION = '0.1.55';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -277,7 +277,7 @@ export const cliPermissionContract = {
       'Open interactive shells on the instance or Fleet nodes, queue, trigger, or stop host work, manage runnable script definitions, and read protected code, captured output, or AI Runner details.',
   },
   confirmation:
-    'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, script-runner.scripts start/delete, script-runner.runs rerun, schedule removal, database hosting and lifecycle changes, and AI Runner actions marked as requiring confirmation in discovery.',
+    'Actions that queue or trigger host work require explicit --yes/-y: system.reboot, apps deploy/rollback/delete, endpoints.delete, script-runner.scripts start/delete, script-runner.runs rerun, schedule removal, database hosting and lifecycle changes, and AI Runner actions marked as requiring confirmation in discovery.',
   enforcement:
     'Every action declares exactly one scope. A token carries any subset of the three permissions. A missing permission returns INSUFFICIENT_SCOPE (HTTP 403, exit 4), and discovery hides actions the token cannot use.',
   modules: 'The same three scopes apply to every resource. No module has special permissions.',
@@ -702,6 +702,7 @@ const resources = [
         description: 'Delete an endpoint',
         schema: endpointDeleteInput,
         idField: 'slug',
+        confirmation: true,
       },
     ],
   },
