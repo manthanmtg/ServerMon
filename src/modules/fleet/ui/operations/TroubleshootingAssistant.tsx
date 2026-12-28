@@ -146,13 +146,24 @@ export function TroubleshootingAssistant() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
+                  <caption className="sr-only">Diagnostic results for {run.targetId}</caption>
                   <thead>
                     <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-2 font-medium">Step</th>
-                      <th className="py-2 pr-2 font-medium">Status</th>
-                      <th className="py-2 pr-2 font-medium">Evidence</th>
-                      <th className="py-2 pr-2 font-medium">Likely cause</th>
-                      <th className="py-2 pr-2 font-medium">Recommended</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Step
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Status
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Evidence
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Likely cause
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Recommended
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -161,7 +172,12 @@ export function TroubleshootingAssistant() {
                         key={s.step}
                         className="border-b border-border/50 last:border-none align-top"
                       >
-                        <td className="py-2 pr-2 text-xs font-mono">{s.step}</td>
+                        <th
+                          scope="row"
+                          className="py-2 pr-2 text-left text-xs font-mono font-normal"
+                        >
+                          {s.step}
+                        </th>
                         <td className="py-2 pr-2">
                           <Badge variant={stepVariant(s.status)}>{s.status}</Badge>
                         </td>

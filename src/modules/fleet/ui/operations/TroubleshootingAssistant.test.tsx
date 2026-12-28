@@ -68,6 +68,9 @@ describe('TroubleshootingAssistant', () => {
     await waitFor(() => {
       expect(screen.getByText('checkHubReachability')).toBeDefined();
     });
+    expect(screen.getByRole('table', { name: 'Diagnostic results for n1' })).toBeDefined();
+    expect(screen.getByRole('rowheader', { name: 'checkHubReachability' })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: 'Step' })).toBeDefined();
     expect(
       fetchMock.mock.calls.some(
         ([url, init]) =>
