@@ -127,7 +127,7 @@ function toOptionalObjectId(value?: string): mongoose.Types.ObjectId | undefined
 function normalizeAutoflowItems(input: AIRunnerAutoflowInputItem[]) {
   return input.map((item) => ({
     ...item,
-    attachments: normalizeAttachmentRefs(item.attachments),
+    attachments: normalizeAttachmentRefs(item.attachments, { validatePaths: true }),
     promptId: toOptionalObjectId(item.promptId),
     agentProfileId: new mongoose.Types.ObjectId(item.agentProfileId),
     workspaceId: toOptionalObjectId(item.workspaceId),

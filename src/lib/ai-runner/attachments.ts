@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
   AIRunnerPromptAttachmentDTO,
@@ -92,12 +92,29 @@ export function encodeStoredPromptAttachment(
   };
 }
 
+export function assertTempAttachmentPath(filePath: string): string {
+  const trimmed = filePath.trim();
+  if (!trimmed || /[\0\r\n]/.test(trimmed) || !isAbsolute(trimmed)) {
+    throw new Error('Invalid attachment path');
+  }
+
+  const base = resolve(PROMPT_ATTACHMENT_TMP_DIR);
+  const resolved = resolve(trimmed);
+  const rel = relative(base, resolved);
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    throw new Error('Attachment path must stay inside the temporary attachments directory');
+  }
+
+  return resolved;
+}
+
 export function normalizeAttachmentRefs(
-  attachments: AIRunnerPromptAttachmentRefDTO[] = []
+  attachments: AIRunnerPromptAttachmentRefDTO[] = [],
+  options: { validatePaths?: boolean } = {}
 ): AIRunnerPromptAttachmentRefDTO[] {
   return attachments.map((attachment) => ({
     name: sanitizeAttachmentName(attachment.name),
-    path: attachment.path,
+    path: options.validatePaths ? assertTempAttachmentPath(attachment.path) : attachment.path,
     contentType: attachment.contentType || 'application/octet-stream',
     size: attachment.size,
   }));
