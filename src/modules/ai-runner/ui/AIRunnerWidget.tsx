@@ -180,14 +180,14 @@ export default function AIRunnerWidget() {
   return (
     <Card className="border-border/60">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-primary" />
+            <Zap className="w-4 h-4 text-primary" aria-hidden="true" />
             AI Runner
           </CardTitle>
           <Badge
             variant={activeCount !== null && activeCount > 0 ? 'success' : 'secondary'}
-            className="text-[10px]"
+            className="text-[10px] tabular-nums"
           >
             {activeCount === null ? '—' : activeCount > 0 ? `${activeCount} active` : 'idle'}
           </Badge>
@@ -199,7 +199,7 @@ export default function AIRunnerWidget() {
             role="status"
             className="flex items-center justify-between gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
           >
-            <span>{loadError}</span>
+            <span className="min-w-0">{loadError}</span>
             <Button
               type="button"
               variant="outline"
@@ -207,7 +207,7 @@ export default function AIRunnerWidget() {
               className="min-h-[44px] shrink-0"
               onClick={() => void load()}
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3 h-3" aria-hidden="true" />
               Retry
             </Button>
           </div>
@@ -215,20 +215,20 @@ export default function AIRunnerWidget() {
 
         {hasAnyData && (
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
-              <CircleDot className="w-3 h-3 text-success" />
+            <div className="flex items-center gap-1.5 rounded-lg border border-border/40 bg-secondary/20 px-2.5 py-2 transition-colors hover:border-border/70 hover:bg-secondary/35">
+              <CircleDot className="w-3 h-3 shrink-0 text-success" aria-hidden="true" />
               <span className="text-muted-foreground">Running</span>
-              <span className="ml-auto font-semibold">{activeCount ?? '—'}</span>
+              <span className="ml-auto font-semibold tabular-nums">{activeCount ?? '—'}</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Play className="w-3 h-3 text-primary" />
+            <div className="flex items-center gap-1.5 rounded-lg border border-border/40 bg-secondary/20 px-2.5 py-2 transition-colors hover:border-border/70 hover:bg-secondary/35">
+              <Play className="w-3 h-3 shrink-0 text-primary" aria-hidden="true" />
               <span className="text-muted-foreground">Recent</span>
-              <span className="ml-auto font-semibold">{recentCount ?? '—'}</span>
+              <span className="ml-auto font-semibold tabular-nums">{recentCount ?? '—'}</span>
             </div>
-            <div className="flex items-center gap-1.5 col-span-2">
-              <CalendarClock className="w-3 h-3 text-warning" />
-              <span className="text-muted-foreground">Next Schedule</span>
-              <span className="ml-auto font-semibold truncate">
+            <div className="col-span-2 flex items-center gap-1.5 rounded-lg border border-border/40 bg-secondary/20 px-2.5 py-2 transition-colors hover:border-border/70 hover:bg-secondary/35">
+              <CalendarClock className="w-3 h-3 shrink-0 text-warning" aria-hidden="true" />
+              <span className="text-muted-foreground shrink-0">Next Schedule</span>
+              <span className="ml-auto min-w-0 truncate font-semibold tabular-nums">
                 {!hasScheduleData
                   ? '—'
                   : nextSchedule?.nextRunTime
@@ -244,10 +244,10 @@ export default function AIRunnerWidget() {
             {recentRuns.slice(0, 3).map((run) => (
               <div
                 key={run._id}
-                className="flex items-center gap-2 rounded-lg bg-secondary/40 px-3 py-2 text-xs"
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-border/40 bg-secondary/40 px-3 py-2 text-xs transition-colors hover:border-border/70 hover:bg-secondary/60"
               >
-                <Bot className="w-3 h-3 text-primary shrink-0" />
-                <span className="truncate">{run.promptContent.slice(0, 42)}</span>
+                <Bot className="w-3 h-3 text-primary shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{run.promptContent.slice(0, 42)}</span>
                 <Badge
                   variant={
                     run.status === 'completed'
@@ -260,7 +260,7 @@ export default function AIRunnerWidget() {
                           ? 'destructive'
                           : 'warning'
                   }
-                  className="ml-auto text-[10px]"
+                  className="ml-auto shrink-0 text-[10px]"
                 >
                   {run.status}
                 </Badge>
@@ -270,7 +270,7 @@ export default function AIRunnerWidget() {
         )}
 
         {recentRuns !== null && recentRuns.length === 0 && (
-          <div className="rounded-lg bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border/60 bg-secondary/30 px-3 py-2.5 text-center text-xs text-muted-foreground">
             No AI runner activity yet
           </div>
         )}
