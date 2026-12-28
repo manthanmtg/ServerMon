@@ -1668,12 +1668,19 @@ export default function AIRunnerPage() {
     row.focus({ preventScroll: true });
   }, [activeTab, filteredHistoryRuns, focusedHistoryRunId]);
 
-  const openRunDetail = (run: AIRunnerRunDTO, section: HistoryDetailSection = 'summary') => {
-    setRunReadError(null);
-    setLoadedRunId(null);
-    setRunSnapshot(run);
-    openRun(run._id, section);
-  };
+  const openRunDetail = useCallback(
+    (run: AIRunnerRunDTO, section: HistoryDetailSection = 'summary') => {
+      setRunReadError(null);
+      setLoadedRunId(null);
+      setRunSnapshot(run);
+      openRun(run._id, section);
+    },
+    [openRun]
+  );
+
+  const setHistoryRowRef = useCallback((runId: string, node: HTMLTableRowElement | null) => {
+    historyRowRefs.current[runId] = node;
+  }, []);
 
   const rerunHistoryItem = async (run: AIRunnerRunDTO) => {
     try {
@@ -3595,7 +3602,7 @@ export default function AIRunnerPage() {
               profileMap={profileMap}
               schedules={schedules}
               filteredHistoryRuns={filteredHistoryRuns}
-              historyRowRefs={historyRowRefs}
+              setHistoryRowRef={setHistoryRowRef}
               openRunDetail={openRunDetail}
               selectedRun={selectedRun}
               focusedHistoryRunId={focusedHistoryRunId}
