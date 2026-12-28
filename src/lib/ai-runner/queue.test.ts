@@ -201,6 +201,27 @@ describe('ai-runner queue', () => {
       );
     });
 
+    it('rejects ad-hoc attachment paths outside the temporary attachments directory', async () => {
+      vi.mocked(AIRunnerProfile.findById).mockResolvedValue(mockProfile);
+
+      await expect(
+        queue.resolveExecutionRequest({
+          content: 'Review attachments',
+          type: 'inline',
+          agentProfileId: 'profile-1',
+          workingDirectory: '/tmp',
+          attachments: [
+            {
+              name: 'secret.txt',
+              path: '/etc/shadow',
+              contentType: 'text/plain',
+              size: 12,
+            },
+          ],
+        })
+      ).rejects.toThrow('Attachment path must stay inside the temporary attachments directory');
+    });
+
     it('resolves a valid schedule request', async () => {
       const mockSchedule = {
         _id: 'schedule-1',

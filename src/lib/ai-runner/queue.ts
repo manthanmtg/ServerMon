@@ -208,9 +208,9 @@ export async function resolveExecutionRequest(
         { prefix: `prompt-${stringifyId(promptDoc._id)}` }
       )
     : [];
-  const adHocAttachmentPaths = normalizeAttachmentRefs(request.attachments).map(
-    (attachment) => attachment.path
-  );
+  const adHocAttachmentPaths = normalizeAttachmentRefs(request.attachments, {
+    validatePaths: true,
+  }).map((attachment) => attachment.path);
   const promptContent = appendAttachmentReferencesToPrompt(basePromptContent, [
     ...savedAttachmentPaths,
     ...adHocAttachmentPaths,
