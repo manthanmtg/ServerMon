@@ -402,29 +402,42 @@ sudo systemctl restart servermon
 
 Common optional controls:
 
-| Variable                        | Description                                                             | Default                           |
-| ------------------------------- | ----------------------------------------------------------------------- | --------------------------------- |
-| `LOG_LEVEL`                     | Structured log verbosity (`debug`, `info`, `warn`, `error`)             | `info`                            |
-| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                          | `2000`                            |
-| `SERVERMON_REPO_DIR`            | Source checkout used by source-mode update actions                      | `/opt/servermon/repo`             |
-| `SERVERMON_INSTALL_MODE`        | Update mode, either `source` or `release`                               | `source`                          |
-| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                        | `latest`                          |
-| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL                                           | GitHub Releases URL               |
-| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                           | `main`                            |
-| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                 | `/var/lib/servermon/apps`         |
-| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                          | `/var/lib/servermon/databases`    |
-| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection URLs            | unset                             |
-| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections             | unset                             |
-| `PUBLIC_IP`                     | Legacy public IP fallback used when ServerMon-specific values are unset | unset                             |
-| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                 | `/etc/servermon/auto-update.json` |
-| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                         | unset                             |
-| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                    | unset                             |
-| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                          | unset                             |
-| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup and schedulers)  | unset                             |
-| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                      | unset                             |
-| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                   | request host                      |
-| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                            | request origin                    |
-| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                           | `3`                               |
+| Variable                        | Description                                                              | Default                           |
+| ------------------------------- | ------------------------------------------------------------------------ | --------------------------------- |
+| `LOG_LEVEL`                     | Structured log verbosity (`debug`, `info`, `warn`, `error`)              | `info`                            |
+| `SERVERMON_SLOW_REQUEST_MS`     | Slow request logging threshold                                           | `2000`                            |
+| `SERVERMON_REPO_DIR`            | Source checkout used by source-mode update actions                       | `/opt/servermon/repo`             |
+| `SERVERMON_INSTALL_MODE`        | Update mode, either `source` or `release`                                | `source`                          |
+| `SERVERMON_VERSION_TARGET`      | Release tag or `latest` for release-mode updates                         | `latest`                          |
+| `SERVERMON_RELEASE_BASE_URL`    | Custom release asset base URL                                            | GitHub Releases URL               |
+| `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                            | `main`                            |
+| `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                  | `/var/lib/servermon/apps`         |
+| `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                           | `/var/lib/servermon/databases`    |
+| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection URLs             | unset                             |
+| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections              | unset                             |
+| `PUBLIC_IP`                     | Legacy public IP fallback used when ServerMon-specific values are unset  | unset                             |
+| `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                  | `/etc/servermon/auto-update.json` |
+| `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                          | unset                             |
+| `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                     | unset                             |
+| `SERVERMON_FIREWALL_MOCK`       | Set to `1` to use mocked firewall posture data                           | unset                             |
+| `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup and schedulers)   | unset                             |
+| `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                       | unset                             |
+| `SERVERMON_WAHA_ROOT`           | Host data root for WAHA instance session stores                          | `/var/lib/servermon/waha`         |
+| `SERVERMON_WAHA_MOCK`           | Set to `1` to use mocked WAHA API responses                              | unset                             |
+| `SERVERMON_CHROMIUM_PATH`       | Path to Chromium or Chrome executable for the Browser module             | unset                             |
+| `SERVERMON_BROWSER_USER`        | Unprivileged Linux user for Browser module sessions when running as root | `nobody`                          |
+| `SERVERMON_UPDATES_MOCK`        | Set to `1` to use mocked system update data                              | unset                             |
+| `SERVERMON_ORCA_DISABLED`       | Set to `1` to disable the Orca page, API, Fleet publishing, and setup    | unset                             |
+| `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                    | request host                      |
+| `WEBAUTHN_ORIGIN`               | Override the expected passkey browser origin                             | request origin                    |
+| `AI_RUNNER_MAX_CONCURRENT_RUNS` | Maximum concurrently executing AI Runner jobs                            | `3`                               |
+
+For additional module-specific environment variables, see:
+
+- [Managed database recovery](docs/database-recovery.md#prepare-storage-and-keys) for backup storage and encryption keys
+- [Browser module setup](docs/browser-module.md) for Chromium host requirements
+- [LLM endpoint setup](docs/llm.md) for managed Ollama and LLM gateway controls
+- [Orca setup](docs/orca.md) for Orca runtime and service configuration
 
 Fleet hub installs may also write these values:
 
