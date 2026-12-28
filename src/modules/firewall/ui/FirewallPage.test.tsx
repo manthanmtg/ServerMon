@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FirewallPage, {
   buildSearchableFirewallRules,
@@ -130,6 +130,17 @@ describe('FirewallPage', () => {
       expect(screen.getByText('5432/tcp')).toBeDefined();
       expect(screen.getByText('10.0.0.0/8')).toBeDefined();
     });
+  });
+
+  it('announces the filtered rule count', async () => {
+    await act(async () => render(<FirewallPage />));
+
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain('2 firewall rules match');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search firewall rules' }), {
+      target: { value: '5432' },
+    });
+    expect(status.textContent).toContain('1 firewall rule matches');
   });
 
   it('uses responsive mobile cards without forcing table min-width below md', async () => {
