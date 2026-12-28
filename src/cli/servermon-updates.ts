@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { CliError, getCliCommandSuggestions } from '../lib/cli/contract';
 import { rankFuzzyMatches } from '../lib/cli/fuzzy';
+import { isNamedTimeZone } from '../lib/script-runner/calendar';
 import { checkOptions, type CliArgs } from './arguments';
 import { cliRequest } from './client';
 import { defaultContext, resolveCredentials, type Credentials } from './contexts';
@@ -155,15 +156,17 @@ function normalizeTimeInput(raw: string | undefined): string {
 }
 
 function validateTimezoneInput(raw: string | undefined): string {
-  if (!raw || !raw.trim()) {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) {
     throw new CliError('INVALID_INPUT', 'Timezone is required (for example Asia/Kolkata).');
   }
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: raw.trim() }).format(new Date());
-    return raw.trim();
-  } catch {
-    throw new CliError('INVALID_INPUT', 'Invalid timezone "' + raw + '".');
+  if (trimmed.length > 128 || !isNamedTimeZone(trimmed)) {
+    throw new CliError(
+      'INVALID_INPUT',
+      `Invalid timezone "${raw}". Use a named IANA timezone such as UTC or Asia/Kolkata.`
+    );
   }
+  return trimmed;
 }
 
 function contextFlag(contextName: string | undefined): string {
@@ -629,7 +632,7 @@ export function renderUpdatesHuman(args: CliArgs, data: unknown, columns?: numbe
       rows.map((row) => {
         const baseStatus = formatRunStatusLabel(row);
         const status =
-          row.status === 'failed' && row.exitCode !== null
+          (row.status === 'failed' || row.status === 'skipped') && row.exitCode !== null
             ? `${baseStatus} (exit ${row.exitCode})`
             : baseStatus;
         return {

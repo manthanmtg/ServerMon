@@ -130,6 +130,23 @@ describe('servermon updates CLI', () => {
       code: 'INVALID_INPUT',
     });
 
+    const offsetTimezone = parseCliArguments([
+      'updates',
+      'schedule',
+      'set',
+      'app',
+      '--time',
+      '03:00',
+      '--timezone',
+      '+05:30',
+      '--yes',
+    ]);
+    if ('help' in offsetTimezone) throw new Error('Expected args');
+    await expect(invokeServermonUpdates(offsetTimezone, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringContaining('Use a named IANA timezone'),
+    });
+
     expect(mockCliRequest).not.toHaveBeenCalled();
   });
 
@@ -215,11 +232,21 @@ describe('servermon updates CLI', () => {
           finishedAt: '2026-01-01T03:01:00.000Z',
           exitCode: 2,
         },
+        {
+          runId: '1712345678904',
+          target: 'servermon',
+          trigger: 'manual',
+          status: 'skipped',
+          startedAt: '2026-01-01T04:00:00.000Z',
+          finishedAt: '2026-01-01T04:00:05.000Z',
+          exitCode: 3,
+        },
       ],
       40
     );
     expect(historyOutput).toContain('Scheduled');
     expect(historyOutput).toContain('Failed (exit 2)');
+    expect(historyOutput).toContain('Skipped (exit 3)');
 
     const showArgs = parseCliArguments(['updates', 'show', '1712345678902']);
     if ('help' in showArgs) throw new Error('Expected args');
@@ -403,13 +430,25 @@ describe('servermon updates CLI', () => {
     expect(scheduleDisableOutput).toContain('Disabled');
   });
 
-  it('includes examples in schedule set and disable --help output', () => {
+  it('includes examples in updates subcommand --help output', () => {
+    for (const argv of [
+      ['updates', 'status', '--help'],
+      ['updates', 'history', '--help'],
+      ['updates', 'show', '--help'],
+      ['updates', 'wait', '--help'],
+      ['updates', 'logs', '--help'],
+      ['updates', 'schedule', 'show', '--help'],
+      ['updates', 'schedule', 'set', '--help'],
+      ['updates', 'schedule', 'disable', '--help'],
+    ]) {
+      const parsed = parseCliArguments(argv);
+      expect('help' in parsed && parsed.help).toContain('Examples:');
+    }
+
     const setHelp = parseCliArguments(['updates', 'schedule', 'set', '--help']);
-    expect('help' in setHelp && setHelp.help).toContain('Examples:');
     expect('help' in setHelp && setHelp.help).toContain('--time 03:00 --timezone Asia/Kolkata');
 
     const disableHelp = parseCliArguments(['updates', 'schedule', 'disable', '--help']);
-    expect('help' in disableHelp && disableHelp.help).toContain('Examples:');
     expect('help' in disableHelp && disableHelp.help).toContain('updates schedule disable agent');
   });
 });
