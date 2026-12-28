@@ -2062,4 +2062,100 @@ describe('cron CLI', () => {
     expect(deleteTable.stdout).toContain('Succeeded');
     expect(deleteTable.stdout).toContain('Cron job deleted successfully');
   });
+
+  it('formats python-environments list and get cleanly and suggests missing IDs', async () => {
+    const missingTable = await cli(['get', 'python-environments', '--format=table']);
+    expect(missingTable.exit).toBe(2);
+    expect(missingTable.stderr).toContain('Provide a Python environment ID.');
+    expect(missingTable.stderr).toContain('Try: servermon get python-environments ID');
+
+    const missingJson = await cli(['get', 'python-environments', '--format=json']);
+    expect(missingJson.exit).toBe(2);
+    expect(JSON.parse(missingJson.stderr).error.fields).toEqual([
+      'servermon get python-environments ID',
+      'servermon list python-environments',
+    ]);
+
+    const envId = '11111111-1111-4111-8111-111111111111';
+    const summary = {
+      id: envId,
+      name: 'analytics',
+      activeRevisionId: 'rev-1',
+      pythonVersion: '3.12.7',
+      latestStage: 'ready',
+      revisionCount: 1,
+      diskBytes: 10485760,
+      deleting: false,
+    };
+    const detail = {
+      ...summary,
+      revisions: [
+        {
+          id: 'rev-1',
+          stage: 'ready',
+          pythonVersion: '3.12.7',
+          packageCount: 8,
+          diskBytes: 10485760,
+          createdAt: '2026-12-20T10:00:00.000Z',
+          finishedAt: '2026-12-20T10:01:00.000Z',
+        },
+      ],
+    };
+
+    const server = createServer((req, res) => {
+      if (req.url === '/api/cli/v1/resources/python-environments/list') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            data: [summary],
+            meta: { apiVersion: 1, requestId: 'req-py-list', nextCursor: 'cur-2' },
+          })
+        );
+        return;
+      }
+      if (req.url === '/api/cli/v1/resources/python-environments/get') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            data: detail,
+            meta: { apiVersion: 1, requestId: 'req-py-get' },
+          })
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+    const origin = 'http://127.0.0.1:' + address.port;
+
+    const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
+
+    const listTable = await cli(['list', 'python-environments', '--format=table'], '', env);
+    expect(listTable.exit, listTable.stderr).toBe(0);
+    expect(listTable.stdout).toContain('analytics');
+    expect(listTable.stdout).toContain('10.0 MiB');
+    expect(listTable.stdout).toContain('Active');
+    expect(listTable.stdout).toContain('Ready');
+    expect(listTable.stdout).toContain('Next cursor: cur-2');
+
+    const listJson = await cli(['list', 'python-environments', '--format=json'], '', env);
+    expect(listJson.exit, listJson.stderr).toBe(0);
+    expect(JSON.parse(listJson.stdout).data).toEqual([summary]);
+
+    const getTable = await cli(['get', 'python-environments', envId, '--format=table'], '', env);
+    expect(getTable.exit, getTable.stderr).toBe(0);
+    expect(getTable.stdout).toContain('Revisions (1):');
+    expect(getTable.stdout).toContain('rev-1');
+    expect(getTable.stdout).toContain('2026-12-20 10:00:00Z');
+    expect(getTable.stdout).not.toContain('[{"id"');
+
+    const getJson = await cli(['get', 'python-environments', envId, '--format=json'], '', env);
+    expect(getJson.exit, getJson.stderr).toBe(0);
+    expect(JSON.parse(getJson.stdout).data).toEqual(detail);
+  });
 });

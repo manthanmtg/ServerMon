@@ -183,6 +183,13 @@ describe('CLI fuzzy matching', () => {
     expect(getCliCommandSuggestions(['new', 'cron'])).toContain(
       'servermon create crons --input FILE'
     );
+    expect(getCliCommandSuggestions(['python', 'env'])).toContain(
+      'servermon list python-environments'
+    );
+    expect(getCliCommandSuggestions(['venv'])).toContain('servermon list python-environments');
+    expect(getCliCommandSuggestions(['show', 'python', 'environment'])).toContain(
+      'servermon get python-environments ID'
+    );
     expect(getCliActionSuggestions('stat', 'ai-runner')).toContain(
       'servermon run ai-runner status'
     );

@@ -1486,3 +1486,119 @@ export function renderDatabaseEndpointsListHuman(
   }
   return renderResult(rows, width);
 }
+
+const pythonEnvironmentStageLabels: Record<string, string> = {
+  queued: 'Queued',
+  creating: 'Creating',
+  installing: 'Installing',
+  checking: 'Checking',
+  ready: 'Ready',
+  failed: 'Failed',
+  removing: 'Removing',
+  pruned: 'Pruned',
+};
+
+const pythonRevisionSchema = z
+  .object({
+    id: z.string(),
+    stage: z.string(),
+    pythonVersion: z.string().nullable().optional(),
+    packageCount: z.number().nullable().optional(),
+    diskBytes: z.number().nullable().optional(),
+    createdAt: z.string(),
+    finishedAt: z.string().nullable().optional(),
+  })
+  .loose();
+
+const pythonEnvironmentSummarySchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    activeRevisionId: z.string().nullable().optional(),
+    pythonVersion: z.string().nullable().optional(),
+    latestStage: z.string().nullable().optional(),
+    revisionCount: z.number(),
+    diskBytes: z.number(),
+    deleting: z.boolean().default(false),
+  })
+  .loose();
+
+const pythonEnvironmentDetailSchema = pythonEnvironmentSummarySchema
+  .extend({
+    revisions: z.array(pythonRevisionSchema).default([]),
+  })
+  .loose();
+
+function formatPythonStage(stage?: string | null): string {
+  if (!stage) return '—';
+  return pythonEnvironmentStageLabels[stage] ?? stage;
+}
+
+function formatPythonEnvironmentState(env: z.infer<typeof pythonEnvironmentSummarySchema>): string {
+  if (env.deleting) return 'Deleting';
+  if (env.activeRevisionId) return 'Active';
+  return 'Inactive';
+}
+
+export function renderPythonEnvironmentsListHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const parsed = z.array(pythonEnvironmentSummarySchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.data.length) return '(no python environments)\n';
+  const rows = parsed.data.map((env) => ({
+    id: env.id,
+    name: env.name,
+    python: env.pythonVersion ?? '—',
+    stage: formatPythonStage(env.latestStage),
+    state: formatPythonEnvironmentState(env),
+    revisions: env.revisionCount,
+    disk: formatBytes(env.diskBytes),
+  }));
+  const width = Math.max(columns, 24);
+  if (width < 110) return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  return renderResult(rows, width);
+}
+
+export function renderPythonEnvironmentDetailHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const parsed = pythonEnvironmentDetailSchema.safeParse(data);
+  if (!parsed.success) return renderResult(data, columns);
+  const env = parsed.data;
+  const width = Math.max(columns, 24);
+  const summary = renderResult(
+    {
+      id: env.id,
+      name: env.name,
+      state: formatPythonEnvironmentState(env),
+      pythonVersion: env.pythonVersion ?? '—',
+      activeRevision: env.activeRevisionId ?? '—',
+      latestStage: formatPythonStage(env.latestStage),
+      revisions: env.revisionCount,
+      disk: formatBytes(env.diskBytes),
+    },
+    width
+  );
+  if (!env.revisions.length) return `${summary}Revisions:\n(no revisions)\n`;
+  const revisionRows = env.revisions.map((revision) => ({
+    id: revision.id,
+    stage: formatPythonStage(revision.stage),
+    active: env.activeRevisionId && revision.id === env.activeRevisionId ? 'Yes' : '—',
+    python: revision.pythonVersion ?? '—',
+    packages: revision.packageCount ?? '—',
+    disk:
+      revision.diskBytes !== null && revision.diskBytes !== undefined
+        ? formatBytes(revision.diskBytes)
+        : '—',
+    createdAt: formatRunTimestamp(revision.createdAt),
+    finishedAt: revision.finishedAt ? formatRunTimestamp(revision.finishedAt) : '—',
+  }));
+  const renderedRevisions =
+    width < 120
+      ? revisionRows.map((row) => fields(row, width)).join('\n\n') + '\n'
+      : renderResult(revisionRows, width);
+  return `${summary}Revisions (${revisionRows.length}):\n${renderedRevisions}`;
+}
