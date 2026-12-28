@@ -32,12 +32,12 @@
       "category": "reliability",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 72,
-      "totalCompleted": 69,
+      "totalSelected": 73,
+      "totalCompleted": 70,
       "totalNoop": 0,
       "totalFailed": 3,
-      "lastSelectedAt": "2026-12-28T13:40:37.296Z",
-      "lastCompletedAt": "2026-12-28T13:42:16.794Z",
+      "lastSelectedAt": "2026-12-28T21:06:01.851Z",
+      "lastCompletedAt": "2026-12-28T21:09:55.173Z",
       "lastOutcome": "completed",
       "updatedAt": "2026-12-28T13:42:16.794Z"
     },
@@ -258,12 +258,12 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 70,
+      "totalSelected": 71,
       "totalCompleted": 60,
-      "totalNoop": 8,
+      "totalNoop": 9,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-28T06:05:46.841Z",
-      "lastCompletedAt": "2026-12-28T06:06:01.207Z",
+      "lastSelectedAt": "2026-12-28T21:05:38.948Z",
+      "lastCompletedAt": "2026-12-28T21:06:01.851Z",
       "lastOutcome": "noop",
       "updatedAt": "2026-12-28T03:42:56.747Z"
     },
@@ -365,6 +365,6 @@
       "updatedAt": "2026-12-28T11:41:06.000Z"
     }
   },
-  "updatedAt": "2026-12-28T21:01:05.000Z",
+  "updatedAt": "2026-12-28T21:09:55.173Z",
   "stats": {}
 }

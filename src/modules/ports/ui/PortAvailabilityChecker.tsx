@@ -44,6 +44,14 @@ export function PortAvailabilityChecker() {
     const controller = new AbortController();
     activeCheckRef.current = controller;
     const { signal } = controller;
+    const timeoutId = window.setTimeout(() => {
+      if (activeCheckRef.current === controller) {
+        setCheckError('Port check timed out. Please try again.');
+        setChecking(false);
+        controller.abort();
+      }
+    }, 10000);
+    signal.addEventListener('abort', () => window.clearTimeout(timeoutId), { once: true });
 
     setChecking(true);
     setCheckResult(null);
@@ -72,6 +80,7 @@ export function PortAvailabilityChecker() {
       }
       setCheckError('Unable to check port availability. Please try again.');
     } finally {
+      window.clearTimeout(timeoutId);
       if (!signal.aborted && activeCheckRef.current === controller) {
         setChecking(false);
       }

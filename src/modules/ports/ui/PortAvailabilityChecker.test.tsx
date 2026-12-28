@@ -55,6 +55,28 @@ describe('PortAvailabilityChecker', () => {
     expect(screen.queryByText('Port 80 is in use')).not.toBeInTheDocument();
   });
 
+  it('times out a stalled check and allows a retry', async () => {
+    vi.useFakeTimers();
+    global.fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(portCheckResponse(8080, true));
+    render(<PortAvailabilityChecker />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Port number' }), {
+      target: { value: '8080' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    const signal = vi.mocked(global.fetch).mock.calls[0][1]?.signal;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(signal?.aborted).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('Port check timed out');
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    await act(async () => {});
+    expect(screen.getByText('Port 8080 is available')).toBeInTheDocument();
+  });
+
   it('does not repeat a manual check when the automatic check delay expires', async () => {
     vi.useFakeTimers();
     global.fetch = vi.fn().mockResolvedValue(portCheckResponse(8080, true));
