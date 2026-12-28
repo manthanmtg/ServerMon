@@ -1,5 +1,5 @@
 'use client';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
@@ -9,7 +9,7 @@ import type { TunnelStatus } from '@/lib/fleet/enums';
 import type { ReconcileReport } from '@/lib/fleet/reconcile';
 import { useFleetStream } from '../lib/useFleetStream';
 import { useToast } from '@/components/ui/toast';
-import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
+import { AgentUpdateLogsPanel, type AgentUpdateLogEvent } from './AgentUpdateLogsPanel';
 import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 
 const NODE_FETCH_TIMEOUT_MS = 10_000;
@@ -69,16 +69,6 @@ interface Node {
   maintenance?: { enabled: boolean; reason?: string };
   proxyRules?: Array<{ name: string; enabled: boolean; status: string }>;
   tags?: string[];
-}
-
-interface AgentUpdateLogEvent {
-  _id: string;
-  createdAt?: string;
-  service?: string;
-  level: string;
-  eventType: string;
-  message: string;
-  metadata?: { commandId?: unknown };
 }
 
 function isAgentUpdateEvent(event: AgentUpdateLogEvent): boolean {
@@ -582,48 +572,3 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     </div>
   );
 }
-
-const AgentUpdateLogsPanel = memo(function AgentUpdateLogsPanel({
-  logs,
-  error,
-  polling,
-}: {
-  logs: AgentUpdateLogEvent[];
-  error: string | null;
-  polling: boolean;
-}) {
-  const lastEvent = logs.at(-1);
-  const status = polling
-    ? 'running'
-    : lastEvent?.eventType === 'agent.update.succeeded'
-      ? 'succeeded'
-      : lastEvent?.eventType === 'agent.update.failed'
-        ? 'failed'
-        : 'queued';
-  const output = logs
-    .map((event) => {
-      const time = event.createdAt ? new Date(event.createdAt).toLocaleTimeString() : '--:--:--';
-      return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
-    })
-    .join('\n');
-
-  return (
-    <div className="rounded-lg border border-border bg-muted/20">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="text-sm font-medium">Agent update logs</div>
-        <Badge variant={polling ? 'default' : 'outline'}>{polling ? 'running' : 'complete'}</Badge>
-      </div>
-      <div className="p-3">
-        <OperationLogViewer
-          output={output}
-          status={status}
-          label="Agent update output"
-          error={error}
-          emptyMessage="Waiting for agent output..."
-          downloadableFilename="agent-update.log"
-          maxHeightClassName="max-h-72"
-        />
-      </div>
-    </div>
-  );
-});
