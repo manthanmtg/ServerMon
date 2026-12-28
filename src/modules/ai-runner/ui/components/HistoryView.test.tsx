@@ -1,4 +1,3 @@
-import type { MutableRefObject } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryView } from './HistoryView';
@@ -38,8 +37,9 @@ const run: AIRunnerRunDTO = {
 };
 
 function renderHistory(openRunDetail = vi.fn()) {
-  const historyRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>> = {
-    current: {},
+  const rowRefs: Record<string, HTMLTableRowElement | null> = {};
+  const setHistoryRowRef = (runId: string, node: HTMLTableRowElement | null) => {
+    rowRefs[runId] = node;
   };
 
   render(
@@ -58,7 +58,7 @@ function renderHistory(openRunDetail = vi.fn()) {
       profileMap={{ [profile._id]: profile }}
       schedules={[]}
       filteredHistoryRuns={[run]}
-      historyRowRefs={historyRowRefs}
+      setHistoryRowRef={setHistoryRowRef}
       openRunDetail={openRunDetail}
       selectedRun={null}
       focusedHistoryRunId={null}
@@ -127,7 +127,7 @@ describe('HistoryView', () => {
         profileMap={{}}
         schedules={[]}
         filteredHistoryRuns={[activeRun]}
-        historyRowRefs={{ current: {} }}
+        setHistoryRowRef={vi.fn()}
         openRunDetail={vi.fn()}
         selectedRun={null}
         focusedHistoryRunId={null}
@@ -173,8 +173,9 @@ describe('HistoryView', () => {
         exitCode: 0,
         durationSeconds: 42,
       };
-      const historyRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>> = {
-        current: {},
+      const rowRefs: Record<string, HTMLTableRowElement | null> = {};
+      const setHistoryRowRef = (runId: string, node: HTMLTableRowElement | null) => {
+        rowRefs[runId] = node;
       };
       const getRunDisplayName = vi.fn((item: AIRunnerRunDTO) =>
         item._id === 'run-live' ? 'Live run' : 'Completed run'
@@ -196,7 +197,7 @@ describe('HistoryView', () => {
           profileMap={{}}
           schedules={[]}
           filteredHistoryRuns={[activeRun, completedRun]}
-          historyRowRefs={historyRowRefs}
+          setHistoryRowRef={setHistoryRowRef}
           openRunDetail={vi.fn()}
           selectedRun={null}
           focusedHistoryRunId={null}
@@ -209,10 +210,8 @@ describe('HistoryView', () => {
         />
       );
 
-      expect(historyRowRefs.current['run-live']).toBe(screen.getByText('Live run').closest('tr'));
-      expect(historyRowRefs.current['run-done']).toBe(
-        screen.getByText('Completed run').closest('tr')
-      );
+      expect(rowRefs['run-live']).toBe(screen.getByText('Live run').closest('tr'));
+      expect(rowRefs['run-done']).toBe(screen.getByText('Completed run').closest('tr'));
       expect(screen.getByText('5s')).toBeInTheDocument();
 
       getRunDisplayName.mockClear();
@@ -226,5 +225,106 @@ describe('HistoryView', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('skips re-rendering unaffected memoized rows when parent search or selection changes', () => {
+    const secondRun: AIRunnerRunDTO = {
+      ...run,
+      _id: 'run-2',
+      promptContent: 'Inspect disk health.',
+      status: 'completed',
+      exitCode: 0,
+      durationSeconds: 18,
+    };
+    const rowRefs: Record<string, HTMLTableRowElement | null> = {};
+    const setHistoryRowRef = vi.fn((runId: string, node: HTMLTableRowElement | null) => {
+      rowRefs[runId] = node;
+    });
+    const profileMap = { [profile._id]: profile };
+    const promptMap = {};
+    const filteredHistoryRuns = [run, secondRun];
+    const openRunDetail = vi.fn();
+    const getRunDisplayName = vi.fn((item: AIRunnerRunDTO) =>
+      item._id === 'run-1' ? 'Deployment review' : 'Disk check'
+    );
+    const getRunContextLabel = vi.fn(() => 'Manual run');
+    const setRunSearch = vi.fn();
+    const setHistoryStatusFilter = vi.fn();
+    const setHistoryTriggerFilter = vi.fn();
+    const setHistoryProfileFilter = vi.fn();
+    const setHistoryScheduleFilter = vi.fn();
+    const loadAll = vi.fn(async () => {});
+    const isActionPending = vi.fn(() => false);
+    const runExclusiveAction = vi.fn(async () => {});
+    const profiles = [profile];
+    const schedules: [] = [];
+
+    const { rerender } = render(
+      <HistoryView
+        runSearch=""
+        setRunSearch={setRunSearch}
+        historyStatusFilter="all"
+        setHistoryStatusFilter={setHistoryStatusFilter}
+        historyTriggerFilter="all"
+        setHistoryTriggerFilter={setHistoryTriggerFilter}
+        historyProfileFilter="all"
+        setHistoryProfileFilter={setHistoryProfileFilter}
+        historyScheduleFilter="all"
+        setHistoryScheduleFilter={setHistoryScheduleFilter}
+        profiles={profiles}
+        profileMap={profileMap}
+        schedules={schedules}
+        filteredHistoryRuns={filteredHistoryRuns}
+        setHistoryRowRef={setHistoryRowRef}
+        openRunDetail={openRunDetail}
+        selectedRun={null}
+        focusedHistoryRunId={null}
+        loadAll={loadAll}
+        isActionPending={isActionPending}
+        runExclusiveAction={runExclusiveAction}
+        getRunDisplayName={getRunDisplayName}
+        getRunContextLabel={getRunContextLabel}
+        promptMap={promptMap}
+      />
+    );
+
+    expect(rowRefs['run-1']).toBe(screen.getByText('Deployment review').closest('tr'));
+    expect(rowRefs['run-2']).toBe(screen.getByText('Disk check').closest('tr'));
+
+    getRunDisplayName.mockClear();
+
+    rerender(
+      <HistoryView
+        runSearch="deploy"
+        setRunSearch={setRunSearch}
+        historyStatusFilter="all"
+        setHistoryStatusFilter={setHistoryStatusFilter}
+        historyTriggerFilter="all"
+        setHistoryTriggerFilter={setHistoryTriggerFilter}
+        historyProfileFilter="all"
+        setHistoryProfileFilter={setHistoryProfileFilter}
+        historyScheduleFilter="all"
+        setHistoryScheduleFilter={setHistoryScheduleFilter}
+        profiles={profiles}
+        profileMap={profileMap}
+        schedules={schedules}
+        filteredHistoryRuns={filteredHistoryRuns}
+        setHistoryRowRef={setHistoryRowRef}
+        openRunDetail={openRunDetail}
+        selectedRun={run}
+        focusedHistoryRunId={null}
+        loadAll={loadAll}
+        isActionPending={isActionPending}
+        runExclusiveAction={runExclusiveAction}
+        getRunDisplayName={getRunDisplayName}
+        getRunContextLabel={getRunContextLabel}
+        promptMap={promptMap}
+      />
+    );
+
+    expect(getRunDisplayName).toHaveBeenCalledTimes(1);
+    expect(getRunDisplayName).toHaveBeenCalledWith(run);
+    expect(rowRefs['run-1']).toBe(screen.getByText('Deployment review').closest('tr'));
+    expect(rowRefs['run-2']).toBe(screen.getByText('Disk check').closest('tr'));
   });
 });

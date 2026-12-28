@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState, useSyncExternalStore, type MutableRefObject } from 'react';
+import { memo, useCallback, useState, useSyncExternalStore } from 'react';
 import { ChevronRight, ListFilter, RefreshCcw, Search } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,7 @@ interface HistoryViewProps {
   profileMap: Record<string, AIRunnerProfileDTO>;
   schedules: AIRunnerScheduleDTO[];
   filteredHistoryRuns: AIRunnerRunDTO[];
-  historyRowRefs: MutableRefObject<Record<string, HTMLTableRowElement | null>>;
+  setHistoryRowRef: (runId: string, node: HTMLTableRowElement | null) => void;
   openRunDetail: (run: AIRunnerRunDTO, section?: HistoryDetailSection) => void;
   selectedRun: AIRunnerRunDTO | null;
   focusedHistoryRunId: string | null;
@@ -126,7 +126,7 @@ interface HistoryRunRowProps {
   isSelected: boolean;
   isFocused: boolean;
   profileMap: Record<string, AIRunnerProfileDTO>;
-  onSetRef: (node: HTMLTableRowElement | null) => void;
+  onSetRef: (runId: string, node: HTMLTableRowElement | null) => void;
   onOpenRun: (run: AIRunnerRunDTO) => void;
   getRunDisplayName: (run: AIRunnerRunDTO) => string;
   getRunContextLabel: (run: AIRunnerRunDTO) => string;
@@ -148,10 +148,17 @@ const HistoryRunRow = memo(function HistoryRunRow({
   getRunStatusVariant,
   promptMap,
 }: HistoryRunRowProps) {
+  const handleRowRef = useCallback(
+    (node: HTMLTableRowElement | null) => {
+      onSetRef(run._id, node);
+    },
+    [onSetRef, run._id]
+  );
+
   return (
     <tr
       key={run._id}
-      ref={onSetRef}
+      ref={handleRowRef}
       tabIndex={0}
       onClick={() => onOpenRun(run)}
       onKeyDown={(event) => {
@@ -232,7 +239,7 @@ export function HistoryView({
   profileMap,
   schedules,
   filteredHistoryRuns,
-  historyRowRefs,
+  setHistoryRowRef,
   openRunDetail,
   selectedRun,
   focusedHistoryRunId,
@@ -474,11 +481,7 @@ export function HistoryView({
                     isSelected={selectedRun?._id === run._id}
                     isFocused={focusedHistoryRunId === run._id}
                     profileMap={profileMap}
-                    onSetRef={(node) => {
-                      if (historyRowRefs.current) {
-                        historyRowRefs.current[run._id] = node;
-                      }
-                    }}
+                    onSetRef={setHistoryRowRef}
                     onOpenRun={openRunDetail}
                     getRunDisplayName={getRunDisplayName}
                     getRunContextLabel={getRunContextLabel}
