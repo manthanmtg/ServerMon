@@ -46,7 +46,7 @@ Check for these common fragility gaps:
 
 ### 5. Verify
 
-- Run focused tests when the changed path already has coverage, then run `pnpm check` to ensure no regressions.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check`, focused tests when the changed path already has coverage, and `pnpm check` to ensure no regressions (`pnpm check` does not run Prettier).
 
 ### 6. Commit
 
