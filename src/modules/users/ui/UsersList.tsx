@@ -13,12 +13,16 @@ interface UsersListProps {
   onUpdateRole: (id: string, current: WebUser['role']) => void;
 }
 
+function isWebUser(user: UserRecord): user is WebUser {
+  return 'id' in user;
+}
+
 function getUserKey(user: UserRecord): string {
-  return 'id' in user ? user.id : user.username;
+  return isWebUser(user) ? user.id : user.username;
 }
 
 function getUserIdentity(user: UserRecord): string {
-  return 'id' in user ? user.id.slice(-8) : `UID: ${user.uid}`;
+  return isWebUser(user) ? user.id.slice(-8) : `UID: ${user.uid}`;
 }
 
 function formatLastLogin(user: WebUser): string {
@@ -34,6 +38,11 @@ export const UsersList = memo(function UsersList({
   onToggleSudo,
   onUpdateRole,
 }: UsersListProps) {
+  const trimmedQuery = searchQuery.trim();
+  const emptyMessage = trimmedQuery
+    ? `No users found matching "${trimmedQuery}"`
+    : 'No users found.';
+
   return (
     <div className="bg-card border border-border rounded-3xl shadow-md overflow-hidden">
       <div className="sm:hidden divide-y divide-border/30">
@@ -42,15 +51,14 @@ export const UsersList = memo(function UsersList({
             Scanning identity records...
           </div>
         ) : users.length === 0 ? (
-          <div className="px-6 py-12 text-center text-sm text-muted-foreground">
-            No users found matching &quot;{searchQuery}&quot;
-          </div>
+          <div className="px-6 py-12 text-center text-sm text-muted-foreground">{emptyMessage}</div>
         ) : (
           users.map((user) => (
             <div key={getUserKey(user)} className="p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <UserIdentity activeTab={activeTab} user={user} />
                 <button
+                  type="button"
                   aria-label={`Delete user ${user.username}`}
                   onClick={() => onDeleteUser(activeTab, getUserKey(user))}
                   className="h-11 w-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all sm:h-auto sm:w-auto sm:min-h-0 sm:min-w-0"
@@ -64,45 +72,43 @@ export const UsersList = memo(function UsersList({
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                     {activeTab === 'web' ? 'Role' : 'Home'}
                   </div>
-                  {activeTab === 'web' && 'id' in user ? (
+                  {activeTab === 'web' && isWebUser(user) ? (
                     <RoleButton user={user} onUpdateRole={onUpdateRole} size="compact" />
-                  ) : (
-                    <div className="text-xs font-medium truncate">{(user as OSUser).home}</div>
-                  )}
+                  ) : !isWebUser(user) ? (
+                    <div className="text-xs font-medium truncate">{user.home}</div>
+                  ) : null}
                 </div>
 
                 <div className="space-y-1 text-right">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                     {activeTab === 'web' ? 'Status' : 'Privileges'}
                   </div>
-                  {activeTab === 'web' && 'id' in user ? (
+                  {activeTab === 'web' && isWebUser(user) ? (
                     <WebStatus user={user} align="right" />
-                  ) : (
+                  ) : !isWebUser(user) ? (
                     <div className="flex justify-end">
-                      <SudoButton user={user as OSUser} onToggleSudo={onToggleSudo} />
+                      <SudoButton user={user} onToggleSudo={onToggleSudo} />
                     </div>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="space-y-1">
                   <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                     {activeTab === 'web' ? 'Last Login' : 'SSH Keys'}
                   </div>
-                  {activeTab === 'web' && 'id' in user ? (
+                  {activeTab === 'web' && isWebUser(user) ? (
                     <div className="text-xs text-muted-foreground">{formatLastLogin(user)}</div>
-                  ) : (
-                    <SshKeyCount user={user as OSUser} compact />
-                  )}
+                  ) : !isWebUser(user) ? (
+                    <SshKeyCount user={user} compact />
+                  ) : null}
                 </div>
 
-                {activeTab === 'os' && (
+                {activeTab === 'os' && !isWebUser(user) && (
                   <div className="space-y-1 text-right">
                     <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                       Shell
                     </div>
-                    <div className="text-[10px] text-muted-foreground font-mono">
-                      {(user as OSUser).shell}
-                    </div>
+                    <div className="text-[10px] text-muted-foreground font-mono">{user.shell}</div>
                   </div>
                 )}
               </div>
@@ -142,6 +148,12 @@ export const UsersList = memo(function UsersList({
                   Scanning identity records...
                 </td>
               </tr>
+            ) : users.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-12 text-center text-sm text-muted-foreground">
+                  {emptyMessage}
+                </td>
+              </tr>
             ) : (
               users.map((user) => (
                 <tr key={getUserKey(user)} className="group hover:bg-accent/20 transition-colors">
@@ -149,36 +161,37 @@ export const UsersList = memo(function UsersList({
                     <UserIdentity activeTab={activeTab} user={user} />
                   </td>
                   <td className="px-6 py-4">
-                    {activeTab === 'web' && 'id' in user ? (
+                    {activeTab === 'web' && isWebUser(user) ? (
                       <RoleButton user={user} onUpdateRole={onUpdateRole} />
-                    ) : (
+                    ) : !isWebUser(user) ? (
                       <div className="space-y-1">
                         <div className="text-xs font-medium truncate max-w-[150px]">
-                          {(user as OSUser).home}
+                          {user.home}
                         </div>
                         <div className="text-[10px] text-muted-foreground font-mono">
-                          {(user as OSUser).shell}
+                          {user.shell}
                         </div>
                       </div>
-                    )}
+                    ) : null}
                   </td>
                   <td className="px-6 py-4">
-                    {activeTab === 'web' && 'id' in user ? (
+                    {activeTab === 'web' && isWebUser(user) ? (
                       <WebStatus user={user} />
-                    ) : (
-                      <SudoButton user={user as OSUser} onToggleSudo={onToggleSudo} withTestId />
-                    )}
+                    ) : !isWebUser(user) ? (
+                      <SudoButton user={user} onToggleSudo={onToggleSudo} withTestId />
+                    ) : null}
                   </td>
                   <td className="px-6 py-4">
-                    {activeTab === 'web' && 'id' in user ? (
+                    {activeTab === 'web' && isWebUser(user) ? (
                       <div className="text-xs text-muted-foreground">{formatLastLogin(user)}</div>
-                    ) : (
-                      <SshKeyCount user={user as OSUser} />
-                    )}
+                    ) : !isWebUser(user) ? (
+                      <SshKeyCount user={user} />
+                    ) : null}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <button
+                        type="button"
                         data-testid="delete-user-btn"
                         aria-label={`Delete user ${user.username}`}
                         onClick={() => onDeleteUser(activeTab, getUserKey(user))}
@@ -204,7 +217,9 @@ function UserIdentity({ activeTab, user }: { activeTab: UsersTab; user: UserReco
       <div
         className={cn(
           'w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm',
-          activeTab === 'web' ? 'bg-indigo-500/10 text-indigo-500' : 'bg-primary/10 text-primary'
+          activeTab === 'web'
+            ? 'bg-secondary text-secondary-foreground'
+            : 'bg-primary/10 text-primary'
         )}
       >
         {(user.username[0] || 'U').toUpperCase()}
@@ -228,13 +243,14 @@ function RoleButton({
 }) {
   return (
     <button
+      type="button"
       aria-label={`Toggle role for ${user.username}`}
       onClick={() => onUpdateRole(user.id, user.role)}
       className={cn(
         'rounded-lg text-[10px] font-black uppercase tracking-widest border transition-all',
         size === 'compact' ? 'px-2 py-0.5' : 'px-2.5 py-1',
         user.role === 'admin'
-          ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+          ? 'bg-success/10 text-success border-success/20'
           : 'bg-accent/40 text-muted-foreground border-border/50'
       )}
     >
@@ -246,7 +262,7 @@ function RoleButton({
 function WebStatus({ user, align = 'left' }: { user: WebUser; align?: 'left' | 'right' }) {
   return (
     <div className={cn('flex items-center gap-2', align === 'right' && 'justify-end')}>
-      <div className={cn('w-2 h-2 rounded-full', user.isActive ? 'bg-emerald-500' : 'bg-muted')} />
+      <div className={cn('w-2 h-2 rounded-full', user.isActive ? 'bg-success' : 'bg-muted')} />
       <span className="text-xs">{user.isActive ? 'Active' : 'Disabled'}</span>
     </div>
   );
@@ -263,13 +279,14 @@ function SudoButton({
 }) {
   return (
     <button
+      type="button"
       data-testid={withTestId ? 'toggle-sudo-btn' : undefined}
       aria-label={`Toggle sudo privileges for ${user.username}`}
       onClick={() => onToggleSudo(user.username, user.hasSudo)}
       className={cn(
         'flex items-center gap-1.5 px-2 py-1 rounded-lg border transition-all',
         user.hasSudo
-          ? 'bg-amber-500/10 text-amber-500 border-amber-500/20 shadow-sm shadow-amber-500/5'
+          ? 'bg-warning/10 text-warning border-warning/20 shadow-sm shadow-warning/5'
           : 'bg-accent/20 text-muted-foreground border-border/30 grayscale opacity-60'
       )}
     >
