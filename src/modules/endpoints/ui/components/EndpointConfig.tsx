@@ -19,11 +19,15 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
       {/* Slug */}
       <div className="space-y-3">
-        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1">
+        <label
+          htmlFor="endpoint-config-slug"
+          className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1"
+        >
           Endpoint Slug
         </label>
         <div className="relative group">
           <input
+            id="endpoint-config-slug"
             type="text"
             value={form.slug || ''}
             onChange={(e) => {
@@ -41,10 +45,14 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
 
       {/* Description */}
       <div className="space-y-3">
-        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1">
+        <label
+          htmlFor="endpoint-config-description"
+          className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1"
+        >
           Description
         </label>
         <textarea
+          id="endpoint-config-description"
           value={form.description || ''}
           onChange={(e) => onUpdateForm('description', e.target.value)}
           placeholder="Briefly describe what this endpoint does..."
@@ -65,10 +73,12 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
             return (
               <button
                 key={m}
+                type="button"
+                aria-pressed={active}
                 onClick={() => onUpdateForm('method', m)}
                 data-testid={`method-${m}`}
                 className={cn(
-                  'px-6 py-2.5 rounded-2xl text-[11px] font-mono font-black border transition-all min-h-[48px] uppercase tracking-wider',
+                  'px-6 py-2.5 rounded-2xl text-[11px] font-mono font-black border transition-all min-h-[48px] uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                   active
                     ? `${colors.bg} ${colors.text} ${colors.border} shadow-lg shadow-current/10 scale-[1.02]`
                     : 'border-border/40 text-muted-foreground hover:bg-accent/50 hover:border-border'
@@ -93,12 +103,14 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
             return (
               <button
                 key={t}
+                type="button"
+                aria-pressed={active}
                 onClick={() => onUpdateForm('endpointType', t)}
                 className={cn(
-                  'flex min-h-[44px] items-center justify-start gap-2 rounded-2xl px-4 py-2.5 text-[11px] font-bold transition-all duration-300 relative group sm:flex-col sm:justify-center sm:gap-1.5',
+                  'flex min-h-[44px] items-center justify-start gap-2 rounded-2xl px-4 py-2.5 text-[11px] font-bold transition-all duration-300 relative group sm:flex-col sm:justify-center sm:gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                   active
                     ? 'bg-primary text-primary-foreground shadow-2xl shadow-primary/30 scale-[1.02]'
-                    : 'text-muted-foreground/60 hover:text-foreground hover:bg-white/5 border border-transparent'
+                    : 'text-muted-foreground/60 hover:text-foreground hover:bg-accent/50 border border-transparent'
                 )}
               >
                 <Icon
@@ -109,7 +121,7 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
                 />
                 <span className="capitalize tracking-tight">{t}</span>
                 {active && (
-                  <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white rounded-full border-4 border-primary animate-pulse" />
+                  <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-primary-foreground rounded-full border-4 border-primary animate-pulse" />
                 )}
               </button>
             );
@@ -119,25 +131,30 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
 
       {/* Tags */}
       <div className="space-y-3">
-        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1">
+        <label
+          htmlFor="endpoint-config-tags"
+          className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1"
+        >
           Taxonomy Tags
         </label>
         <div className="flex flex-wrap gap-2 p-3 min-h-[56px] rounded-2xl border border-border/40 bg-background/20 focus-within:ring-2 focus-within:ring-primary/20 transition-all">
           {(form.tags || []).map((tag, i) => (
             <span
-              key={i}
+              key={`${tag}-${i}`}
               className="inline-flex max-w-full min-w-0 items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs font-bold text-primary group animate-in zoom-in-50 duration-300"
             >
               <Tag className="w-3.5 h-3.5 shrink-0" />
               <span className="min-w-0 wrap-anywhere">{tag}</span>
               <button
+                type="button"
+                aria-label={`Remove tag ${tag}`}
                 onClick={() =>
                   onUpdateForm(
                     'tags',
                     (form.tags || []).filter((_, j) => j !== i)
                   )
                 }
-                className="ml-1 shrink-0 text-primary/40 hover:text-destructive hover:bg-destructive/10 p-0.5 rounded-md transition-colors"
+                className="ml-0.5 -m-1 shrink-0 inline-flex items-center justify-center p-1.5 text-primary/50 hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 title="Remove tag"
               >
                 <X className="w-3.5 h-3.5" />
@@ -145,11 +162,13 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
             </span>
           ))}
           <input
+            id="endpoint-config-tags"
             type="text"
             placeholder="Type and press Enter to add tag..."
             className="flex-1 h-9 px-3 text-xs bg-transparent outline-none min-w-[200px] placeholder:text-muted-foreground/30"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                e.preventDefault();
                 onUpdateForm('tags', [...(form.tags || []), e.currentTarget.value.trim()]);
                 e.currentTarget.value = '';
               }
@@ -186,18 +205,26 @@ export function EndpointConfig({ form, onUpdateForm, autoSlugRef }: EndpointConf
           </div>
         </div>
         <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(form.enabled)}
+          aria-label="Active Deployment"
           onClick={() => onUpdateForm('enabled', !form.enabled)}
-          className={cn(
-            'w-14 h-8 rounded-full transition-all relative shadow-inner p-1',
-            form.enabled ? 'bg-success shadow-success/20' : 'bg-muted-foreground/20'
-          )}
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
-          <div
+          <span
             className={cn(
-              'w-6 h-6 rounded-full bg-white shadow-xl transition-all duration-300 transform',
-              form.enabled ? 'translate-x-6' : 'translate-x-0'
+              'block w-14 h-8 rounded-full transition-all relative shadow-inner p-1',
+              form.enabled ? 'bg-success shadow-success/20' : 'bg-muted-foreground/20'
             )}
-          />
+          >
+            <span
+              className={cn(
+                'block w-6 h-6 rounded-full bg-primary-foreground shadow-xl transition-all duration-300 transform',
+                form.enabled ? 'translate-x-6' : 'translate-x-0'
+              )}
+            />
+          </span>
         </button>
       </div>
     </div>
