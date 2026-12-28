@@ -36,6 +36,7 @@ function SessionFiltersInner({
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <input
           type="text"
+          aria-label="Search agents, repos, and users"
           placeholder="Search agents, repos, users..."
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -53,6 +54,7 @@ function SessionFiltersInner({
       </div>
 
       <select
+        aria-label="Filter by status"
         value={filterStatus}
         onChange={(e) => onStatusChange(e.target.value as FilterStatus)}
         className="h-11 px-3 text-xs font-medium bg-secondary border border-border rounded-lg text-secondary-foreground outline-none cursor-pointer hover:bg-accent transition-colors"
@@ -66,6 +68,7 @@ function SessionFiltersInner({
       </select>
 
       <select
+        aria-label="Filter by agent"
         value={filterAgent}
         onChange={(e) => onAgentChange(e.target.value as FilterAgent)}
         className="h-11 px-3 text-xs font-medium bg-secondary border border-border rounded-lg text-secondary-foreground outline-none cursor-pointer hover:bg-accent transition-colors"

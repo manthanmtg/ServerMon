@@ -17,6 +17,14 @@ const renderFilters = () =>
   );
 
 describe('SessionFilters', () => {
+  it('gives each filter an accessible name', () => {
+    renderFilters();
+
+    expect(screen.getByRole('textbox', { name: 'Search agents, repos, and users' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Filter by status' })).toBeDefined();
+    expect(screen.getByRole('combobox', { name: 'Filter by agent' })).toBeDefined();
+  });
+
   it('uses mobile-safe sizing for search and filter controls', () => {
     const { container } = renderFilters();
 
