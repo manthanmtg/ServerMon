@@ -122,8 +122,8 @@ export default function NetworkWidget() {
       >
         <div className="pointer-events-none absolute inset-x-8 top-0 h-16 rounded-full bg-primary/10 blur-3xl" />
         <div className="relative flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-muted-foreground">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-background/30 shadow-[0_0_18px_color-mix(in_oklab,var(--primary)_18%,transparent)]">
+          <div className="flex min-w-0 flex-1 items-center gap-3 text-muted-foreground">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-background/30 shadow-[0_0_18px_color-mix(in_oklab,var(--primary)_18%,transparent)]">
               <Network className="h-4 w-4 text-primary" />
             </div>
             <div className="min-w-0">
@@ -136,7 +136,7 @@ export default function NetworkWidget() {
             </div>
           </div>
           {loadError && !isLoading && (
-            <span className="text-[10px] text-destructive">
+            <span className="shrink-0 text-[10px] text-destructive">
               {isEmpty ? 'No interface data' : stats ? 'Showing last reading' : 'Data unavailable'}
             </span>
           )}
