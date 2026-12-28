@@ -88,17 +88,17 @@ export default function DatabasesWidget() {
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-muted/50 p-2 text-center">
             <div className="text-lg font-bold">{databases.length}</div>
-            <div className="text-[10px] text-muted-foreground">Instances</div>
+            <div className="text-xs text-muted-foreground">Instances</div>
           </div>
           <div className="rounded-lg bg-success/5 p-2 text-center">
             <div className="text-lg font-bold text-success">{summary.running}</div>
-            <div className="text-[10px] text-muted-foreground">Running</div>
+            <div className="text-xs text-muted-foreground">Running</div>
           </div>
           <div className="rounded-lg bg-warning/5 p-2 text-center">
             <div className="text-lg font-bold text-warning">
               {unknownRoutes ? '—' : summary.publicCount}
             </div>
-            <div className="text-[10px] text-muted-foreground">public</div>
+            <div className="text-xs text-muted-foreground">public</div>
           </div>
         </div>
 
