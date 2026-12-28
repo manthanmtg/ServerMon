@@ -15,7 +15,9 @@ const sampleProcesses: MemoryProcess[] = [
 
 describe('MemoryTopProcessesTable', () => {
   it('renders a single-DOM responsive table that collapses into compact cards below md', () => {
-    render(<MemoryTopProcessesTable topProcs={sampleProcesses} onKillProcess={vi.fn()} />);
+    render(
+      <MemoryTopProcessesTable status="ready" topProcs={sampleProcesses} onKillProcess={vi.fn()} />
+    );
 
     const table = screen.getByRole('table', { name: 'Top memory consumers' });
     expect(table).toHaveClass('max-md:block');
@@ -39,7 +41,13 @@ describe('MemoryTopProcessesTable', () => {
 
   it('keeps the terminate button accessible with a 44px touch target and triggers onKillProcess', () => {
     const onKillProcess = vi.fn().mockResolvedValue(undefined);
-    render(<MemoryTopProcessesTable topProcs={sampleProcesses} onKillProcess={onKillProcess} />);
+    render(
+      <MemoryTopProcessesTable
+        status="ready"
+        topProcs={sampleProcesses}
+        onKillProcess={onKillProcess}
+      />
+    );
 
     const killButton = screen.getByRole('button', {
       name: 'Terminate process node-very-long-process-name',
@@ -69,7 +77,9 @@ describe('MemoryTopProcessesTable', () => {
       memVsz: 128 * 1024,
     };
 
-    render(<MemoryTopProcessesTable topProcs={[lowMemProcess]} onKillProcess={vi.fn()} />);
+    render(
+      <MemoryTopProcessesTable status="ready" topProcs={[lowMemProcess]} onKillProcess={vi.fn()} />
+    );
 
     const usageValue = screen.getByText('2.5%');
     expect(usageValue).toHaveClass('tabular-nums', 'text-success');
@@ -83,9 +93,23 @@ describe('MemoryTopProcessesTable', () => {
   });
 
   it('renders a responsive empty state when no processes are present', () => {
-    render(<MemoryTopProcessesTable topProcs={[]} onKillProcess={vi.fn()} />);
+    render(<MemoryTopProcessesTable status="ready" topProcs={[]} onKillProcess={vi.fn()} />);
 
-    const emptyCell = screen.getByText('Scanning system for memory consumers...');
+    const emptyCell = screen.getByText('No memory consumers found.');
     expect(emptyCell).toHaveClass('max-md:block');
+  });
+
+  it('distinguishes loading and failed requests and retains stale results', () => {
+    const { rerender } = render(
+      <MemoryTopProcessesTable status="loading" topProcs={[]} onKillProcess={vi.fn()} />
+    );
+    expect(screen.getByText('Scanning system for memory consumers...')).toBeInTheDocument();
+    rerender(<MemoryTopProcessesTable status="error" topProcs={[]} onKillProcess={vi.fn()} />);
+    expect(screen.getByText('Could not load memory consumers.')).toBeInTheDocument();
+    rerender(
+      <MemoryTopProcessesTable status="error" topProcs={sampleProcesses} onKillProcess={vi.fn()} />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Showing the last available results.');
+    expect(screen.getByText('1234')).toBeInTheDocument();
   });
 });
