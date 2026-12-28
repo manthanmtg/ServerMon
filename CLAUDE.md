@@ -438,6 +438,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/app/llm/`, `src/modules/llm/` — local model management, playground, endpoint setup, charts and dashboard/Fleet summary.
 - `src/app/api/modules/llm/`, `src/lib/llm/` — session and live role checks, Mongo collections, monitoring, jobs, Ollama provider and signed Fleet bridge.
+- `src/lib/llm/queue.ts` and `queue.test.ts` — instance and endpoint admission, concurrency limits, waiting priorities, and queue regression coverage.
 - `src/app/api/llm/endpoints/[slug]/[...path]/` — bearer-only gateway for explicit inference routes.
 - `docs/llm.md`, `docs/images/llm/`, `e2e/llm.spec.ts` — setup, operations, client examples and isolated browser smoke test.
 - `docs/qwen-3.5-9b-setup.md` — Qwen 3.5 9B setup on a Fleet node with a local or hub-hosted API endpoint.
