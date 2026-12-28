@@ -5,7 +5,7 @@ export type FilterStatus = 'all' | 'active' | 'disabled';
 export type SortField = 'command' | 'expression' | 'user' | 'source' | 'nextRun';
 export type SortDir = 'asc' | 'desc';
 
-export interface CronJobWithNextRun extends CronJob {
+interface CronJobWithNextRun extends CronJob {
   nextRunTimestamp: number;
 }
 
