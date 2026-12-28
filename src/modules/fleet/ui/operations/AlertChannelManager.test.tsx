@@ -195,6 +195,21 @@ describe('AlertChannelManager', () => {
       expect(screen.getByText('Reboots')).toBeDefined();
     });
     expect(screen.getByText('node.reboot')).toBeDefined();
+
+    const table = screen.getByRole('table', { name: 'Alert subscriptions' });
+    expect(table.className).toContain('max-md:block');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers).toHaveLength(5);
+    headers.forEach((header) => {
+      expect(header.getAttribute('scope')).toBe('col');
+    });
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+    expect(row?.querySelectorAll('td')[1]?.className).toContain('max-md:break-all');
+    expect(row?.querySelectorAll('td')[2]?.className).toContain('max-md:break-words');
   });
 
   it('seeds slack and email channels when editing and handles non-Error rejections', async () => {
