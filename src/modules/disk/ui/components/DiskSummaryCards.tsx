@@ -54,7 +54,7 @@ export function DiskSummaryCards({
             <Database className="hidden lg:block w-4 h-4 text-primary/40" aria-hidden="true" />
           </div>
           <div className="flex items-baseline gap-2">
-            <h3 className="text-base lg:text-2xl font-bold tracking-tight">
+            <h3 className="text-base lg:text-2xl font-bold tracking-tight tabular-nums">
               {primaryDisk?.use.toFixed(1) || 0}%
             </h3>
             <p className="hidden lg:block text-xs text-muted-foreground">capacity used</p>
@@ -68,11 +68,11 @@ export function DiskSummaryCards({
             aria-label={`${primaryDisk?.mount || 'Main'} storage usage`}
           >
             <div
-              className={`h-full transition-all duration-1000 ${(primaryDisk?.use || 0) > 90 ? 'bg-destructive' : (primaryDisk?.use || 0) > 75 ? 'bg-orange-500' : 'bg-primary'}`}
+              className={`h-full transition-all duration-1000 ${(primaryDisk?.use || 0) > 90 ? 'bg-destructive' : (primaryDisk?.use || 0) > 75 ? 'bg-warning' : 'bg-primary'}`}
               style={{ width: `${primaryDisk?.use || 0}%` }}
             />
           </div>
-          <div className="mt-2 flex flex-wrap justify-between text-[10px] text-muted-foreground font-medium">
+          <div className="mt-2 flex flex-wrap justify-between text-[10px] text-muted-foreground font-medium tabular-nums">
             <span>
               {primaryDisk ? formatBytes(primaryDisk.used, settings.unitSystem) : '0 B'} used
             </span>
@@ -87,18 +87,18 @@ export function DiskSummaryCards({
             <p className="text-[11px] font-bold uppercase lg:tracking-widest text-muted-foreground">
               Live Throughput
             </p>
-            <Zap className="hidden lg:block w-4 h-4 text-amber-500/40" aria-hidden="true" />
+            <Zap className="hidden lg:block w-4 h-4 text-warning/40" aria-hidden="true" />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="w-4 h-4 rounded-sm bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-[9px] font-black text-emerald-500"
+                  className="w-4 h-4 rounded-sm bg-success/10 border border-success/20 flex items-center justify-center text-[9px] font-black text-success"
                   aria-label="Read"
                 >
                   R
                 </span>
-                <span className="text-xs font-semibold">
+                <span className="text-xs font-semibold tabular-nums">
                   {formatBytes(totalIORead, settings.unitSystem)}/s
                 </span>
               </div>
@@ -112,12 +112,12 @@ export function DiskSummaryCards({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="w-4 h-4 rounded-sm bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-[9px] font-black text-blue-500"
+                  className="w-4 h-4 rounded-sm bg-primary/10 border border-primary/20 flex items-center justify-center text-[9px] font-black text-primary"
                   aria-label="Write"
                 >
                   W
                 </span>
-                <span className="text-xs font-semibold">
+                <span className="text-xs font-semibold tabular-nums">
                   {formatBytes(totalIOWrite, settings.unitSystem)}/s
                 </span>
               </div>
@@ -131,7 +131,7 @@ export function DiskSummaryCards({
           </div>
           <div className="mt-3 hidden lg:flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border/30 pt-2">
             <span className="text-[10px] text-muted-foreground truncate">Total Activity:</span>
-            <span className="min-w-0 text-xs font-mono font-bold text-primary">
+            <span className="min-w-0 text-xs font-mono font-bold text-primary tabular-nums">
               {formatBytes(totalIORead + totalIOWrite, settings.unitSystem)}/s
             </span>
           </div>
@@ -155,7 +155,7 @@ export function DiskSummaryCards({
             {healthLabel}
           </h3>
           {!loadingHealth && !healthError && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[10px] text-muted-foreground tabular-nums">
               {drives.length} physical drive{drives.length !== 1 ? 's' : ''} detected.
             </p>
           )}
@@ -168,10 +168,12 @@ export function DiskSummaryCards({
             <p className="text-[11px] font-bold uppercase lg:tracking-widest text-muted-foreground">
               Mount Points
             </p>
-            <Activity className="hidden lg:block w-4 h-4 text-indigo-500/40" aria-hidden="true" />
+            <Activity className="hidden lg:block w-4 h-4 text-primary/40" aria-hidden="true" />
           </div>
           <div className="flex items-baseline gap-2">
-            <h3 className="text-base lg:text-2xl font-bold tracking-tight">{disks.length}</h3>
+            <h3 className="text-base lg:text-2xl font-bold tracking-tight tabular-nums">
+              {disks.length}
+            </h3>
           </div>
           <div className="mt-4 hidden lg:flex flex-wrap gap-1.5">
             {disks.slice(0, 3).map((disk, index) => (
