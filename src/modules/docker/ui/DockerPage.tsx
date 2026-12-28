@@ -208,14 +208,14 @@ export default function DockerPage() {
   );
 
   const ioHistory = useMemo(() => {
-    if (view !== 'Metrics' || !snapshot || !selectedContainer) return [];
+    if (view !== 'Metrics' || !snapshot?.history || !selectedContainer?.id) return [];
     return buildIoHistory(snapshot.history, selectedContainer.id);
-  }, [selectedContainer, snapshot, view]);
+  }, [selectedContainer?.id, snapshot?.history, view]);
 
   const networkHistory = useMemo(() => {
-    if (view !== 'Metrics' || !snapshot) return [];
+    if (view !== 'Metrics' || !snapshot?.containers || !snapshot.history) return [];
     return buildNetworkHistory(snapshot.containers, snapshot.history);
-  }, [snapshot, view]);
+  }, [snapshot?.containers, snapshot?.history, view]);
 
   const runAction = useCallback(
     async (containerId: string, action: 'start' | 'stop' | 'restart' | 'remove') => {
