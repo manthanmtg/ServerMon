@@ -411,6 +411,7 @@ export default function CertificatesPage() {
                     <Button
                       type="button"
                       size="sm"
+                      className="min-h-[44px] sm:min-h-0"
                       onClick={() => handleRenew(cert.name)}
                       disabled={renewing !== null}
                       aria-busy={renewing === cert.name || undefined}
