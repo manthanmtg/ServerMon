@@ -413,6 +413,35 @@ async function execute(args: CliArgs, machine: boolean) {
             ]
           );
         }
+      } else if (resource === 'endpoints' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
+            'servermon get endpoints SLUG',
+          ]);
+        }
+      } else if (resource === 'endpoints' && action === 'update') {
+        checkOptions(args, ['input']);
+        if (args.values.input === undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide the endpoint patch as --input FILE or --input - with the slug inside.',
+            [
+              'servermon update endpoints --input FILE',
+              'servermon describe endpoints update --format json',
+            ]
+          );
+        }
+        if (identifier !== undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Pass the endpoint slug inside the JSON payload instead of as a positional argument.',
+            [
+              'servermon update endpoints --input FILE',
+              'servermon describe endpoints update --format json',
+            ]
+          );
+        }
       } else if (resource === 'endpoints' && ['enable', 'disable', 'duplicate'].includes(action)) {
         checkOptions(args, []);
         if (!identifier) {

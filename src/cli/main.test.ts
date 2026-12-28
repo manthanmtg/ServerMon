@@ -903,6 +903,29 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const missing = await cli(['create', 'endpoints']);
     expect(missing.exit).toBe(2);
     expect(JSON.parse(missing.stderr).error.message).toMatch(/--input/);
+    const missingGetSlug = await cli(['get', 'endpoints']);
+    expect(missingGetSlug.exit).toBe(2);
+    expect(JSON.parse(missingGetSlug.stderr).error.message).toBe('Provide the endpoint slug.');
+    expect(JSON.parse(missingGetSlug.stderr).error.fields).toContain(
+      'servermon get endpoints SLUG'
+    );
+    const missingUpdateInput = await cli(['update', 'endpoints']);
+    expect(missingUpdateInput.exit).toBe(2);
+    expect(JSON.parse(missingUpdateInput.stderr).error.message).toMatch(/slug inside/);
+    expect(JSON.parse(missingUpdateInput.stderr).error.fields).toContain(
+      'servermon update endpoints --input FILE'
+    );
+    const updateWithPositional = await cli(['update', 'endpoints', 'web', '--input', '-'], '{}');
+    expect(updateWithPositional.exit).toBe(2);
+    expect(JSON.parse(updateWithPositional.stderr).error.message).toMatch(/slug inside/);
+    expect(JSON.parse(updateWithPositional.stderr).error.fields).toContain(
+      'servermon update endpoints --input FILE'
+    );
+    const badLogsFilter = await cli(['run', 'endpoints', 'logs', 'web', '--filter', 'bogus=1']);
+    expect(badLogsFilter.exit).toBe(2);
+    expect(JSON.parse(badLogsFilter.stderr).error.message).toContain(
+      'servermon describe endpoints logs'
+    );
     const created = await cli(
       ['create', 'endpoints', '--input', '-'],
       '{"name":"Web","method":"POST","endpointType":"script","scriptContent":"echo hi"}',
