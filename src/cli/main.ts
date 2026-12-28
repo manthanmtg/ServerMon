@@ -258,10 +258,14 @@ async function execute(args: CliArgs, machine: boolean) {
         return invokeDatabase(args, resource, 'create', undefined, machine, readHidden);
       checkOptions(args, ['input']);
       if (args.values.input === undefined) {
+        const suggestions = ['servermon create ' + resource + ' --input FILE'];
+        if (resource === 'script-runner.scripts') {
+          suggestions.push('servermon describe script-runner.scripts create --format json');
+        }
         throw new CliError(
           'INVALID_INPUT',
           'Provide the complete record as --input FILE or --input -.',
-          ['servermon create ' + resource + ' --input FILE']
+          suggestions
         );
       }
       if (resource.startsWith('ai-runner.')) return invokeAiRunner(args, resource, 'create');
@@ -304,6 +308,26 @@ async function execute(args: CliArgs, machine: boolean) {
         }
       } else if (resource === 'script-runner.scripts' && action === 'update') {
         checkOptions(args, ['input', 'title', 'folder']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the script ID.', [
+            'servermon update script-runner.scripts ID --title "New title"',
+            'servermon update script-runner.scripts ID --input FILE',
+          ]);
+        }
+        if (
+          args.values.input === undefined &&
+          args.values.title === undefined &&
+          args.values.folder === undefined
+        ) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide --title, --folder, or --input FILE to update this script.',
+            [
+              `servermon update script-runner.scripts ${identifier} --title "New title"`,
+              `servermon update script-runner.scripts ${identifier} --input FILE`,
+            ]
+          );
+        }
       } else if (resource === 'script-runner.scripts' && action === 'edit') {
         checkOptions(args, ['input']);
         if (args.values.input === undefined) {
