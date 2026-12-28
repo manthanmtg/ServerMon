@@ -112,10 +112,14 @@ export function parseJournalJsonLogs(raw: string, serviceName: string): AppLogEn
         typeof parsed.__REALTIME_TIMESTAMP === 'string'
           ? new Date(Number(parsed.__REALTIME_TIMESTAMP) / 1000).toISOString()
           : new Date().toISOString();
+      const parsedPriority =
+        parsed.PRIORITY !== undefined && parsed.PRIORITY !== null && parsed.PRIORITY !== ''
+          ? Number(parsed.PRIORITY)
+          : 6;
       const pid = Number(parsed._PID);
       entries.push({
         timestamp,
-        priority: mapJournalPriority(Number(parsed.PRIORITY) || 6),
+        priority: mapJournalPriority(parsedPriority),
         message: typeof parsed.MESSAGE === 'string' ? parsed.MESSAGE : '',
         unit: serviceName,
         ...(Number.isFinite(pid) && pid > 0 ? { pid } : {}),
