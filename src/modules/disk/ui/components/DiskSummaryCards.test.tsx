@@ -32,4 +32,32 @@ describe('DiskSummaryCards', () => {
     expect(totalActivity?.className).not.toContain('whitespace-nowrap');
     expect(totalActivity?.className).not.toContain('overflow-hidden');
   });
+
+  it('uses semantic theme tokens and tabular numerals for dynamic readouts', () => {
+    const highUseDisk = { ...disk, use: 82 };
+    render(
+      <DiskSummaryCards
+        disks={[highUseDisk]}
+        drives={[{ size: highUseDisk.size }]}
+        primaryDisk={highUseDisk}
+        settings={{ unitSystem: 'decimal' }}
+        totalIORead={2_000}
+        totalIOWrite={3_000}
+      />
+    );
+
+    const progressBar = screen.getByRole('progressbar').firstElementChild;
+    expect(progressBar?.className).toContain('bg-warning');
+    expect(progressBar?.className).not.toContain('bg-orange-500');
+
+    const readBadge = screen.getByLabelText('Read');
+    const writeBadge = screen.getByLabelText('Write');
+    expect(readBadge.className).toContain('text-success');
+    expect(readBadge.className).not.toContain('emerald');
+    expect(writeBadge.className).toContain('text-primary');
+    expect(writeBadge.className).not.toContain('blue');
+
+    expect(screen.getByText('82.0%').className).toContain('tabular-nums');
+    expect(screen.getByText('1').className).toContain('tabular-nums');
+  });
 });
