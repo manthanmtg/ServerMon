@@ -2,12 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Model } from 'mongoose';
 
-export interface BackupScopesData {
+interface BackupScopesData {
   scopes: string[];
   models: Record<string, Model<unknown>>;
 }
 
-export interface BackupManifest {
+interface BackupManifest {
   createdAt: string;
   scopes: string[];
   files: Record<string, { path: string; count: number; sizeBytes: number }>;
@@ -15,7 +15,7 @@ export interface BackupManifest {
   version: number;
 }
 
-export interface BackupResult {
+interface BackupResult {
   sizeBytes: number;
   manifestPath: string;
 }

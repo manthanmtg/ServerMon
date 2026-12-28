@@ -59,14 +59,14 @@ export interface FrpOrchestratorDeps {
   getHubAuthToken?: () => Promise<string>;
 }
 
-export interface FrpCurrentState {
+interface FrpCurrentState {
   runtimeState: ServiceState;
   pid?: number;
   configHash?: string;
   lastError?: string;
 }
 
-export interface FrpReconcileResult {
+interface FrpReconcileResult {
   action: 'none' | 'started' | 'stopped' | 'restarted' | 'error';
   detail?: string;
 }
