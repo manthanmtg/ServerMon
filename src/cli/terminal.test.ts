@@ -368,6 +368,7 @@ describe('CLI table rendering', () => {
     expect(basic).toContain('Queued');
     expect(basic).toContain('Bash');
     expect(basic).toContain('300s');
+    expect(basic).toContain('2026-12-14 13:40:00Z');
     expect(basic).toContain('—');
     expect(basic).not.toContain('{"id":');
     expect(basic).not.toContain('[]');
@@ -859,6 +860,9 @@ describe('CLI table rendering', () => {
     expect(detail).toContain('Node.js');
     expect(detail).toContain('Running');
     expect(detail).toContain('stopRequestedAt');
+    expect(detail).toContain('2026-12-21 12:00:00Z');
+    expect(detail).toContain('2026-12-21 12:00:02Z');
+    expect(detail).toContain('2026-12-21 12:00:10Z');
     expect(detail).toContain('—');
 
     const stopping = renderScriptRunStopHuman(
@@ -870,6 +874,7 @@ describe('CLI table rendering', () => {
       80
     );
     expect(stopping).toContain('Running');
+    expect(stopping).toContain('2026-12-21 12:00:10Z');
     expect(stopping).toContain(`servermon get script-runner.runs ${runId}`);
     const unsafe = renderScriptRunStopHuman({
       id: 'bad; echo unsafe\u001b[31m',

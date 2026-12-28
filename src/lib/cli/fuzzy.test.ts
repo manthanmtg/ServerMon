@@ -81,6 +81,12 @@ describe('CLI fuzzy matching', () => {
     expect(getCliCommandSuggestions(['script', 'runs'])).toContain(
       'servermon list script-runner.runs'
     );
+    expect(getCliCommandSuggestions(['script', 'run', 'status'])).toContain(
+      'servermon get script-runner.runs ID'
+    );
+    expect(getCliCommandSuggestions(['show', 'script', 'run'])).toContain(
+      'servermon get script-runner.runs ID'
+    );
     expect(getCliCommandSuggestions(['script', 'logs'])).toContain(
       'servermon run script-runner.runs output ID'
     );
