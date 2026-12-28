@@ -16,11 +16,13 @@ export interface MemoryProcess {
 
 export interface MemoryTopProcessesTableProps {
   topProcs: MemoryProcess[];
+  status: 'loading' | 'ready' | 'error';
   onKillProcess: (pid: number) => Promise<void>;
 }
 
 export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTable({
   topProcs,
+  status,
   onKillProcess,
 }: MemoryTopProcessesTableProps) {
   return (
@@ -39,6 +41,11 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
         </div>
       </div>
 
+      {status === 'error' && topProcs.length > 0 && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          Could not refresh processes. Showing the last available results.
+        </p>
+      )}
       <div className="md:overflow-x-auto md:-mx-6 md:px-6">
         <table
           aria-label="Top memory consumers"
@@ -202,7 +209,11 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                   colSpan={7}
                   className="py-12 text-center text-sm text-muted-foreground max-md:block"
                 >
-                  Scanning system for memory consumers...
+                  {status === 'loading'
+                    ? 'Scanning system for memory consumers...'
+                    : status === 'error'
+                      ? 'Could not load memory consumers.'
+                      : 'No memory consumers found.'}
                 </td>
               </tr>
             )}

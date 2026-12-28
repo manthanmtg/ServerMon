@@ -99,6 +99,7 @@ export default function MemoryPage() {
   const { toast } = useToast();
   const [detailedStats, setDetailedStats] = useState<MemoryStats | null>(null);
   const [topProcs, setTopProcs] = useState<MemoryProcess[]>([]);
+  const [processStatus, setProcessStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [isRefreshing, setIsRefreshing] = useState(true);
   const [detailsLoadFailed, setDetailsLoadFailed] = useState(false);
 
@@ -133,9 +134,13 @@ export default function MemoryPage() {
 
       if (processesResult.status === 'fulfilled') {
         setTopProcs(processesResult.value);
+        setProcessStatus('ready');
+      } else {
+        setProcessStatus('error');
       }
     } catch {
       setDetailsLoadFailed(true);
+      setProcessStatus('error');
     } finally {
       setIsRefreshing(false);
     }
@@ -272,7 +277,11 @@ export default function MemoryPage() {
           />
         </div>
 
-        <MemoryTopProcessesTable topProcs={topProcs} onKillProcess={handleKillProcess} />
+        <MemoryTopProcessesTable
+          topProcs={topProcs}
+          status={processStatus}
+          onKillProcess={handleKillProcess}
+        />
       </motion.div>
     </ProShell>
   );
