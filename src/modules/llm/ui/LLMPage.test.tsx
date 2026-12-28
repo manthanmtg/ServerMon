@@ -55,7 +55,7 @@ it('keeps the mobile composer outside the transcript and allows multiline input'
   const message = await screen.findByRole('textbox', { name: 'Message' });
   expect(message.closest('[aria-live]')).toBeNull();
   fireEvent.click(screen.getByText('Write a JSON example'));
-  expect(message).toHaveValue('Write a JSON example');
+  await waitFor(() => expect(message).toHaveValue('Write a JSON example'));
   expect(message).toHaveFocus();
   expect(fireEvent.keyDown(message, { key: 'Enter' })).toBe(true);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
