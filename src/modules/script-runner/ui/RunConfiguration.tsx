@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowUp,
   ChevronRight,
@@ -256,6 +256,22 @@ function LinkedEnvironment({
   recordedKeys?: string[];
   onChange: (links: EnvironmentLinks) => void;
 }) {
+  const { envVarIds: ids, envGroupIds: groupIds } = links;
+  const { available, availableGroups } = useMemo(() => {
+    const selectedIds = ids ?? [];
+    const selectedGroupIds = groupIds ?? [];
+    const linkedIds = new Set([
+      ...selectedIds,
+      ...groups
+        .filter((group) => selectedGroupIds.includes(group.id))
+        .flatMap((group) => group.variableIds),
+    ]);
+    return {
+      available: variables.filter((variable) => !linkedIds.has(variable.id)),
+      availableGroups: groups.filter((group) => !selectedGroupIds.includes(group.id)),
+    };
+  }, [ids, groupIds, groups, variables]);
+
   if (recordedKeys) {
     if (recordedKeys.length === 0) return null;
     return (
@@ -277,13 +293,8 @@ function LinkedEnvironment({
     );
   }
 
-  const { envVarIds: ids = [], envGroupIds: groupIds = [] } = links;
-  const linkedIds = new Set([
-    ...ids,
-    ...groups.filter((group) => groupIds.includes(group.id)).flatMap((group) => group.variableIds),
-  ]);
-  const available = variables.filter((variable) => !linkedIds.has(variable.id));
-  const availableGroups = groups.filter((group) => !groupIds.includes(group.id));
+  const selectedIds = ids ?? [];
+  const selectedGroupIds = groupIds ?? [];
   return (
     <fieldset className="sr-config-group">
       <legend>
@@ -293,9 +304,9 @@ function LinkedEnvironment({
         Link groups or individual variables from Env Vars. An override with the same name takes
         precedence.
       </p>
-      {(ids.length > 0 || groupIds.length > 0) && (
+      {(selectedIds.length > 0 || selectedGroupIds.length > 0) && (
         <div className="sr-linked-list">
-          {groupIds.map((id) => {
+          {selectedGroupIds.map((id) => {
             const group = groups.find((entry) => entry.id === id);
             return (
               <span className="sr-linked-token" key={id}>
@@ -304,14 +315,16 @@ function LinkedEnvironment({
                 <button
                   type="button"
                   aria-label={`Unlink group ${group?.name ?? 'unavailable'}`}
-                  onClick={() => onChange({ envGroupIds: groupIds.filter((item) => item !== id) })}
+                  onClick={() =>
+                    onChange({ envGroupIds: selectedGroupIds.filter((item) => item !== id) })
+                  }
                 >
                   <X size={14} />
                 </button>
               </span>
             );
           })}
-          {ids.map((id) => {
+          {selectedIds.map((id) => {
             const variable = variables.find((entry) => entry.id === id);
             return (
               <span className="sr-linked-token" key={id}>
@@ -320,7 +333,7 @@ function LinkedEnvironment({
                 <button
                   type="button"
                   aria-label={`Unlink ${variable?.key ?? 'unavailable variable'}`}
-                  onClick={() => onChange({ envVarIds: ids.filter((item) => item !== id) })}
+                  onClick={() => onChange({ envVarIds: selectedIds.filter((item) => item !== id) })}
                 >
                   <X size={14} />
                 </button>
@@ -329,12 +342,14 @@ function LinkedEnvironment({
           })}
         </div>
       )}
-      {availableGroups.length > 0 && groupIds.length < MAX_ENV_VARS && (
+      {availableGroups.length > 0 && selectedGroupIds.length < MAX_ENV_VARS && (
         <select
           aria-label="Link environment variable group"
           className="sr-input sr-link-select"
           value=""
-          onChange={(event) => onChange({ envGroupIds: [...groupIds, event.currentTarget.value] })}
+          onChange={(event) =>
+            onChange({ envGroupIds: [...selectedGroupIds, event.currentTarget.value] })
+          }
         >
           <option value="" disabled>
             Link a variable group…
@@ -346,12 +361,12 @@ function LinkedEnvironment({
           ))}
         </select>
       )}
-      {available.length > 0 && ids.length < MAX_ENV_VARS && (
+      {available.length > 0 && selectedIds.length < MAX_ENV_VARS && (
         <select
           aria-label="Link saved environment variable"
           className="sr-input sr-mono sr-link-select"
           value=""
-          onChange={(event) => onChange({ envVarIds: [...ids, event.currentTarget.value] })}
+          onChange={(event) => onChange({ envVarIds: [...selectedIds, event.currentTarget.value] })}
         >
           <option value="" disabled>
             Link a saved variable…
