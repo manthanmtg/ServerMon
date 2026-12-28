@@ -30,10 +30,13 @@ export default function CreateEnvironment({
     setBusy(true);
     setError('');
     try {
-      const result = await request<{ id: string }>('', {
+      const result = await request<{ id?: unknown }>('', {
         method: 'POST',
         body: JSON.stringify({ name, interpreterId, requirements }),
       });
+      if (typeof result.id !== 'string' || !result.id.trim()) {
+        throw new Error('Received an invalid response when creating the environment.');
+      }
       onCreated(result.id);
     } catch (error) {
       setError(message(error));

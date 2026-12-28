@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Activity, Boxes, ChevronLeft, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/utils';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import RunnerDialog from '@/modules/script-runner/ui/RunnerDialog';
 import type { PythonEnvironmentDetail, PythonEnvironmentOverview, PythonRevision } from '../types';
 import PythonInterpretersPanel from './PythonInterpretersPanel';
@@ -12,6 +13,8 @@ import CreateEnvironment from './CreateEnvironment';
 import '@/modules/script-runner/ui/script-runner.css';
 
 const api = '/api/modules/python-environments';
+const REQUEST_TIMEOUT_MS = 10_000;
+const TRANSIENT_RETRY_STATUSES = [502, 503, 504];
 const stages = {
   queued: 'Queued',
   creating: 'Creating',
@@ -23,15 +26,58 @@ const stages = {
   pruned: 'Pruned',
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function extractApiError(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  return typeof value.error === 'string' && value.error.trim().length > 0 ? value.error : null;
+}
+
+function isPythonEnvironmentOverview(value: unknown): value is PythonEnvironmentOverview {
+  return (
+    isRecord(value) &&
+    typeof value.online === 'boolean' &&
+    typeof value.supported === 'boolean' &&
+    Array.isArray(value.interpreters) &&
+    Array.isArray(value.interpreterInstalls) &&
+    Array.isArray(value.environments)
+  );
+}
+
+function isPythonEnvironmentDetail(value: unknown): value is PythonEnvironmentDetail {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.interpreterId === 'string' &&
+    typeof value.requirements === 'string' &&
+    typeof value.scriptsCount === 'number' &&
+    typeof value.diskBytes === 'number' &&
+    Array.isArray(value.revisions) &&
+    Array.isArray(value.consumers)
+  );
+}
+
 async function request<T>(path = '', init?: RequestInit): Promise<T> {
-  const response = await fetch(api + path, {
+  const response = await resilientFetch(api + path, {
     ...init,
     cache: 'no-store',
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    timeout: REQUEST_TIMEOUT_MS,
+    retries: 1,
+    retryDelay: 500,
+    retryOnStatuses: TRANSIENT_RETRY_STATUSES,
   });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error ?? 'Python Environments is unavailable.');
-  return data;
+  const data = await safeJson<unknown>(response);
+  if (!response.ok) {
+    throw new Error(extractApiError(data) ?? 'Python Environments is unavailable.');
+  }
+  if (!isRecord(data)) {
+    throw new Error('Received an invalid response from Python Environments.');
+  }
+  return data as T;
 }
 
 function message(error: unknown) {
@@ -375,14 +421,20 @@ export default function PythonEnvironmentsPage() {
     let timer: ReturnType<typeof setTimeout>;
     const update = async () => {
       try {
-        const result = await request<PythonEnvironmentOverview>('', { signal: controller.signal });
+        const result = await request<unknown>('', { signal: controller.signal });
         if (controller.signal.aborted) return;
+        if (!isPythonEnvironmentOverview(result)) {
+          throw new Error('Received an invalid Python Environments overview.');
+        }
         setOverview(result);
         if (selectedId && result.environments.some(({ id }) => id === selectedId)) {
-          const selected = await request<PythonEnvironmentDetail>(`/${selectedId}`, {
+          const selected = await request<unknown>(`/${selectedId}`, {
             signal: controller.signal,
           });
           if (controller.signal.aborted) return;
+          if (!isPythonEnvironmentDetail(selected)) {
+            throw new Error('Received an invalid Python environment response.');
+          }
           setDetail(selected);
         } else if (selectedId) {
           setSelectedId(undefined);
@@ -390,7 +442,7 @@ export default function PythonEnvironmentsPage() {
         }
         setError('');
       } catch (error) {
-        if (!controller.signal.aborted) setError(message(error));
+        if (!controller.signal.aborted && !isAbortError(error)) setError(message(error));
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(() => void update(), 3000);
       }
@@ -463,6 +515,20 @@ export default function PythonEnvironmentsPage() {
             onChanged={reload}
             onBack={() => setSelectedId(undefined)}
           />
+        ) : error ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedId(undefined)}
+            >
+              <ChevronLeft size={16} /> Back to environments
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={reload}>
+              Retry
+            </Button>
+          </div>
         ) : (
           <p className="sr-muted" role="status">
             Loading environment…
