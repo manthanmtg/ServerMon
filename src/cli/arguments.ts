@@ -430,7 +430,20 @@ Examples:
   servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
   servermon --context prod updates schedule disable agent --yes`
   );
-  action(updates, 'status [target]', 'Show readiness, schedule state, and latest run.', 'updates');
+  const updatesStatus = action(
+    updates,
+    'status [target]',
+    'Show readiness, schedule state, and latest run.',
+    'updates'
+  );
+  updatesStatus.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates status
+  servermon --context prod updates status app
+  servermon --context prod updates status agent --format json`
+  );
   const updatesStart = action(
     updates,
     'start <target>',
@@ -453,7 +466,21 @@ Examples:
   );
   add(updatesHistory, new Option('--limit <count>', 'Set the maximum number of results (1-50).'));
   add(updatesHistory, new Option('--cursor <cursor>', 'Continue from the previous page.'));
-  action(updates, 'show <run-id>', 'Show one update run.', 'updates');
+  updatesHistory.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates history
+  servermon --context prod updates history app --limit 20
+  servermon --context prod updates history agent --cursor "$next_cursor"`
+  );
+  const updatesShow = action(updates, 'show <run-id>', 'Show one update run.', 'updates');
+  updatesShow.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates show "$run_id"`
+  );
   const updatesWait = action(
     updates,
     'wait <run-id>',
@@ -464,7 +491,25 @@ Examples:
     updatesWait,
     new Option('--timeout <seconds>', 'Maximum seconds to wait (1-3600, default 900).')
   );
-  action(updates, 'logs <run-id>', 'Print a bounded log snapshot for an update run.', 'updates');
+  updatesWait.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates wait "$run_id"
+  servermon --context prod updates wait "$run_id" --timeout 900`
+  );
+  const updatesLogs = action(
+    updates,
+    'logs <run-id>',
+    'Print a bounded log snapshot for an update run.',
+    'updates'
+  );
+  updatesLogs.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates logs "$run_id"`
+  );
 
   const updatesSchedule = updates
     .command('schedule')
@@ -477,7 +522,20 @@ Examples:
   servermon --context prod updates schedule set app --time 03:00 --timezone Asia/Kolkata --yes
   servermon --context prod updates schedule disable agent --yes`
   );
-  action(updatesSchedule, 'show [target]', 'Show daily schedules.', 'updates', 'schedule');
+  const scheduleShow = action(
+    updatesSchedule,
+    'show [target]',
+    'Show daily schedules.',
+    'updates',
+    'schedule'
+  );
+  scheduleShow.addHelpText(
+    'after',
+    `
+Examples:
+  servermon --context prod updates schedule show
+  servermon --context prod updates schedule show app`
+  );
   const scheduleSet = action(
     updatesSchedule,
     'set <target>',
