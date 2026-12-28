@@ -114,6 +114,22 @@ describe('ProcessWidget', () => {
     await waitFor(() => expect(screen.queryByTestId('skeleton-card-0')).not.toBeInTheDocument());
   });
 
+  it('requests the selected mobile sort field', async () => {
+    await renderWidget();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort processes by' }), {
+      target: { value: 'mem' },
+    });
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('sort=mem'),
+        expect.anything()
+      )
+    );
+    expect(screen.getByRole('combobox', { name: 'Sort processes by' })).toHaveValue('mem');
+  });
+
   it('renders process list and summary', async () => {
     await renderWidget();
     await waitFor(() => expect(screen.getByText('150')).toBeDefined());
