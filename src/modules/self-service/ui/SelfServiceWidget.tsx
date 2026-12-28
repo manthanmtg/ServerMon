@@ -166,20 +166,20 @@ export default function SelfServiceWidget() {
   const hasAnyData = templates !== null || jobs !== null;
 
   return (
-    <Card>
+    <Card className="border-border/60">
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <Package className="w-4 h-4" />
+            <Package aria-hidden="true" className="w-4 h-4 shrink-0 text-primary" />
             Self Service
           </CardTitle>
           <a
             href="/self-service"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-transparent px-3 text-[11px] font-medium text-primary transition-all duration-200 hover:border-border/60 hover:bg-accent/35 hover:text-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.99]"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md border border-transparent px-3 text-[11px] font-medium text-primary transition-all duration-200 hover:border-border/60 hover:bg-accent/35 hover:text-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.99]"
             aria-label="View all self-service templates"
           >
             View all
-            <ArrowRight className="w-3 h-3" />
+            <ArrowRight aria-hidden="true" className="w-3 h-3" />
           </a>
         </div>
       </CardHeader>
@@ -189,7 +189,7 @@ export default function SelfServiceWidget() {
             role="status"
             className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
           >
-            <span>{loadError}</span>
+            <span className="min-w-0">{loadError}</span>
             <Button
               type="button"
               variant="outline"
@@ -197,7 +197,7 @@ export default function SelfServiceWidget() {
               className="min-h-[44px] shrink-0"
               onClick={() => void load()}
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw aria-hidden="true" className="w-3 h-3" />
               Retry
             </Button>
           </div>
@@ -205,20 +205,33 @@ export default function SelfServiceWidget() {
 
         {hasAnyData && (
           <div className="grid grid-cols-3 gap-2 mb-3">
-            <div className="text-center p-2 rounded-lg bg-muted/50">
-              <div className="text-lg font-bold">{templates ? templates.length : '—'}</div>
+            <div className="rounded-lg border border-border/60 bg-muted/50 p-2 text-center">
+              <div className="text-lg font-bold tabular-nums">
+                {templates ? templates.length : '—'}
+              </div>
               <div className="text-[10px] text-muted-foreground">Templates</div>
             </div>
-            <div className="text-center p-2 rounded-lg bg-emerald-500/5">
-              <div className="text-lg font-bold text-emerald-500">{jobs ? successCount : '—'}</div>
+            <div className="rounded-lg border border-success/20 bg-success/10 p-2 text-center">
+              <div className="text-lg font-bold tabular-nums text-success">
+                {jobs ? successCount : '—'}
+              </div>
               <div className="text-[10px] text-muted-foreground">Installed</div>
             </div>
-            <div className="text-center p-2 rounded-lg bg-muted/50">
+            <div
+              className={cn(
+                'rounded-lg border p-2 text-center',
+                jobs && runningCount > 0
+                  ? 'border-primary/20 bg-primary/10'
+                  : jobs && failedCount > 0
+                    ? 'border-destructive/20 bg-destructive/10'
+                    : 'border-border/60 bg-muted/50'
+              )}
+            >
               <div
                 className={cn(
-                  'text-lg font-bold',
+                  'text-lg font-bold tabular-nums',
                   jobs && runningCount > 0
-                    ? 'text-blue-500'
+                    ? 'text-primary'
                     : jobs && failedCount > 0
                       ? 'text-destructive'
                       : ''
@@ -239,21 +252,27 @@ export default function SelfServiceWidget() {
               Recent
             </p>
             {recentJobs.map((job) => (
-              <div key={job.id} className="flex items-center gap-2 px-2 py-1.5 rounded text-xs">
+              <div
+                key={job.id}
+                className="flex min-w-0 items-center gap-2 rounded-md border border-border/40 bg-muted/30 px-2.5 py-2 text-xs transition-colors hover:bg-muted/50"
+              >
                 {job.status === 'success' && (
-                  <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                  <CheckCircle2 aria-hidden="true" className="w-3 h-3 text-success shrink-0" />
                 )}
                 {job.status === 'failed' && (
-                  <XCircle className="w-3 h-3 text-destructive shrink-0" />
+                  <XCircle aria-hidden="true" className="w-3 h-3 text-destructive shrink-0" />
                 )}
                 {job.status === 'running' && (
-                  <Loader2 className="w-3 h-3 text-blue-500 animate-spin shrink-0" />
+                  <Loader2
+                    aria-hidden="true"
+                    className="w-3 h-3 text-primary animate-spin shrink-0"
+                  />
                 )}
                 {!['success', 'failed', 'running'].includes(job.status) && (
-                  <Clock className="w-3 h-3 text-muted-foreground shrink-0" />
+                  <Clock aria-hidden="true" className="w-3 h-3 text-muted-foreground shrink-0" />
                 )}
-                <span className="truncate flex-1">{job.templateName}</span>
-                <Badge variant="secondary" className="text-[9px] px-1 py-0 shrink-0">
+                <span className="min-w-0 flex-1 truncate">{job.templateName}</span>
+                <Badge variant="secondary" className="text-[9px] px-1.5 py-0 shrink-0">
                   {job.methodId}
                 </Badge>
               </div>
@@ -262,7 +281,9 @@ export default function SelfServiceWidget() {
         )}
 
         {jobs !== null && recentJobs.length === 0 && (
-          <p className="text-xs text-muted-foreground text-center py-2">No installations yet</p>
+          <p className="rounded-lg border border-dashed border-border/60 bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
+            No installations yet
+          </p>
         )}
       </CardContent>
     </Card>
