@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CliCatalog } from '../client';
 import type { Credentials } from '../contexts';
-import { CliError, cliRequest } from './cli-modules';
+import { CliError, cliRequest, scriptLanguageLabels } from './cli-modules';
 
 export const viewLabels = {
   overview: 'Overview',
@@ -252,7 +252,7 @@ export async function readPage(
           id: entry.id,
           title: entry.title,
           state: entry.language,
-          detail: entry.folder || '—',
+          detail: entry.folder?.trim() || '—',
         })),
       };
     case 'aiRunner':
@@ -343,8 +343,8 @@ export async function readRecord(
         title: entry.title,
         fields: [
           ['ID', entry.id],
-          ['Language', entry.language],
-          ['Folder', entry.folder || '—'],
+          ['Language', scriptLanguageLabels[entry.language] ?? entry.language],
+          ['Folder', entry.folder?.trim() || '—'],
           ['Updated', formatTime(entry.updatedAt)],
         ],
       };

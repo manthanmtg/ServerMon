@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.56';
+export const CLI_CLIENT_VERSION = '0.1.57';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1210,12 +1210,20 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
     terms: ['list scripts', 'saved scripts', 'script list'],
   },
   {
+    usage: 'servermon get script-runner.scripts ID',
+    terms: ['get script', 'script details', 'script metadata', 'inspect script'],
+  },
+  {
     usage: 'servermon get script-runner.scripts ID --source',
     terms: ['script source', 'show script', 'view script', 'get scripts source'],
   },
   {
     usage: 'servermon create script-runner.scripts --input FILE',
     terms: ['create script', 'add script', 'new script'],
+  },
+  {
+    usage: 'servermon update script-runner.scripts ID --title TITLE --folder FOLDER',
+    terms: ['update script', 'rename script', 'move script', 'script metadata'],
   },
   {
     usage: 'servermon update script-runner.scripts ID --input FILE',

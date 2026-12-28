@@ -180,7 +180,7 @@ const scriptRunStatusLabels: Record<string, string> = {
   interrupted: 'Interrupted',
 };
 
-const scriptLanguageLabels: Record<string, string> = {
+export const scriptLanguageLabels: Record<string, string> = {
   bash: 'Bash',
   python: 'Python',
   node: 'Node.js',

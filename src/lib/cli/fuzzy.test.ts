@@ -77,6 +77,18 @@ describe('CLI fuzzy matching', () => {
     );
   });
 
+  it('suggests script metadata lookup and rename commands for natural aliases', () => {
+    expect(getCliCommandSuggestions(['get', 'script'])).toContain(
+      'servermon get script-runner.scripts ID'
+    );
+    expect(getCliCommandSuggestions(['rename', 'script'])).toContain(
+      'servermon update script-runner.scripts ID --title TITLE --folder FOLDER'
+    );
+    expect(getCliCommandSuggestions(['move', 'script'])).toContain(
+      'servermon update script-runner.scripts ID --title TITLE --folder FOLDER'
+    );
+  });
+
   it('suggests script-runner.runs commands for natural aliases', () => {
     expect(getCliCommandSuggestions(['script', 'runs'])).toContain(
       'servermon list script-runner.runs'

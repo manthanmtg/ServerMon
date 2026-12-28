@@ -120,8 +120,8 @@ describe('TUI data', () => {
     const script = {
       id: 'c16587f2-d387-4a94-a773-2d44ebe53827',
       title: 'Health check',
-      folder: 'Ops',
-      language: 'bash',
+      folder: '   ',
+      language: 'node',
       updatedAt: '2026-12-08T00:00:00Z',
     };
     const run = {
@@ -138,17 +138,29 @@ describe('TUI data', () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(reply([script]))
+      .mockResolvedValueOnce(reply(script))
       .mockResolvedValueOnce(reply([run]))
       .mockResolvedValueOnce(reply(run));
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
     await expect(
       readPage(credentials, 'scripts', 'scripts', { count: 12 }, signal)
-    ).resolves.toMatchObject({ rows: [{ id: script.id, state: 'bash', detail: 'Ops' }] });
+    ).resolves.toMatchObject({ rows: [{ id: script.id, state: 'node', detail: '—' }] });
     expect(fetch).toHaveBeenLastCalledWith(
       credentials.server + '/api/cli/v1/resources/script-runner.scripts/list',
       expect.objectContaining({ body: '{"limit":12}' })
     );
+    await expect(
+      readRecord(credentials, 'scripts', 'scripts', script.id, signal)
+    ).resolves.toMatchObject({
+      title: script.title,
+      fields: [
+        ['ID', script.id],
+        ['Language', 'Node.js'],
+        ['Folder', '—'],
+        ['Updated', '2026-12-08 00:00Z'],
+      ],
+    });
     await expect(
       readPage(credentials, 'scripts', 'runs', { count: 12 }, signal)
     ).resolves.toMatchObject({ rows: [{ id: run.id, state: 'succeeded' }] });

@@ -9,4 +9,4 @@ function unwrap<T>(namespace: T): T {
 
 export const { CliError } = unwrap(contract);
 export const { cliRequest } = unwrap(client);
-export const { escapeText } = unwrap(terminal);
+export const { escapeText, scriptLanguageLabels } = unwrap(terminal);

@@ -1703,6 +1703,40 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       `servermon update script-runner.scripts ${scriptId} --input FILE`
     );
 
+    const missingCreateInput = await cli(['create', 'script-runner.scripts', '--format=json']);
+    expect(missingCreateInput.exit).toBe(2);
+    expect(JSON.parse(missingCreateInput.stderr).error.fields).toEqual([
+      'servermon create script-runner.scripts --input FILE',
+      'servermon describe script-runner.scripts create --format json',
+    ]);
+
+    const missingUpdateId = await cli([
+      'update',
+      'script-runner.scripts',
+      '--title',
+      'Renamed',
+      '--format=table',
+    ]);
+    expect(missingUpdateId.exit).toBe(2);
+    expect(missingUpdateId.stderr).toContain(
+      'Try: servermon update script-runner.scripts ID --title "New title"'
+    );
+    expect(missingUpdateId.stderr).toContain(
+      'Try: servermon update script-runner.scripts ID --input FILE'
+    );
+
+    const missingUpdateFields = await cli([
+      'update',
+      'script-runner.scripts',
+      scriptId,
+      '--format=json',
+    ]);
+    expect(missingUpdateFields.exit).toBe(2);
+    expect(JSON.parse(missingUpdateFields.stderr).error.fields).toEqual([
+      `servermon update script-runner.scripts ${scriptId} --title "New title"`,
+      `servermon update script-runner.scripts ${scriptId} --input FILE`,
+    ]);
+
     const origin = await instance('script-scripts-render-test', token, (url) => {
       if (url?.endsWith('/script-runner.scripts/list')) return [scriptSummary];
       if (url?.endsWith('/script-runner.scripts/get')) return scriptSummary;
