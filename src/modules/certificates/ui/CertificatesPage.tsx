@@ -112,9 +112,13 @@ export default function CertificatesPage() {
 
   if (loading && !snapshot) {
     return (
-      <div role="status" aria-live="polite" className="flex items-center justify-center py-24">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex items-center justify-center gap-3 py-24"
+      >
         <LoaderCircle aria-hidden="true" className="h-6 w-6 animate-spin text-primary" />
-        <span className="sr-only">Loading certificates...</span>
+        <span className="text-sm text-muted-foreground">Loading certificates...</span>
       </div>
     );
   }
