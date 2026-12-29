@@ -214,6 +214,27 @@ describe('CLI table rendering', () => {
             method: 'POST',
             statusCode: 200,
             duration: 18,
+            triggeredBy: '   ',
+            createdAt: '2026-12-14T08:00:00.000Z',
+          },
+        ],
+      },
+      80
+    );
+    expect(narrow).toContain('FIELD');
+    expect(narrow).toContain('—');
+    expect(narrow.split('\n').every((line) => line.length <= 80)).toBe(true);
+
+    const compact = renderEndpointLogsHuman(
+      {
+        slug: 'hook',
+        total: 1,
+        logs: [
+          {
+            id: 'log-1',
+            method: 'POST',
+            statusCode: 200,
+            duration: 18,
             triggeredBy: 'manual',
             createdAt: '2026-12-14T08:00:00.000Z',
           },
@@ -221,8 +242,8 @@ describe('CLI table rendering', () => {
       },
       36
     );
-    expect(narrow).toContain('FIELD');
-    expect(narrow.split('\n').every((line) => line.length <= 36)).toBe(true);
+    expect(compact).toContain('FIELD');
+    expect(compact.split('\n').every((line) => line.length <= 36)).toBe(true);
 
     const empty = renderEndpointLogsHuman({ slug: 'billing-hook', total: 0, logs: [] }, 80);
     expect(empty).toBe('Endpoint: billing-hook (0 total)\n(no executions)\n');
@@ -268,6 +289,26 @@ describe('CLI table rendering', () => {
     expect(list).not.toContain('\u001b');
 
     expect(renderEndpointSummaryHuman([], 80)).toBe('(no results)\n');
+
+    const narrowList = renderEndpointSummaryHuman(
+      [
+        {
+          slug: 'billing-hook',
+          name: 'Billing Hook',
+          method: 'POST',
+          type: 'webhook',
+          enabled: true,
+          executionCount: 14,
+          lastExecutedAt: '2026-12-21T12:00:00.000Z',
+          lastStatus: 200,
+        },
+      ],
+      100
+    );
+    expect(narrowList).toContain('FIELD');
+    expect(narrowList).toContain('Webhook');
+    expect(narrowList).toContain('Enabled');
+    expect(narrowList.split('\n').every((line) => line.length <= 100)).toBe(true);
 
     const single = renderEndpointSummaryHuman(
       {
@@ -330,7 +371,7 @@ describe('CLI table rendering', () => {
         method: 'GET',
         statusCode: 204,
         duration: 5,
-        triggeredBy: 'manual',
+        triggeredBy: '   ',
         createdAt: '2026-12-21T12:00:00.000Z',
         error: null,
         stdout: '',
@@ -341,6 +382,7 @@ describe('CLI table rendering', () => {
       100
     );
     expect(emptyOutput).toContain('2026-12-21 12:00:00Z');
+    expect(emptyOutput).toContain('—');
     expect(emptyOutput.endsWith('(no output)\n')).toBe(true);
 
     const fallback = renderEndpointOutputHuman({ unexpected: true }, 80);

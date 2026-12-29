@@ -265,6 +265,8 @@ async function execute(args: CliArgs, machine: boolean) {
           suggestions.push('servermon describe script-runner.scripts create --format json');
         } else if (resource === 'crons') {
           suggestions.push('servermon describe crons create --format json');
+        } else if (resource === 'endpoints') {
+          suggestions.push('servermon describe endpoints create --format json');
         }
         throw new CliError(
           'INVALID_INPUT',
@@ -446,6 +448,7 @@ async function execute(args: CliArgs, machine: boolean) {
         if (!identifier && args.values.input === undefined) {
           throw new CliError('INVALID_INPUT', 'Provide the endpoint slug.', [
             'servermon get endpoints SLUG',
+            'servermon list endpoints',
           ]);
         }
       } else if (resource === 'python-environments' && action === 'get') {
