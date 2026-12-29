@@ -34,7 +34,20 @@ function makePutRequest(body: unknown): Request {
 const sampleItem = { id: 'terminal', href: '/terminal', label: 'Terminal', icon: 'Terminal' };
 
 describe('GET /api/settings/quick-access', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({ user: { role: 'viewer' } });
+  });
+
+  it('rejects unauthenticated requests before accessing the database', async () => {
+    mockGetSession.mockResolvedValue(null);
+
+    const res = await GET();
+
+    expect(res.status).toBe(401);
+    expect(mockConnectDB).not.toHaveBeenCalled();
+    expect(mockFindById).not.toHaveBeenCalled();
+  });
 
   it('returns items from DB', async () => {
     mockFindById.mockReturnValue({ lean: () => Promise.resolve({ items: [sampleItem] }) });
