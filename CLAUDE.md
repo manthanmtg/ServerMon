@@ -436,7 +436,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### LLM
 
-- `src/app/llm/`, `src/modules/llm/` — local model management, playground, endpoint setup, charts and dashboard/Fleet summary.
+- `src/app/llm/`, `src/modules/llm/` — local model management, playground, endpoint setup, charts and dashboard/Fleet summary (`ui/Jobs.tsx` holds the extracted job history panel).
 - `src/app/api/modules/llm/`, `src/lib/llm/` — session and live role checks, Mongo collections, monitoring, jobs, Ollama provider and signed Fleet bridge.
 - `src/lib/llm/queue.ts` and `queue.test.ts` — instance and endpoint admission, concurrency limits, waiting priorities, and queue regression coverage.
 - `src/app/api/llm/endpoints/[slug]/[...path]/` — bearer-only gateway for explicit inference routes.
