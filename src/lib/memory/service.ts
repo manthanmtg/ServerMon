@@ -20,6 +20,7 @@ export interface MemoryStats {
 export interface MemoryProcess {
   pid: number;
   name: string;
+  user: string;
   mem: number;
   memRss: number;
   memVsz: number;
@@ -68,6 +69,7 @@ class MemoryService {
         .map((p) => ({
           pid: p.pid,
           name: p.name,
+          user: p.user || '',
           mem: p.mem,
           memRss: p.memRss,
           memVsz: p.memVsz,

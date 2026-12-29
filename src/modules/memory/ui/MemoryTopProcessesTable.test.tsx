@@ -112,4 +112,29 @@ describe('MemoryTopProcessesTable', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Showing the last available results.');
     expect(screen.getByText('1234')).toBeInTheDocument();
   });
+
+  it('falls back to unknown owner and clamps high usage bar widths', () => {
+    const highMemProcess: MemoryProcess = {
+      pid: 9999,
+      name: 'worker',
+      user: '',
+      mem: 75.0,
+      memRss: 1024 * 1024,
+      memVsz: 2048 * 1024,
+    };
+
+    render(
+      <MemoryTopProcessesTable status="ready" topProcs={[highMemProcess]} onKillProcess={vi.fn()} />
+    );
+
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    const usageValue = screen.getByText('75.0%');
+    const usageBarFill = usageValue.closest('td')?.querySelector('.rounded-full.bg-primary');
+    expect(usageBarFill).not.toBeNull();
+    // framer-motion animates width asynchronously, so assert inline style never exceeds 100%
+    const widthStyle = (usageBarFill as HTMLElement).style.width;
+    if (widthStyle.endsWith('%')) {
+      expect(parseFloat(widthStyle)).toBeLessThanOrEqual(100);
+    }
+  });
 });

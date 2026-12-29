@@ -31,6 +31,17 @@ const memoryStatsSchema = z.object({
   swapused: z.number().finite().nonnegative(),
 });
 
+const memoryProcessSchema = z.object({
+  pid: z.number().int().nonnegative(),
+  name: z.string(),
+  user: z.string().default(''),
+  mem: z.number().finite().nonnegative(),
+  memRss: z.number().finite().nonnegative(),
+  memVsz: z.number().finite().nonnegative(),
+});
+
+const memoryProcessesSchema = z.array(memoryProcessSchema);
+
 type MemoryStats = z.infer<typeof memoryStatsSchema>;
 
 export function deriveMemoryStatCards({
@@ -114,9 +125,7 @@ export default function MemoryPage() {
       const processesRequest = fetch('/api/modules/memory/processes?limit=15').then(
         async (response): Promise<MemoryProcess[]> => {
           if (!response.ok) throw new Error('Failed to fetch memory processes');
-          const data: unknown = await response.json();
-          if (!Array.isArray(data)) throw new Error('Invalid memory processes response');
-          return data;
+          return memoryProcessesSchema.parse(await response.json());
         }
       );
       const [statsResult, processesResult] = await Promise.allSettled([
