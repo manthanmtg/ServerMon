@@ -7,7 +7,7 @@ import {
   validatePublicRouteDomain,
 } from '@/lib/fleet/domain';
 
-export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const TargetSchema = z.object({
   localIp: z.string().min(1),

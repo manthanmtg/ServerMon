@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 const control = '/usr/local/libexec/servermon-orca-control';
-export const dedicated = 'servermon-orca';
+const dedicated = 'servermon-orca';
 
 export async function hostCommand(
   user: string,
