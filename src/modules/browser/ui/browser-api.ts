@@ -39,20 +39,26 @@ export class BrowserError extends Error {
 }
 
 async function parse(response: Response): Promise<Result> {
-  const result: Result | null = await response.json().catch(() => null);
+  const payload: unknown = await response.json().catch(() => null);
+  const result =
+    payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
   if (!response.ok) {
+    const error = typeof result?.error === 'string' ? result.error : undefined;
+    const code = typeof result?.code === 'string' ? result.code : undefined;
     const message =
       response.status === 401
         ? 'Sign in again to use the browser.'
         : response.status === 403
           ? 'Browser access requires an administrator.'
-          : result?.error?.includes('Script Runner')
+          : error?.includes('Script Runner')
             ? 'Chromium could not complete the request.'
-            : result?.error;
-    throw new BrowserError(message || 'Browser request failed.', response.status, result?.code);
+            : error;
+    throw new BrowserError(message || 'Browser request failed.', response.status, code);
   }
   if (!result || typeof result !== 'object') throw new Error('Invalid browser response.');
-  return result;
+  return result as Result;
 }
 
 export async function request(payload: Payload) {
