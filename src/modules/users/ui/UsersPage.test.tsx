@@ -117,12 +117,18 @@ describe('UsersPage', () => {
 
   it('switches to Web Access tab', async () => {
     await renderPage();
-    const webTab = screen.getByText('Web Access');
+    const osTab = screen.getByRole('button', { name: 'OS Users' });
+    const webTab = screen.getByRole('button', { name: 'Web Access' });
+    expect(osTab).toHaveAttribute('aria-pressed', 'true');
+    expect(webTab).toHaveAttribute('aria-pressed', 'false');
+
     await act(async () => {
       fireEvent.click(webTab);
     });
 
     await waitFor(() => expect(tableView().getByText('operator')).toBeDefined());
+    expect(osTab).toHaveAttribute('aria-pressed', 'false');
+    expect(webTab).toHaveAttribute('aria-pressed', 'true');
     expect(tableView().getByText('Active')).toBeDefined();
     expect(tableView().getByText('Disabled')).toBeDefined();
   });
