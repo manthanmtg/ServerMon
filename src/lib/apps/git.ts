@@ -8,7 +8,7 @@ interface GitCommandOptions {
   signal?: AbortSignal;
 }
 
-export interface EnsureGitCheckoutOptions extends GitCommandOptions {
+interface EnsureGitCheckoutOptions extends GitCommandOptions {
   repoUrl: string;
   branch: string;
   repositoryPath: string;
