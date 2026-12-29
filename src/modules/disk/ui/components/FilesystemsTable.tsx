@@ -24,7 +24,7 @@ export function FilesystemsTable({ disks, settings }: FilesystemsTableProps) {
         <div className="lg:overflow-x-auto">
           <table aria-label="Filesystems" className="max-lg:block w-full text-left">
             <thead className="max-lg:sr-only border-b border-border/50">
-              <tr className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">
+              <tr className="text-[10px] uppercase tracking-widest text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Mount</th>
                 <th className="px-4 py-2 font-medium">Type</th>
                 <th className="px-4 py-2 font-medium">Usage</th>
@@ -70,21 +70,21 @@ export function FilesystemsTable({ disks, settings }: FilesystemsTableProps) {
                           disk.use > 90
                             ? 'bg-destructive'
                             : disk.use > 75
-                              ? 'bg-orange-500'
+                              ? 'bg-warning'
                               : 'bg-primary'
                         }`}
                         style={{ width: `${disk.use}%` }}
                       />
                     </div>
-                    <p className="text-xs lg:text-[9px] text-muted-foreground mt-1 font-medium">
+                    <p className="text-xs lg:text-[9px] text-muted-foreground mt-1 font-medium tabular-nums">
                       {disk.use.toFixed(1)}%
                     </p>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <p className="text-xs font-medium">
+                    <p className="text-xs font-medium tabular-nums">
                       {formatBytes(disk.available, settings.unitSystem)}
                     </p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[10px] text-muted-foreground tabular-nums">
                       {(100 - disk.use).toFixed(0)}% free
                     </p>
                   </td>

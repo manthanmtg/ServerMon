@@ -39,6 +39,17 @@ describe('FilesystemsTable', () => {
     expect(screen.getByText(/20.*free/)).toBeDefined();
   });
 
+  it('uses semantic warning token and tabular numerals for dynamic usage readouts', () => {
+    render(<FilesystemsTable disks={mockDisks} settings={mockSettings} />);
+    const progressBar = screen.getByRole('progressbar', { name: '/ space used' }).firstElementChild;
+    expect(progressBar?.className).toContain('bg-warning');
+    expect(progressBar?.className).not.toContain('bg-orange-500');
+
+    expect(screen.getByText('80.0%').className).toContain('tabular-nums');
+    expect(screen.getByText(/200.*MB/).className).toContain('tabular-nums');
+    expect(screen.getByText(/20.*free/).className).toContain('tabular-nums');
+  });
+
   it('renders empty state', () => {
     render(<FilesystemsTable disks={[]} settings={mockSettings} />);
     expect(screen.getByText(/No active filesystems detected/i)).toBeDefined();
