@@ -151,11 +151,17 @@ export default function UsersPage() {
       <div className="space-y-6">
         {/* Header Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex p-1 bg-accent/20 rounded-xl border border-border/50 max-w-fit">
+          <div
+            role="group"
+            aria-label="User source"
+            className="flex p-1 bg-accent/20 rounded-xl border border-border/50 max-w-fit"
+          >
             <button
+              type="button"
+              aria-pressed={activeTab === 'os'}
               onClick={() => setActiveTab('os')}
               className={cn(
-                'px-6 py-2 rounded-lg text-sm font-semibold transition-all',
+                'min-h-[44px] sm:min-h-0 px-6 py-2 rounded-lg text-sm font-semibold transition-all',
                 activeTab === 'os'
                   ? 'bg-card shadow-sm text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -164,9 +170,11 @@ export default function UsersPage() {
               OS Users
             </button>
             <button
+              type="button"
+              aria-pressed={activeTab === 'web'}
               onClick={() => setActiveTab('web')}
               className={cn(
-                'px-6 py-2 rounded-lg text-sm font-semibold transition-all',
+                'min-h-[44px] sm:min-h-0 px-6 py-2 rounded-lg text-sm font-semibold transition-all',
                 activeTab === 'web'
                   ? 'bg-card shadow-sm text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -185,12 +193,13 @@ export default function UsersPage() {
                 placeholder="Search users..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 bg-card border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all shadow-sm"
+                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-4 py-2.5 bg-card border border-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all shadow-sm"
               />
             </div>
             <button
+              type="button"
               onClick={() => setIsAddModalOpen(true)}
-              className="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all flex items-center justify-center gap-2 shrink-0"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all flex items-center justify-center gap-2 shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               <span className="xs:hidden sm:inline">Add User</span>
@@ -235,12 +244,12 @@ export default function UsersPage() {
         />
 
         {/* Security Advisory */}
-        <div className="p-4 rounded-2xl bg-indigo-500/5 border border-indigo-500/10 flex items-start gap-4">
-          <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500 shrink-0">
+        <div className="p-4 rounded-2xl bg-primary/5 border border-primary/10 flex items-start gap-4">
+          <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="text-sm font-bold text-indigo-500 mb-1">
+            <h4 className="text-sm font-bold text-primary mb-1">
               Identity Security Best Practices
             </h4>
             <p className="text-xs text-muted-foreground leading-relaxed">
