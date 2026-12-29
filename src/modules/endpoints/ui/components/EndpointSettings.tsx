@@ -83,12 +83,12 @@ export function EndpointSettings({
 
       {/* Response Headers */}
       <div className="space-y-6">
-        <div className="flex items-center justify-between px-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-blue-500/10">
-              <FileText aria-hidden="true" className="w-4 h-4 text-blue-500" />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-xl bg-primary/10 shrink-0">
+              <FileText aria-hidden="true" className="w-4 h-4 text-primary" />
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 min-w-0">
               <h3 className="text-xs font-black text-foreground uppercase tracking-wider">
                 Static Egress Headers
               </h3>
@@ -102,7 +102,7 @@ export function EndpointSettings({
             onClick={() =>
               onUpdateForm('responseHeaders', { ...(form.responseHeaders || {}), '': '' })
             }
-            className="text-[10px] font-black text-primary hover:text-primary/80 bg-primary/10 px-4 py-2 rounded-xl border border-primary/20 transition-all hover:scale-105 active:scale-95 uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="min-h-[44px] shrink-0 text-[10px] font-black text-primary hover:text-primary/80 bg-primary/10 px-4 py-2 rounded-xl border border-primary/20 transition-all hover:scale-105 active:scale-95 uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             + ADD HEADER
           </button>
@@ -112,9 +112,9 @@ export function EndpointSettings({
           {Object.entries(form.responseHeaders || {}).map(([key, value], i) => (
             <div
               key={i}
-              className="flex items-center gap-3 p-2 bg-muted/10 rounded-2xl border border-border/30 group/header animate-in slide-in-from-left-4 duration-300"
+              className="flex items-start sm:items-center gap-2 sm:gap-3 p-2 bg-muted/10 rounded-2xl border border-border/30 group/header animate-in slide-in-from-left-4 duration-300"
             >
-              <div className="flex-1 flex items-center gap-2">
+              <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   type="text"
                   value={key}
@@ -125,9 +125,12 @@ export function EndpointSettings({
                     entries[i] = [e.target.value, value];
                     onUpdateForm('responseHeaders', Object.fromEntries(entries));
                   }}
-                  className="flex-1 h-10 px-4 rounded-xl border border-border/40 bg-background/50 text-[11px] font-mono font-bold outline-none focus:ring-2 focus:ring-primary/20 focus:bg-background transition-all"
+                  className="w-full min-w-0 flex-1 min-h-[44px] px-4 rounded-xl border border-border/40 bg-background/50 text-[11px] font-mono font-bold outline-none focus:ring-2 focus:ring-primary/20 focus:bg-background transition-all"
                 />
-                <span aria-hidden="true" className="text-muted-foreground/40 font-mono">
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:inline text-muted-foreground/40 font-mono"
+                >
                   :
                 </span>
                 <input
@@ -140,7 +143,7 @@ export function EndpointSettings({
                     entries[i] = [key, e.target.value];
                     onUpdateForm('responseHeaders', Object.fromEntries(entries));
                   }}
-                  className="flex-1 h-10 px-4 rounded-xl border border-border/40 bg-background/50 text-[11px] font-mono outline-none focus:ring-2 focus:ring-primary/20 focus:bg-background transition-all"
+                  className="w-full min-w-0 flex-1 min-h-[44px] px-4 rounded-xl border border-border/40 bg-background/50 text-[11px] font-mono outline-none focus:ring-2 focus:ring-primary/20 focus:bg-background transition-all"
                 />
               </div>
               <button
@@ -152,7 +155,7 @@ export function EndpointSettings({
                   );
                   onUpdateForm('responseHeaders', Object.fromEntries(entries));
                 }}
-                className="p-2.5 text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center p-2.5 text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 title="Remove header"
               >
                 <X aria-hidden="true" className="w-4 h-4" />
@@ -161,7 +164,7 @@ export function EndpointSettings({
           ))}
           {Object.keys(form.responseHeaders || {}).length === 0 && (
             <div className="text-center py-10 rounded-[2.5rem] border border-dashed border-border/40 bg-muted/5 flex flex-col items-center gap-3">
-              <Settings className="w-8 h-8 text-muted-foreground/20" />
+              <Settings aria-hidden="true" className="w-8 h-8 text-muted-foreground/20" />
               <span className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-widest">
                 No custom egress headers defined
               </span>
@@ -174,10 +177,10 @@ export function EndpointSettings({
       {!isCreating && selectedEndpoint && (
         <div className="space-y-6 pt-10 border-t border-border/40">
           <div className="flex items-center gap-3 px-2">
-            <div className="p-2 rounded-xl bg-destructive/10">
-              <AlertTriangle className="w-4 h-4 text-destructive" />
+            <div className="p-2 rounded-xl bg-destructive/10 shrink-0">
+              <AlertTriangle aria-hidden="true" className="w-4 h-4 text-destructive" />
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 min-w-0">
               <h4 className="text-xs font-black text-destructive uppercase tracking-[0.2em]">
                 Restricted Operations
               </h4>
@@ -187,7 +190,7 @@ export function EndpointSettings({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 p-6 rounded-[2.5rem] bg-destructive/[0.02] border border-destructive/10 ring-1 ring-destructive/5 relative overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-6 rounded-[2.5rem] bg-destructive/[0.02] border border-destructive/10 ring-1 ring-destructive/5 relative overflow-hidden">
             <div className="flex-1 min-w-0 relative z-10">
               <p className="text-xs font-bold text-foreground mb-1 uppercase tracking-tight">
                 Endpoint Lifecycle
@@ -197,28 +200,29 @@ export function EndpointSettings({
                 permanently, purging all associated tokens and historical logs.
               </p>
             </div>
-            <div className="flex items-center gap-3 shrink-0 relative z-10">
+            <div className="flex flex-wrap items-center gap-3 shrink-0 relative z-10">
               <Button
                 variant="outline"
                 size="sm"
+                disabled={!selectedId}
                 onClick={() => selectedId && onDuplicate(selectedId)}
-                className="h-11 gap-2.5 rounded-2xl text-xs font-bold px-6 border-border/40 hover:bg-accent/50 hover:border-border transition-all active:scale-95"
+                className="min-h-[44px] gap-2.5 rounded-2xl text-xs font-bold px-6 border-border/40 hover:bg-accent/50 hover:border-border transition-all active:scale-95"
               >
-                <Copy className="w-4 h-4 text-primary" />
+                <Copy aria-hidden="true" className="w-4 h-4 text-primary" />
                 DUPLICATE
               </Button>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={() => onDelete(selectedEndpoint)}
-                className="h-11 gap-2.5 rounded-2xl text-xs font-bold px-6 shadow-lg shadow-destructive/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                className="min-h-[44px] gap-2.5 rounded-2xl text-xs font-bold px-6 shadow-lg shadow-destructive/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 aria-hidden="true" className="w-4 h-4" />
                 TERMINATE
               </Button>
             </div>
             <div className="absolute top-0 right-0 p-8 opacity-[0.03] pointer-events-none -mr-4 -mt-4">
-              <AlertTriangle className="w-24 h-24 text-destructive" />
+              <AlertTriangle aria-hidden="true" className="w-24 h-24 text-destructive" />
             </div>
           </div>
         </div>
