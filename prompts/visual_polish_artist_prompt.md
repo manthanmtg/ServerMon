@@ -46,7 +46,7 @@ Elevate the UI/UX of **one specific ServerMon component or module** per run to a
 ## Verify
 
 - Run focused tests when the changed component already has coverage.
-- Run `pnpm check` to confirm no lint, type, build, or test regressions.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` to confirm formatting passes with no release-contract, lint, type, build, or test regressions (`pnpm check` does not run Prettier).
 - Do not start the ServerMon server locally; rely on static review and non-server checks unless an existing running app is already available.
 
 ## Commit
