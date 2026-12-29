@@ -14,6 +14,7 @@ import { saveRevision } from '@/lib/fleet/revisions';
 import { recordAudit } from '@/lib/fleet/audit';
 import { enforceResourceGuard } from '@/lib/fleet/resourceGuardMiddleware';
 import { getSession } from '@/lib/session';
+import { escapeRegExp, parsePagination } from '@/lib/utils';
 import { enforceRbac } from '@/lib/fleet/rbac';
 import { getOrCreateHubAuthToken } from '@/lib/fleet/hubAuth';
 import { deriveNodeStatus } from '@/lib/fleet/status';
@@ -24,6 +25,7 @@ import type { INodeDTO } from '@/models/Node';
 export const dynamic = 'force-dynamic';
 
 const log = createLogger('api:fleet:nodes');
+const MAX_SEARCH_LENGTH = 200;
 
 interface SessionUser {
   user: { id?: string; username: string; role: string };
@@ -74,17 +76,20 @@ export async function GET(req: NextRequest) {
 
     await connectDB();
     const { searchParams } = new URL(req.url);
-    const search = searchParams.get('search');
+    const rawSearch = (searchParams.get('search') || '').trim().slice(0, MAX_SEARCH_LENGTH);
     const status = searchParams.get('status');
     const tag = searchParams.get('tag');
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50', 10), 200);
-    const offset = parseInt(searchParams.get('offset') || '0', 10);
+    const { limit, offset } = parsePagination(searchParams, {
+      defaultLimit: 50,
+      maxLimit: 200,
+    });
 
     const filter: Record<string, unknown> = {};
-    if (search) {
+    if (rawSearch) {
+      const safeSearch = escapeRegExp(rawSearch);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { slug: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { slug: { $regex: safeSearch, $options: 'i' } },
       ];
     }
     if (status) filter.status = status;

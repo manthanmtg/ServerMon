@@ -182,12 +182,42 @@ describe('GET /api/fleet/routes', () => {
     );
     expect(mockFind).toHaveBeenCalledWith(
       expect.objectContaining({
-        $or: expect.any(Array),
+        $or: [
+          { name: { $regex: 'doc', $options: 'i' } },
+          { slug: { $regex: 'doc', $options: 'i' } },
+          { domain: { $regex: 'doc', $options: 'i' } },
+        ],
         domain: 'docs.example.com',
         nodeId: 'node-1',
         status: 'active',
       })
     );
+  });
+
+  it('escapes regex metacharacters and truncates overlong search queries', async () => {
+    const hostile = '  (a+)+$[' + 'x'.repeat(250);
+    await GET(makeGetRequest({ search: hostile }));
+    const expected = '\\(a\\+\\)\\+\\$\\[' + 'x'.repeat(193);
+    expect(mockFind).toHaveBeenCalledWith({
+      $or: [
+        { name: { $regex: expected, $options: 'i' } },
+        { slug: { $regex: expected, $options: 'i' } },
+        { domain: { $regex: expected, $options: 'i' } },
+      ],
+    });
+  });
+
+  it('clamps negative and invalid pagination params', async () => {
+    const chain = {
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    };
+    mockFind.mockReturnValue(chain);
+    await GET(makeGetRequest({ limit: '-5', offset: 'abc' }));
+    expect(chain.limit).toHaveBeenCalledWith(100);
+    expect(chain.skip).toHaveBeenCalledWith(0);
   });
 
   it('caps limit at 200', async () => {

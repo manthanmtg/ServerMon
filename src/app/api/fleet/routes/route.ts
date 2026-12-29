@@ -17,6 +17,7 @@ import { saveRevision } from '@/lib/fleet/revisions';
 import { recordAudit } from '@/lib/fleet/audit';
 import { resolveDomain } from '@/lib/fleet/dns';
 import { getSession } from '@/lib/session';
+import { escapeRegExp, parsePagination } from '@/lib/utils';
 import { enforceRbac } from '@/lib/fleet/rbac';
 import { enforceResourceGuard } from '@/lib/fleet/resourceGuardMiddleware';
 import { getOrCreateHubAuthToken } from '@/lib/fleet/hubAuth';
@@ -67,19 +68,22 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const search = searchParams.get('search') || '';
+    const rawSearch = (searchParams.get('search') || '').trim().slice(0, 200);
     const domain = searchParams.get('domain') || '';
     const nodeId = searchParams.get('nodeId') || '';
     const status = searchParams.get('status') || '';
-    const limit = Math.min(Number(searchParams.get('limit')) || 100, 200);
-    const offset = Number(searchParams.get('offset')) || 0;
+    const { limit, offset } = parsePagination(searchParams, {
+      defaultLimit: 100,
+      maxLimit: 200,
+    });
 
     const filter: Record<string, unknown> = {};
-    if (search) {
+    if (rawSearch) {
+      const safeSearch = escapeRegExp(rawSearch);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { slug: { $regex: search, $options: 'i' } },
-        { domain: { $regex: search, $options: 'i' } },
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { slug: { $regex: safeSearch, $options: 'i' } },
+        { domain: { $regex: safeSearch, $options: 'i' } },
       ];
     }
     if (domain) filter.domain = domain;

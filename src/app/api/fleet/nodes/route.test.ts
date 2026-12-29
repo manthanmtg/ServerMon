@@ -163,11 +163,39 @@ describe('GET /api/fleet/nodes', () => {
     await GET(makeGetRequest({ search: 'orion', status: 'online', tag: 'prod' }));
     expect(mockFind).toHaveBeenCalledWith(
       expect.objectContaining({
-        $or: expect.any(Array),
+        $or: [
+          { name: { $regex: 'orion', $options: 'i' } },
+          { slug: { $regex: 'orion', $options: 'i' } },
+        ],
         status: 'online',
         tags: 'prod',
       })
     );
+  });
+
+  it('escapes regex metacharacters and truncates overlong search queries', async () => {
+    const hostile = '  (a+)+$[' + 'x'.repeat(250);
+    await GET(makeGetRequest({ search: hostile }));
+    const expected = '\\(a\\+\\)\\+\\$\\[' + 'x'.repeat(193);
+    expect(mockFind).toHaveBeenCalledWith({
+      $or: [
+        { name: { $regex: expected, $options: 'i' } },
+        { slug: { $regex: expected, $options: 'i' } },
+      ],
+    });
+  });
+
+  it('clamps negative and invalid pagination params', async () => {
+    const chain = {
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    };
+    mockFind.mockReturnValue(chain);
+    await GET(makeGetRequest({ limit: '-5', offset: 'abc' }));
+    expect(chain.limit).toHaveBeenCalledWith(50);
+    expect(chain.skip).toHaveBeenCalledWith(0);
   });
 
   it('caps limit at 200', async () => {
