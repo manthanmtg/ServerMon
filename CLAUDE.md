@@ -445,7 +445,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### Orca
 
-- `src/modules/orca/`, `src/app/orca/` — workspace, setup, Fleet view and dashboard widget; `ui/OrcaBrowserAccess.tsx` presents browser pairing
+- `src/modules/orca/`, `src/app/orca/` — workspace, setup, Fleet view and dashboard widget; `ui/OrcaBrowserAccess.tsx` presents browser pairing and `ui/OrcaPairedDevices.tsx` lists and revokes paired devices
 - `src/app/api/modules/orca/`, `src/lib/orca/` — administrator API, runtime setup, gateway and Fleet integration
 - `scripts/servermon-orca-control.sh`, `scripts/orca-service.sh`, `docs/orca.md` — host helpers and operating guide
 
