@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { OrcaSetup, GatewayStep, verifyGateway, type Setup, type GatewayStatus } from './OrcaSetup';
 import { Fields } from './Fields';
 import { OrcaServiceActivity } from './OrcaServiceActivity';
+import { OrcaRuntimeHealth } from './OrcaRuntimeHealth';
 import { OrcaBrowserAccess } from './OrcaBrowserAccess';
 import { OrcaNavigation } from './OrcaNavigation';
 import { OrcaPairedDevices, type Device } from './OrcaPairedDevices';
@@ -11,7 +12,6 @@ import { flushSync } from 'react-dom';
 import {
   ArrowUpRight,
   CheckCircle2,
-  Copy,
   Expand,
   KeyRound,
   LoaderCircle,
@@ -477,34 +477,7 @@ export default function OrcaPage() {
           </div>
           {tab === 'Diagnostics' && (
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="rounded-xl border p-5">
-                <h2 className="font-semibold">Runtime health</h2>
-                <Fields
-                  items={{
-                    'Web client': state.http ? 'Verified' : 'Unavailable',
-                    WebSocket: state.rpc ? 'Ready' : 'Unavailable',
-                    Probe: state.latency + ' ms',
-                    PID: p?.pid,
-                    CPU: p && p.cpu + '%',
-                    Memory: p && p.memoryMiB + ' MiB',
-                    Architecture: state.arch,
-                    'Gateway connections': state.connections,
-                    'Proxy errors': state.errors,
-                  }}
-                />
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(JSON.stringify(state, null, 2)).then(
-                      () => showNotice('Copied'),
-                      () => showNotice('Clipboard unavailable')
-                    )
-                  }
-                >
-                  <Copy size={15} aria-hidden="true" />
-                  {notice || 'Copy diagnostics'}
-                </Button>
-              </section>
+              <OrcaRuntimeHealth state={state} notice={notice} onNotice={showNotice} />
               <OrcaServiceActivity
                 managed={!!managed}
                 busy={!!busy}
