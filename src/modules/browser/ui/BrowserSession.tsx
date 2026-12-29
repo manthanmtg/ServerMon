@@ -186,6 +186,9 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
   const blocked = stopping || navigating;
   return (
     <section
+      aria-label="Browser session"
+      role={expanded ? 'dialog' : undefined}
+      aria-modal={expanded ? true : undefined}
       className={
         expanded ? 'fixed inset-0 z-[100] flex flex-col overflow-auto bg-background p-2' : 'min-w-0'
       }
@@ -215,11 +218,11 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
               disabled={blocked}
               onClick={() => send({ action })}
             >
-              <Icon size={17} />
+              <Icon size={17} aria-hidden="true" />
             </Button>
           ))}
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-background pl-3 focus-within:ring-2 focus-within:ring-primary @max-[46rem]:order-first @max-[46rem]:basis-full">
-            <Globe size={16} className="shrink-0 text-muted-foreground" />
+            <Globe size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
             <input
               ref={address}
               aria-label="Web address"
@@ -277,7 +280,7 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
                 aria-pressed={pressed}
                 onClick={toggle}
               >
-                <Icon size={17} />
+                <Icon size={17} aria-hidden="true" />
               </Button>
             ))}
           </div>
@@ -303,7 +306,7 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
               value={text}
               maxLength={4096}
               onChange={(e) => setText(e.target.value)}
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 sm:text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm"
             />
             <Button type="submit" disabled={!text || stopping}>
               Send
@@ -330,13 +333,14 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
               aria-label="Dismiss error"
               onClick={() => setError('')}
             >
-              <X size={16} />
+              <X size={16} aria-hidden="true" />
             </Button>
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
           <span role="status" className="flex items-center gap-2">
             <span
+              aria-hidden="true"
               className={`size-2 rounded-full ${retrying ? 'bg-warning' : !frame || navigating || stopping ? 'bg-primary' : 'bg-success'}`}
             />
             {stopping
@@ -360,7 +364,7 @@ export function BrowserSession({ id, initialAddress, stopping, onEnd, onExpired 
             loading={stopping}
             className="text-destructive"
           >
-            <Square size={13} />
+            <Square size={13} aria-hidden="true" />
             End session
           </Button>
         </div>
