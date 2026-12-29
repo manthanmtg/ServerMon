@@ -36,6 +36,32 @@ describe('BackupRestorePanel', () => {
       expect(screen.getByText('completed')).toBeDefined();
     });
     expect(screen.getByText('nodes, publicRoutes')).toBeDefined();
+
+    const runNowButton = screen.getByRole('button', { name: 'Run backup now' });
+    expect(runNowButton.className).toContain('max-md:min-h-[44px]');
+
+    const table = screen.getByRole('table', { name: 'Backup jobs' });
+    expect(table.className).toContain('max-md:block');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers).toHaveLength(6);
+    headers.forEach((header) => {
+      expect(header.getAttribute('scope')).toBe('col');
+    });
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+    const cells = row?.querySelectorAll('td') ?? [];
+    expect(cells[1]?.className).toContain('max-md:col-span-full');
+    expect(cells[1]?.className).toContain('max-md:break-words');
+    expect(cells[3]?.className).toContain('md:max-w-[20ch]');
+    expect(cells[3]?.className).toContain('md:truncate');
+    expect(cells[3]?.className).toContain('max-md:break-all');
+    expect(cells[4]?.className).toContain('max-md:col-span-full');
+
+    const restoreButton = screen.getByRole('button', { name: 'Restore' });
+    expect(restoreButton.className).toContain('max-md:min-h-[44px]');
   });
 
   it('clicking Run backup submits form', async () => {

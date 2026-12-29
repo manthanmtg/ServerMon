@@ -133,9 +133,9 @@ export function BackupRestorePanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>Backups</CardTitle>
-          <Button onClick={() => setShowForm((v) => !v)}>
+          <Button onClick={() => setShowForm((v) => !v)} className="shrink-0 max-md:min-h-[44px]">
             {showForm ? 'Close' : 'Run backup now'}
           </Button>
         </CardHeader>
@@ -179,11 +179,22 @@ export function BackupRestorePanel() {
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(Number(e.target.value))}
               />
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setShowForm(false)} type="button">
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setShowForm(false)}
+                  type="button"
+                  className="max-md:min-h-[44px]"
+                >
                   Cancel
                 </Button>
-                <Button onClick={runBackup} disabled={busy} loading={busy} type="button">
+                <Button
+                  onClick={runBackup}
+                  disabled={busy}
+                  loading={busy}
+                  type="button"
+                  className="max-md:min-h-[44px]"
+                >
                   Run backup
                 </Button>
               </div>
@@ -198,43 +209,79 @@ export function BackupRestorePanel() {
             <p className="text-sm text-muted-foreground">No backup jobs yet.</p>
           )}
           {jobs && jobs.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
+            <div className="md:overflow-x-auto">
+              <table aria-label="Backup jobs" className="w-full text-sm max-md:block">
+                <thead className="max-md:sr-only">
                   <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2 pr-2 font-medium">Status</th>
-                    <th className="py-2 pr-2 font-medium">Scopes</th>
-                    <th className="py-2 pr-2 font-medium">Size</th>
-                    <th className="py-2 pr-2 font-medium">Manifest</th>
-                    <th className="py-2 pr-2 font-medium">Created</th>
-                    <th className="py-2 pr-2 font-medium"></th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Status
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Scopes
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Size
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Manifest
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Created
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                   {jobs.map((j) => (
-                    <tr key={j._id} className="border-b border-border/50 last:border-none">
-                      <td className="py-2 pr-2">
+                    <tr
+                      key={j._id}
+                      className="border-b border-border/50 last:border-none max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                    >
+                      <td className="py-2 pr-2 max-md:col-start-1 max-md:row-start-1">
                         <Badge variant={statusVariant(j.status)}>{j.status}</Badge>
                       </td>
-                      <td className="py-2 pr-2 text-xs">{j.scopes.join(', ')}</td>
-                      <td className="py-2 pr-2 text-xs font-mono">
+                      <td className="py-2 pr-2 text-xs max-md:col-span-full max-md:row-start-2 max-md:break-words">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Scopes
+                        </span>
+                        {j.scopes.join(', ')}
+                      </td>
+                      <td className="py-2 pr-2 text-xs font-mono tabular-nums max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:text-right">
                         {j.sizeBytes ? formatBytes(j.sizeBytes) : '—'}
                       </td>
                       <td
-                        className="py-2 pr-2 text-xs font-mono truncate max-w-[20ch]"
+                        className="py-2 pr-2 text-xs font-mono md:max-w-[20ch] md:truncate max-md:col-span-full max-md:row-start-3 max-md:break-all"
                         title={j.manifestPath}
                       >
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Manifest
+                        </span>
                         {j.manifestPath ?? '—'}
                       </td>
-                      <td className="py-2 pr-2 text-xs text-muted-foreground">
+                      <td className="py-2 pr-2 text-xs text-muted-foreground max-md:col-span-full max-md:row-start-4">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Created
+                        </span>
                         {j.createdAt ? new Date(j.createdAt).toLocaleString() : '—'}
                       </td>
-                      <td className="py-2 pr-2 text-right">
+                      <td className="py-2 pr-2 text-right max-md:col-span-full max-md:row-start-5 max-md:flex max-md:justify-end">
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={j.status !== 'completed' || !j.manifestPath}
                           onClick={() => setRestoreId(j._id)}
+                          className="max-md:min-h-[44px]"
                         >
                           Restore
                         </Button>
