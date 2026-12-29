@@ -67,6 +67,8 @@ describe('EnvVarsTable', () => {
     const deleteBtn = screen.getByRole('button', { name: 'Delete API_SECRET_TOKEN' });
     expect(revealBtn).toHaveClass('min-h-11', 'min-w-11');
     expect(deleteBtn).toHaveClass('min-h-11', 'min-w-11');
+    expect(revealBtn.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(deleteBtn.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
 
     fireEvent.click(revealBtn);
     expect(onToggleReveal).toHaveBeenCalledWith('API_SECRET_TOKEN');

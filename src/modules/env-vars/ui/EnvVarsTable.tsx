@@ -121,7 +121,11 @@ export function EnvVarsTable({
                         aria-label={`${isRevealed ? 'Hide' : 'Reveal'} ${record.key}`}
                         onClick={() => onToggleReveal(record.key)}
                       >
-                        {isRevealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        {isRevealed ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
                       </Button>
                     )}
                     {showDelete && onDelete && (
@@ -133,7 +137,7 @@ export function EnvVarsTable({
                         aria-label={`Delete ${record.key}`}
                         onClick={() => onDelete(record)}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
                   </div>

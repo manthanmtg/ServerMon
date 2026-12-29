@@ -43,10 +43,12 @@ describe('EnvVarsAddModal', () => {
     );
     expect(within(dialog).getByLabelText('Name')).toHaveFocus();
     expect(within(dialog).getByRole('group', { name: 'Variable scope' })).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'user' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    const userScopeBtn = within(dialog).getByRole('button', { name: 'user' });
+    expect(userScopeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(userScopeBtn).toHaveClass('focus-visible:outline-none', 'focus-visible:ring-2');
+    expect(
+      within(dialog).getByRole('button', { name: 'Save variable' }).querySelector('svg')
+    ).toHaveAttribute('aria-hidden', 'true');
     expect(trigger.closest('[inert]')).not.toBeNull();
   });
 
