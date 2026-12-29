@@ -165,9 +165,7 @@ describe('NetworkService', () => {
     });
 
     it('should handle errors gracefully', async () => {
-      // Use unknown to access private/internal state for testing errors
-      const internal = networkService as unknown as { getSnapshot: () => Promise<unknown> };
-      vi.spyOn(internal, 'getSnapshot').mockRejectedValueOnce(new Error('Test error'));
+      vi.spyOn(networkService, 'getSnapshot').mockRejectedValueOnce(new Error('Test error'));
 
       await expect(networkService.getSnapshot()).rejects.toThrow('Test error');
     });
