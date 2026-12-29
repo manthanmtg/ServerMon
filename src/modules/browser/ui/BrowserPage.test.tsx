@@ -255,4 +255,34 @@ describe('BrowserPage', () => {
     await screen.findByText('Session limit reached');
     expect(screen.queryByText('Install Chromium')).toBeNull();
   });
+
+  it('exposes dialog semantics when expanded and hides decorative icons from assistive technology', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(mockResponse(201, { id: 'session-1' }))
+      .mockResolvedValueOnce(mockResponse(200, { image: 'ZmFrZQ==', url: 'https://example.com/' }));
+    render(<BrowserPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start browser' }));
+    await screen.findByText('Connected');
+
+    const region = screen.getByRole('region', { name: 'Browser session' });
+    expect(region.getAttribute('aria-modal')).toBeNull();
+    expect(
+      Array.from(region.querySelectorAll('svg')).every(
+        (icon) => icon.getAttribute('aria-hidden') === 'true'
+      )
+    ).toBe(true);
+    expect(screen.getByRole('status').querySelector('span')?.getAttribute('aria-hidden')).toBe(
+      'true'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand view' }));
+    const dialog = screen.getByRole('dialog', { name: 'Browser session' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Browser session' })).toBeTruthy();
+  });
 });
