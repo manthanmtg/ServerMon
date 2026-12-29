@@ -193,14 +193,13 @@ export default function DockerPage() {
     };
   }, [loadSnapshot, refreshMs]);
 
-  const topContainers = useMemo(
-    () =>
-      (snapshot?.containers ?? [])
-        .filter((c) => c.state === 'running')
-        .sort((a, b) => b.cpuPercent - a.cpuPercent)
-        .slice(0, 5),
-    [snapshot]
-  );
+  const topContainers = useMemo(() => {
+    if (view !== 'Metrics') return [];
+    return (snapshot?.containers ?? [])
+      .filter((c) => c.state === 'running')
+      .sort((a, b) => b.cpuPercent - a.cpuPercent)
+      .slice(0, 5);
+  }, [snapshot, view]);
 
   const selectedContainer = useMemo(
     () => selectDockerContainer(snapshot?.containers ?? [], selectedContainerId),
