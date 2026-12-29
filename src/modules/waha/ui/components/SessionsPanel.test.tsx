@@ -60,7 +60,15 @@ const renderPanel = () =>
 describe('SessionsPanel', () => {
   it('renders sessions with status badges and container info', async () => {
     renderPanel();
+    const region = screen.getByRole('region', { name: /sessions — primary/i });
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    const loadingStatus = screen.getByRole('status');
+    expect(loadingStatus).toHaveTextContent('Loading sessions…');
+    expect(loadingStatus).toHaveAttribute('aria-live', 'polite');
+
     expect(await screen.findByText('default')).toBeInTheDocument();
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('list', { name: /whatsapp sessions/i })).toBeInTheDocument();
     expect(screen.getByText('sandbox')).toBeInTheDocument();
     expect(screen.getByText(/Up 2 hours/)).toBeInTheDocument();
   });

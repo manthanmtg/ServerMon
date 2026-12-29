@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Dialog } from '@/components/ui/Dialog';
@@ -42,6 +42,7 @@ const STATUS_LABELS: Record<WahaSessionStatus, string> = {
 };
 
 export default function SessionsPanel({ instance, onClose }: SessionsPanelProps) {
+  const headingId = useId();
   const { toast } = useToast();
   const [snapshot, setSnapshot] = useState<WahaSessionsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -156,10 +157,10 @@ export default function SessionsPanel({ instance, onClose }: SessionsPanelProps)
     : 'Container status unavailable';
 
   return (
-    <section className="space-y-4">
+    <section aria-labelledby={headingId} aria-busy={loading} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 id={headingId} className="text-sm font-semibold text-foreground">
             Sessions — {snapshot?.instanceName ?? instance.name}
           </h3>
           <p className="text-xs text-muted-foreground">{containerText}</p>
@@ -196,14 +197,18 @@ export default function SessionsPanel({ instance, onClose }: SessionsPanelProps)
         </p>
       )}
 
-      {loading && <p className="text-sm text-muted-foreground">Loading sessions…</p>}
+      {loading && (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          Loading sessions…
+        </p>
+      )}
 
       {!loading && snapshot && snapshot.sessions.length === 0 && (
         <p className="text-sm text-muted-foreground">No WhatsApp sessions on this instance yet.</p>
       )}
 
       {!loading && snapshot && snapshot.sessions.length > 0 && (
-        <ul className="space-y-3">
+        <ul aria-label="WhatsApp sessions" className="space-y-3">
           {snapshot.sessions.map((session) => (
             <li key={session.name} className="rounded-lg border border-border bg-card p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
