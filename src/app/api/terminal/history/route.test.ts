@@ -21,6 +21,7 @@ import { GET } from './route';
 describe('GET /api/terminal/history', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockConnectDB.mockResolvedValue(undefined);
     mockGetSession.mockResolvedValue({ user: { username: 'admin', role: 'admin' } });
   });
 
@@ -62,5 +63,53 @@ describe('GET /api/terminal/history', () => {
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.error).toBe('Failed to fetch history');
+  });
+
+  it('queries the newest 50 entries as plain objects', async () => {
+    const history = [{ sessionId: 'newest' }, { sessionId: 'older' }];
+    const lean = vi.fn().mockResolvedValue(history);
+    const limit = vi.fn().mockReturnValue({ lean });
+    const sort = vi.fn().mockReturnValue({ limit });
+    mockFind.mockReturnValue({ sort });
+
+    const res = await GET();
+
+    expect(mockConnectDB).toHaveBeenCalledOnce();
+    expect(mockFind).toHaveBeenCalledWith();
+    expect(sort).toHaveBeenCalledWith({ createdAt: -1 });
+    expect(limit).toHaveBeenCalledWith(50);
+    expect(lean).toHaveBeenCalledOnce();
+    await expect(res.json()).resolves.toEqual({ history });
+  });
+
+  it('does not query history without a session', async () => {
+    mockGetSession.mockResolvedValue(null);
+    await GET();
+    expect(mockFind).not.toHaveBeenCalled();
+  });
+
+  it('returns a generic error when session lookup fails', async () => {
+    mockGetSession.mockRejectedValue(new Error('private session details'));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toEqual({ error: 'Failed to fetch history' });
+    expect(mockConnectDB).not.toHaveBeenCalled();
+  });
+
+  it('returns a generic error when the database connection fails', async () => {
+    mockConnectDB.mockRejectedValue(new Error('private database details'));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toEqual({ error: 'Failed to fetch history' });
+    expect(mockFind).not.toHaveBeenCalled();
+  });
+
+  it('returns a generic error when constructing the query fails', async () => {
+    mockFind.mockImplementationOnce(() => {
+      throw new Error('private query details');
+    });
+    const res = await GET();
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toEqual({ error: 'Failed to fetch history' });
   });
 });
