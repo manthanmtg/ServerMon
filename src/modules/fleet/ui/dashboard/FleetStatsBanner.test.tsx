@@ -123,4 +123,48 @@ describe('FleetStatsBanner', () => {
     const arg = mockUseFleetStream.mock.calls[0][0] as { onEvent?: unknown };
     expect(typeof arg.onEvent).toBe('function');
   });
+
+  it('uses semantic theme tokens and tabular numerals for stat values', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url === '/api/fleet/server') {
+          return {
+            ok: true,
+            json: async () => ({ state: { runtimeState: 'running' } }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ nodes: [], total: 0 }),
+        };
+      })
+    );
+
+    await act(async () => {
+      render(<FleetStatsBanner />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('RUNNING')).toBeDefined();
+    });
+
+    const hubValue = screen.getByText('RUNNING');
+    expect(hubValue.className).toContain('text-success');
+    expect(hubValue.className).toContain('tabular-nums');
+    expect(hubValue.className).not.toContain('#16a34a');
+
+    const totalLabel = screen.getByText('Total Nodes');
+    const totalValue = totalLabel.nextElementSibling;
+    expect(totalValue?.className).toContain('text-foreground');
+    expect(totalValue?.className).toContain('tabular-nums');
+
+    const onlineValue = screen.getByText('Online').nextElementSibling;
+    expect(onlineValue?.className).toContain('text-success');
+    expect(onlineValue?.className).toContain('tabular-nums');
+
+    const offlineValue = screen.getByText('Offline').nextElementSibling;
+    expect(offlineValue?.className).toContain('text-destructive');
+    expect(offlineValue?.className).toContain('tabular-nums');
+  });
 });

@@ -151,20 +151,20 @@ const Stat = memo(function Stat({
 }) {
   const color =
     tone === 'success'
-      ? 'text-[color:var(--success,#16a34a)]'
+      ? 'text-success'
       : tone === 'warning'
-        ? 'text-[color:var(--warning,#d97706)]'
+        ? 'text-warning'
         : tone === 'danger'
           ? 'text-destructive'
           : tone === 'info'
             ? 'text-primary'
             : tone === 'muted'
               ? 'text-muted-foreground'
-              : '';
+              : 'text-foreground';
   return (
     <div className="min-w-20">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-xl font-semibold ${color}`}>{value}</div>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className={`text-xl font-semibold tabular-nums ${color}`}>{value}</div>
     </div>
   );
 });
