@@ -110,6 +110,29 @@ describe('PasskeySettings', () => {
     });
   });
 
+  it('offers retry when the list request times out', async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+    global.fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        (_url, options: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            options.signal?.addEventListener('abort', () => reject(new Error('Timed out')));
+          })
+      )
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ passkeys: mockPasskeys }) });
+    try {
+      render(<PasskeySettings />);
+      expect(timeout).toHaveBeenCalledWith(15_000);
+      act(() => controller.abort());
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      expect(await screen.findAllByText('Registered Passkey')).toHaveLength(2);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it('handles non-ok response when loading passkeys', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,

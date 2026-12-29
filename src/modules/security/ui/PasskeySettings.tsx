@@ -37,7 +37,7 @@ export default function PasskeySettings() {
     setLoading(true);
     setLoadError(false);
     try {
-      const res = await fetch('/api/auth/passkey/list');
+      const res = await fetch('/api/auth/passkey/list', { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error('Passkey list request failed');
       const data: unknown = await res.json();
       if (
