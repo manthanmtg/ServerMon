@@ -16,23 +16,22 @@ import { Activity, Zap, Database, Brain, Terminal } from 'lucide-react';
 import { formatBytes } from '@/lib/utils';
 import { useToast } from '@/components/ui/toast';
 import { motion } from 'framer-motion';
+import { z } from 'zod';
 import { MemoryStatusSummary, type MemoryStatCard } from './MemoryStatusSummary';
 import { MemoryBreakdownPanel, type MemoryBreakdownRow } from './MemoryBreakdownPanel';
 import { MemoryTopProcessesTable, type MemoryProcess } from './MemoryTopProcessesTable';
 
-interface MemoryStats {
-  total: number;
-  free: number;
-  used: number;
-  active: number;
-  available: number;
-  buffers: number;
-  cached: number;
-  slab: number;
-  swaptotal: number;
-  swapused: number;
-  swapfree: number;
-}
+const memoryStatsSchema = z.object({
+  total: z.number().finite().nonnegative(),
+  active: z.number().finite().nonnegative(),
+  buffers: z.number().finite().nonnegative(),
+  cached: z.number().finite().nonnegative(),
+  slab: z.number().finite().nonnegative(),
+  swaptotal: z.number().finite().nonnegative(),
+  swapused: z.number().finite().nonnegative(),
+});
+
+type MemoryStats = z.infer<typeof memoryStatsSchema>;
 
 export function deriveMemoryStatCards({
   memTotal,
@@ -109,7 +108,7 @@ export default function MemoryPage() {
       const statsRequest = fetch('/api/modules/memory/stats').then(
         async (response): Promise<MemoryStats> => {
           if (!response.ok) throw new Error('Failed to fetch memory stats');
-          return response.json();
+          return memoryStatsSchema.parse(await response.json());
         }
       );
       const processesRequest = fetch('/api/modules/memory/processes?limit=15').then(
