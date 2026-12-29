@@ -417,6 +417,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/databases/jobs.ts`, `runtime.ts`, `engine*.ts` and `backup*.ts` — leased jobs, owned private Docker instances, verified native TLS and encrypted recovery
 - `src/lib/databases/hubInventory.ts` and `src/modules/databases/ui/inventory.ts` — peer-specific endpoint status and host-scoped database inventory
 - `src/modules/databases/ui/DatabaseNetwork.tsx` — hub publication, private connection instructions and TLS maintenance
+- `src/modules/databases/ui/DatabaseOperationStatus.tsx` and `DatabaseDetailsPanel.tsx` — operation status/health display and expanded connection, explorer, and activity panel extracted from `DatabaseDeploymentCard.tsx`
 - `src/lib/databases/discovery.ts`, `src/modules/databases/connections.ts` and `ui/EndpointConnections.tsx` — DNS SRV verification, Cloudflare record lifecycle and public client profiles
 - `src/lib/databases/setup.ts` — hub-side coordination for deployment, initial backup and optional publication at creation
 - `src/lib/databases/gateway*.ts` — per-database TCP listeners with optional hub UFW rules, DNS and CIDR policy and outbound mTLS connections from paired nodes
