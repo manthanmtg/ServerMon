@@ -133,20 +133,17 @@ const mockSnapshot: SecuritySnapshot = {
 describe('SecurityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => mockSnapshot,
-    }) as unknown as typeof fetch;
+    global.fetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json(mockSnapshot));
   });
 
   it('shows skeleton while loading', () => {
-    global.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch; // never resolves
+    global.fetch = vi.fn<typeof fetch>(() => new Promise<Response>(() => {})); // never resolves
     render(<SecurityPage />);
     expect(screen.getByTestId('page-skeleton')).toBeDefined();
   });
 
   it('shows retry state when fetch fails and no snapshot', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('Network error')) as unknown as typeof fetch;
+    global.fetch = vi.fn<typeof fetch>().mockRejectedValue(new Error('Network error'));
     await act(async () => render(<SecurityPage />));
     await waitFor(() => {
       expect(screen.getByText('Security status unavailable')).toBeDefined();
