@@ -1,3 +1,5 @@
+/** @vitest-environment node */
+import crypto from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hydrateCommandSecrets, storeCommandSecret } from './commandSecrets';
 
@@ -242,6 +244,40 @@ describe('commandSecrets', () => {
     const hydrated = await hydrateCommandSecrets('node-1', [command], model);
 
     expect(hydrated).toEqual([command]);
+    expect(model.deleteOne).not.toHaveBeenCalled();
+  });
+
+  it('rejects decrypted non-object payloads without deleting the stored secret', async () => {
+    const key = crypto.createHash('sha256').update('test-secret').digest();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([
+      cipher.update(JSON.stringify(['unexpected']), 'utf8'),
+      cipher.final(),
+    ]);
+    const stored: StoredCommandSecretDoc = {
+      commandId: 'cmd-non-object',
+      nodeId: 'node-1',
+      iv: iv.toString('base64'),
+      tag: cipher.getAuthTag().toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+      expiresAt: new Date('2026-04-29T00:10:00.000Z'),
+    };
+    const model = {
+      create: vi.fn(),
+      findOne: vi.fn(() => ({
+        lean: vi.fn(async () => stored),
+      })),
+      deleteOne: vi.fn(),
+    };
+
+    await expect(
+      hydrateCommandSecrets(
+        'node-1',
+        [{ id: 'cmd-non-object', command: 'install-servermon', args: { port: 8912 } }],
+        model
+      )
+    ).rejects.toThrow('Decrypted command secret payload must be a JSON object');
     expect(model.deleteOne).not.toHaveBeenCalled();
   });
 });
