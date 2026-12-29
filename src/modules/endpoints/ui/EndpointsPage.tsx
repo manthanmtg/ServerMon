@@ -89,6 +89,7 @@ export default function EndpointsPage() {
   const [showTemplates, setShowTemplates] = useState(false);
 
   // Form state
+  const autoSlugRef = useRef(true);
   const [form, setForm] = useState<EndpointCreateRequest>({
     name: '',
     slug: '',
@@ -101,6 +102,10 @@ export default function EndpointsPage() {
     enabled: true,
     timeout: 30000,
   });
+  const formRef = useRef(form);
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
   const [initialForm, setInitialForm] = useState<EndpointCreateRequest | null>(null);
 
   const initialFormJson = useMemo(
@@ -418,9 +423,10 @@ export default function EndpointsPage() {
   );
 
   const handleSave = useCallback(async () => {
+    const currentForm = formRef.current;
     setSaving(true);
     try {
-      const sanitizedForm = { ...form };
+      const sanitizedForm = { ...currentForm };
       if (typeof sanitizedForm.timeout !== 'number' || isNaN(sanitizedForm.timeout)) {
         sanitizedForm.timeout = 30000;
       }
@@ -455,7 +461,7 @@ export default function EndpointsPage() {
         toast({ title: 'Endpoint created', description: data.name, variant: 'success' });
         setIsCreating(false);
         setSelectedId(data._id);
-        setInitialForm({ ...form });
+        setInitialForm({ ...currentForm });
         await loadEndpoints();
       } else if (selectedId) {
         await fetchEndpointJson<CustomEndpointDTO>(
@@ -468,7 +474,7 @@ export default function EndpointsPage() {
           'Failed to update endpoint'
         );
         toast({ title: 'Endpoint saved', variant: 'success' });
-        setInitialForm({ ...form });
+        setInitialForm({ ...currentForm });
         await loadEndpoints();
       }
     } catch (err: unknown) {
@@ -480,7 +486,7 @@ export default function EndpointsPage() {
     } finally {
       setSaving(false);
     }
-  }, [form, isCreating, selectedId, toast, loadEndpoints]);
+  }, [isCreating, selectedId, toast, loadEndpoints]);
 
   const handleToggle = useCallback(
     async (id: string) => {
@@ -625,13 +631,19 @@ export default function EndpointsPage() {
     <K extends keyof EndpointCreateRequest>(key: K, value: EndpointCreateRequest[K]) => {
       setForm((prev) => {
         const next = { ...prev, [key]: value };
-        if (key === 'name' && isCreating && !prev.slug) {
+        if (key === 'name' && isCreating && ((autoSlugRef.current && value) || !prev.slug)) {
           next.slug = slugify(value as string);
         }
         return next;
       });
     },
     [isCreating]
+  );
+
+  const handleGenerateDetailSnippet = useCallback(
+    (format: EndpointSnippetFormat) =>
+      selectedEndpoint ? generateCopySnippetForEndpoint(selectedEndpoint, format) : '',
+    [generateCopySnippetForEndpoint, selectedEndpoint]
   );
 
   const copySlugUrl = useCallback(async () => {
@@ -641,14 +653,6 @@ export default function EndpointsPage() {
     setCopiedSlug(true);
     setTimeout(() => setCopiedSlug(false), 2000);
   }, [form.slug, toast]);
-
-  // Slug auto-gen
-  const autoSlugRef = useRef(true);
-  useEffect(() => {
-    if (isCreating && autoSlugRef.current && form.name) {
-      setForm((prev) => ({ ...prev, slug: slugify(prev.name || '') }));
-    }
-  }, [form.name, isCreating]);
 
   // ---- Keyboard shortcuts ----
 
@@ -759,9 +763,7 @@ export default function EndpointsPage() {
             onTest={handleTest}
             onTabChange={setDetailTab}
             onCopySnippet={handleCopySnippet}
-            generateCopySnippet={(format) =>
-              generateCopySnippetForEndpoint(selectedEndpoint!, format)
-            }
+            generateCopySnippet={handleGenerateDetailSnippet}
             showTestConsole={showTestConsole}
           >
             {detailTab === 'configure' && (

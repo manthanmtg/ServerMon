@@ -288,6 +288,29 @@ describe('EndpointsPage', () => {
     });
   });
 
+  it('stops auto-generating slug after manual slug edit while creating', async () => {
+    await renderPage();
+    const newBtn = await waitFor(() => screen.getByTestId('new-endpoint-button'));
+    await act(async () => {
+      fireEvent.click(newBtn);
+    });
+
+    const detail = await waitFor(() => screen.getByTestId('endpoint-detail'));
+    const nameInput = within(detail).getByPlaceholderText('Endpoint name...');
+    const slugInput = within(detail).getByPlaceholderText('my-awesome-endpoint');
+
+    await act(async () => {
+      fireEvent.change(nameInput, { target: { value: 'First Name' } });
+    });
+    expect(slugInput).toHaveValue('first-name');
+
+    await act(async () => {
+      fireEvent.change(slugInput, { target: { value: 'custom-slug' } });
+      fireEvent.change(nameInput, { target: { value: 'Second Name' } });
+    });
+    expect(slugInput).toHaveValue('custom-slug');
+  });
+
   it('selects an endpoint to view details', async () => {
     await renderPage();
     await waitFor(() => screen.getByText('Test Endpoint'));
