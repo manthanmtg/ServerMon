@@ -171,4 +171,25 @@ describe('UserGuidePage', () => {
       screen.getByText('ServerMon is a secure, self-hosted server monitoring platform.')
     ).toBeDefined();
   });
+
+  it('keeps sidebar active state synced when filtering hides the selected module', () => {
+    render(<UserGuidePage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Docker Monitor' }));
+    const searchInput = screen.getByRole('searchbox', { name: 'Search guides' });
+    fireEvent.change(searchInput, { target: { value: '  Terminal  ' } });
+
+    const terminalButton = screen.getByRole('button', { name: 'Terminal' });
+    expect(terminalButton.getAttribute('aria-current')).toBe('true');
+    expect(screen.getByText('Web Terminal')).toBeDefined();
+  });
+
+  it('trims whitespace in empty-state feedback', () => {
+    render(<UserGuidePage />);
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Search guides' });
+    fireEvent.change(searchInput, { target: { value: '  missing  ' } });
+
+    expect(screen.getAllByText('No guides match “missing”.')).toHaveLength(2);
+  });
 });
