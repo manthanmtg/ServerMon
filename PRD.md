@@ -66,6 +66,7 @@ AI_RUNNER_MAX_CONCURRENT_RUNS=3
 
 Optional controls include:
 
+- `LOG_LEVEL`: structured log verbosity (`debug`, `info`, `warn`, `error`; defaults to `info`).
 - `AI_RUNNER_MAX_CONCURRENT_RUNS`: cap concurrent AI Runner jobs (defaults to `3`, max `8`).
 - `FLEET_HUB_PUBLIC_URL`: public ServerMon hub endpoint used by fleet install scripts and callback handshakes.
 - `SERVERMON_NETWORK_MOCK`: set to `1` to mock network speedtest data
@@ -74,6 +75,8 @@ Optional controls include:
 - `SERVERMON_BRANDING_MOCK`: set to `1` to serve default branding in MongoDB-agnostic environments
 - `SERVERMON_SKIP_STARTUP_JOBS`: set to `1` to skip non-critical startup jobs (session cleanup, schedulers, health warmups) during boot
 - `SERVERMON_FIREWALL_MOCK`: set to `1` to mock firewall posture data
+- `SERVERMON_WAHA_MOCK`: set to `1` to mock WAHA API responses
+- `SERVERMON_ORCA_DISABLED`: set to `1` to disable the Orca page, API, Fleet publishing, and setup
 
 ### MongoDB Connection
 
@@ -781,8 +784,6 @@ This ensures the UI always reflects **current server state**.
 
 # 13. Logging
 
-. Logging
-
 ServerMon logs:
 
 - module events
@@ -792,8 +793,8 @@ ServerMon logs:
 
 Logs accessible via:
 
-- system logs
-- UI log viewer (future)
+- system logs (`journalctl`)
+- UI log viewer (System Logs module at `/logs`)
 
 ---
 
@@ -906,8 +907,6 @@ Future versions may include a built-in **analytics dashboard** showing:
 ---
 
 # 15. Developer Module Guide
-
-Developer Module Guide
 
 A **clear onboarding guide** will be provided.
 
