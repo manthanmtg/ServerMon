@@ -94,14 +94,15 @@ interface PreviewFile {
   tailLines?: string[];
 }
 
-function matchesFilter(name: string, filter: string) {
-  if (!filter.trim()) return true;
+const EMPTY_ENTRIES: FileEntry[] = [];
+
+function compileFilterPattern(filter: string): RegExp | null {
+  if (!filter) return null;
   const escaped = filter
-    .trim()
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.');
-  return new RegExp(escaped, 'i').test(name);
+  return new RegExp(escaped, 'i');
 }
 
 function buildSegments(currentPath: string) {
@@ -163,11 +164,14 @@ export default function FileBrowserPage() {
   const { toast } = useToast();
 
   const normalizedSearch = useMemo(() => search.trim(), [search]);
+  const searchPattern = useMemo(() => compileFilterPattern(normalizedSearch), [normalizedSearch]);
 
-  const filteredEntries = useMemo(
-    () => listing?.entries.filter((entry) => matchesFilter(entry.name, normalizedSearch)) || [],
-    [listing?.entries, normalizedSearch]
-  );
+  const filteredEntries = useMemo(() => {
+    const entries = listing?.entries;
+    if (!entries) return EMPTY_ENTRIES;
+    if (!searchPattern) return entries;
+    return entries.filter((entry) => searchPattern.test(entry.name));
+  }, [listing?.entries, searchPattern]);
 
   const favoritePaths = useMemo(
     () => new Set(settings.shortcuts.map((s) => s.path)),
