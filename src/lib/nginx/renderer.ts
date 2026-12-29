@@ -1,4 +1,4 @@
-export type ManagedTlsMode = 'none' | 'existing';
+type ManagedTlsMode = 'none' | 'existing';
 
 export interface ManagedServerBlockInput {
   domainPattern: string;
