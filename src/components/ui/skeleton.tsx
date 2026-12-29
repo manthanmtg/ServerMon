@@ -8,7 +8,7 @@ function Skeleton({ className, variant = 'default', ...props }: SkeletonProps) {
   return (
     <div
       className={cn(
-        'animate-pulse bg-muted',
+        'animate-pulse motion-reduce:animate-none bg-muted',
         variant === 'circular' ? 'rounded-full' : 'rounded-lg',
         className
       )}
