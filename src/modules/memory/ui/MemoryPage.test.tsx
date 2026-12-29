@@ -161,6 +161,21 @@ describe('MemoryPage', () => {
     expect(screen.queryByText('Swap is Disabled')).toBeNull();
   });
 
+  it('reports malformed memory statistics while retaining the process list', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: async () => (url.includes('/stats') ? { swaptotal: 'invalid' } : mockTopProcs),
+      })
+    );
+
+    await renderWithToast(<MemoryPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load memory details');
+    expect(screen.getByText('node')).toBeDefined();
+    expect(screen.queryByText('Swap is Disabled')).toBeNull();
+  });
+
   it('keeps valid memory statistics when the process list cannot be loaded', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/stats')) {
