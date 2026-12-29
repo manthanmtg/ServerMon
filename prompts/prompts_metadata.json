@@ -131,12 +131,12 @@
       "enabled": true,
       "autonomousSafe": true,
       "weight": 0.4,
-      "totalSelected": 39,
+      "totalSelected": 40,
       "totalCompleted": 10,
-      "totalNoop": 29,
+      "totalNoop": 30,
       "totalFailed": 0,
-      "lastSelectedAt": "2026-12-29T10:20:31.509Z",
-      "lastCompletedAt": "2026-12-29T10:20:44.880Z",
+      "lastSelectedAt": "2026-12-29T18:20:27.915Z",
+      "lastCompletedAt": "2026-12-29T18:20:42.045Z",
       "lastOutcome": "noop",
       "updatedAt": "2026-12-27T20:05:58.522Z"
     },
@@ -258,13 +258,13 @@
       "category": "security",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 74,
+      "totalSelected": 75,
       "totalCompleted": 62,
-      "totalNoop": 10,
+      "totalNoop": 11,
       "totalFailed": 2,
-      "lastSelectedAt": "2026-12-29T11:40:32.813Z",
-      "lastCompletedAt": "2026-12-29T11:42:23.379Z",
-      "lastOutcome": "completed",
+      "lastSelectedAt": "2026-12-29T18:20:42.045Z",
+      "lastCompletedAt": "2026-12-29T18:21:02.132Z",
+      "lastOutcome": "noop",
       "updatedAt": "2026-12-29T11:42:23.379Z"
     },
     "state_management_optimizer.md": {
@@ -365,6 +365,6 @@
       "updatedAt": "2026-12-29T07:41:30.586Z"
     }
   },
-  "updatedAt": "2026-12-29T18:06:18.316Z",
+  "updatedAt": "2026-12-29T18:21:02.132Z",
   "stats": {}
 }
