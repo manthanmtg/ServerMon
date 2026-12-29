@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import {
   Area,
   AreaChart,
@@ -19,7 +20,17 @@ export interface UpdateTrendsChartProps {
   historyData: UpdateTrendPoint[];
 }
 
-export function UpdateTrendsChart({ historyData }: UpdateTrendsChartProps) {
+const AXIS_TICK_STYLE = { fontSize: 11, fill: 'var(--muted-foreground)' };
+
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: 'var(--card)',
+  borderRadius: 8,
+  border: '1px solid var(--border)',
+};
+
+export const UpdateTrendsChart = memo(function UpdateTrendsChart({
+  historyData,
+}: UpdateTrendsChartProps) {
   if (historyData.length < 2 || !historyData.some((point) => point.count > 0)) {
     return null;
   }
@@ -35,7 +46,7 @@ export function UpdateTrendsChart({ historyData }: UpdateTrendsChartProps) {
               dataKey="timestamp"
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+              tick={AXIS_TICK_STYLE}
               minTickGap={20}
             />
             <YAxis
@@ -43,15 +54,9 @@ export function UpdateTrendsChart({ historyData }: UpdateTrendsChartProps) {
               allowDecimals={false}
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+              tick={AXIS_TICK_STYLE}
             />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: 'var(--card)',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-              }}
-            />
+            <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
             <Area
               dataKey="count"
               stroke="var(--primary)"
@@ -65,4 +70,4 @@ export function UpdateTrendsChart({ historyData }: UpdateTrendsChartProps) {
       </div>
     </section>
   );
-}
+});
