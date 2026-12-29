@@ -129,7 +129,7 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                       Owner
                     </span>
                     <span className="inline-block max-w-full truncate px-2 py-0.5 rounded-md bg-accent/40 text-[10px] font-mono font-bold text-muted-foreground">
-                      {proc.user}
+                      {proc.user || 'unknown'}
                     </span>
                   </td>
                   <td className="py-4 text-xs font-mono tabular-nums text-muted-foreground text-right max-md:col-start-2 max-md:row-start-3">
@@ -162,7 +162,7 @@ export const MemoryTopProcessesTable = React.memo(function MemoryTopProcessesTab
                       <div className="h-2 w-full rounded-full bg-accent/20 overflow-hidden border border-border/10 p-[1px]">
                         <motion.div
                           initial={{ width: 0 }}
-                          animate={{ width: `${Math.max(proc.mem * 2, 2)}%` }}
+                          animate={{ width: `${Math.min(Math.max(proc.mem * 2, 2), 100)}%` }}
                           className={cn(
                             'h-full rounded-full transition-all duration-700 min-w-[2px]',
                             proc.mem > 10 ? 'bg-primary' : 'bg-success'

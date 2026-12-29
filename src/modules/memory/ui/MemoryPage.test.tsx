@@ -207,6 +207,21 @@ describe('MemoryPage', () => {
 
     expect(screen.getByText('25.0% Used')).toBeDefined();
     expect(screen.getByText('Top Memory Consumers')).toBeDefined();
+    expect(screen.getByText('Could not load memory consumers.')).toBeDefined();
+  });
+
+  it('rejects malformed process entries without crashing while retaining stats', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: async () => (url.includes('/stats') ? mockDetailedStats : [{ pid: 'bad', name: 1 }]),
+      })
+    );
+
+    await renderWithToast(<MemoryPage />);
+
+    expect(screen.getByText('25.0% Used')).toBeDefined();
+    expect(screen.getByText('Could not load memory consumers.')).toBeDefined();
   });
 
   it('renders top memory-consuming processes', async () => {

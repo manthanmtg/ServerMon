@@ -61,9 +61,9 @@ describe('MemoryService', () => {
     it('should return top processes sorted by memory usage', async () => {
       const mockProcs = {
         list: [
-          { pid: 1, name: 'proc1', mem: 10, memRss: 100, memVsz: 1000 },
-          { pid: 2, name: 'proc2', mem: 30, memRss: 300, memVsz: 3000 },
-          { pid: 3, name: 'proc3', mem: 20, memRss: 200, memVsz: 2000 },
+          { pid: 1, name: 'proc1', user: 'root', mem: 10, memRss: 100, memVsz: 1000 },
+          { pid: 2, name: 'proc2', user: 'deploy', mem: 30, memRss: 300, memVsz: 3000 },
+          { pid: 3, name: 'proc3', user: '', mem: 20, memRss: 200, memVsz: 2000 },
         ],
       };
       (si.processes as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue(
@@ -78,10 +78,12 @@ describe('MemoryService', () => {
       expect(topProcs[0]).toEqual({
         pid: 2,
         name: 'proc2',
+        user: 'deploy',
         mem: 30,
         memRss: 300,
         memVsz: 3000,
       });
+      expect(topProcs[1].user).toBe('');
     });
 
     it('should throw and log if systeminformation fails', async () => {
