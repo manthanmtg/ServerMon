@@ -42,6 +42,7 @@ Check for:
 - Remove hardcoded credentials or debug logs.
 - Add `noopener noreferrer` to external links.
 - Add authentication or validation only when the expected behavior is clear from nearby routes. If access semantics are ambiguous, log the risk instead of guessing.
+- **Respect the CLI release rule**: Check `CLAUDE.md` before changing `src/cli/`, `src/lib/cli/`, or shared modules imported by the CLI. Any change that alters the shipped CLI bundle requires bumping both versions and rebuilding and committing the bundle and checksum via `pnpm cli:build`.
 
 ### 4. No-Op Conditions
 
@@ -50,7 +51,7 @@ Check for:
 
 ### 5. Verify
 
-- Run `pnpm check`. Run or add focused tests when changing auth, validation, or sanitization behavior. Visually verify the UI where external links/HTML injection were modified.
+- Run `pnpm format:check` and `pnpm check`. Run or add focused tests when changing auth, validation, or sanitization behavior. Visually verify the UI where external links/HTML injection were modified.
 
 ### 6. Commit
 
