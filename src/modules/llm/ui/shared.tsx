@@ -54,16 +54,18 @@ export function bytes(n?: number | null) {
 export function num(v?: number | null, unit = '') {
   return v == null ? '—' : Number(v.toFixed(1)) + unit;
 }
+const LLM_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
 export function time(n?: number | string) {
-  return n
-    ? new Date(n).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
-    : 'Never';
+  if (!n) return 'Never';
+  const date = new Date(n);
+  return Number.isNaN(date.getTime()) ? date.toLocaleString() : LLM_TIME_FORMATTER.format(date);
 }
 export function health(i: Instance, now: number) {
   return !i.enabled
