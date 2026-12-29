@@ -71,7 +71,7 @@ export default function HardwareWidget() {
             <span className="text-muted-foreground flex items-center gap-1.5">
               <Thermometer className="w-3 h-3" /> Temp
             </span>
-            <span className={`font-semibold ${tempColor}`}>
+            <span className={`font-semibold tabular-nums ${tempColor}`}>
               {temp > 0 ? `${temp.toFixed(0)}°C` : 'N/A'}
             </span>
           </div>
@@ -79,29 +79,32 @@ export default function HardwareWidget() {
             <span className="text-muted-foreground flex items-center gap-1.5">
               <MemoryStick className="w-3 h-3" /> RAM
             </span>
-            <span className="font-medium">
+            <span className="font-medium tabular-nums">
               {formatBytes(snapshot?.memory.used ?? 0)} / {formatBytes(snapshot?.memory.total ?? 0)}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Cores</span>
-            <span className="font-medium">{snapshot?.cpu.cores ?? 0}</span>
+            <span className="font-medium tabular-nums">{snapshot?.cpu.cores ?? 0}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Disks</span>
-            <span className="font-medium">{snapshot?.disks.length ?? 0}</span>
+            <span className="font-medium tabular-nums">{snapshot?.disks.length ?? 0}</span>
           </div>
           {snapshot?.battery && (
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground flex items-center gap-1.5">
                 {snapshot.battery.isCharging ? (
-                  <BatteryCharging className="w-3 h-3 text-emerald-500" />
+                  <BatteryCharging
+                    data-testid="battery-charging-icon"
+                    className="w-3 h-3 text-success"
+                  />
                 ) : (
                   <Battery className="w-3 h-3" />
                 )}
                 Battery
               </span>
-              <span className="font-medium">
+              <span className="font-medium tabular-nums">
                 {Math.round(snapshot.battery.percent)}% · {getBatteryStatus(snapshot.battery)}
               </span>
             </div>

@@ -164,4 +164,34 @@ describe('HardwareWidget', () => {
     });
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
+
+  it('uses semantic theme tokens and tabular numerals for dynamic readouts', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...mockSnapshot,
+        battery: {
+          hasBattery: true,
+          percent: 84,
+          isCharging: true,
+          acConnected: true,
+          cycleCount: 12,
+        },
+      }),
+    });
+
+    await act(async () => {
+      render(<HardwareWidget />);
+    });
+
+    await waitFor(() => expect(screen.getByText('55°C')).toBeDefined());
+    expect(screen.getByText('55°C').className).toContain('tabular-nums');
+    expect(screen.getByText('24').className).toContain('tabular-nums');
+    expect(screen.getByText('1').className).toContain('tabular-nums');
+    expect(screen.getByText(/84%/).className).toContain('tabular-nums');
+
+    const chargingIcon = screen.getByTestId('battery-charging-icon');
+    expect(chargingIcon.getAttribute('class')).toContain('text-success');
+    expect(chargingIcon.getAttribute('class')).not.toContain('emerald');
+  });
 });
