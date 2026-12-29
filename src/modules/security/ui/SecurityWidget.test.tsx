@@ -61,7 +61,10 @@ describe('SecurityWidget', () => {
     );
 
     render(<SecurityWidget />);
-    expect(document.querySelector('.animate-spin')).toBeTruthy();
+    const loadingStatus = screen.getByRole('status');
+    expect(loadingStatus).toHaveAttribute('aria-live', 'polite');
+    expect(loadingStatus).toHaveTextContent('Loading security summary…');
+    expect(document.querySelector('.animate-spin')).toHaveAttribute('aria-hidden', 'true');
 
     await act(async () => {
       resolveFetch({
@@ -70,7 +73,7 @@ describe('SecurityWidget', () => {
       } as Response);
     });
 
-    await waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   });
 
   it('renders security data correctly', async () => {
@@ -82,6 +85,12 @@ describe('SecurityWidget', () => {
       expect(screen.getByText('Security')).toBeTruthy();
       expect(screen.getByText('live')).toBeTruthy();
       expect(screen.getByText('85')).toBeTruthy();
+      const gauge = screen.getByRole('meter', { name: 'Security score' });
+      expect(gauge).toHaveAttribute('aria-valuemin', '0');
+      expect(gauge).toHaveAttribute('aria-valuemax', '100');
+      expect(gauge).toHaveAttribute('aria-valuenow', '85');
+      expect(gauge).toHaveAttribute('aria-valuetext', '85 out of 100');
+      expect(gauge.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       expect(screen.getByText('17')).toBeTruthy(); // Passed
       expect(screen.getByText('1')).toBeTruthy(); // Failed
       expect(screen.getByText('2')).toBeTruthy(); // Warnings
