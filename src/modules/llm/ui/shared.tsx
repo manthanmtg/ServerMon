@@ -289,7 +289,12 @@ export function MobileOptions({ title, children }: { title: string; children: Re
   if (!mobile) return children;
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
         {title}
       </Button>
       {open && (
