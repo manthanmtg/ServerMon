@@ -1,7 +1,24 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EndpointSettings } from './EndpointSettings';
-import type { EndpointCreateRequest } from '../../types';
+import type { CustomEndpointDTO, EndpointCreateRequest } from '../../types';
+
+const baseEndpoint: CustomEndpointDTO = {
+  _id: 'ep-1',
+  name: 'Demo endpoint',
+  slug: 'demo-endpoint',
+  method: 'POST',
+  endpointType: 'webhook',
+  auth: 'public',
+  enabled: true,
+  timeout: 15000,
+  responseHeaders: {},
+  tokens: [],
+  tags: [],
+  executionCount: 0,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
 
 const baseForm: EndpointCreateRequest = {
   name: 'Demo endpoint',
@@ -61,5 +78,43 @@ describe('EndpointSettings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove header X-Custom' }));
     expect(onUpdateForm).toHaveBeenCalledWith('responseHeaders', {});
+  });
+
+  it('disables duplicate when no endpoint id is selected and invokes lifecycle actions when present', () => {
+    const onDuplicate = vi.fn();
+    const onDelete = vi.fn();
+
+    const { rerender } = render(
+      <EndpointSettings
+        form={baseForm}
+        selectedEndpoint={baseEndpoint}
+        selectedId={null}
+        isCreating={false}
+        onUpdateForm={vi.fn()}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'DUPLICATE' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'TERMINATE' }));
+    expect(onDelete).toHaveBeenCalledWith(baseEndpoint);
+
+    rerender(
+      <EndpointSettings
+        form={baseForm}
+        selectedEndpoint={baseEndpoint}
+        selectedId="ep-1"
+        isCreating={false}
+        onUpdateForm={vi.fn()}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+      />
+    );
+
+    const duplicateButton = screen.getByRole('button', { name: 'DUPLICATE' });
+    expect(duplicateButton).toBeEnabled();
+    fireEvent.click(duplicateButton);
+    expect(onDuplicate).toHaveBeenCalledWith('ep-1');
   });
 });
