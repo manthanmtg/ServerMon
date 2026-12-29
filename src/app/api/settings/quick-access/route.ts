@@ -37,6 +37,11 @@ const PutBodySchema = z.object({
 
 export async function GET() {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     await connectDB();
     const settings = await QuickAccessSettings.findById('quick-access-settings').lean();
     const items = (settings as { items?: unknown[] } | null)?.items ?? [];
