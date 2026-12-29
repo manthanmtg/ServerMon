@@ -1,12 +1,12 @@
 import { resolve4, resolve6, resolveCname } from 'node:dns/promises';
 
-export interface DnsRecordSuggestion {
+interface DnsRecordSuggestion {
   type: 'A' | 'AAAA' | 'CNAME';
   name: string;
   value: string;
 }
 
-export interface NginxDnsGuidance {
+interface NginxDnsGuidance {
   domainPattern: string;
   lookupName: string;
   recordName: string;
@@ -15,7 +15,7 @@ export interface NginxDnsGuidance {
   warnings: string[];
 }
 
-export interface NginxDnsCheckResult extends NginxDnsGuidance {
+interface NginxDnsCheckResult extends NginxDnsGuidance {
   resolved: {
     a: string[];
     aaaa: string[];
@@ -24,7 +24,7 @@ export interface NginxDnsCheckResult extends NginxDnsGuidance {
   matchesServerIp: boolean;
 }
 
-export interface NginxDnsCheckDeps {
+interface NginxDnsCheckDeps {
   serverIp?: string;
   resolve4?: (hostname: string) => Promise<string[]>;
   resolve6?: (hostname: string) => Promise<string[]>;
