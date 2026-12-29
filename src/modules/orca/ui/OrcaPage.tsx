@@ -6,6 +6,7 @@ import { Fields } from './Fields';
 import { OrcaServiceActivity } from './OrcaServiceActivity';
 import { OrcaBrowserAccess } from './OrcaBrowserAccess';
 import { OrcaNavigation } from './OrcaNavigation';
+import { OrcaPairedDevices, type Device } from './OrcaPairedDevices';
 import { flushSync } from 'react-dom';
 import {
   ArrowUpRight,
@@ -29,7 +30,6 @@ type State = Snapshot &
     errors: number;
     operations: Awaited<ReturnType<typeof history>>;
   };
-type Device = { deviceId: string; scope: string; lastSeenAt: number | null };
 const messages: Record<string, string> = {
   missing:
     'Install the matching Orca desktop package or check the configured CLI and its dependencies.',
@@ -551,39 +551,13 @@ export default function OrcaPage() {
                   </>
                 )}
               </div>
-              <h2 className="mb-3 mt-6 font-semibold">Paired devices</h2>
-              <Button
-                variant="outline"
-                disabled={!ready || disabled}
-                onClick={() => act('devices')}
-              >
-                List devices
-              </Button>
-              {devices?.length === 0 && (
-                <p className="mt-3 text-sm text-muted-foreground">No paired devices.</p>
-              )}
-              {devices && devices.length > 0 && (
-                <ul aria-label="Paired devices" className="mt-2 divide-y">
-                  {devices.map((d) => (
-                    <li
-                      key={d.deviceId}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
-                    >
-                      <span>
-                        {d.scope} · {d.deviceId.slice(0, 8)} ·{' '}
-                        {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Unused offer'}
-                      </span>
-                      <Button
-                        variant="outline"
-                        disabled={disabled}
-                        onClick={() => act('revoke', d.deviceId)}
-                      >
-                        Revoke
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <OrcaPairedDevices
+                devices={devices}
+                ready={ready}
+                disabled={disabled}
+                onList={() => act('devices')}
+                onRevoke={(deviceId) => act('revoke', deviceId)}
+              />
             </section>
           )}
         </>
