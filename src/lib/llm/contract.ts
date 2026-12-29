@@ -13,7 +13,7 @@ export const target = z.object({
   serverId: z.union([z.literal('hub'), z.string().regex(/^[a-f0-9]{24}$/)]),
   port: int(1024, 65535),
 });
-export const limits = z.object({
+const limits = z.object({
   context: int(512, 131072).default(4096),
   output: int(1, 32768).default(1024),
   temperature: z.number().min(0).max(2).default(0.7),
