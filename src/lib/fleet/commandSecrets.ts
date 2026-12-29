@@ -50,6 +50,10 @@ function encryptPayload(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function decryptPayload(doc: StoredCommandSecret): Record<string, unknown> {
   const decipher = crypto.createDecipheriv(
     'aes-256-gcm',
@@ -61,13 +65,15 @@ function decryptPayload(doc: StoredCommandSecret): Record<string, unknown> {
     decipher.update(Buffer.from(doc.ciphertext, 'base64')),
     decipher.final(),
   ]).toString('utf8');
-  return JSON.parse(decrypted) as Record<string, unknown>;
+  const parsed: unknown = JSON.parse(decrypted);
+  if (!isRecord(parsed)) {
+    throw new Error('Decrypted command secret payload must be a JSON object');
+  }
+  return parsed;
 }
 
 function asArgsObject(args: unknown): Record<string, unknown> {
-  return args && typeof args === 'object' && !Array.isArray(args)
-    ? { ...(args as Record<string, unknown>) }
-    : {};
+  return isRecord(args) ? { ...args } : {};
 }
 
 export async function storeCommandSecret(
