@@ -20,6 +20,7 @@ describe('PreflightReport', () => {
                 label: 'MongoDB connection',
                 status: 'skip',
                 detail: 'pending-phase-2',
+                fix: 'Configure MONGO_URI',
               },
             ],
           }),
@@ -33,18 +34,40 @@ describe('PreflightReport', () => {
       render(<PreflightReport />);
     });
 
-    expect(screen.getByText('Run preflight')).toBeDefined();
+    const runButton = screen.getByRole('button', { name: 'Run preflight' });
+    expect(runButton).toBeDefined();
+    expect(runButton.className).toContain('max-md:min-h-[44px]');
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Run preflight'));
+      fireEvent.click(runButton);
     });
 
     await waitFor(() => {
       expect(screen.getByText('MongoDB connection')).toBeDefined();
     });
+    expect(screen.getByText('Configure MONGO_URI')).toBeDefined();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/fleet/server/preflight',
       expect.objectContaining({ method: 'POST' })
     );
+
+    const table = screen.getByRole('table', { name: 'Preflight checks' });
+    expect(table.className).toContain('max-md:block');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers).toHaveLength(4);
+    headers.forEach((header) => {
+      expect(header.getAttribute('scope')).toBe('col');
+    });
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+    const cells = row?.querySelectorAll('td') ?? [];
+    expect(cells[0]?.className).toContain('max-md:break-words');
+    expect(cells[2]?.className).toContain('md:max-w-[30ch]');
+    expect(cells[2]?.className).toContain('max-md:col-span-full');
+    expect(cells[3]?.className).toContain('md:max-w-[30ch]');
+    expect(cells[3]?.className).toContain('max-md:col-span-full');
   });
 });

@@ -63,9 +63,14 @@ export function PreflightReport() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-3">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle>Preflight report</CardTitle>
-        <Button onClick={run} disabled={busy} loading={busy}>
+        <Button
+          onClick={run}
+          disabled={busy}
+          loading={busy}
+          className="shrink-0 max-md:min-h-[44px]"
+        >
           Run preflight
         </Button>
       </CardHeader>
@@ -101,33 +106,55 @@ export function PreflightReport() {
               )}
             </div>
             <div className="overflow-hidden rounded-lg border border-border/60">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
+              <div className="md:overflow-x-auto">
+                <table aria-label="Preflight checks" className="w-full text-sm max-md:block">
+                  <thead className="max-md:sr-only">
                     <tr className="border-b border-border bg-muted/35 text-left text-muted-foreground">
-                      <th className="py-2 pr-2 font-medium">Check</th>
-                      <th className="py-2 pr-2 font-medium">Status</th>
-                      <th className="py-2 pr-2 font-medium">Detail</th>
-                      <th className="py-2 pr-2 font-medium">Fix</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Check
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Status
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Detail
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Fix
+                      </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                     {results.map((r) => (
                       <tr
                         key={r.id}
-                        className="border-b border-border/50 last:border-none align-top transition-colors hover:bg-muted/25"
+                        className="border-b border-border/50 last:border-none align-top transition-colors hover:bg-muted/25 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:p-3 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                       >
-                        <td className="py-2 pr-2">
-                          <div className="text-sm">{r.label}</div>
-                          <div className="text-xs font-mono text-muted-foreground">{r.id}</div>
+                        <td className="py-2 pr-2 max-md:col-start-1 max-md:row-start-1 max-md:break-words">
+                          <div className="text-sm max-md:font-medium">{r.label}</div>
+                          <div className="text-xs font-mono text-muted-foreground max-md:break-all">
+                            {r.id}
+                          </div>
                         </td>
-                        <td className="py-2 pr-2">
+                        <td className="py-2 pr-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                           <Badge variant={statusVariant(r.status)}>{r.status}</Badge>
                         </td>
-                        <td className="py-2 pr-2 text-xs max-w-[30ch] break-words">
+                        <td className="py-2 pr-2 text-xs md:max-w-[30ch] break-words max-md:col-span-full max-md:row-start-2">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Detail
+                          </span>
                           {r.detail ?? '—'}
                         </td>
-                        <td className="py-2 pr-2 text-xs max-w-[30ch] break-words">
+                        <td className="py-2 pr-2 text-xs md:max-w-[30ch] break-words max-md:col-span-full max-md:row-start-3">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Fix
+                          </span>
                           {r.fix ?? '—'}
                         </td>
                       </tr>
