@@ -91,10 +91,17 @@ describe('EnvVarsPage', () => {
   it('loads env command variables first and keeps saved variables available', async () => {
     render(<EnvVarsPage />);
 
+    const loadingStatus = screen.getByRole('status', { name: 'Loading environment variables' });
+    expect(loadingStatus.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+
     expect(await screen.findByText('EnvVars')).toBeTruthy();
     expect(screen.getByText('PATH')).toBeTruthy();
     expect(screen.getByText('/Users/test/.zshenv')).toBeTruthy();
     expect(screen.queryByText('OPENAI_API_KEY')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' }).querySelector('svg')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
 

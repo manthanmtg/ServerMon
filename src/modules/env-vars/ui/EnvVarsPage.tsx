@@ -179,7 +179,7 @@ export default function EnvVarsPage() {
           <CardHeader>
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <CardTitle className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-primary" />
+                <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
                 Environment
               </CardTitle>
               <div className="flex flex-wrap items-center gap-2">
@@ -203,10 +203,13 @@ export default function EnvVarsPage() {
                   disabled={loading || refreshing}
                   aria-label="Refresh"
                 >
-                  <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+                  <RefreshCw
+                    className={cn('h-4 w-4', refreshing && 'animate-spin')}
+                    aria-hidden="true"
+                  />
                 </Button>
                 <Button type="button" onClick={() => setShowAdd(true)} aria-label="Add variable">
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Add variable
                 </Button>
               </div>
@@ -214,15 +217,19 @@ export default function EnvVarsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {loading && !snapshot ? (
-              <div className="flex items-center justify-center py-20">
-                <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
+              <div
+                role="status"
+                aria-label="Loading environment variables"
+                className="flex items-center justify-center py-20"
+              >
+                <LoaderCircle className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
               </div>
             ) : loadError && !snapshot ? (
               <div
                 role="alert"
                 className="flex flex-col items-center justify-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-10 text-center"
               >
-                <AlertTriangle className="h-6 w-6 text-destructive" />
+                <AlertTriangle className="h-6 w-6 text-destructive" aria-hidden="true" />
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-destructive">
                     Failed to load environment variables
@@ -230,7 +237,7 @@ export default function EnvVarsPage() {
                   <p className="text-xs text-muted-foreground">{loadError}</p>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Retry
                 </Button>
               </div>
@@ -242,7 +249,7 @@ export default function EnvVarsPage() {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">
                         Refresh failed: {loadError}. Showing last known environment variables.
                       </span>
@@ -254,7 +261,10 @@ export default function EnvVarsPage() {
                       onClick={() => void load()}
                       disabled={refreshing}
                     >
-                      <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
+                      <RefreshCw
+                        className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')}
+                        aria-hidden="true"
+                      />
                       Retry
                     </Button>
                   </div>
@@ -287,7 +297,7 @@ export default function EnvVarsPage() {
                         className="rounded-lg border border-border/60 bg-muted/20 p-4 space-y-3"
                       >
                         <div className="flex items-center gap-2 font-semibold">
-                          <ShieldAlert className="h-4 w-4 text-warning" />
+                          <ShieldAlert className="h-4 w-4 text-warning" aria-hidden="true" />
                           {instruction.title}
                         </div>
                         <pre className="overflow-x-auto rounded-md bg-background p-3 text-xs">

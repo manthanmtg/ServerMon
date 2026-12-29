@@ -56,7 +56,7 @@ export function EnvVarsAddModal({
             Cancel
           </Button>
           <Button type="button" onClick={onSave} loading={saving}>
-            <Terminal className="h-4 w-4" />
+            <Terminal className="h-4 w-4" aria-hidden="true" />
             Save variable
           </Button>
         </>
@@ -84,7 +84,7 @@ export function EnvVarsAddModal({
               aria-pressed={scope === choice}
               onClick={() => onScopeChange(choice)}
               className={cn(
-                'min-h-[44px] rounded-lg border px-3 text-sm font-semibold capitalize',
+                'min-h-[44px] rounded-lg border px-3 text-sm font-semibold capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 scope === choice
                   ? 'bg-primary text-primary-foreground border-primary'
                   : 'bg-background border-border'
