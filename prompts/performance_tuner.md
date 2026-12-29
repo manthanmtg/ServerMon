@@ -55,12 +55,20 @@ Common performance problems:
 
 ### 5. Verify
 
-- Run `pnpm check` — zero regressions.
+- Run `pnpm format:check` and `pnpm check` — zero regressions.
 - If possible, verify the improvement is observable (faster load, fewer renders).
 
 ### 6. Commit
 
 - Commit with a message like: `perf(terminal): memoize terminal output buffer`
+
+## No-Op Protocol
+
+Stop and log an issue in `issues_to_look/YYYY-MM-DD_<short-slug>.md` (or skip if already tracked there) when:
+
+- The target area has no clear, measurable, or low-risk performance issue.
+- The fix requires a broad refactor or changes component behavior.
+- Performance impact cannot be justified safely from code or runtime observation.
 
 ## Issue Management
 
