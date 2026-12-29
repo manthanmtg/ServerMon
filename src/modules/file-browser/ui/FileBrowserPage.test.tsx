@@ -764,6 +764,55 @@ describe('FileBrowserPage', () => {
       { timeout: 15000 }
     );
   }, 15000);
+
+  it('compiles the search filter regex once per query across all entries', async () => {
+    setupFetchMock();
+    const RealRegExp = globalThis.RegExp;
+    const regExpSpy = vi.spyOn(globalThis, 'RegExp').mockImplementation(function (
+      this: RegExp,
+      pattern: RegExp | string,
+      flags?: string
+    ) {
+      return new RealRegExp(pattern, flags);
+    } as unknown as typeof RegExp);
+    try {
+      await renderPage();
+      await waitFor(() => {
+        expect(screen.getByText('etc')).toBeDefined();
+        expect(screen.getByText('README.md')).toBeDefined();
+      });
+
+      const input = screen.getByPlaceholderText('Filter files...');
+      regExpSpy.mockClear();
+
+      fireEvent.change(input, { target: { value: '*.md' } });
+
+      await waitFor(() => {
+        expect(screen.queryByText('etc')).toBeNull();
+        expect(screen.getByText('README.md')).toBeDefined();
+      });
+      const compiledFilterPatterns = regExpSpy.mock.calls.filter(
+        ([source, flags]) => source === '.*\\.md' && flags === 'i'
+      );
+      expect(compiledFilterPatterns).toHaveLength(1);
+
+      regExpSpy.mockClear();
+      fireEvent.change(input, { target: { value: '  *.md  ' } });
+      expect(screen.queryByText('etc')).toBeNull();
+      expect(screen.getByText('README.md')).toBeDefined();
+      expect(
+        regExpSpy.mock.calls.filter(([source, flags]) => source === '.*\\.md' && flags === 'i')
+      ).toHaveLength(0);
+
+      fireEvent.change(input, { target: { value: '   ' } });
+      await waitFor(() => {
+        expect(screen.getByText('etc')).toBeDefined();
+        expect(screen.getByText('README.md')).toBeDefined();
+      });
+    } finally {
+      regExpSpy.mockRestore();
+    }
+  });
 });
 
 // ── Tests — FileBrowserHeaderShortcuts ────────────────────────────────────────
