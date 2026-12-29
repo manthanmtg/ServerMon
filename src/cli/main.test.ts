@@ -903,12 +903,17 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const missing = await cli(['create', 'endpoints']);
     expect(missing.exit).toBe(2);
     expect(JSON.parse(missing.stderr).error.message).toMatch(/--input/);
+    expect(JSON.parse(missing.stderr).error.fields).toEqual([
+      'servermon create endpoints --input FILE',
+      'servermon describe endpoints create --format json',
+    ]);
     const missingGetSlug = await cli(['get', 'endpoints']);
     expect(missingGetSlug.exit).toBe(2);
     expect(JSON.parse(missingGetSlug.stderr).error.message).toBe('Provide the endpoint slug.');
-    expect(JSON.parse(missingGetSlug.stderr).error.fields).toContain(
-      'servermon get endpoints SLUG'
-    );
+    expect(JSON.parse(missingGetSlug.stderr).error.fields).toEqual([
+      'servermon get endpoints SLUG',
+      'servermon list endpoints',
+    ]);
     const missingUpdateInput = await cli(['update', 'endpoints']);
     expect(missingUpdateInput.exit).toBe(2);
     expect(JSON.parse(missingUpdateInput.stderr).error.message).toMatch(/slug inside/);

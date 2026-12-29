@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.59';
+export const CLI_CLIENT_VERSION = '0.1.60';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1047,6 +1047,30 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon list endpoints',
     terms: ['endpoint', 'endpoints', 'custom endpoint', 'custom endpoints', 'webhook', 'webhooks'],
+  },
+  {
+    usage: 'servermon get endpoints SLUG',
+    terms: ['get endpoint', 'show endpoint', 'endpoint details', 'inspect endpoint', 'get webhook'],
+  },
+  {
+    usage: 'servermon create endpoints --input FILE',
+    terms: ['create endpoint', 'add endpoint', 'new endpoint', 'create webhook', 'add webhook'],
+  },
+  {
+    usage: 'servermon update endpoints --input FILE',
+    terms: ['update endpoint', 'edit endpoint', 'modify endpoint', 'update webhook'],
+  },
+  {
+    usage: 'servermon run endpoints enable SLUG',
+    terms: ['enable endpoint', 'enable webhook', 'turn on endpoint'],
+  },
+  {
+    usage: 'servermon run endpoints disable SLUG',
+    terms: ['disable endpoint', 'disable webhook', 'turn off endpoint', 'pause endpoint'],
+  },
+  {
+    usage: 'servermon run endpoints duplicate SLUG',
+    terms: ['duplicate endpoint', 'copy endpoint', 'clone endpoint', 'duplicate webhook'],
   },
   {
     usage: 'servermon run endpoints logs SLUG',

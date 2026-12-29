@@ -153,6 +153,24 @@ describe('CLI fuzzy matching', () => {
 
   it('suggests endpoints commands with confirmation and execution flags', () => {
     expect(getCliCommandSuggestions(['webhooks'])).toContain('servermon list endpoints');
+    expect(getCliCommandSuggestions(['show', 'endpoint'])).toContain(
+      'servermon get endpoints SLUG'
+    );
+    expect(getCliCommandSuggestions(['add', 'webhook'])).toContain(
+      'servermon create endpoints --input FILE'
+    );
+    expect(getCliCommandSuggestions(['edit', 'endpoint'])).toContain(
+      'servermon update endpoints --input FILE'
+    );
+    expect(getCliCommandSuggestions(['enable', 'endpoint'])).toContain(
+      'servermon run endpoints enable SLUG'
+    );
+    expect(getCliCommandSuggestions(['pause', 'endpoint'])).toContain(
+      'servermon run endpoints disable SLUG'
+    );
+    expect(getCliCommandSuggestions(['clone', 'endpoint'])).toContain(
+      'servermon run endpoints duplicate SLUG'
+    );
     expect(getCliCommandSuggestions(['endpoint', 'logs'])).toContain(
       'servermon run endpoints logs SLUG'
     );

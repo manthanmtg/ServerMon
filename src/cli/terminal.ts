@@ -798,10 +798,14 @@ export function renderScriptScheduleDeleteHuman(data: unknown, columns?: number)
   );
 }
 
-export function renderEndpointSummaryHuman(data: unknown, columns?: number): string {
+export function renderEndpointSummaryHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const width = Math.max(columns, 24);
   if (Array.isArray(data)) {
     const parsedList = z.array(endpointSummarySchema).safeParse(data);
-    if (!parsedList.success) return renderResult(data, columns);
+    if (!parsedList.success) return renderResult(data, width);
     if (!parsedList.data.length) return '(no results)\n';
     const rows = parsedList.data.map((ep) => ({
       slug: ep.slug,
@@ -813,10 +817,11 @@ export function renderEndpointSummaryHuman(data: unknown, columns?: number): str
       lastStatus: ep.lastStatus ?? '—',
       lastRun: ep.lastExecutedAt ? formatRunTimestamp(ep.lastExecutedAt) : '—',
     }));
-    return renderResult(rows, columns);
+    if (width < 120) return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+    return renderResult(rows, width);
   }
   const parsed = endpointSummarySchema.safeParse(data);
-  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.success) return renderResult(data, width);
   const ep = parsed.data;
   return renderResult(
     {
@@ -829,7 +834,7 @@ export function renderEndpointSummaryHuman(data: unknown, columns?: number): str
       lastStatus: ep.lastStatus ?? '—',
       lastExecutedAt: ep.lastExecutedAt ? formatRunTimestamp(ep.lastExecutedAt) : '—',
     },
-    columns
+    width
   );
 }
 
@@ -845,9 +850,13 @@ export function renderEndpointDeleteHuman(data: unknown, columns?: number): stri
   );
 }
 
-export function renderEndpointOutputHuman(data: unknown, columns?: number): string {
+export function renderEndpointOutputHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const width = Math.max(columns, 24);
   const parsed = endpointOutputSchema.safeParse(data);
-  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.success) return renderResult(data, width);
   const entry = parsed.data;
   const header = renderResult(
     {
@@ -857,10 +866,10 @@ export function renderEndpointOutputHuman(data: unknown, columns?: number): stri
       status: entry.statusCode,
       duration:
         entry.duration !== null && entry.duration !== undefined ? `${entry.duration}ms` : '—',
-      trigger: entry.triggeredBy || '—',
+      trigger: entry.triggeredBy?.trim() || '—',
       createdAt: formatRunTimestamp(entry.createdAt),
     },
-    columns
+    width
   );
   const sections: Array<[string, string | null | undefined]> = [
     ['Error', entry.error],
@@ -879,9 +888,13 @@ export function renderEndpointOutputHuman(data: unknown, columns?: number): stri
   return `${header}${renderedSections.join('')}`;
 }
 
-export function renderEndpointLogsHuman(data: unknown, columns?: number): string {
+export function renderEndpointLogsHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const width = Math.max(columns, 24);
   const parsed = endpointLogsSchema.safeParse(data);
-  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.success) return renderResult(data, width);
   const { slug, total, logs } = parsed.data;
   const summary = `Endpoint: ${escapeText(slug)} (${total} total)`;
   if (!logs.length) return `${summary}\n(no executions)\n`;
@@ -890,10 +903,14 @@ export function renderEndpointLogsHuman(data: unknown, columns?: number): string
     method: log.method,
     status: log.statusCode,
     duration: log.duration !== null && log.duration !== undefined ? `${log.duration}ms` : '—',
-    trigger: log.triggeredBy || '—',
+    trigger: log.triggeredBy?.trim() || '—',
     createdAt: formatRunTimestamp(log.createdAt),
   }));
-  return `${summary}\n${renderResult(rows, columns)}`;
+  const body =
+    width < 96
+      ? rows.map((row) => fields(row, width)).join('\n\n') + '\n'
+      : renderResult(rows, width);
+  return `${summary}\n${body}`;
 }
 
 export function renderAppDetailHuman(data: unknown, columns?: number): string {
