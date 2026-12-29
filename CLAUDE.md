@@ -476,7 +476,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### Python Environments
 
-- `src/modules/python-environments/` and `src/app/python-environments/` — inventory, dependency editor, revision activity, and module registration
+- `src/modules/python-environments/` and `src/app/python-environments/` — inventory, dependency editor, revision activity, and module registration (`ui/EnvironmentDetails.tsx` holds the extracted overview, dependencies, activity, and delete confirmation panel)
 - `src/lib/python-environments/` and `src/models/PythonEnvironment.ts` — host-scoped build state, interpreter discovery, revision promotion, rollback, and retention
 - `src/app/api/modules/python-environments/` — authenticated environment operations under the Script Runner administrator guard
 - `scripts/servermon-python-env-control.sh` and `scripts/servermon-python-env-build.py` — isolated Linux dependency builds and revision publication under the Script Runner worker
