@@ -15,7 +15,7 @@ const journalLogLineSchema = z.object({
   _PID: z.union([z.string(), z.number(), z.null()]).optional(),
 });
 
-export type RuntimeCommandRunner = (
+type RuntimeCommandRunner = (
   command: string,
   args: string[],
   timeoutMs?: number

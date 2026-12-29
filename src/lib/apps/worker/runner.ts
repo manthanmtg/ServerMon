@@ -42,7 +42,7 @@ export interface AppExecutionContext {
   reportStage: (update: AppStageUpdate) => Promise<void>;
 }
 
-export interface CurrentAppOperation {
+interface CurrentAppOperation {
   operationId: string;
   leaseGeneration: number;
 }
@@ -58,7 +58,7 @@ export class AppOperationLeaseLostError extends Error {
   }
 }
 
-export interface RunAppsWorkerOnceOptions {
+interface RunAppsWorkerOnceOptions {
   workerId: string;
   now?: () => Date;
   leaseExpiresAt?: (now: Date) => Date;
@@ -80,7 +80,7 @@ export interface RunAppsWorkerOnceOptions {
   onCurrentOperationChange?: (operation: CurrentAppOperation | null) => void;
 }
 
-export type RunAppsWorkerOnceResult =
+type RunAppsWorkerOnceResult =
   | { claimed: false }
   | { claimed: true; operationId: string; status: AppOperationExecutorResult['status'] };
 
