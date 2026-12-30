@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Globe, Lock } from 'lucide-react';
+import { ChevronDown, Globe, Lock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import type { NginxSnapshot, NginxVirtualHost } from '../types';
 
 function getDisplayVhostName(vhost: NginxVirtualHost): string {
@@ -59,18 +60,18 @@ export function NginxVirtualHostsCard({ virtualHosts, source }: NginxVirtualHost
                     aria-expanded={isExpanded}
                     aria-controls={detailsId}
                     onClick={() => setExpandedVhost(isExpanded ? null : vhostKey)}
-                    className="w-full p-4 flex items-center justify-between hover:bg-accent/30 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="w-full min-h-[44px] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between hover:bg-accent/30 transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
-                    <div className="flex items-center gap-3">
-                      <Globe className="w-4 h-4 text-primary shrink-0" />
-                      <div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Globe className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                      <div className="min-w-0">
                         <p className="text-sm font-medium break-all">{displayName}</p>
                         <p className="text-xs text-muted-foreground break-all">
                           {vhost.serverNames.join(', ') || 'No server names'}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:justify-end shrink-0">
                       {vhost.wildcard && (
                         <Badge variant="outline" className="text-[10px]">
                           Wildcard
@@ -78,7 +79,7 @@ export function NginxVirtualHostsCard({ virtualHosts, source }: NginxVirtualHost
                       )}
                       {vhost.sslEnabled && (
                         <Badge variant="warning" className="text-[10px]">
-                          <Lock className="w-2.5 h-2.5 mr-1" />
+                          <Lock className="w-2.5 h-2.5 mr-1" aria-hidden="true" />
                           SSL
                         </Badge>
                       )}
@@ -98,6 +99,13 @@ export function NginxVirtualHostsCard({ virtualHosts, source }: NginxVirtualHost
                           Managed
                         </Badge>
                       )}
+                      <ChevronDown
+                        className={cn(
+                          'w-4 h-4 text-muted-foreground shrink-0 transition-transform duration-200',
+                          isExpanded && 'rotate-180'
+                        )}
+                        aria-hidden="true"
+                      />
                     </div>
                   </button>
                   {isExpanded && (
