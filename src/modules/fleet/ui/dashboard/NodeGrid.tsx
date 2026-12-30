@@ -13,7 +13,10 @@ export interface NodeGridProps {
 }
 
 export function NodeGrid({ search = '', tag = '', status = '', pollMs = 30000 }: NodeGridProps) {
-  const [nodes, setNodes] = useState<NodeCardData[]>([]);
+  const [snapshot, setSnapshot] = useState<{ nodes: NodeCardData[]; now: Date }>(() => ({
+    nodes: [],
+    now: new Date(),
+  }));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const refreshRef = useRef<() => void>(() => {});
@@ -31,7 +34,7 @@ export function NodeGrid({ search = '', tag = '', status = '', pollMs = 30000 }:
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
-        setNodes(data.nodes ?? []);
+        setSnapshot({ nodes: data.nodes ?? [], now: new Date() });
         setError(null);
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
@@ -65,6 +68,8 @@ export function NodeGrid({ search = '', tag = '', status = '', pollMs = 30000 }:
 
   useFleetStream({ onEvent: onStreamEvent });
 
+  const { nodes, now } = snapshot;
+
   if (loading && nodes.length === 0) {
     return (
       <div className="flex justify-center py-12">
@@ -90,8 +95,6 @@ export function NodeGrid({ search = '', tag = '', status = '', pollMs = 30000 }:
       </div>
     );
   }
-
-  const now = new Date();
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

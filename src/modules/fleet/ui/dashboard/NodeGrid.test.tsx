@@ -14,6 +14,7 @@ vi.mock('../lib/useFleetStream', () => ({
 }));
 
 import { NodeGrid } from './NodeGrid';
+import * as fleetStatus from '@/lib/fleet/status';
 
 const mockNodes = [
   {
@@ -156,5 +157,39 @@ describe('NodeGrid', () => {
     expect(mockUseFleetStream).toHaveBeenCalled();
     const arg = mockUseFleetStream.mock.calls[0][0] as { onEvent?: unknown };
     expect(typeof arg.onEvent).toBe('function');
+  });
+
+  it('keeps NodeCard memoized across re-renders before a new fetch resolves', async () => {
+    const lastSeenSpy = vi.spyOn(fleetStatus, 'lastSeenLabel');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ nodes: mockNodes, total: mockNodes.length }),
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise(() => {
+            /* keep second fetch pending */
+          })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    let rerender!: ReturnType<typeof render>['rerender'];
+    await act(async () => {
+      ({ rerender } = render(<NodeGrid search="" />));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Edge One')).toBeDefined();
+    });
+    const callsAfterInitialLoad = lastSeenSpy.mock.calls.length;
+    expect(callsAfterInitialLoad).toBeGreaterThan(0);
+
+    await act(async () => {
+      rerender(<NodeGrid search="edge" />);
+    });
+
+    expect(lastSeenSpy.mock.calls.length).toBe(callsAfterInitialLoad);
   });
 });
