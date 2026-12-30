@@ -380,7 +380,7 @@ servermon --context prod run script-runner.scripts schedule "$script_id"
 servermon --context prod run script-runner.schedules delete "$script_id" -y
 ```
 
-`update script-runner.schedules` replaces the schedule timing and enabled state in one request. You can also pass the script ID positionally (`servermon update script-runner.schedules "$script_id" --input -`) instead of including `"id"` in the JSON payload. The schedule read returns `null` when the script has no schedule. Removing a schedule with `delete` requires confirmation and does not delete the script itself.
+`update script-runner.schedules` replaces the schedule timing and enabled state in one request. You can also pass the script ID positionally (`servermon update script-runner.schedules "$script_id" --input -`) instead of including `"id"` in the JSON payload. For an existing script without a schedule, the read returns an object with its `id` and `schedule: null`. Removing a schedule with `delete` requires confirmation and does not delete the script itself.
 
 ## Updating
 
