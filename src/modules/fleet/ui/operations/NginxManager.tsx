@@ -35,7 +35,14 @@ export function NginxManager() {
       const res = await fetch('/api/fleet/nginx');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setState(data.state ?? null);
+      if (
+        !data?.state ||
+        typeof data.state.managed !== 'boolean' ||
+        typeof data.state.runtimeState !== 'string'
+      ) {
+        throw new Error('Invalid Nginx status response');
+      }
+      setState(data.state);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -113,11 +120,16 @@ export function NginxManager() {
         </CardHeader>
         <CardContent>
           {error ? (
-            <div
-              role="alert"
-              className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
-            >
-              {error}
+            <div className="space-y-3">
+              <div
+                role="alert"
+                className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
+              >
+                {error}
+              </div>
+              <Button variant="outline" onClick={load}>
+                Retry
+              </Button>
             </div>
           ) : (
             <div className="flex justify-center py-12">
