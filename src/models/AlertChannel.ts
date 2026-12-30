@@ -23,9 +23,9 @@ export const AlertChannelZodSchema = z.object({
   description: z.string().max(500).optional(),
 });
 
-export type IAlertChannelDTO = z.infer<typeof AlertChannelZodSchema>;
+type IAlertChannelDTO = z.infer<typeof AlertChannelZodSchema>;
 
-export interface IAlertChannel extends Document, IAlertChannelDTO {
+interface IAlertChannel extends Document, IAlertChannelDTO {
   _id: mongoose.Types.ObjectId;
 }
 
