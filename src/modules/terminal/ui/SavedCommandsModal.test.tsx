@@ -412,4 +412,49 @@ describe('SavedCommandsModal', () => {
     const actions = runButton?.parentElement;
     expect(actions?.className).toContain('justify-end');
   });
+
+  it('resets the copied indicator timer when copying another command quickly', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    try {
+      await act(async () => {
+        render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const copyButtons = document.querySelectorAll('[title="Copy command"]');
+      await act(async () => {
+        fireEvent.click(copyButtons[0]);
+      });
+      expect(writeText).toHaveBeenCalledWith('docker ps -a');
+      expect(copyButtons[0].querySelector('.text-success')).not.toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+      });
+      await act(async () => {
+        fireEvent.click(copyButtons[1]);
+      });
+      expect(writeText).toHaveBeenCalledWith('sudo systemctl restart nginx');
+      expect(copyButtons[0].querySelector('.text-success')).toBeNull();
+      expect(copyButtons[1].querySelector('.text-success')).not.toBeNull();
+
+      // Original 2000ms timer would have fired at +500ms; second command must stay copied.
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(copyButtons[1].querySelector('.text-success')).not.toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(copyButtons[1].querySelector('.text-success')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

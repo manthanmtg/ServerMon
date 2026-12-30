@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { memo, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   X,
   Plus,
@@ -43,6 +43,173 @@ interface CommandForm {
 
 const emptyForm: CommandForm = { name: '', command: '', description: '', category: 'General' };
 
+interface SavedCommandRowProps {
+  cmd: SavedCommand;
+  isCopied: boolean;
+  isConfirmingDelete: boolean;
+  onRun: (command: string) => void;
+  onCopy: (command: string, id: string) => void;
+  onEdit: (cmd: SavedCommand) => void;
+  onRequestDelete: (id: string) => void;
+  onConfirmDelete: (id: string) => void;
+  onCancelDelete: () => void;
+}
+
+const SavedCommandRow = memo(function SavedCommandRow({
+  cmd,
+  isCopied,
+  isConfirmingDelete,
+  onRun,
+  onCopy,
+  onEdit,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}: SavedCommandRowProps) {
+  return (
+    <div className="group px-4 py-3 hover:bg-secondary/20 transition-colors">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-foreground truncate">{cmd.name}</p>
+          {cmd.description && (
+            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{cmd.description}</p>
+          )}
+          <div className="mt-1.5 flex items-center gap-2">
+            <code className="text-xs font-mono text-primary/80 bg-primary/5 border border-primary/10 rounded px-2 py-0.5 max-w-full truncate block">
+              {cmd.command}
+            </code>
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+          <button
+            className="p-1.5 rounded-md text-muted-foreground hover:text-success hover:bg-success/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
+            onClick={() => onRun(cmd.command)}
+            title="Run command"
+          >
+            <Play className="w-3.5 h-3.5" />
+          </button>
+          <button
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
+            onClick={() => onCopy(cmd.command, cmd._id)}
+            title="Copy command"
+          >
+            {isCopied ? (
+              <Check className="w-3.5 h-3.5 text-success" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <button
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
+            onClick={() => onEdit(cmd)}
+            title="Edit command"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          {isConfirmingDelete ? (
+            <div className="flex items-center gap-1">
+              <button
+                className="p-1.5 rounded-md text-destructive hover:bg-destructive/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center text-xs font-medium"
+                onClick={() => onConfirmDelete(cmd._id)}
+                title="Confirm delete"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+              <button
+                className="p-1.5 rounded-md text-muted-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
+                onClick={onCancelDelete}
+                title="Cancel delete"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
+              onClick={() => onRequestDelete(cmd._id)}
+              title="Delete command"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+interface SavedCommandListProps {
+  categories: string[];
+  grouped: Record<string, SavedCommand[]>;
+  collapsedCategories: Set<string>;
+  copiedId: string | null;
+  deleteConfirmId: string | null;
+  onToggleCategory: (category: string) => void;
+  onRun: (command: string) => void;
+  onCopy: (command: string, id: string) => void;
+  onEdit: (cmd: SavedCommand) => void;
+  onRequestDelete: (id: string) => void;
+  onConfirmDelete: (id: string) => void;
+  onCancelDelete: () => void;
+}
+
+const SavedCommandList = memo(function SavedCommandList({
+  categories,
+  grouped,
+  collapsedCategories,
+  copiedId,
+  deleteConfirmId,
+  onToggleCategory,
+  onRun,
+  onCopy,
+  onEdit,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}: SavedCommandListProps) {
+  return (
+    <div className="divide-y divide-border/50">
+      {categories.map((category) => (
+        <div key={category}>
+          <button
+            className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:bg-secondary/30 transition-colors"
+            onClick={() => onToggleCategory(category)}
+          >
+            {collapsedCategories.has(category) ? (
+              <ChevronRight className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>{category}</span>
+            <span className="ml-auto text-[10px] font-normal bg-secondary rounded-full px-2 py-0.5">
+              {grouped[category].length}
+            </span>
+          </button>
+          {!collapsedCategories.has(category) && (
+            <div className="divide-y divide-border/30">
+              {grouped[category].map((cmd) => (
+                <SavedCommandRow
+                  key={cmd._id}
+                  cmd={cmd}
+                  isCopied={copiedId === cmd._id}
+                  isConfirmingDelete={deleteConfirmId === cmd._id}
+                  onRun={onRun}
+                  onCopy={onCopy}
+                  onEdit={onEdit}
+                  onRequestDelete={onRequestDelete}
+                  onConfirmDelete={onConfirmDelete}
+                  onCancelDelete={onCancelDelete}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+});
+
 export default function SavedCommandsModal({ onClose, onRunCommand }: SavedCommandsModalProps) {
   const [commands, setCommands] = useState<SavedCommand[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +221,16 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const fetchCommands = useCallback(async () => {
     try {
@@ -105,19 +281,22 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
     }
   };
 
-  const handleDelete = async (id: string) => {
-    try {
-      const res = await fetch(`/api/terminal/commands?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete');
-      setCommands((prev) => prev.filter((c) => c._id !== id));
-      setDeleteConfirmId(null);
-      toast({ title: 'Command deleted', variant: 'success' });
-    } catch {
-      toast({ title: 'Failed to delete command', variant: 'destructive' });
-    }
-  };
+  const handleDelete = useCallback(
+    async (id: string) => {
+      try {
+        const res = await fetch(`/api/terminal/commands?id=${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Failed to delete');
+        setCommands((prev) => prev.filter((c) => c._id !== id));
+        setDeleteConfirmId(null);
+        toast({ title: 'Command deleted', variant: 'success' });
+      } catch {
+        toast({ title: 'Failed to delete command', variant: 'destructive' });
+      }
+    },
+    [toast]
+  );
 
-  const startEdit = (cmd: SavedCommand) => {
+  const startEdit = useCallback((cmd: SavedCommand) => {
     setForm({
       name: cmd.name,
       command: cmd.command,
@@ -126,31 +305,51 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
     });
     setEditingId(cmd._id);
     setShowForm(true);
-  };
+  }, []);
 
-  const handleCopy = async (command: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      toast({ title: 'Failed to copy', variant: 'destructive' });
-    }
-  };
+  const handleCopy = useCallback(
+    async (command: string, id: string) => {
+      try {
+        await navigator.clipboard.writeText(command);
+        setCopiedId(id);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedId((current) => (current === id ? null : current));
+        }, 2000);
+      } catch {
+        toast({ title: 'Failed to copy', variant: 'destructive' });
+      }
+    },
+    [toast]
+  );
 
-  const handleRun = (command: string) => {
-    onRunCommand(command + '\n');
-    onClose();
-  };
+  const handleRun = useCallback(
+    (command: string) => {
+      onRunCommand(command + '\n');
+      onClose();
+    },
+    [onClose, onRunCommand]
+  );
 
-  const toggleCategory = (category: string) => {
+  const toggleCategory = useCallback((category: string) => {
     setCollapsedCategories((prev) => {
       const next = new Set(prev);
       if (next.has(category)) next.delete(category);
       else next.add(category);
       return next;
     });
-  };
+  }, []);
+
+  const requestDelete = useCallback((id: string) => {
+    setDeleteConfirmId(id);
+  }, []);
+
+  const cancelDelete = useCallback(() => {
+    setDeleteConfirmId(null);
+  }, []);
 
   const normalizedSearch = useMemo(() => search.toLowerCase(), [search]);
 
@@ -355,108 +554,20 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
               )}
             </div>
           ) : (
-            <div className="divide-y divide-border/50">
-              {categories.map((category) => (
-                <div key={category}>
-                  <button
-                    className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:bg-secondary/30 transition-colors"
-                    onClick={() => toggleCategory(category)}
-                  >
-                    {collapsedCategories.has(category) ? (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>{category}</span>
-                    <span className="ml-auto text-[10px] font-normal bg-secondary rounded-full px-2 py-0.5">
-                      {grouped[category].length}
-                    </span>
-                  </button>
-                  {!collapsedCategories.has(category) && (
-                    <div className="divide-y divide-border/30">
-                      {grouped[category].map((cmd) => (
-                        <div
-                          key={cmd._id}
-                          className="group px-4 py-3 hover:bg-secondary/20 transition-colors"
-                        >
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium text-foreground truncate">
-                                {cmd.name}
-                              </p>
-                              {cmd.description && (
-                                <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                                  {cmd.description}
-                                </p>
-                              )}
-                              <div className="mt-1.5 flex items-center gap-2">
-                                <code className="text-xs font-mono text-primary/80 bg-primary/5 border border-primary/10 rounded px-2 py-0.5 max-w-full truncate block">
-                                  {cmd.command}
-                                </code>
-                              </div>
-                            </div>
-                            <div className="flex items-center justify-end gap-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                              <button
-                                className="p-1.5 rounded-md text-muted-foreground hover:text-success hover:bg-success/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
-                                onClick={() => handleRun(cmd.command)}
-                                title="Run command"
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
-                                onClick={() => handleCopy(cmd.command, cmd._id)}
-                                title="Copy command"
-                              >
-                                {copiedId === cmd._id ? (
-                                  <Check className="w-3.5 h-3.5 text-success" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
-                                onClick={() => startEdit(cmd)}
-                                title="Edit command"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              {deleteConfirmId === cmd._id ? (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    className="p-1.5 rounded-md text-destructive hover:bg-destructive/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center text-xs font-medium"
-                                    onClick={() => handleDelete(cmd._id)}
-                                    title="Confirm delete"
-                                  >
-                                    <Check className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    className="p-1.5 rounded-md text-muted-foreground hover:bg-accent transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
-                                    onClick={() => setDeleteConfirmId(null)}
-                                    title="Cancel delete"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 sm:p-1.5 flex items-center justify-center"
-                                  onClick={() => setDeleteConfirmId(cmd._id)}
-                                  title="Delete command"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <SavedCommandList
+              categories={categories}
+              grouped={grouped}
+              collapsedCategories={collapsedCategories}
+              copiedId={copiedId}
+              deleteConfirmId={deleteConfirmId}
+              onToggleCategory={toggleCategory}
+              onRun={handleRun}
+              onCopy={handleCopy}
+              onEdit={startEdit}
+              onRequestDelete={requestDelete}
+              onConfirmDelete={handleDelete}
+              onCancelDelete={cancelDelete}
+            />
           )}
         </div>
 
