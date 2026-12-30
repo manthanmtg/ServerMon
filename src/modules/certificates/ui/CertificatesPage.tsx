@@ -134,7 +134,13 @@ export default function CertificatesPage() {
               {error?.message || 'An unexpected error occurred while fetching certificate status.'}
             </p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-[44px] sm:min-h-0"
+            onClick={() => void refresh()}
+          >
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
             Retry
           </Button>
@@ -154,7 +160,13 @@ export default function CertificatesPage() {
                 Refresh failed: {error.message}. Showing last known status.
               </span>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-[44px] sm:min-h-0"
+              onClick={() => void refresh()}
+            >
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
               Retry
             </Button>
