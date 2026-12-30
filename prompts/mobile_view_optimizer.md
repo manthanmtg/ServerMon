@@ -92,7 +92,7 @@ Log an issue in `issues_to_look/` and stop if:
 
 ### 4. Verify
 
-- Run the applicable non-server verification from `CLAUDE.md`, preferably `pnpm check`.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and the applicable non-server verification from `CLAUDE.md`, preferably `pnpm check` (`pnpm check` does not run Prettier).
 - Run `git diff --check`.
 - Do not start the ServerMon server locally unless a human explicitly asks.
 
