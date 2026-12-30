@@ -48,15 +48,15 @@ export default function RunList({
     <section className="sr-panel sr-runs" aria-label="Script runs">
       <header className="sr-panel-header sr-runs-header">
         <div>
-          <Activity size={17} />
+          <Activity size={17} aria-hidden="true" />
           <h2>Runs</h2>
         </div>
-        <div className="sr-segment" aria-label="Run view">
-          <button aria-pressed={tab === 'active'} onClick={() => onTab('active')}>
+        <div className="sr-segment" role="group" aria-label="Run view">
+          <button type="button" aria-pressed={tab === 'active'} onClick={() => onTab('active')}>
             Active <span>{active.length}</span>
           </button>
-          <button aria-pressed={tab === 'history'} onClick={() => onTab('history')}>
-            <History size={14} /> History
+          <button type="button" aria-pressed={tab === 'history'} onClick={() => onTab('history')}>
+            <History size={14} aria-hidden="true" /> History
           </button>
         </div>
       </header>
@@ -65,12 +65,13 @@ export default function RunList({
           {runs.map((run) => (
             <div className="sr-run-row" data-selected={run.id === selectedId} key={run.id}>
               <button
+                type="button"
                 className="sr-run-select"
                 onClick={() => onSelect(run)}
                 aria-pressed={run.id === selectedId}
               >
                 <span className="sr-run-name">
-                  <FileCode2 size={17} />
+                  <FileCode2 size={17} aria-hidden="true" />
                   <span>
                     <strong>{run.title}</strong>
                     <small title={workingDirectoryLabel(run)}>
@@ -81,7 +82,7 @@ export default function RunList({
                 </span>
                 <RunBadge run={run} />
                 <span className="sr-row-time">
-                  <Clock3 size={14} />
+                  <Clock3 size={14} aria-hidden="true" />
                   <RunElapsed run={run} active={isActiveRun(run.status)} />
                 </span>
                 <span className="sr-row-date">
@@ -94,25 +95,26 @@ export default function RunList({
                         minute: '2-digit',
                       })}
                 </span>
-                <ArrowUpRight className="sr-row-arrow" size={15} />
+                <ArrowUpRight className="sr-row-arrow" size={15} aria-hidden="true" />
               </button>
               {!isActiveRun(run.status) && (
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon"
                   title="Run again"
                   aria-label={`Run ${run.title} again`}
                   onClick={() => onRerun(run)}
                 >
-                  <ListRestart size={17} />
+                  <ListRestart size={17} aria-hidden="true" />
                 </Button>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <div className="sr-runs-empty">
-          <Clock3 size={19} />
+        <div className="sr-runs-empty" role={loading ? 'status' : undefined}>
+          <Clock3 size={19} aria-hidden="true" />
           <span>
             {loading
               ? 'Loading runs…'
@@ -125,12 +127,13 @@ export default function RunList({
       {tab === 'history' && historyCursor && (
         <div className="sr-more">
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             loading={historyBusy}
             onClick={() => onMore(historyCursor)}
           >
-            <ArrowDown size={14} /> Load older runs
+            <ArrowDown size={14} aria-hidden="true" /> Load older runs
           </Button>
         </div>
       )}
