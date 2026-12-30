@@ -457,4 +457,153 @@ describe('SavedCommandsModal', () => {
       vi.useRealTimers();
     }
   });
+
+  it('retries once on transient 503 error when loading commands', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Temporarily unavailable' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ commands: mockCommands }),
+      });
+
+    render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Restart Nginx')).toBeDefined();
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('shows error state with retry on malformed commands payload and recovers on retry', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ commands: [{ _id: 'broken' }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ commands: mockCommands }),
+      });
+
+    render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeDefined();
+      expect(screen.getByText('Unexpected response while loading saved commands')).toBeDefined();
+    });
+    expect(screen.queryByText('No saved commands yet')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Restart Nginx')).toBeDefined();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('handles non-JSON error responses on save without throwing parse errors', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ commands: [] }) })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        },
+      });
+
+    render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+    await waitFor(() => screen.getByText('No saved commands yet'));
+
+    const addBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim().startsWith('Add')
+    );
+    fireEvent.click(addBtn!);
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. Restart Nginx'), {
+      target: { value: 'My Cmd' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('e.g. sudo systemctl restart nginx'), {
+      target: { value: 'echo hi' },
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Failed to save command', variant: 'destructive' })
+      );
+    });
+  });
+
+  it('encodes command id and surfaces server error message on failed delete', async () => {
+    const specialId = 'cmd/with space?x=1';
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          commands: [{ ...mockCommands[0], _id: specialId }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: async () => ({ error: 'Command not found' }),
+      });
+
+    render(<SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />);
+    await waitFor(() => screen.getByText('Restart Nginx'));
+
+    fireEvent.click(document.querySelector('[title="Delete command"]') as HTMLElement);
+    await act(async () => {
+      fireEvent.click(document.querySelector('[title="Confirm delete"]') as HTMLElement);
+    });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        `/api/terminal/commands?id=${encodeURIComponent(specialId)}`,
+        expect.objectContaining({ method: 'DELETE' })
+      );
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Command not found', variant: 'destructive' })
+      );
+    });
+  });
+
+  it('aborts in-flight load request on unmount without showing an error toast', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    global.fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+
+    const { unmount } = render(
+      <SavedCommandsModal onClose={onClose} onRunCommand={onRunCommand} />
+    );
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+    await Promise.resolve();
+    expect(mockToast).not.toHaveBeenCalled();
+  });
 });

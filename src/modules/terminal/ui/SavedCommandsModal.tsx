@@ -18,6 +18,34 @@ import {
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/components/ui/toast';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const RETRYABLE_STATUSES = [502, 503, 504];
+
+function isSavedCommand(value: unknown): value is SavedCommand {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item._id === 'string' &&
+    typeof item.name === 'string' &&
+    typeof item.command === 'string' &&
+    (item.description === undefined || typeof item.description === 'string') &&
+    (item.category === undefined || typeof item.category === 'string') &&
+    typeof item.createdBy === 'string' &&
+    typeof item.createdAt === 'string'
+  );
+}
+
+function getApiErrorMessage(data: unknown, fallback: string): string {
+  if (data && typeof data === 'object') {
+    const error = (data as Record<string, unknown>).error;
+    if (typeof error === 'string' && error.trim()) {
+      return error;
+    }
+  }
+  return fallback;
+}
 
 interface SavedCommand {
   _id: string;
@@ -213,6 +241,7 @@ const SavedCommandList = memo(function SavedCommandList({
 export default function SavedCommandsModal({ onClose, onRunCommand }: SavedCommandsModalProps) {
   const [commands, setCommands] = useState<SavedCommand[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -222,6 +251,7 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadAbortRef = useRef<AbortController | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -229,18 +259,48 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
       }
+      loadAbortRef.current?.abort();
     };
   }, []);
 
   const fetchCommands = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    setLoading(true);
+    setLoadError(null);
     try {
-      const res = await fetch('/api/terminal/commands');
-      const data = await res.json();
-      if (data.commands) setCommands(data.commands);
-    } catch {
-      toast({ title: 'Failed to load saved commands', variant: 'destructive' });
+      const res = await resilientFetch('/api/terminal/commands', {
+        timeout: REQUEST_TIMEOUT_MS,
+        retries: 1,
+        retryDelay: 300,
+        retryOnStatuses: RETRYABLE_STATUSES,
+        signal: controller.signal,
+      });
+      const data = await safeJson<{ commands?: unknown; error?: unknown }>(res);
+      if (!res.ok) {
+        const statusFallback =
+          typeof res.status === 'number'
+            ? `Failed to load saved commands (HTTP ${res.status})`
+            : 'Failed to load saved commands';
+        throw new Error(getApiErrorMessage(data, statusFallback));
+      }
+      if (!data || !Array.isArray(data.commands) || !data.commands.every(isSavedCommand)) {
+        throw new Error('Unexpected response while loading saved commands');
+      }
+      if (controller.signal.aborted) return;
+      setCommands(data.commands);
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      const message =
+        err instanceof Error && err.message ? err.message : 'Failed to load saved commands';
+      setLoadError(message);
+      toast({ title: message, variant: 'destructive' });
     } finally {
-      setLoading(false);
+      if (loadAbortRef.current === controller) {
+        loadAbortRef.current = null;
+        setLoading(false);
+      }
     }
   }, [toast]);
 
@@ -257,14 +317,15 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
     try {
       const method = editingId ? 'PUT' : 'POST';
       const body = editingId ? { id: editingId, ...form } : form;
-      const res = await fetch('/api/terminal/commands', {
+      const res = await resilientFetch('/api/terminal/commands', {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        timeout: REQUEST_TIMEOUT_MS,
       });
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to save');
+        const data = await safeJson<{ error?: unknown }>(res);
+        throw new Error(getApiErrorMessage(data, 'Failed to save command'));
       }
       await fetchCommands();
       setShowForm(false);
@@ -284,13 +345,22 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
   const handleDelete = useCallback(
     async (id: string) => {
       try {
-        const res = await fetch(`/api/terminal/commands?id=${id}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Failed to delete');
+        const res = await resilientFetch(`/api/terminal/commands?id=${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          timeout: REQUEST_TIMEOUT_MS,
+        });
+        if (!res.ok) {
+          const data = await safeJson<{ error?: unknown }>(res);
+          throw new Error(getApiErrorMessage(data, 'Failed to delete command'));
+        }
         setCommands((prev) => prev.filter((c) => c._id !== id));
         setDeleteConfirmId(null);
         toast({ title: 'Command deleted', variant: 'success' });
-      } catch {
-        toast({ title: 'Failed to delete command', variant: 'destructive' });
+      } catch (err) {
+        toast({
+          title: err instanceof Error ? err.message : 'Failed to delete command',
+          variant: 'destructive',
+        });
       }
     },
     [toast]
@@ -519,10 +589,21 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
 
         {/* Command List */}
         <div className="flex-1 overflow-auto">
-          {loading ? (
+          {loading && commands.length === 0 ? (
             <div className="h-48 flex flex-col items-center justify-center gap-3">
               <Spinner size="lg" />
               <p className="text-sm text-muted-foreground animate-pulse">Loading commands...</p>
+            </div>
+          ) : loadError && commands.length === 0 ? (
+            <div
+              role="alert"
+              className="h-48 flex flex-col items-center justify-center gap-2 p-6 text-center"
+            >
+              <p className="text-sm text-destructive font-medium">Failed to load saved commands</p>
+              <p className="text-xs text-muted-foreground max-w-sm">{loadError}</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={fetchCommands}>
+                Retry
+              </Button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="h-48 flex flex-col items-center justify-center gap-2 p-6 text-center">
@@ -554,20 +635,38 @@ export default function SavedCommandsModal({ onClose, onRunCommand }: SavedComma
               )}
             </div>
           ) : (
-            <SavedCommandList
-              categories={categories}
-              grouped={grouped}
-              collapsedCategories={collapsedCategories}
-              copiedId={copiedId}
-              deleteConfirmId={deleteConfirmId}
-              onToggleCategory={toggleCategory}
-              onRun={handleRun}
-              onCopy={handleCopy}
-              onEdit={startEdit}
-              onRequestDelete={requestDelete}
-              onConfirmDelete={handleDelete}
-              onCancelDelete={cancelDelete}
-            />
+            <>
+              {loadError && (
+                <div
+                  role="alert"
+                  className="m-3 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  <span className="truncate">{loadError}</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 px-2.5 text-xs"
+                    onClick={fetchCommands}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
+              <SavedCommandList
+                categories={categories}
+                grouped={grouped}
+                collapsedCategories={collapsedCategories}
+                copiedId={copiedId}
+                deleteConfirmId={deleteConfirmId}
+                onToggleCategory={toggleCategory}
+                onRun={handleRun}
+                onCopy={handleCopy}
+                onEdit={startEdit}
+                onRequestDelete={requestDelete}
+                onConfirmDelete={handleDelete}
+                onCancelDelete={cancelDelete}
+              />
+            </>
           )}
         </div>
 
