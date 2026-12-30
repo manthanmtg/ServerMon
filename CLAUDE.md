@@ -493,7 +493,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 - `src/lib/crons/service.ts`, `src/lib/crons/validation.ts` — cron discovery, schedule calculation, create/update/delete actions, manual run tracking, mock-mode support for tests and non-host environments, and shared Zod validation schemas (`isSafeCronRunId` included)
 - `src/app/api/modules/crons/` — cron snapshot, create/update/delete, and per-job run routes with focused route coverage
-- `src/modules/crons/` — Cron Jobs module definition, widget, page, type contracts, scheduling helpers, and extracted UI panels/forms under `ui/components/`
+- `src/modules/crons/` — Cron Jobs module definition, widget, page, type contracts, scheduling helpers, and extracted UI panels/forms under `ui/components/` (`CronViewTabs.tsx` handles view tab switching and keyboard navigation)
 
 ### Security & System Health
 
