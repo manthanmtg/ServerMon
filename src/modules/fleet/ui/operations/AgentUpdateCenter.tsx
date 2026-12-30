@@ -196,9 +196,9 @@ export function AgentUpdateCenter() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Update jobs</CardTitle>
-          <Button onClick={() => setShowForm((v) => !v)}>
+          <Button onClick={() => setShowForm((v) => !v)} className="max-md:min-h-[44px]">
             {showForm ? 'Close' : 'New update job'}
           </Button>
         </CardHeader>
@@ -305,64 +305,106 @@ export function AgentUpdateCenter() {
             <p className="text-sm text-muted-foreground">No update jobs.</p>
           )}
           {jobs && jobs.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
+            <div className="md:overflow-x-auto">
+              <table className="w-full text-sm max-md:block">
+                <caption className="sr-only">Agent update jobs</caption>
+                <thead className="max-md:sr-only">
                   <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2 pr-2 font-medium">Version</th>
-                    <th className="py-2 pr-2 font-medium">Scope</th>
-                    <th className="py-2 pr-2 font-medium">Status</th>
-                    <th className="py-2 pr-2 font-medium">Created</th>
-                    <th className="py-2 pr-2 font-medium"></th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Version
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Scope
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Status
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Created
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
-                  {jobs.map((j) => (
-                    <tr key={j._id} className="border-b border-border/50 last:border-none">
-                      <td className="py-2 pr-2 font-mono text-xs">{j.versionTarget}</td>
-                      <td className="py-2 pr-2 text-xs">
-                        {j.targets?.mode}
-                        {j.targets?.tag ? ` · ${j.targets.tag}` : ''}
-                      </td>
-                      <td className="py-2 pr-2">
-                        <Badge variant={jobStatusVariant(j.status)}>{j.status}</Badge>
-                      </td>
-                      <td className="py-2 pr-2 text-xs text-muted-foreground">
-                        {j.createdAt ? new Date(j.createdAt).toLocaleString() : '—'}
-                      </td>
-                      <td className="py-2 pr-2 text-right space-x-1">
-                        {j.status === 'running' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => patchJob(j._id, 'pause')}
+                <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
+                  {jobs.map((j) => {
+                    const hasActions =
+                      j.status === 'running' || j.status === 'paused' || j.status === 'pending';
+                    return (
+                      <tr
+                        key={j._id}
+                        className="border-b border-border/50 last:border-none align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                      >
+                        <th
+                          scope="row"
+                          className="py-2 pr-2 text-left font-mono text-xs font-normal max-md:col-start-1 max-md:row-start-1 max-md:font-medium max-md:break-all"
+                        >
+                          {j.versionTarget}
+                        </th>
+                        <td className="py-2 pr-2 text-xs break-words max-md:col-span-full max-md:row-start-2">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
                           >
-                            Pause
-                          </Button>
-                        )}
-                        {j.status === 'paused' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => patchJob(j._id, 'resume')}
+                            Scope
+                          </span>
+                          {j.targets?.mode}
+                          {j.targets?.tag ? ` · ${j.targets.tag}` : ''}
+                        </td>
+                        <td className="py-2 pr-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
+                          <Badge variant={jobStatusVariant(j.status)}>{j.status}</Badge>
+                        </td>
+                        <td className="py-2 pr-2 text-xs text-muted-foreground break-words max-md:col-span-full max-md:row-start-3">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
                           >
-                            Resume
-                          </Button>
-                        )}
-                        {(j.status === 'running' ||
-                          j.status === 'paused' ||
-                          j.status === 'pending') && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => patchJob(j._id, 'cancel')}
-                          >
-                            Cancel
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                            Created
+                          </span>
+                          {j.createdAt ? new Date(j.createdAt).toLocaleString() : '—'}
+                        </td>
+                        <td
+                          className={`py-2 pr-2 md:text-right ${
+                            hasActions ? 'max-md:col-span-full max-md:row-start-4' : 'max-md:hidden'
+                          }`}
+                        >
+                          {hasActions && (
+                            <div className="flex flex-wrap gap-2 md:justify-end">
+                              {j.status === 'running' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="max-md:min-h-[44px]"
+                                  onClick={() => patchJob(j._id, 'pause')}
+                                >
+                                  Pause
+                                </Button>
+                              )}
+                              {j.status === 'paused' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="max-md:min-h-[44px]"
+                                  onClick={() => patchJob(j._id, 'resume')}
+                                >
+                                  Resume
+                                </Button>
+                              )}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="max-md:min-h-[44px]"
+                                onClick={() => patchJob(j._id, 'cancel')}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
