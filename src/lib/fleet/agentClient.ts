@@ -24,14 +24,14 @@ import {
 } from './servermonAgentCommands';
 import { buildAgentUpdateShell, parseAgentUpdateShellOptions } from './agentUpdateCommand';
 
-export interface AgentClientLogEntry {
+interface AgentClientLogEntry {
   level: string;
   eventType: string;
   message: string;
   metadata?: Record<string, unknown>;
 }
 
-export interface AgentClientOpts {
+interface AgentClientOpts {
   hubUrl: string;
   pairingToken: string;
   nodeId: string;
