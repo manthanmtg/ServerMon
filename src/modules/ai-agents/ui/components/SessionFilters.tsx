@@ -40,12 +40,12 @@ function SessionFiltersInner({
           placeholder="Search agents, repos, users..."
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full h-11 pl-9 pr-3 text-sm rounded-lg border border-border bg-background placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
+          className="w-full h-11 pl-9 pr-14 text-sm rounded-lg border border-border bg-background placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring"
         />
         {search && (
           <button
             onClick={() => onSearchChange('')}
-            className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+            className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer lg:right-1 lg:h-9 lg:w-9"
             aria-label="Clear search"
           >
             <X className="w-3.5 h-3.5" />
