@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -258,7 +258,10 @@ export default function ScriptRunnerPage() {
     cwd: draft.cwd,
     attachmentCount: draft.attachments?.length,
   });
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved ?? baseline);
+  const savedOrBaseline = saved ?? baseline;
+  const draftSnapshot = useMemo(() => JSON.stringify(draft), [draft]);
+  const baselineSnapshot = useMemo(() => JSON.stringify(savedOrBaseline), [savedOrBaseline]);
+  const dirty = draftSnapshot !== baselineSnapshot;
   const hasOnlineWorker = !!overview?.online;
   const scripts = overview?.scripts ?? [];
   const variables = overview?.variables ?? [];
@@ -275,7 +278,12 @@ export default function ScriptRunnerPage() {
   ]).size;
   const active = overview?.active ?? [];
   const cachedHistory = more?.version === overview?.historyPruneVersion ? more : null;
-  const history = mergeHistory(overview?.history ?? [], cachedHistory?.history ?? []);
+  const overviewHistory = overview?.history;
+  const cachedHistoryRuns = cachedHistory?.history;
+  const history = useMemo(
+    () => mergeHistory(overviewHistory ?? [], cachedHistoryRuns ?? []),
+    [overviewHistory, cachedHistoryRuns]
+  );
   const inspected = overview?.inspectedRun;
   const selected = selection
     ? overview?.inspectedRunId === selection.id
