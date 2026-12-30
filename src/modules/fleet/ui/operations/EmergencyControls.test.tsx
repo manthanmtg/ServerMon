@@ -339,4 +339,54 @@ describe('EmergencyControls', () => {
       { nodeId: 'n2', slug: 'edge-beta', newToken: 'tok-beta' },
     ]);
   });
+
+  it('rotate all: renders results as compact accessible cards on mobile', async () => {
+    vi.stubGlobal('fetch', makeFetchMock());
+
+    await act(async () => {
+      render(<EmergencyControls />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Rotate all'));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Reason'), {
+        target: { value: 'Fleet-wide rotation exercise' },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Rotate all tokens' }));
+    });
+
+    await waitFor(() => screen.getByTestId('rotate-all-row-edge-alpha'));
+
+    const table = screen.getByRole('table', { name: 'New agent tokens' });
+    expect(table.className).toContain('max-md:block');
+
+    const thead = table.querySelector('thead');
+    expect(thead?.className).toContain('max-md:sr-only');
+
+    const row = screen.getByTestId('rotate-all-row-edge-alpha');
+    expect(row.className).toContain('max-md:grid');
+
+    const slugHeader = row.querySelector('th[scope="row"]');
+    expect(slugHeader?.textContent).toBe('edge-alpha');
+    expect(slugHeader?.className).toContain('max-md:break-all');
+
+    const mobileLabel = row.querySelector('span[aria-hidden="true"]');
+    expect(mobileLabel?.textContent).toBe('New token');
+    expect(mobileLabel?.className).toContain('md:hidden');
+
+    const copyAllBtn = screen.getByRole('button', { name: 'Copy all tokens as JSON' });
+    expect(copyAllBtn.className).toContain('max-md:min-h-[44px]');
+    expect(copyAllBtn.closest('div')?.parentElement?.className).toContain('flex-wrap');
+
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss tokens' });
+    expect(dismissBtn.className).toContain('max-md:min-h-[44px]');
+
+    const copyRowBtn = screen.getByRole('button', { name: 'Copy token for edge-alpha' });
+    expect(copyRowBtn.className).toContain('max-md:min-h-[44px]');
+    expect(copyRowBtn.className).toContain('max-md:min-w-[44px]');
+  });
 });
