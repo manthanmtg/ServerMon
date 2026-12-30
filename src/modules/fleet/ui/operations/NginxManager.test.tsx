@@ -67,3 +67,25 @@ describe('NginxManager', () => {
     });
   });
 });
+describe('NginxManager', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows an error for missing status and recovers on retry', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ state: { managed: false, runtimeState: 'running' } }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<NginxManager />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid Nginx status response');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('running')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
