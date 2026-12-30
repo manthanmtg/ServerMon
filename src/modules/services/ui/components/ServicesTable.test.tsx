@@ -1,7 +1,14 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import * as utils from '@/lib/utils';
 import type { ServiceUnit } from '../../types';
 import { ServicesTable } from './ServicesTable';
+
+vi.mock('./ServiceLogPanel', () => ({
+  ServiceLogPanel: ({ serviceName }: { serviceName: string }) => (
+    <div data-testid={`logs-${serviceName}`} />
+  ),
+}));
 
 const services: ServiceUnit[] = [
   {
@@ -92,5 +99,75 @@ describe('ServicesTable', () => {
       expect(within(activeRow!).getByTitle(title).className).toContain('min-h-11');
       expect(within(activeRow!).getByTitle(title).className).toContain('min-w-11');
     }
+  });
+
+  it('skips re-rendering unaffected rows when expanding another service', () => {
+    const formatBytesSpy = vi.spyOn(utils, 'formatBytes');
+    const onToggleExpanded = vi.fn();
+    const onToggleSort = vi.fn();
+    const onRunAction = vi.fn();
+
+    const { rerender } = render(
+      <ServicesTable
+        services={services}
+        totalServices={2}
+        expandedService={null}
+        pendingAction={null}
+        sortField="name"
+        sortDir="asc"
+        onToggleExpanded={onToggleExpanded}
+        onToggleSort={onToggleSort}
+        onRunAction={onRunAction}
+      />
+    );
+
+    expect(formatBytesSpy).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ServicesTable
+        services={services}
+        totalServices={2}
+        expandedService="mongodb.service"
+        pendingAction={null}
+        sortField="name"
+        sortDir="asc"
+        onToggleExpanded={onToggleExpanded}
+        onToggleSort={onToggleSort}
+        onRunAction={onRunAction}
+      />
+    );
+
+    expect(screen.getByTestId('logs-mongodb.service')).toBeDefined();
+    expect(formatBytesSpy).toHaveBeenCalledTimes(1);
+    formatBytesSpy.mockRestore();
+  });
+
+  it('matches pendingAction for service names containing colons and disables all row actions', () => {
+    const colonService: ServiceUnit = {
+      ...services[0],
+      name: 'worker:primary.service',
+    };
+
+    render(
+      <ServicesTable
+        services={[colonService, services[1]]}
+        totalServices={2}
+        expandedService={null}
+        pendingAction="worker:primary.service:restart"
+        sortField="name"
+        sortDir="asc"
+        onToggleExpanded={vi.fn()}
+        onToggleSort={vi.fn()}
+        onRunAction={vi.fn()}
+      />
+    );
+
+    const targetRow = screen.getByText('worker:primary.service').closest('tr');
+    const otherRow = screen.getByText('mongodb.service').closest('tr');
+
+    expect(within(targetRow!).getByTitle('Restart').getAttribute('disabled')).toBe('');
+    expect(within(targetRow!).getByTitle('Restart').getAttribute('aria-busy')).toBe('true');
+    expect(within(otherRow!).getByTitle('Start').getAttribute('disabled')).toBe('');
+    expect(within(otherRow!).getByTitle('Start').getAttribute('aria-busy')).toBeNull();
   });
 });

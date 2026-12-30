@@ -169,6 +169,133 @@ function ServiceDetails({ service }: { service: ServiceUnit }) {
   );
 }
 
+interface ServiceRowProps {
+  svc: ServiceUnit;
+  expanded: boolean;
+  pendingAction: string | null;
+  actionsDisabled: boolean;
+  onToggleExpanded: (serviceName: string | null) => void;
+  onRunAction: (serviceName: string, action: ServiceAction) => void;
+}
+
+const ServiceRow = memo(function ServiceRow({
+  svc,
+  expanded,
+  pendingAction,
+  actionsDisabled,
+  onToggleExpanded,
+  onRunAction,
+}: ServiceRowProps) {
+  const actions = [
+    svc.activeState === 'active' ? 'stop' : 'start',
+    'restart',
+    svc.enabled ? 'disable' : 'enable',
+  ] as const;
+  return (
+    <tbody className="block min-w-0 rounded-xl border border-border bg-card @min-[64rem]:table-row-group">
+      <tr
+        className={cn(
+          'grid grid-cols-3 gap-y-1 p-2 @min-[64rem]:table-row @min-[64rem]:[&>td]:border-t @min-[64rem]:[&>td]:border-border',
+          expanded && 'bg-muted/20'
+        )}
+      >
+        <td className="col-span-full min-w-0 @min-[64rem]:p-2">
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg p-1 text-left hover:bg-muted/50 focus-visible:outline-primary"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${svc.name} details`}
+            aria-expanded={expanded}
+            onClick={() => onToggleExpanded(expanded ? null : svc.name)}
+          >
+            <span className="min-w-0 wrap-anywhere">
+              <span className="block text-sm font-semibold">{svc.name}</span>
+              <span className="block text-xs text-muted-foreground">{svc.description}</span>
+            </span>
+            {expanded ? (
+              <ChevronDown className="size-4 shrink-0" />
+            ) : (
+              <ChevronRight className="size-4 shrink-0" />
+            )}
+          </button>
+        </td>
+        <td className="col-span-full px-1 pb-1 @min-[64rem]:px-2 @min-[64rem]:pb-0">
+          <Badge className="max-w-full wrap-anywhere" variant={statusVariant(svc.activeState)}>
+            {subStateIcon(svc.subState)} {svc.activeState}
+            {svc.subState !== svc.activeState && ` (${svc.subState})`}
+          </Badge>
+        </td>
+        <Metric label="PID">{svc.mainPid || '—'}</Metric>
+        <Metric label="CPU">
+          <span
+            className={cn(
+              svc.cpuPercent > 50 ? 'text-destructive' : svc.cpuPercent > 20 && 'text-warning'
+            )}
+          >
+            {svc.cpuPercent > 0 ? `${svc.cpuPercent.toFixed(1)}%` : '—'}
+          </span>
+        </Metric>
+        <Metric label="Memory">
+          <span
+            className={cn(
+              svc.memoryBytes > 2 * 1024 ** 3
+                ? 'text-destructive'
+                : svc.memoryBytes > 512 * 1024 ** 2 && 'text-warning'
+            )}
+          >
+            {svc.memoryBytes > 0 ? formatBytes(svc.memoryBytes) : '—'}
+          </span>
+          {svc.memoryPercent > 0 && (
+            <span className="block text-muted-foreground">{svc.memoryPercent}%</span>
+          )}
+        </Metric>
+        <Metric label="Uptime">{formatUptime(svc.uptimeSeconds)}</Metric>
+        <Metric label="Restarts">
+          {svc.restartCount > 0 ? (
+            <Badge variant={svc.restartCount > 3 ? 'destructive' : 'warning'}>
+              {svc.restartCount}
+            </Badge>
+          ) : (
+            0
+          )}
+        </Metric>
+        <Metric label="Enabled">{svc.enabled ? 'Yes' : 'No'}</Metric>
+        <td className="col-span-full mt-1 border-t border-border pt-2 @min-[64rem]:px-2 @min-[64rem]:pt-0">
+          <div className="grid grid-cols-3 gap-1">
+            {actions.map((action) => {
+              const { label, icon: Icon, color } = actionStyles[action];
+              const pending = pendingAction === action;
+              return (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  key={action}
+                  title={label}
+                  aria-label={`${label} ${svc.name}`}
+                  className={cn('h-11 min-h-11 min-w-11 gap-1 px-0 sm:min-h-11 sm:min-w-11', color)}
+                  disabled={actionsDisabled}
+                  loading={pending}
+                  onClick={() => onRunAction(svc.name, action)}
+                >
+                  {!pending && <Icon aria-hidden="true" className="size-4 @max-[21rem]:hidden" />}
+                  <span className="@min-[64rem]:sr-only">{label}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="block border-t border-border bg-muted/20 @min-[64rem]:table-row">
+          <td colSpan={columns.length} className="block min-w-0 p-3 @min-[64rem]:table-cell">
+            <ServiceDetails service={svc} />
+          </td>
+        </tr>
+      )}
+    </tbody>
+  );
+});
+
 export const ServicesTable = memo(function ServicesTable({
   services,
   totalServices,
@@ -180,6 +307,13 @@ export const ServicesTable = memo(function ServicesTable({
   onToggleSort,
   onRunAction,
 }: ServicesTableProps) {
+  const pendingSeparator = pendingAction?.lastIndexOf(':') ?? -1;
+  const pendingService =
+    pendingAction && pendingSeparator > 0 ? pendingAction.slice(0, pendingSeparator) : null;
+  const pendingServiceAction =
+    pendingAction && pendingSeparator > 0 ? pendingAction.slice(pendingSeparator + 1) : null;
+  const actionsDisabled = pendingAction !== null;
+
   return (
     <div className="space-y-2">
       <p role="status" className="text-xs text-muted-foreground">
@@ -227,135 +361,17 @@ export const ServicesTable = memo(function ServicesTable({
               ))}
             </tr>
           </thead>
-          {services.map((svc) => {
-            const expanded = expandedService === svc.name;
-            const actions = [
-              svc.activeState === 'active' ? 'stop' : 'start',
-              'restart',
-              svc.enabled ? 'disable' : 'enable',
-            ] as const;
-            return (
-              <tbody
-                key={svc.name}
-                className="block min-w-0 rounded-xl border border-border bg-card @min-[64rem]:table-row-group"
-              >
-                <tr
-                  className={cn(
-                    'grid grid-cols-3 gap-y-1 p-2 @min-[64rem]:table-row @min-[64rem]:[&>td]:border-t @min-[64rem]:[&>td]:border-border',
-                    expanded && 'bg-muted/20'
-                  )}
-                >
-                  <td className="col-span-full min-w-0 @min-[64rem]:p-2">
-                    <button
-                      type="button"
-                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg p-1 text-left hover:bg-muted/50 focus-visible:outline-primary"
-                      aria-label={`${expanded ? 'Collapse' : 'Expand'} ${svc.name} details`}
-                      aria-expanded={expanded}
-                      onClick={() => onToggleExpanded(expanded ? null : svc.name)}
-                    >
-                      <span className="min-w-0 wrap-anywhere">
-                        <span className="block text-sm font-semibold">{svc.name}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {svc.description}
-                        </span>
-                      </span>
-                      {expanded ? (
-                        <ChevronDown className="size-4 shrink-0" />
-                      ) : (
-                        <ChevronRight className="size-4 shrink-0" />
-                      )}
-                    </button>
-                  </td>
-                  <td className="col-span-full px-1 pb-1 @min-[64rem]:px-2 @min-[64rem]:pb-0">
-                    <Badge
-                      className="max-w-full wrap-anywhere"
-                      variant={statusVariant(svc.activeState)}
-                    >
-                      {subStateIcon(svc.subState)} {svc.activeState}
-                      {svc.subState !== svc.activeState && ` (${svc.subState})`}
-                    </Badge>
-                  </td>
-                  <Metric label="PID">{svc.mainPid || '—'}</Metric>
-                  <Metric label="CPU">
-                    <span
-                      className={cn(
-                        svc.cpuPercent > 50
-                          ? 'text-destructive'
-                          : svc.cpuPercent > 20 && 'text-warning'
-                      )}
-                    >
-                      {svc.cpuPercent > 0 ? `${svc.cpuPercent.toFixed(1)}%` : '—'}
-                    </span>
-                  </Metric>
-                  <Metric label="Memory">
-                    <span
-                      className={cn(
-                        svc.memoryBytes > 2 * 1024 ** 3
-                          ? 'text-destructive'
-                          : svc.memoryBytes > 512 * 1024 ** 2 && 'text-warning'
-                      )}
-                    >
-                      {svc.memoryBytes > 0 ? formatBytes(svc.memoryBytes) : '—'}
-                    </span>
-                    {svc.memoryPercent > 0 && (
-                      <span className="block text-muted-foreground">{svc.memoryPercent}%</span>
-                    )}
-                  </Metric>
-                  <Metric label="Uptime">{formatUptime(svc.uptimeSeconds)}</Metric>
-                  <Metric label="Restarts">
-                    {svc.restartCount > 0 ? (
-                      <Badge variant={svc.restartCount > 3 ? 'destructive' : 'warning'}>
-                        {svc.restartCount}
-                      </Badge>
-                    ) : (
-                      0
-                    )}
-                  </Metric>
-                  <Metric label="Enabled">{svc.enabled ? 'Yes' : 'No'}</Metric>
-                  <td className="col-span-full mt-1 border-t border-border pt-2 @min-[64rem]:px-2 @min-[64rem]:pt-0">
-                    <div className="grid grid-cols-3 gap-1">
-                      {actions.map((action) => {
-                        const { label, icon: Icon, color } = actionStyles[action];
-                        const pending = pendingAction === `${svc.name}:${action}`;
-                        return (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            key={action}
-                            title={label}
-                            aria-label={`${label} ${svc.name}`}
-                            className={cn(
-                              'h-11 min-h-11 min-w-11 gap-1 px-0 sm:min-h-11 sm:min-w-11',
-                              color
-                            )}
-                            disabled={pendingAction !== null}
-                            loading={pending}
-                            onClick={() => onRunAction(svc.name, action)}
-                          >
-                            {!pending && (
-                              <Icon aria-hidden="true" className="size-4 @max-[21rem]:hidden" />
-                            )}
-                            <span className="@min-[64rem]:sr-only">{label}</span>
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </td>
-                </tr>
-                {expanded && (
-                  <tr className="block border-t border-border bg-muted/20 @min-[64rem]:table-row">
-                    <td
-                      colSpan={columns.length}
-                      className="block min-w-0 p-3 @min-[64rem]:table-cell"
-                    >
-                      <ServiceDetails service={svc} />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            );
-          })}
+          {services.map((svc) => (
+            <ServiceRow
+              key={svc.name}
+              svc={svc}
+              expanded={expandedService === svc.name}
+              pendingAction={pendingService === svc.name ? pendingServiceAction : null}
+              actionsDisabled={actionsDisabled}
+              onToggleExpanded={onToggleExpanded}
+              onRunAction={onRunAction}
+            />
+          ))}
         </table>
       )}
     </div>
