@@ -368,8 +368,13 @@ export default function DockerPage() {
     void loadSnapshot();
   }, [loadSnapshot]);
 
-  const hasHistory =
-    snapshot?.containers.length && snapshot.history.some((entry) => entry.containers.length > 0);
+  const hasHistory = useMemo(
+    () =>
+      view === 'Metrics' &&
+      Boolean(snapshot?.containers.length) &&
+      Boolean(snapshot?.history.some((entry) => entry.containers.length > 0)),
+    [snapshot?.containers.length, snapshot?.history, view]
+  );
 
   if (loading) {
     return <PageSkeleton statCards={3} />;
