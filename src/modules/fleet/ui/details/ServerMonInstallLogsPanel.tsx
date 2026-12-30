@@ -1,7 +1,20 @@
 'use client';
 
+import { memo, useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
+
+const logTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+function formatLogTime(createdAt?: string): string {
+  if (!createdAt) return '--:--:--';
+  const date = new Date(createdAt);
+  return Number.isNaN(date.getTime()) ? date.toLocaleTimeString() : logTimeFormatter.format(date);
+}
 
 export interface InstallLogEvent {
   _id: string;
@@ -38,7 +51,7 @@ export interface ServerMonInstallLogsPanelProps {
   polling: boolean;
 }
 
-export function ServerMonInstallLogsPanel({
+export const ServerMonInstallLogsPanel = memo(function ServerMonInstallLogsPanel({
   logs,
   error,
   polling,
@@ -51,12 +64,16 @@ export function ServerMonInstallLogsPanel({
       : lastEvent?.eventType === 'servermon.install.failed'
         ? 'failed'
         : 'queued';
-  const output = logs
-    .map((event) => {
-      const time = event.createdAt ? new Date(event.createdAt).toLocaleTimeString() : '--:--:--';
-      return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
-    })
-    .join('\n');
+  const output = useMemo(
+    () =>
+      logs
+        .map((event) => {
+          const time = formatLogTime(event.createdAt);
+          return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
+        })
+        .join('\n'),
+    [logs]
+  );
 
   return (
     <div className="rounded-lg border border-border bg-muted/20">
@@ -77,4 +94,4 @@ export function ServerMonInstallLogsPanel({
       </div>
     </div>
   );
-}
+});
