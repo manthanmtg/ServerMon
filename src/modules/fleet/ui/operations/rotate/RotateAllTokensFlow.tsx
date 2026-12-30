@@ -236,18 +236,25 @@ export function RotateAllTokensResultPanel({ rows, onDismiss }: PanelProps) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>New tokens for {rows.length} nodes</CardTitle>
-        <div className="flex items-center gap-2">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="min-w-0">New tokens for {rows.length} nodes</CardTitle>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             onClick={copyAll}
             aria-label="Copy all tokens as JSON"
+            className="max-md:min-h-[44px]"
           >
             {copiedAll ? 'Copied JSON' : 'Copy all as JSON'}
           </Button>
-          <Button variant="ghost" size="sm" onClick={onDismiss} aria-label="Dismiss tokens">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDismiss}
+            aria-label="Dismiss tokens"
+            className="max-md:min-h-[44px]"
+          >
             Dismiss
           </Button>
         </div>
@@ -260,32 +267,51 @@ export function RotateAllTokensResultPanel({ rows, onDismiss }: PanelProps) {
           <strong>These tokens will only be shown once.</strong> Copy them now and distribute them
           to each agent. Dismissing this panel discards the plaintext.
         </div>
-        <div className="overflow-auto rounded-md border border-border">
-          <table className="min-w-full text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+        <div className="rounded-md border border-border md:overflow-x-auto">
+          <table className="w-full text-sm max-md:block">
+            <caption className="sr-only">New agent tokens</caption>
+            <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground max-md:sr-only">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">Slug</th>
-                <th className="px-3 py-2 text-left font-medium">New token</th>
-                <th className="px-3 py-2 text-right font-medium">Copy</th>
+                <th scope="col" className="px-3 py-2 text-left font-medium">
+                  Slug
+                </th>
+                <th scope="col" className="px-3 py-2 text-left font-medium">
+                  New token
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Copy
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block max-md:divide-y max-md:divide-border">
               {rows.map((row) => (
                 <tr
                   key={row.nodeId}
-                  className="border-t border-border"
+                  className="border-t border-border max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-t-0 max-md:p-3 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                   data-testid={`rotate-all-row-${row.slug}`}
                 >
-                  <td className="px-3 py-2 font-mono text-xs">{row.slug}</td>
-                  <td className="px-3 py-2">
+                  <th
+                    scope="row"
+                    className="px-3 py-2 text-left font-mono text-xs font-normal max-md:col-start-1 max-md:row-start-1 max-md:self-center max-md:break-all max-md:font-medium"
+                  >
+                    {row.slug}
+                  </th>
+                  <td className="px-3 py-2 max-md:col-span-full max-md:row-start-2">
+                    <span
+                      aria-hidden="true"
+                      className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                    >
+                      New token
+                    </span>
                     <code className="break-all font-mono text-xs">{row.newToken}</code>
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2 text-right max-md:col-start-2 max-md:row-start-1">
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => copyRow(row)}
                       aria-label={`Copy token for ${row.slug}`}
+                      className="max-md:min-h-[44px] max-md:min-w-[44px]"
                     >
                       {copiedRowId === row.nodeId ? 'Copied' : 'Copy'}
                     </Button>
