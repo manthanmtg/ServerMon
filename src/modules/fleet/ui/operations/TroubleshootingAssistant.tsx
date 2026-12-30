@@ -117,11 +117,21 @@ export function TroubleshootingAssistant() {
                 placeholder="edge-01"
               />
             </div>
-            <Button onClick={go} disabled={busy || !nodeSlug} loading={busy}>
+            <Button
+              onClick={go}
+              disabled={busy || !nodeSlug}
+              loading={busy}
+              className="max-md:min-h-[44px]"
+            >
               Diagnose
             </Button>
             {run && (
-              <Button variant="outline" onClick={rerun} disabled={busy}>
+              <Button
+                variant="outline"
+                onClick={rerun}
+                disabled={busy}
+                className="max-md:min-h-[44px]"
+              >
                 Rerun
               </Button>
             )}
@@ -133,7 +143,7 @@ export function TroubleshootingAssistant() {
           )}
           {run && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm">
                   <span className="text-muted-foreground">Summary: </span>
                   <Badge variant={stepVariant(run.summary ?? 'unknown')}>
@@ -144,10 +154,10 @@ export function TroubleshootingAssistant() {
                   {run.finishedAt ? new Date(run.finishedAt).toLocaleString() : '—'}
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="md:overflow-x-auto">
+                <table className="w-full text-sm max-md:block">
                   <caption className="sr-only">Diagnostic results for {run.targetId}</caption>
-                  <thead>
+                  <thead className="max-md:sr-only">
                     <tr className="border-b border-border text-left text-muted-foreground">
                       <th scope="col" className="py-2 pr-2 font-medium">
                         Step
@@ -166,24 +176,48 @@ export function TroubleshootingAssistant() {
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                     {run.steps.map((s) => (
                       <tr
                         key={s.step}
-                        className="border-b border-border/50 last:border-none align-top"
+                        className="border-b border-border/50 last:border-none align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
                       >
                         <th
                           scope="row"
-                          className="py-2 pr-2 text-left text-xs font-mono font-normal"
+                          className="py-2 pr-2 text-left text-xs font-mono font-normal max-md:col-start-1 max-md:row-start-1 max-md:font-medium max-md:break-all"
                         >
                           {s.step}
                         </th>
-                        <td className="py-2 pr-2">
+                        <td className="py-2 pr-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                           <Badge variant={stepVariant(s.status)}>{s.status}</Badge>
                         </td>
-                        <td className="py-2 pr-2 text-xs">{s.evidence ?? '—'}</td>
-                        <td className="py-2 pr-2 text-xs">{s.likelyCause ?? '—'}</td>
-                        <td className="py-2 pr-2 text-xs">{s.recommendedFix ?? '—'}</td>
+                        <td className="py-2 pr-2 text-xs break-words max-md:col-span-full max-md:row-start-2">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Evidence
+                          </span>
+                          {s.evidence ?? '—'}
+                        </td>
+                        <td className="py-2 pr-2 text-xs break-words max-md:col-span-full max-md:row-start-3">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Likely cause
+                          </span>
+                          {s.likelyCause ?? '—'}
+                        </td>
+                        <td className="py-2 pr-2 text-xs break-words max-md:col-span-full max-md:row-start-4">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Recommended
+                          </span>
+                          {s.recommendedFix ?? '—'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

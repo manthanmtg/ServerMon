@@ -68,9 +68,27 @@ describe('TroubleshootingAssistant', () => {
     await waitFor(() => {
       expect(screen.getByText('checkHubReachability')).toBeDefined();
     });
-    expect(screen.getByRole('table', { name: 'Diagnostic results for n1' })).toBeDefined();
-    expect(screen.getByRole('rowheader', { name: 'checkHubReachability' })).toBeDefined();
+    const table = screen.getByRole('table', { name: 'Diagnostic results for n1' });
+    expect(table.className).toContain('max-md:block');
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+
+    const rowHeader = screen.getByRole('rowheader', { name: 'checkHubReachability' });
+    expect(rowHeader.className).toContain('max-md:break-all');
     expect(screen.getByRole('columnheader', { name: 'Step' })).toBeDefined();
+
+    const cells = row?.querySelectorAll('td') ?? [];
+    expect(cells[1]?.className).toContain('max-md:col-span-full');
+    expect(cells[1]?.className).toContain('break-words');
+    expect(cells[2]?.className).toContain('max-md:col-span-full');
+    expect(cells[3]?.className).toContain('max-md:col-span-full');
+
+    const diagnoseButton = screen.getByRole('button', { name: 'Diagnose' });
+    const rerunButton = screen.getByRole('button', { name: 'Rerun' });
+    expect(diagnoseButton.className).toContain('max-md:min-h-[44px]');
+    expect(rerunButton.className).toContain('max-md:min-h-[44px]');
     expect(
       fetchMock.mock.calls.some(
         ([url, init]) =>
