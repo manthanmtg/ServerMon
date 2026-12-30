@@ -103,4 +103,66 @@ describe('RunList', () => {
     expect(screen.getByText('12s')).toBeInTheDocument();
     expect(mockWorkingDirectoryLabel).not.toHaveBeenCalled();
   });
+
+  it('exposes accessible run view controls and hides decorative icons', () => {
+    const { container } = render(
+      <RunList
+        active={[activeRun]}
+        history={[finishedRun]}
+        historyCursor="cursor-1"
+        historyBusy={false}
+        selectedId={finishedRun.id}
+        onSelect={vi.fn()}
+        onMore={vi.fn()}
+        onRerun={vi.fn()}
+        tab="history"
+        onTab={vi.fn()}
+        loading={false}
+      />
+    );
+
+    const group = screen.getByRole('group', { name: 'Run view' });
+    const activeButton = screen.getByRole('button', { name: /Active/ });
+    const historyButton = screen.getByRole('button', { name: 'History' });
+    expect(group).toContainElement(activeButton);
+    expect(group).toContainElement(historyButton);
+    expect(activeButton).toHaveAttribute('type', 'button');
+    expect(historyButton).toHaveAttribute('type', 'button');
+    expect(screen.getByRole('button', { name: /^Completed job/ })).toHaveAttribute(
+      'type',
+      'button'
+    );
+    expect(screen.getByRole('button', { name: 'Run Completed job again' })).toHaveAttribute(
+      'type',
+      'button'
+    );
+    expect(screen.getByRole('button', { name: 'Load older runs' })).toHaveAttribute(
+      'type',
+      'button'
+    );
+
+    const icons = container.querySelectorAll('svg');
+    expect(icons.length).toBeGreaterThan(0);
+    icons.forEach((icon) => {
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+    });
+  });
+
+  it('marks the loading empty state with a status role', () => {
+    render(
+      <RunList
+        active={[]}
+        history={[]}
+        historyBusy={false}
+        onSelect={vi.fn()}
+        onMore={vi.fn()}
+        onRerun={vi.fn()}
+        tab="active"
+        onTab={vi.fn()}
+        loading
+      />
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading runs…');
+  });
 });
