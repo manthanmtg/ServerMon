@@ -256,8 +256,7 @@ Common optional controls:
 | `SERVERMON_SKIP_STARTUP_JOBS`   | Set to `1` to skip startup jobs (stale session cleanup, schedulers)      | unset                               |
 | `SERVERMON_BRANDING_MOCK`       | Set to `1` to use default branding without MongoDB                       | unset                               |
 | `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                           | `/var/lib/servermon/databases`      |
-| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection strings          | unset                               |
-| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections              | unset                               |
+| `SERVERMON_PUBLIC_IP`           | Public IP used for Apps DNS instructions (falls back to `PUBLIC_IP`)     | unset                               |
 | `SERVERMON_MONGO_EXPRESS_IMAGE` | Docker image used for MongoDB web explorers                              | `mongo-express:1.0.2-20-alpine3.19` |
 | `SERVERMON_PGWEB_IMAGE`         | Docker image used for PostgreSQL web explorers                           | `sosedoff/pgweb:0.16.2`             |
 | `SERVERMON_PHPMYADMIN_IMAGE`    | Docker image used for MySQL web explorers                                | `phpmyadmin:5.2.2-apache`           |
@@ -266,6 +265,7 @@ Common optional controls:
 | `SERVERMON_WAHA_MOCK`           | Set to `1` to use mocked WAHA API responses                              | unset                               |
 | `SERVERMON_CHROMIUM_PATH`       | Path to Chromium or Chrome executable for the Browser module             | unset                               |
 | `SERVERMON_BROWSER_USER`        | Unprivileged Linux user for Browser module sessions when running as root | `nobody`                            |
+| `SERVERMON_ORCA_DISABLED`       | Set to `1` to disable the Orca page, API, Fleet publishing, and setup    | unset                               |
 | `SERVERMON_UPDATES_MOCK`        | Set to `1` to use mocked system update data                              | unset                               |
 | `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                  | `/etc/servermon/auto-update.json`   |
 | `WEBAUTHN_RP_ID`                | Override the passkey relying party ID                                    | request host                        |
@@ -436,7 +436,7 @@ pnpm dev          # Start dev server with hot reload
 pnpm build        # Production build
 pnpm lint         # ESLint
 pnpm typecheck    # TypeScript type checking
-pnpm check        # Run all checks (lint + typecheck + build + test)
+pnpm check        # Run all checks (release contract + lint + typecheck + build + test)
 ```
 
 See **[AGENTS.md](AGENTS.md)** for code conventions, module checklists, and CI requirements.
