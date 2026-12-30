@@ -1,17 +1,36 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 
 interface RouteRow {
   _id: string;
-  name: string;
+  name?: string;
   domain: string;
   tlsStatus?: string;
   tlsProvider?: string;
   tlsEnabled: boolean;
+}
+
+const ROUTES_REQUEST_TIMEOUT_MS = 10000;
+const ROUTES_REQUEST_RETRIES = 1;
+const ROUTES_RETRY_DELAY_MS = 500;
+const ROUTES_RETRY_STATUSES = [502, 503, 504];
+
+function isRouteRow(value: unknown): value is RouteRow {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row._id === 'string' &&
+    typeof row.domain === 'string' &&
+    typeof row.tlsEnabled === 'boolean' &&
+    (row.name === undefined || typeof row.name === 'string') &&
+    (row.tlsStatus === undefined || typeof row.tlsStatus === 'string') &&
+    (row.tlsProvider === undefined || typeof row.tlsProvider === 'string')
+  );
 }
 
 function tlsVariant(status: string | undefined): BadgeVariant {
@@ -30,27 +49,68 @@ function tlsVariant(status: string | undefined): BadgeVariant {
 
 export function CertificateManager() {
   const [routes, setRoutes] = useState<RouteRow[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await resilientFetch('/api/fleet/routes?limit=200', {
+        timeout: ROUTES_REQUEST_TIMEOUT_MS,
+        retries: ROUTES_REQUEST_RETRIES,
+        retryDelay: ROUTES_RETRY_DELAY_MS,
+        retryOnStatuses: ROUTES_RETRY_STATUSES,
+        signal: controller.signal,
+      });
+      const body = await safeJson<unknown>(res);
+      if (!res.ok) {
+        const message =
+          body &&
+          typeof body === 'object' &&
+          'error' in body &&
+          typeof (body as { error?: unknown }).error === 'string'
+            ? (body as { error: string }).error
+            : `HTTP ${res.status}`;
+        throw new Error(message);
+      }
+      if (
+        !body ||
+        typeof body !== 'object' ||
+        !('routes' in body) ||
+        !Array.isArray((body as { routes?: unknown }).routes) ||
+        !(body as { routes: unknown[] }).routes.every(isRouteRow)
+      ) {
+        throw new Error('Invalid certificate routes response');
+      }
+      if (abortRef.current !== controller) return;
+      setRoutes((body as { routes: RouteRow[] }).routes);
+      setError(null);
+    } catch (e) {
+      if (controller.signal.aborted || isAbortError(e) || abortRef.current !== controller) {
+        return;
+      }
+      setError(e instanceof Error ? e.message : 'Failed to load certificate routes');
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch('/api/fleet/routes?limit=200');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (cancelled) return;
-        setRoutes(data.routes ?? []);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) setError((e as Error).message);
-      }
-    };
-    load();
+    void load();
     return () => {
-      cancelled = true;
+      abortRef.current?.abort();
+      abortRef.current = null;
     };
-  }, []);
+  }, [load]);
 
   const groups = (routes ?? []).reduce<Record<string, number>>((acc, r) => {
     const key = r.tlsStatus ?? 'unknown';
@@ -66,14 +126,24 @@ export function CertificateManager() {
         </CardHeader>
         <CardContent className="space-y-3">
           {error && (
-            <div
-              role="alert"
-              className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
-            >
-              {error}
+            <div className="space-y-3">
+              <div
+                role="alert"
+                className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive"
+              >
+                {error}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void load()}
+                className="min-h-[44px]"
+              >
+                Retry
+              </Button>
             </div>
           )}
-          {!routes && (
+          {loading && !routes && (
             <div className="flex justify-center py-12">
               <Spinner />
             </div>

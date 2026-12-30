@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { CertificateManager } from './CertificateManager';
 
 describe('CertificateManager', () => {
@@ -40,7 +40,10 @@ describe('CertificateManager', () => {
       expect(screen.getByText('app.example.com')).toBeDefined();
     });
     expect(screen.getByText('api.example.com')).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledWith('/api/fleet/routes?limit=200');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/fleet/routes?limit=200',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
 
     // Renew buttons should be disabled in phase 1
     const renewButtons = screen.getAllByRole('button', { name: 'Renew' });
@@ -82,5 +85,93 @@ describe('CertificateManager', () => {
     await waitFor(() => {
       expect(screen.getByText(/No routes configured yet/)).toBeDefined();
     });
+  });
+
+  it('stops loading on invalid payload and recovers on retry', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ routes: 'invalid' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          routes: [
+            {
+              _id: 'r1',
+              name: 'App',
+              domain: 'recovered.example.com',
+              tlsStatus: 'active',
+              tlsProvider: 'letsencrypt',
+              tlsEnabled: true,
+            },
+          ],
+          total: 1,
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<CertificateManager />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Invalid certificate routes response');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('recovered.example.com')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('surfaces server error message and retries malformed JSON failure', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: 'Routes unavailable' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError('Unexpected token');
+        },
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<CertificateManager />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Routes unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Invalid certificate routes response'
+    );
+  });
+
+  it('retries transient 503 responses automatically', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Temporarily unavailable' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ routes: [], total: 0 }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<CertificateManager />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/No routes configured yet/)).toBeDefined();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
