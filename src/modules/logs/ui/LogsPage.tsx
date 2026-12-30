@@ -151,7 +151,9 @@ export default function LogsPage() {
   useEffect(() => {
     const fetchLogs = async () => {
       try {
-        const res = await fetch('/api/analytics/recent?limit=100');
+        const res = await fetch('/api/analytics/recent?limit=100', {
+          signal: AbortSignal.timeout(12_000),
+        });
         if (!res.ok) throw new Error(`Failed to load logs: ${res.status}`);
         const data = await res.json();
         setLogs(data.events || []);

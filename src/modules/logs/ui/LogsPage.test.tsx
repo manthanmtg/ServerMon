@@ -138,6 +138,25 @@ describe('LogsPage', () => {
     });
   });
 
+  it('bounds a stalled request and displays the retry state after timeout', async () => {
+    global.fetch = vi.fn().mockImplementation(
+      (_url, options: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new Error('Timed out')));
+        })
+    );
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    try {
+      render(<LogsPage />);
+      expect(timeout).toHaveBeenCalledWith(12_000);
+      await act(async () => controller.abort());
+      expect(screen.getByText('Unable to load logs')).toBeTruthy();
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it('prepares searchable log fields once and filters against the prepared values', () => {
     const prepared = buildSearchableLogEntries(mockLogs);
 
