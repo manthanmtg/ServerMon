@@ -113,7 +113,7 @@ If the answer to **any** of these is "no", **do NOT make the change.** Instead:
 
 ### 4. Verify
 
-- Run the applicable non-server verification from `CLAUDE.md`, preferably `pnpm check`, to confirm zero regressions. If full verification is not feasible, run the broadest subset you can without starting the server locally.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and the applicable non-server verification from `CLAUDE.md`, preferably `pnpm check` (`pnpm check` does not run Prettier), to confirm zero regressions. If full verification is not feasible, run the broadest subset you can without starting the server locally.
 - If any check fails, **revert your changes**, log the failure in `issues_to_look/`, and stop.
 
 ### 5. Commit
@@ -138,7 +138,7 @@ After 100 runs:
 
 - Every module has clean types, rich tests, and polished UI.
 - The UI is a cohesive, beautiful experience.
-- `pnpm check` passes with zero warnings.
+- `pnpm format:check` and `pnpm check` pass with zero warnings.
 - Documentation is accurate and complete.
 - The `issues_to_look/` folder is mostly empty because issues got addressed in subsequent runs.
 
