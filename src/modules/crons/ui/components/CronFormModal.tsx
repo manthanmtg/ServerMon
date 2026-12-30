@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LoaderCircle, Terminal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { CronJob } from '../../types';
@@ -28,6 +28,16 @@ export function CronFormModal({ mode, initial, onClose, onSubmit }: CronFormModa
   const [command, setCommand] = useState(initial?.command || '');
   const [comment, setComment] = useState(initial?.comment || '');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   function handleFieldChange(field: string, value: string) {
     switch (field) {
@@ -69,7 +79,11 @@ export function CronFormModal({ mode, initial, onClose, onSubmit }: CronFormModa
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
@@ -84,9 +98,9 @@ export function CronFormModal({ mode, initial, onClose, onSubmit }: CronFormModa
             type="button"
             aria-label={`Close ${mode === 'create' ? 'create job' : 'edit job'} dialog`}
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-accent transition-colors"
+            className="p-2 rounded-lg hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-5">
@@ -104,7 +118,10 @@ export function CronFormModal({ mode, initial, onClose, onSubmit }: CronFormModa
               Command
             </span>
             <div className="relative">
-              <Terminal className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Terminal
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+                aria-hidden="true"
+              />
               <input
                 type="text"
                 value={command}
@@ -134,7 +151,9 @@ export function CronFormModal({ mode, initial, onClose, onSubmit }: CronFormModa
               Cancel
             </Button>
             <Button type="submit" disabled={submitting || !command.trim()}>
-              {submitting && <LoaderCircle className="w-4 h-4 mr-2 animate-spin" />}
+              {submitting && (
+                <LoaderCircle className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+              )}
               {mode === 'create' ? 'Create Job' : 'Save Changes'}
             </Button>
           </div>
