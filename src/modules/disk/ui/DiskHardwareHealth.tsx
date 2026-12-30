@@ -92,7 +92,7 @@ export function DiskHardwareHealth({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4">
                   <div className="rounded-md bg-background/40 p-1.5 text-center">
-                    <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                       Total Size
                     </p>
                     <p className="text-[11px] font-bold mt-0.5">
@@ -100,7 +100,7 @@ export function DiskHardwareHealth({
                     </p>
                   </div>
                   <div className="rounded-md bg-background/40 p-1.5 text-center">
-                    <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                       Temperature
                     </p>
                     <p className="text-[11px] font-bold mt-0.5">
@@ -108,7 +108,7 @@ export function DiskHardwareHealth({
                     </p>
                   </div>
                   <div className="max-sm:col-span-2 rounded-md bg-background/40 p-1.5 text-center">
-                    <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                       SMART
                     </p>
                     <p className="text-[11px] font-bold mt-0.5">
