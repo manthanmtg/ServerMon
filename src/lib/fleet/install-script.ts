@@ -14,15 +14,22 @@ export interface InstallSnippetInput {
   sourceRef?: string;
 }
 
+const SHELL_SAFE_TOKEN = /^[A-Za-z0-9._/:@-]+$/;
+
 function shellEscape(value: string): string {
   // Wrap in single quotes, escape inner single quotes via '"'"'
   return `'${value.replace(/'/g, `'"'"'`)}'`;
+}
+
+function shellToken(value: string): string {
+  return SHELL_SAFE_TOKEN.test(value) ? value : shellEscape(value);
 }
 
 export function renderInstallSnippet(i: InstallSnippetInput): string {
   // If hubUrl starts with http/https, use it as is, otherwise prepend https://
   const hubBase = i.hubUrl.startsWith('http') ? i.hubUrl : `https://${i.hubUrl}`;
   const base = i.installerBaseUrl ?? hubBase;
+  const scriptUrl = shellToken(`${base}/api/fleet/public/install-script`);
 
   // For the --hub-url argument, we want the protocol-less version if possible
   // or the full one if that's what was provided.
@@ -36,7 +43,7 @@ export function renderInstallSnippet(i: InstallSnippetInput): string {
       if (i.sourceRef) extraArgs.push('--source-ref', shellEscape(i.sourceRef));
     } else {
       if (i.releaseChannel === 'version' && i.versionTarget) {
-        extraArgs.push('--version', i.versionTarget);
+        extraArgs.push('--version', shellToken(i.versionTarget));
       } else if (i.releaseChannel === 'latest') {
         extraArgs.push('--release', 'latest');
       }
@@ -48,13 +55,13 @@ export function renderInstallSnippet(i: InstallSnippetInput): string {
   const suffix = extraArgs.length ? ` ${extraArgs.join(' ')}` : '';
 
   if (i.kind === 'linux') {
-    return `curl -sL ${base}/api/fleet/public/install-script | bash -s -- --hub-url ${hubArg} --token ${tokenArg} --node-id ${nodeArg}${suffix}`;
+    return `curl -sL ${scriptUrl} | bash -s -- --hub-url ${hubArg} --token ${tokenArg} --node-id ${nodeArg}${suffix}`;
   }
   if (i.kind === 'macos') {
-    return `curl -sL ${base}/api/fleet/public/install-script | bash -s -- --hub-url ${hubArg} --token ${tokenArg} --node-id ${nodeArg} --platform macos${suffix}`;
+    return `curl -sL ${scriptUrl} | bash -s -- --hub-url ${hubArg} --token ${tokenArg} --node-id ${nodeArg} --platform macos${suffix}`;
   }
   if (i.kind === 'docker') {
-    const image = i.agentImage ?? 'servermon/agent:latest';
+    const image = shellToken(i.agentImage ?? 'servermon/agent:latest');
     return `docker run -d --name servermon-agent --restart unless-stopped -e PORT=8918 -e FLEET_AGENT_PTY_PORT=8918 -e FLEET_HUB_URL=${hubArg} -e FLEET_PAIRING_TOKEN=${tokenArg} -e FLEET_NODE_ID=${nodeArg} ${image}`;
   }
   throw new Error(`Unknown installer kind: ${String(i.kind)}`);
