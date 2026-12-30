@@ -126,7 +126,7 @@ export default function MemoryWidget() {
         </div>
         <a
           href="/memory"
-          className="text-[11px] font-bold text-primary flex items-center gap-1.5 hover:underline group px-2 py-1 rounded-lg hover:bg-primary/5 transition-colors"
+          className="text-[11px] font-bold text-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 hover:underline group px-2 rounded-lg hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring transition-colors"
         >
           Details{' '}
           <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
