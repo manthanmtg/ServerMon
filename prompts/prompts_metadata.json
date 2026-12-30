@@ -307,13 +307,13 @@
       "enabled": true,
       "autonomousSafe": true,
       "weight": 0.4,
-      "totalSelected": 61,
+      "totalSelected": 62,
       "totalCompleted": 16,
       "totalNoop": 43,
-      "totalFailed": 2,
-      "lastOutcome": "noop",
-      "lastSelectedAt": "2026-12-28T08:20:33.528Z",
-      "lastCompletedAt": "2026-12-28T08:32:41.150Z",
+      "totalFailed": 3,
+      "lastOutcome": "failed",
+      "lastSelectedAt": "2026-12-30T18:05:41.628Z",
+      "lastCompletedAt": "2026-12-30T18:10:20.828Z",
       "updatedAt": "2026-12-28T01:16:21.028Z"
     },
     "test_coverage_adder.md": {
@@ -366,5 +366,5 @@
     }
   },
   "stats": {},
-  "updatedAt": "2026-12-30T17:41:04.330Z"
+  "updatedAt": "2026-12-30T18:10:20.828Z"
 }
