@@ -42,8 +42,8 @@ Pick **one** open issue from `issues_to_look/` and resolve it **end to end** —
 ### 4. Verify
 
 - Run the focused tests for the affected area first.
-- Run the full repository verification suite: `pnpm check`.
-- If `pnpm check` fails and you cannot cleanly resolve the failure within this run:
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` (`pnpm check` does not run Prettier).
+- If `pnpm format:check` or `pnpm check` fails and you cannot cleanly resolve the failure within this run:
   - Revert your code changes (`git restore` / `git checkout`) so the repo stays green.
   - Append a brief note to the issue file summarizing what was attempted and why verification failed.
   - Stop without committing code changes.
