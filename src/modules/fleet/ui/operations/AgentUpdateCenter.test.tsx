@@ -40,6 +40,64 @@ describe('AgentUpdateCenter', () => {
       expect(screen.getByText('1.2.0')).toBeDefined();
     });
     expect(screen.getByText(/Agent version inventory/)).toBeDefined();
+
+    const table = screen.getByRole('table', { name: 'Agent update jobs' });
+    expect(table.className).toContain('max-md:block');
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+    expect(screen.getByRole('columnheader', { name: 'Version' })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeDefined();
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+
+    const rowHeader = screen.getByRole('rowheader', { name: '1.2.0' });
+    expect(rowHeader.className).toContain('max-md:break-all');
+
+    const cells = row?.querySelectorAll('td') ?? [];
+    expect(cells[0]?.className).toContain('max-md:col-span-full');
+    expect(cells[0]?.className).toContain('break-words');
+    expect(cells[1]?.className).toContain('max-md:justify-self-end');
+    expect(cells[2]?.className).toContain('max-md:col-span-full');
+    expect(cells[3]?.className).toContain('max-md:col-span-full');
+
+    const newJobButton = screen.getByRole('button', { name: 'New update job' });
+    const pauseButton = screen.getByRole('button', { name: 'Pause' });
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    expect(newJobButton.className).toContain('max-md:min-h-[44px]');
+    expect(pauseButton.className).toContain('max-md:min-h-[44px]');
+    expect(cancelButton.className).toContain('max-md:min-h-[44px]');
+  });
+
+  it('hides the empty actions cell on mobile for completed jobs', async () => {
+    const jobs = [
+      {
+        _id: 'j2',
+        targets: { mode: 'tag', tag: 'edge' },
+        versionTarget: '1.3.0',
+        status: 'completed',
+      },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/api/fleet/nodes')) {
+          return { ok: true, json: async () => ({ nodes: [], total: 0 }) };
+        }
+        return { ok: true, json: async () => ({ jobs }) };
+      })
+    );
+
+    await act(async () => {
+      render(<AgentUpdateCenter />);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1.3.0')).toBeDefined();
+    });
+
+    const row = screen.getByRole('table', { name: 'Agent update jobs' }).querySelector('tbody tr');
+    const cells = row?.querySelectorAll('td') ?? [];
+    expect(cells[3]?.className).toContain('max-md:hidden');
   });
 
   it('clicking New update job opens form and submits', async () => {
