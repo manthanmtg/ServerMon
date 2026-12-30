@@ -6,14 +6,11 @@ import {
   ArrowUp,
   ArrowUpDown,
   Clock,
-  FolderOpen,
   LoaderCircle,
-  History,
   SlidersHorizontal,
   Plus,
   RefreshCcw,
   Search,
-  Terminal,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -22,6 +19,7 @@ import ConfirmationModal from '@/components/ui/ConfirmationModal';
 import { cn } from '@/lib/utils';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { CronJob, CronRunStatus, CronsSnapshot } from '../types';
+import { CronViewTabs, type ViewTab } from './components/CronViewTabs';
 import { CronSummaryCards } from './components/CronSummaryCards';
 import { CronFormModal } from './components/CronFormModal';
 import { PastRunsPanel } from './components/PastRunsPanel';
@@ -37,15 +35,6 @@ import {
   type SortField,
   type SortDir,
 } from './jobFiltering';
-
-const viewTabs = [
-  { tab: 'jobs', icon: Clock, label: 'jobs', shortLabel: 'Jobs' },
-  { tab: 'system', icon: FolderOpen, label: 'system', shortLabel: 'System' },
-  { tab: 'manual', icon: History, label: 'manual run history', shortLabel: 'History' },
-  { tab: 'logs', icon: Terminal, label: 'system logs', shortLabel: 'Logs' },
-] as const;
-
-type ViewTab = (typeof viewTabs)[number]['tab'];
 
 const sortLabels: Record<SortField, string> = {
   command: 'Command',
@@ -563,48 +552,7 @@ export default function CronsPage() {
         </p>
       )}
 
-      <div
-        role="tablist"
-        aria-label="Cron views"
-        className="grid grid-cols-4 border-b border-border @xl:flex @xl:gap-5"
-      >
-        {viewTabs.map(({ tab, icon: Icon, label, shortLabel }, index) => (
-          <button
-            key={tab}
-            type="button"
-            id={`cron-view-tab-${tab}`}
-            role="tab"
-            aria-label={label}
-            aria-selected={viewTab === tab}
-            aria-controls={`cron-view-panel-${tab}`}
-            tabIndex={viewTab === tab ? 0 : -1}
-            onClick={() => setViewTab(tab)}
-            onKeyDown={(event) => {
-              const nextIndex = {
-                ArrowLeft: index - 1,
-                ArrowRight: index + 1,
-                Home: 0,
-                End: viewTabs.length - 1,
-              }[event.key];
-              if (nextIndex === undefined) return;
-              event.preventDefault();
-              const next = viewTabs[(nextIndex + viewTabs.length) % viewTabs.length].tab;
-              setViewTab(next);
-              document.getElementById(`cron-view-tab-${next}`)?.focus();
-            }}
-            className={cn(
-              'flex min-h-11 items-center justify-center gap-1.5 border-b-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @xl:px-2',
-              viewTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Icon className="hidden size-4 @sm:block" />
-            <span className="capitalize hidden @xl:inline">{label}</span>
-            <span className="@xl:hidden">{shortLabel}</span>
-          </button>
-        ))}
-      </div>
+      <CronViewTabs viewTab={viewTab} onChange={setViewTab} />
 
       {viewTab === 'jobs' && snapshot && (
         <section
