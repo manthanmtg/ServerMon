@@ -267,7 +267,7 @@ servermon --context prod run apps rollback storefront --release 20261208-101500-
 servermon --context prod run apps delete storefront -y
 ```
 
-Poll the operation with its id using Read access until `status` is `succeeded`, `failed`, `cancelled`, or `unchanged`:
+Poll the operation with its id using Read access (`apps.operations` supports `get`; omit `--format json` in a terminal for a readable status table) until `status` is `succeeded`, `failed`, `cancelled`, or `unchanged`:
 
 ```sh
 servermon --context prod get apps.operations op_0f6e4b1c-90ab-4c1e-8d2f-3f4a5b6c7d8e --format json

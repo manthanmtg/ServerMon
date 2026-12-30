@@ -536,7 +536,35 @@ describe('CLI table rendering', () => {
     expect(queued).toContain('Rollback');
     expect(queued).toContain('Queued');
     expect(queued).toContain('Manual');
+    expect(queued).toContain('2026-12-14 17:00:00Z');
     expect(queued).not.toContain('{"id":');
+
+    const failedWide = renderAppOperationHuman(
+      {
+        id: 'op_c16587f2-d387-4a94-a773-2d44ebe53828',
+        trigger: 'auto',
+        appId: 'app-1',
+        type: 'deploy',
+        status: 'failed',
+        phase: 'health',
+        createdAt: '2026-12-14T17:00:00.000Z',
+        scheduledFor: '2026-12-14T16:59:00.000Z',
+        startedAt: '2026-12-14T17:00:05.000Z',
+        deadlineAt: '2026-12-14T17:15:00.000Z',
+        completedAt: '2026-12-14T17:01:00.000Z',
+        workerId: 'worker-1',
+        errorCode: 'HEALTH_TIMEOUT',
+        error: 'Timed out\u001b[31m',
+      },
+      100
+    );
+    expect(failedWide).toContain('scheduledFor');
+    expect(failedWide).toContain('deadlineAt');
+    expect(failedWide).toContain('2026-12-14 16:59:00Z');
+    expect(failedWide).toContain('2026-12-14 17:00:05Z');
+    expect(failedWide).toContain('2026-12-14 17:15:00Z');
+    expect(failedWide).toContain('2026-12-14 17:01:00Z');
+    expect(failedWide).not.toContain('\u001b');
 
     const failedNarrow = renderAppOperationHuman(
       {
@@ -547,7 +575,9 @@ describe('CLI table rendering', () => {
         status: 'failed',
         phase: 'health',
         createdAt: '2026-12-14T17:00:00.000Z',
+        scheduledFor: '2026-12-14T16:59:00.000Z',
         startedAt: '2026-12-14T17:00:05.000Z',
+        deadlineAt: '2026-12-14T17:15:00.000Z',
         completedAt: '2026-12-14T17:01:00.000Z',
         workerId: 'worker-1',
         errorCode: 'HEALTH_TIMEOUT',
