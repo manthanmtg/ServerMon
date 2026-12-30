@@ -187,9 +187,10 @@ export function ResourceGuardSettings() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Resource policies</CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle className="min-w-0">Resource policies</CardTitle>
           <Button
+            className="max-md:min-h-[44px]"
             onClick={() => {
               setForm(INITIAL_FORM);
               setShowForm((v) => !v);
@@ -319,35 +320,65 @@ export function ResourceGuardSettings() {
             <p className="text-sm text-muted-foreground">No resource policies yet.</p>
           )}
           {policies && policies.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
+            <div className="md:overflow-x-auto">
+              <table aria-label="Resource policies" className="w-full text-sm max-md:block">
+                <caption className="sr-only">Resource policies</caption>
+                <thead className="max-md:sr-only">
                   <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2 pr-2 font-medium">Scope</th>
-                    <th className="py-2 pr-2 font-medium">Scope ID</th>
-                    <th className="py-2 pr-2 font-medium">Limits</th>
-                    <th className="py-2 pr-2 font-medium"></th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Scope
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Scope ID
+                    </th>
+                    <th scope="col" className="py-2 pr-2 font-medium">
+                      Limits
+                    </th>
+                    <th scope="col" className="py-2 pr-2 text-right font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                   {policies.map((p) => (
-                    <tr key={p._id} className="border-b border-border/50 last:border-none">
-                      <td className="py-2 pr-2">
+                    <tr
+                      key={p._id}
+                      className="border-b border-border/50 last:border-none max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                    >
+                      <th
+                        scope="row"
+                        className="py-2 pr-2 text-left font-normal max-md:col-start-1 max-md:row-start-1 max-md:self-center"
+                      >
                         <Badge variant="outline">{p.scope}</Badge>
+                      </th>
+                      <td className="py-2 pr-2 text-xs font-mono max-md:col-span-full max-md:row-start-2 max-md:break-all">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block font-sans text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Scope ID
+                        </span>
+                        {p.scopeId ?? '—'}
                       </td>
-                      <td className="py-2 pr-2 text-xs font-mono">{p.scopeId ?? '—'}</td>
-                      <td className="py-2 pr-2 text-xs">
+                      <td className="py-2 pr-2 text-xs max-md:col-span-full max-md:row-start-3 max-md:break-words">
+                        <span
+                          aria-hidden="true"
+                          className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                        >
+                          Limits
+                        </span>
                         {Object.entries(p.limits ?? {})
                           .filter(([, v]) => v !== undefined)
                           .map(([k, v]) => `${k}=${v}`)
                           .join(', ') || '—'}
                       </td>
-                      <td className="py-2 pr-2 text-right">
+                      <td className="py-2 pr-2 text-right max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => remove(p._id)}
                           aria-label={`Delete resource policy ${p._id}`}
+                          className="max-md:min-h-[44px] max-md:min-w-[44px]"
                         >
                           Delete
                         </Button>
