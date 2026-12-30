@@ -45,7 +45,7 @@ Look for:
 ### 5. Verify
 
 - Ensure UI interactions (e.g. typing in an input, dragging, sorting) still behave perfectly without glitches.
-- Run `pnpm check` to confirm hooks dependency arrays are correct.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` to confirm formatting passes with no release-contract, lint, type, build, or test regressions and that hooks dependency arrays are correct (`pnpm check` does not run Prettier).
 
 ### 6. Commit
 
