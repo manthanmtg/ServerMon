@@ -11,6 +11,15 @@ export const dynamic = 'force-dynamic';
 const log = createLogger('api:fleet:install');
 
 const VALID_KINDS: InstallerKind[] = ['linux', 'docker', 'macos'];
+const VALID_HOST_HEADER = /^(?:\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(?::\d{1,5})?$/;
+
+function resolveHubUrl(req: NextRequest): string | null {
+  const configured = process.env.FLEET_HUB_PUBLIC_URL?.trim();
+  if (configured) return configured;
+  const host = req.headers.get('host')?.trim();
+  if (!host) return 'localhost';
+  return VALID_HOST_HEADER.test(host) ? host : null;
+}
 
 function contentTypeFor(kind: InstallerKind): string {
   if (kind === 'linux' || kind === 'macos') return 'text/x-shellscript';
@@ -54,7 +63,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const hubUrl = process.env.FLEET_HUB_PUBLIC_URL ?? req.headers.get('host') ?? 'localhost';
+    const hubUrl = resolveHubUrl(req);
+    if (!hubUrl) {
+      return NextResponse.json({ error: 'Invalid Host header' }, { status: 400 });
+    }
 
     const snippet = renderInstallSnippet({
       kind,

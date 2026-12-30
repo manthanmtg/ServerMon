@@ -105,6 +105,32 @@ describe('renderInstallSnippet', () => {
     expect(out).toContain(`--token 'it'"'"'s-a-token'`);
   });
 
+  it('escapes shell metacharacters in base URL, versionTarget, and agentImage', () => {
+    const linuxBase = renderInstallSnippet({
+      ...base,
+      kind: 'linux',
+      installerBaseUrl: "https://example.com;id'",
+    });
+    expect(linuxBase).toContain(
+      `curl -sL 'https://example.com;id'"'"'/api/fleet/public/install-script' |`
+    );
+
+    const linuxVersion = renderInstallSnippet({
+      ...base,
+      kind: 'linux',
+      releaseChannel: 'version',
+      versionTarget: 'v1.0.0$(whoami)',
+    });
+    expect(linuxVersion).toContain(`--version 'v1.0.0$(whoami)'`);
+
+    const dockerImage = renderInstallSnippet({
+      ...base,
+      kind: 'docker',
+      agentImage: 'myorg/agent:latest && id',
+    });
+    expect(dockerImage).toContain(`'myorg/agent:latest && id'`);
+  });
+
   it('throws on unknown kind', () => {
     expect(() =>
       renderInstallSnippet({
