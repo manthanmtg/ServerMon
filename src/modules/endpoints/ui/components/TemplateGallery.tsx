@@ -27,20 +27,32 @@ const CATEGORY_META: Record<
   monitoring: {
     label: 'Monitoring',
     icon: <Activity className="w-3.5 h-3.5" />,
-    color: 'text-emerald-400',
+    color: 'text-success',
   },
-  security: { label: 'Security', icon: <Shield className="w-3.5 h-3.5" />, color: 'text-rose-400' },
-  devops: { label: 'DevOps', icon: <Wrench className="w-3.5 h-3.5" />, color: 'text-amber-400' },
+  security: {
+    label: 'Security',
+    icon: <Shield className="w-3.5 h-3.5" />,
+    color: 'text-destructive',
+  },
+  devops: {
+    label: 'DevOps',
+    icon: <Wrench className="w-3.5 h-3.5" />,
+    color: 'text-warning',
+  },
   integrations: {
     label: 'Integrations',
     icon: <Plug className="w-3.5 h-3.5" />,
-    color: 'text-violet-400',
+    color: 'text-primary',
   },
-  data: { label: 'Data', icon: <Database className="w-3.5 h-3.5" />, color: 'text-sky-400' },
+  data: {
+    label: 'Data',
+    icon: <Database className="w-3.5 h-3.5" />,
+    color: 'text-accent-foreground',
+  },
   networking: {
     label: 'Networking',
     icon: <Globe className="w-3.5 h-3.5" />,
-    color: 'text-orange-400',
+    color: 'text-secondary-foreground',
   },
 };
 
@@ -114,9 +126,9 @@ const TemplateGalleryCard = memo(function TemplateGalleryCard({
   return (
     <button
       onClick={handleCreate}
-      className="text-left p-4 sm:p-5 rounded-xl sm:rounded-2xl border border-border/40 bg-card/40 hover:border-primary/30 hover:bg-primary/5 hover:shadow-xl hover:shadow-primary/5 transition-all group relative overflow-hidden active:scale-[0.98]"
+      className="text-left p-4 sm:p-5 rounded-xl sm:rounded-2xl border border-border/40 bg-card/40 hover:border-primary/30 hover:bg-primary/5 hover:shadow-xl hover:shadow-primary/5 transition-all group relative overflow-hidden active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="absolute top-0 right-0 p-6 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity pointer-events-none -mr-4 -mt-4 group-hover:scale-125 transition-transform duration-700">
+      <div className="absolute top-0 right-0 p-6 opacity-[0.03] group-hover:opacity-[0.08] pointer-events-none -mr-4 -mt-4 group-hover:scale-125 transition-[opacity,transform] duration-700">
         <Wand2 className="w-14 sm:w-16 h-14 sm:h-16 text-primary" />
       </div>
 
@@ -144,7 +156,7 @@ const TemplateGalleryCard = memo(function TemplateGalleryCard({
           <span
             className={cn(
               'px-2 py-0.5 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-widest border border-border/10 bg-muted/30',
-              CATEGORY_META[template.category]?.color || 'text-muted-foreground/40'
+              CATEGORY_META[template.category]?.color || 'text-muted-foreground'
             )}
           >
             {CATEGORY_META[template.category]?.label}
@@ -251,7 +263,7 @@ export function TemplateGallery({
               <h3 className="text-lg sm:text-2xl font-black text-foreground uppercase tracking-tight truncate">
                 Templates
               </h3>
-              <p className="text-xs sm:text-sm text-muted-foreground font-medium">
+              <p className="text-xs sm:text-sm text-muted-foreground font-medium tabular-nums">
                 {filtered.length} of {templates.length} boilerplates
               </p>
             </div>
@@ -261,7 +273,7 @@ export function TemplateGallery({
               aria-label="Toggle template filters"
               onClick={() => setShowFilters(!showFilters)}
               className={cn(
-                'p-2.5 rounded-xl transition-all ring-1 active:scale-95 sm:hidden',
+                'relative p-2.5 rounded-xl transition-all ring-1 active:scale-95 sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 showFilters
                   ? 'bg-primary/10 text-primary ring-primary/20'
                   : 'hover:bg-accent/50 text-muted-foreground ring-border/20'
@@ -275,7 +287,7 @@ export function TemplateGallery({
             <button
               aria-label="Close template gallery"
               onClick={onClose}
-              className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl hover:bg-accent/50 text-muted-foreground transition-all ring-1 ring-border/20 active:scale-95"
+              className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl hover:bg-accent/50 text-muted-foreground transition-all ring-1 ring-border/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
@@ -289,9 +301,9 @@ export function TemplateGallery({
             <button
               onClick={() => changeCategory('all')}
               className={cn(
-                'flex items-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap',
+                'flex items-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 activeCategory === 'all'
-                  ? 'bg-card shadow-lg shadow-black/5 ring-1 ring-border/30 text-foreground'
+                  ? 'bg-card shadow-sm ring-1 ring-border/30 text-foreground'
                   : 'text-muted-foreground/60 hover:text-muted-foreground hover:bg-card/40'
               )}
             >
@@ -316,9 +328,9 @@ export function TemplateGallery({
                   key={cat}
                   onClick={() => changeCategory(cat)}
                   className={cn(
-                    'flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap',
+                    'flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
-                      ? 'bg-card shadow-lg shadow-black/5 ring-1 ring-border/30 text-foreground'
+                      ? 'bg-card shadow-sm ring-1 ring-border/30 text-foreground'
                       : 'text-muted-foreground/60 hover:text-muted-foreground hover:bg-card/40'
                   )}
                 >
