@@ -459,6 +459,15 @@ async function execute(args: CliArgs, machine: boolean) {
             'servermon list python-environments',
           ]);
         }
+      } else if (resource === 'apps.operations' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError(
+            'INVALID_INPUT',
+            'Provide the app operation ID (returned by deploy, rollback, or delete).',
+            ['servermon get apps.operations op_UUID', 'servermon run apps deploy SLUG -y']
+          );
+        }
       } else if (resource === 'endpoints' && action === 'update') {
         checkOptions(args, ['input']);
         if (args.values.input === undefined) {

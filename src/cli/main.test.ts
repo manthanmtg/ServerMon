@@ -885,6 +885,16 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     const removal = await cli(['run', 'apps', 'delete', 'web', '-y'], '', env);
     expect(removal.exit).toBe(0);
     expect(JSON.parse(removal.stdout).data.input).toEqual({ slug: 'web', confirm: true });
+    const pollMissing = await cli(['get', 'apps.operations', '--format=json'], '', env);
+    expect(pollMissing.exit).toBe(2);
+    expect(JSON.parse(pollMissing.stderr).error.message).toContain('app operation ID');
+    expect(JSON.parse(pollMissing.stderr).error.fields).toEqual([
+      'servermon get apps.operations op_UUID',
+      'servermon run apps deploy SLUG -y',
+    ]);
+    const opAlias = await cli(['operation', 'status', '--format=json'], '', env);
+    expect(opAlias.exit).toBe(2);
+    expect(JSON.parse(opAlias.stderr).error.fields).toContain('servermon get apps.operations ID');
     const poll = await cli(
       ['get', 'apps.operations', 'op_c16587f2-d387-4a94-a773-2d44ebe53827'],
       '',

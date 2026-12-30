@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.60';
+export const CLI_CLIENT_VERSION = '0.1.61';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -68,7 +68,10 @@ const appDeleteInput = z.strictObject({
   confirm: z.literal(true).describe('Explicit confirmation to delete this app'),
 });
 const appOperationInput = z.strictObject({
-  id: z.string().regex(/^op_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+  id: z
+    .string()
+    .regex(/^op_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    .describe('App operation id (op_<uuid>) returned by deploy, rollback, or delete'),
 });
 export const endpointSlug = z
   .string()
@@ -1043,6 +1046,18 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon run fleet.nodes enable-database-hosting SLUG --yes',
     terms: ['database hosting', 'enable database hosting'],
+  },
+  {
+    usage: 'servermon get apps.operations ID',
+    terms: [
+      'apps.operations',
+      'app operation',
+      'app operations',
+      'apps operation',
+      'operation status',
+      'deployment status',
+      'deploy status',
+    ],
   },
   {
     usage: 'servermon list endpoints',
