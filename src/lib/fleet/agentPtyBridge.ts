@@ -5,7 +5,7 @@ import type * as Pty from 'node-pty';
 import type { IncomingMessage } from 'node:http';
 import { parseTtyMessage, parseTtyWireFrame, TTY_MSG } from './tty-bridge';
 
-export interface AgentPtyBridgeLogEntry {
+interface AgentPtyBridgeLogEntry {
   level: string;
   eventType: string;
   message: string;
@@ -27,7 +27,7 @@ export interface AgentWsSocket extends EventEmitter {
 
 export type AgentConnectionRequest = Pick<IncomingMessage, 'headers'>;
 
-export interface AgentPtyBridgeOpts {
+interface AgentPtyBridgeOpts {
   port: number;
   authToken: string;
   wsServerFactory?: (port: number) => AgentWsServer;

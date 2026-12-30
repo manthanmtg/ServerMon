@@ -17,7 +17,7 @@ export interface AcmeProvider {
   revoke(domain: string): Promise<void>;
 }
 
-export interface CertbotProviderOpts {
+interface CertbotProviderOpts {
   spawnImpl?: typeof realSpawn;
   liveDir?: string;
   certbotBinary?: string;
