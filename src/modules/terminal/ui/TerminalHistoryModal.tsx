@@ -53,6 +53,16 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
     fetchHistory();
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleString([], {
       month: 'short',
@@ -104,7 +114,7 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
     if (record.closedBy?.startsWith('user:')) {
       return (
         <div className="flex items-center gap-1 text-[11px]">
-          <User className="w-3 h-3 text-muted-foreground" />
+          <User className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
           <span>{record.closedBy.split(':')[1]}</span>
         </div>
       );
@@ -116,44 +126,65 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:p-0">
       <div
         className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-fade-in"
+        aria-hidden="true"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-4xl max-h-[85vh] max-sm:h-dvh max-sm:max-h-dvh flex flex-col rounded-2xl max-sm:rounded-none border border-border max-sm:border-0 bg-card shadow-2xl animate-slide-up overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="terminal-history-title"
+        aria-describedby="terminal-history-description"
+        className="relative w-full max-w-4xl max-h-[85vh] max-sm:h-dvh max-sm:max-h-dvh flex flex-col rounded-2xl max-sm:rounded-none border border-border max-sm:border-0 bg-card shadow-2xl animate-slide-up overflow-hidden"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 p-4 max-sm:pt-[max(1rem,env(safe-area-inset-top))] border-b border-border bg-secondary/30">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2 rounded-lg bg-primary/10 shrink-0">
-              <History className="w-5 h-5 text-primary" />
+              <History className="w-5 h-5 text-primary" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-foreground leading-none">
+              <h2
+                id="terminal-history-title"
+                className="text-base font-semibold text-foreground leading-none"
+              >
                 Session History
               </h2>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p id="terminal-history-description" className="text-xs text-muted-foreground mt-1">
                 Review metadata of historical terminal sessions
               </p>
             </div>
           </div>
           <Button
+            type="button"
             variant="ghost"
             size="icon"
             onClick={onClose}
+            aria-label="Close session history"
             className="rounded-full shrink-0 min-h-[44px] min-w-[44px] sm:h-8 sm:w-8"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </Button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto md:overflow-auto p-0">
           {loading ? (
-            <div className="h-64 flex flex-col items-center justify-center gap-3">
-              <Spinner size="lg" />
+            <div
+              role="status"
+              aria-live="polite"
+              className="h-64 flex flex-col items-center justify-center gap-3"
+            >
+              <span aria-hidden="true">
+                <Spinner size="lg" />
+              </span>
               <p className="text-sm text-muted-foreground animate-pulse">Loading sessions...</p>
             </div>
           ) : error ? (
-            <div className="h-64 flex flex-col items-center justify-center gap-2 p-6 text-center">
-              <AlertCircle className="w-10 h-10 text-destructive/50" />
+            <div
+              role="alert"
+              className="h-64 flex flex-col items-center justify-center gap-2 p-6 text-center"
+            >
+              <AlertCircle className="w-10 h-10 text-destructive/50" aria-hidden="true" />
               <p className="text-sm text-foreground font-medium">{error}</p>
               <Button variant="outline" size="sm" onClick={fetchHistory} className="mt-2">
                 Try Again
@@ -162,7 +193,7 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
           ) : history.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center gap-2 p-6 text-center">
               <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center mb-2">
-                <Terminal className="w-6 h-6 text-muted-foreground" />
+                <Terminal className="w-6 h-6 text-muted-foreground" aria-hidden="true" />
               </div>
               <p className="text-sm text-foreground font-medium">No history yet</p>
               <p className="text-xs text-muted-foreground">
@@ -205,6 +236,7 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
                     <td className="px-4 py-3.5 max-md:col-start-1 max-md:row-start-1">
                       <div className="flex items-center gap-2 min-w-0">
                         <div
+                          aria-hidden="true"
                           className={cn(
                             'w-1.5 h-1.5 rounded-full shrink-0',
                             record.closedAt ? 'bg-muted-foreground/30' : 'bg-success animate-pulse'
@@ -258,7 +290,7 @@ export default function TerminalHistoryModal({ onClose }: TerminalHistoryModalPr
                       </span>
                       {record.closedAt ? (
                         <div className="flex items-center gap-1.5 text-muted-foreground max-md:justify-end">
-                          <Clock className="w-3 h-3 shrink-0" />
+                          <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>{record.durationMinutes ?? 0}m</span>
                         </div>
                       ) : (

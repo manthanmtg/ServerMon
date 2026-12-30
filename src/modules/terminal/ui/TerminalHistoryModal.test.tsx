@@ -85,6 +85,8 @@ describe('TerminalHistoryModal', () => {
     global.fetch = vi.fn().mockReturnValue(new Promise((r) => (resolve = r)));
 
     render(<TerminalHistoryModal onClose={onClose} />);
+    const status = screen.getByRole('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
     expect(screen.getByText('Loading sessions...')).toBeDefined();
 
     // Resolve to avoid act warnings
@@ -122,7 +124,8 @@ describe('TerminalHistoryModal', () => {
       render(<TerminalHistoryModal onClose={onClose} />);
     });
     await waitFor(() => {
-      expect(screen.getByText('Failed to fetch terminal history')).toBeDefined();
+      const alert = screen.getByRole('alert');
+      expect(alert.textContent).toContain('Failed to fetch terminal history');
     });
   });
 
@@ -168,7 +171,18 @@ describe('TerminalHistoryModal', () => {
       render(<TerminalHistoryModal onClose={onClose} />);
     });
     await waitFor(() => screen.getByText('Session History'));
-    fireEvent.click(screen.getByRole('button', { name: '' })); // X button
+    fireEvent.click(screen.getByRole('button', { name: 'Close session history' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('exposes accessible dialog semantics and closes on Escape', async () => {
+    await act(async () => {
+      render(<TerminalHistoryModal onClose={onClose} />);
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Session History' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.getAttribute('aria-describedby')).toBe('terminal-history-description');
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
   });
 
