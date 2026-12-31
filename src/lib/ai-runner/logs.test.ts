@@ -197,6 +197,46 @@ describe('ai-runner/logs', () => {
     });
   });
 
+  describe('log entry validation boundaries', () => {
+    const valid = {
+      id: '1',
+      timestamp: 'T',
+      level: 'info',
+      component: 'c',
+      event: 'e',
+      message: 'm',
+      sessionId: 's',
+      pid: 1,
+    };
+
+    it.each(['id', 'timestamp', 'component', 'event', 'message', 'sessionId'] as const)(
+      'rejects a non-string %s',
+      (field) => {
+        expect(parseAIRunnerLogLine(JSON.stringify({ ...valid, [field]: 42 }))).toBeNull();
+      }
+    );
+
+    it.each(['debug', 'info', 'warn', 'error'])('accepts the %s level', (level) => {
+      expect(parseAIRunnerLogLine(JSON.stringify({ ...valid, level }))?.level).toBe(level);
+    });
+
+    it('rejects a non-finite numeric pid', () => {
+      expect(
+        parseAIRunnerLogLine(JSON.stringify(valid).replace('"pid":1', '"pid":1e999'))
+      ).toBeNull();
+    });
+
+    it('rejects a string pid', () => {
+      expect(parseAIRunnerLogLine(JSON.stringify({ ...valid, pid: '1' }))).toBeNull();
+    });
+
+    it('ignores extra fields while retaining object data', () => {
+      expect(
+        parseAIRunnerLogLine(JSON.stringify({ ...valid, data: { nested: true }, extra: 1 }))
+      ).toEqual({ ...valid, data: { nested: true } });
+    });
+  });
+
   describe('readAIRunnerLogEntries', () => {
     it('should read and parse log entries', async () => {
       process.env.AI_RUNNER_LOG_PATH = '/tmp/log.ndjson';
