@@ -454,6 +454,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 ### AI & Automation
 
 - `src/modules/ai-agents/` — AI agent monitoring; `ui/AIAgentsPage.tsx` displays active sessions, tool catalog, and conversation history across multiple adapters (Claude Code, Codex, Gemini CLI, etc.); `ui/components/ToolModal.tsx` handles per-tool inspection, actions, console output, settings, and sessions
+- `src/modules/ai-runner/ui/components/RunTimingPanel.tsx` — run timing and state details.
 - `src/modules/ai-runner/` — automated task orchestration; `ui/AIRunnerPage.tsx` and `ui/components/` (`AutoFlowView`, `HistoryView`, etc.) manage prompts, profiles (with run-as user support), workspaces, schedules, AutoFlows, logs, prompt templates, worker concurrency, import/export, and schedule visualization; uses supervisor/worker pattern for background execution
 - AutoFlow uses `src/modules/ai-runner/ui/components/AutoFlowComposer.tsx` for prompt selection and step settings, `ui/autoflow.ts` for draft preparation, and `src/modules/ai-runner/promptTemplate.ts` for shared browser and API variable resolution.
 - AI Runner mobile navigation, deep links, schedules, and settings views live in `src/modules/ai-runner/ui/useRunnerNavigation.ts`, `useRunnerMobile.ts`, `ui/components/RunnerMobileNavigation.tsx`, `RunnerMobileSchedules.tsx`, and `RunnerSettingsIndex.tsx`. Browser coverage lives in `e2e/ai-runner.spec.ts`.
