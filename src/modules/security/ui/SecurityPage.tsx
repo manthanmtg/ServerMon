@@ -108,9 +108,9 @@ export default function SecurityPage() {
               <div className="space-y-3">
                 {snapshot.fail2ban.jails.map((jail) => (
                   <div key={jail.name} className="p-3 rounded-lg border border-border/60 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">{jail.name}</span>
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 break-all text-sm font-medium">{jail.name}</span>
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={jail.currentlyBanned > 0 ? 'warning' : 'secondary'}
                           className="text-[10px]"
