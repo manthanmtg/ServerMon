@@ -25,6 +25,27 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 500;
 const RETRY_STATUSES = [502, 503, 504];
 
+const RUN_DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+const RUN_TIME_FORMATTER = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatRunTimestamp(timestamp: string): { date: string; time: string } {
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: 'Invalid Date', time: 'Invalid Date' };
+  }
+  return {
+    date: RUN_DATE_FORMATTER.format(parsed),
+    time: RUN_TIME_FORMATTER.format(parsed),
+  };
+}
+
 const VALID_UPDATE_STATUSES = new Set<UpdateRunStatus['status']>([
   'running',
   'completed',
@@ -84,6 +105,10 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
   const lastDetailRunIdRef = useRef<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const hasRunningRun = useMemo(() => runs.some((r) => r.status === 'running'), [runs]);
+  const formattedTimestamps = useMemo(
+    () => new Map(runs.map((run) => [run.runId, formatRunTimestamp(run.timestamp)])),
+    [runs]
+  );
   const shouldTrackElapsedTime = !selectedRun && hasRunningRun;
 
   useEffect(() => {
@@ -517,16 +542,9 @@ export default function UpdateHistoryModal({ onClose, type }: UpdateHistoryModal
                           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-2.5 text-xs text-muted-foreground/60 font-semibold tracking-wide">
                             <div className="flex items-center gap-2">
                               <Clock className="w-4 h-4 opacity-40 text-primary" />
-                              {new Date(run.timestamp).toLocaleDateString(undefined, {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })}
+                              {formattedTimestamps.get(run.runId)?.date}
                               <span className="opacity-30">•</span>
-                              {new Date(run.timestamp).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
+                              {formattedTimestamps.get(run.runId)?.time}
                             </div>
                             {run.status === 'running' ? (
                               <div className="flex items-center gap-2 text-warning/80">

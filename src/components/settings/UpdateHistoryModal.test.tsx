@@ -310,4 +310,27 @@ describe('UpdateHistoryModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Recovered log output')).toBeDefined();
   });
+
+  it('formats valid and invalid run timestamps without throwing', async () => {
+    const validTimestamp = '2024-01-15T10:00:00.000Z';
+    const expectedDate = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date(validTimestamp));
+    const expectedTime = new Intl.DateTimeFormat([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(validTimestamp));
+    mockFetchRuns([
+      makeRun({ runId: 'run-valid-time', timestamp: validTimestamp }),
+      makeRun({ runId: 'run-invalid-time', timestamp: 'not-a-date' }),
+    ]);
+
+    render(<UpdateHistoryModal onClose={vi.fn()} />);
+
+    expect(await screen.findByText(new RegExp(expectedDate))).toBeDefined();
+    expect(screen.getByText(new RegExp(expectedTime))).toBeDefined();
+    expect(screen.getByText(/Invalid Date/)).toBeDefined();
+  });
 });
