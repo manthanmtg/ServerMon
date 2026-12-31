@@ -3,7 +3,7 @@ import { statusColors } from './constants';
 import { relativeTime } from '@/lib/utils';
 export { relativeTime };
 
-export type StatusVariant = 'success' | 'warning' | 'destructive' | 'secondary' | 'default';
+type StatusVariant = 'success' | 'warning' | 'destructive' | 'secondary' | 'default';
 
 export function statusVariant(status: SessionStatus | string): StatusVariant {
   if (status === 'running') return 'success';
