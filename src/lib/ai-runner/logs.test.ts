@@ -312,6 +312,69 @@ describe('ai-runner/logs', () => {
     });
   });
 
+  describe('log resilience edge cases', () => {
+    it('filters malformed lines before applying the entry limit', async () => {
+      const entry = (id: string) =>
+        JSON.stringify({
+          id,
+          timestamp: 'T',
+          level: 'info',
+          component: 'c',
+          event: 'e',
+          message: id,
+          sessionId: 's',
+          pid: 1,
+        });
+      vi.mocked(readFile).mockResolvedValue(`${entry('first')}\ninvalid\n${entry('last')}\n`);
+      const result = await readAIRunnerLogEntries(1);
+      expect(result.entries.map((item) => item.id)).toEqual(['last']);
+    });
+
+    it('keeps at least one entry for a nonpositive limit', async () => {
+      vi.mocked(readFile).mockResolvedValue(
+        JSON.stringify({
+          id: 'last',
+          timestamp: 'T',
+          level: 'info',
+          component: 'c',
+          event: 'e',
+          message: 'm',
+          sessionId: 's',
+          pid: 1,
+        })
+      );
+      expect((await readAIRunnerLogEntries(0)).entries.map((item) => item.id)).toEqual(['last']);
+    });
+
+    it('clamps a negative slice offset to the start of the file', async () => {
+      vi.mocked(stat).mockResolvedValue({ size: 3 } as unknown as Awaited<ReturnType<typeof stat>>);
+      vi.mocked(readFile).mockResolvedValue(
+        Buffer.from('abc') as unknown as Awaited<ReturnType<typeof readFile>>
+      );
+      expect(await readAIRunnerLogSlice(-5)).toEqual({ text: 'abc', nextOffset: 3 });
+    });
+
+    it('returns an empty slice when reading fails after stat succeeds', async () => {
+      vi.mocked(stat).mockResolvedValue({ size: 3 } as unknown as Awaited<ReturnType<typeof stat>>);
+      vi.mocked(readFile).mockRejectedValue(new Error('read failed'));
+      expect(await readAIRunnerLogSlice(0)).toEqual({ text: '', nextOffset: 0 });
+    });
+
+    it('starts a new session even when old log cleanup fails', async () => {
+      vi.mocked(randomUUID).mockReturnValue(newSessionId);
+      vi.mocked(readdir).mockRejectedValue(new Error('cleanup failed'));
+      vi.mocked(writeFile).mockResolvedValue(undefined);
+      vi.mocked(appendFile).mockResolvedValue(undefined);
+      const path = await resetAIRunnerLogSession();
+      expect(writeFile).toHaveBeenCalledWith(path, '', 'utf8');
+      expect(appendFile).toHaveBeenCalledWith(
+        path,
+        expect.stringContaining('session.started'),
+        'utf8'
+      );
+    });
+  });
+
   describe('getAIRunnerLogSize', () => {
     it('should return file size', async () => {
       vi.mocked(stat).mockResolvedValue({ size: 1234 } as unknown as Awaited<
