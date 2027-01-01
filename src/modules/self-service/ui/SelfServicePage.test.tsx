@@ -40,6 +40,24 @@ describe('SelfServicePage accessibility', () => {
     });
   });
 
+  it('clears loading and reports a timed-out catalog request', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new DOMException('Request timed out', 'TimeoutError'));
+
+    render(
+      <ToastProvider>
+        <SelfServicePage />
+      </ToastProvider>
+    );
+
+    expect(await screen.findByText('Catalog View')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading templates' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Request timed out')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/modules/self-service/templates',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
   it('exposes labeled view navigation with pressed states and decorative icons hidden', async () => {
     global.fetch = vi.fn().mockResolvedValue(Response.json({ templates: [] }));
 
