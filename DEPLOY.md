@@ -413,9 +413,8 @@ Common optional controls:
 | `SERVERMON_SOURCE_REF`          | Git branch or ref used by source-mode updates                            | `main`                            |
 | `SERVERMON_APPS_ROOT`           | Host data root for managed app releases                                  | `/var/lib/servermon/apps`         |
 | `SERVERMON_DATABASES_ROOT`      | Host data root for managed database containers                           | `/var/lib/servermon/databases`    |
-| `SERVERMON_PUBLIC_HOST`         | Default public hostname for managed database connection URLs             | unset                             |
-| `SERVERMON_PUBLIC_IP`           | Default public IP fallback for managed database connections              | unset                             |
-| `PUBLIC_IP`                     | Legacy public IP fallback used when ServerMon-specific values are unset  | unset                             |
+| `SERVERMON_PUBLIC_IP`           | Public IP for Apps DNS instructions                                      | unset                             |
+| `PUBLIC_IP`                     | Fallback public IP for Apps DNS instructions                             | unset                             |
 | `SERVERMON_AUTO_UPDATE_CONFIG`  | Server auto-update schedule config path                                  | `/etc/servermon/auto-update.json` |
 | `SERVERMON_NETWORK_MOCK`        | Set to `1` to use mocked network speedtest data                          | unset                             |
 | `SERVERMON_DOCKER_MOCK`         | Set to `1` to use mocked Docker data                                     | unset                             |
