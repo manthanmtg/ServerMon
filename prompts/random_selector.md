@@ -114,7 +114,7 @@ If the answer to **any** of these is "no", **do NOT make the change.** Instead:
 ### 4. Verify
 
 - Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and the applicable non-server verification from `CLAUDE.md`, preferably `pnpm check` (`pnpm check` does not run Prettier), to confirm zero regressions. If full verification is not feasible, run the broadest subset you can without starting the server locally.
-- If any check fails, **revert your changes**, log the failure in `issues_to_look/`, and stop.
+- If any check fails, **revert the attempted improvement**, log the failure in `issues_to_look/`, record the `failed` terminal outcome in `prompts/prompts_metadata.json`, and stop. Preserve the selection and failure counters when reverting so the run remains traceable.
 
 ### 5. Commit
 
