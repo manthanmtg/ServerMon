@@ -16,8 +16,9 @@ interface Props {
 function SessionRowInner({ session, onClick }: Props) {
   return (
     <button
+      type="button"
       onClick={() => onClick(session.id)}
-      className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-border/60 bg-card hover:bg-accent/50 transition-colors text-left cursor-pointer min-h-[44px]"
+      className="w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-border/60 bg-card hover:bg-accent/50 transition-colors text-left cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <div
         className={cn(
