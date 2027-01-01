@@ -28,7 +28,10 @@ export default function SelfServicePage() {
 
   const loadTemplates = useCallback(async () => {
     try {
-      const res = await fetch('/api/modules/self-service/templates', { cache: 'no-store' });
+      const res = await fetch('/api/modules/self-service/templates', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!res.ok) throw new Error('Failed to load templates');
       const data = await res.json();
       setTemplates(data.templates || []);
