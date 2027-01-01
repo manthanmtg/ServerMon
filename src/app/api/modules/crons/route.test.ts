@@ -16,10 +16,53 @@ vi.mock('@/lib/session', () => ({
 }));
 
 import { GET } from './route';
+import { getSession } from '@/lib/session';
 
 describe('GET /api/modules/crons', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getSession).mockResolvedValue({ user: { role: 'admin' } } as Awaited<
+      ReturnType<typeof getSession>
+    >);
+  });
+
+  it('rejects an unauthenticated request without calling the service', async () => {
+    vi.mocked(getSession).mockResolvedValue(null);
+    const res = await GET();
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+    expect(mockGetSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('handles a session lookup failure without calling the service', async () => {
+    vi.mocked(getSession).mockRejectedValue(new Error('session store unavailable'));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to fetch crons snapshot' });
+    expect(mockGetSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('does not expose service exception details', async () => {
+    mockGetSnapshot.mockRejectedValue(new Error('sensitive host details'));
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to fetch crons snapshot' });
+  });
+
+  it('handles non-Error service rejections', async () => {
+    mockGetSnapshot.mockRejectedValue('service unavailable');
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to fetch crons snapshot' });
+  });
+
+  it('returns the complete snapshot without dropping metadata', async () => {
+    const snapshot = { jobs: [], errors: ['inaccessible crontab'], timestamp: '2027-01-01' };
+    mockGetSnapshot.mockResolvedValue(snapshot);
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(snapshot);
+    expect(mockGetSnapshot).toHaveBeenCalledOnce();
   });
 
   it('returns crons snapshot on success', async () => {
