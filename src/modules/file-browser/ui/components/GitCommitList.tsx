@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { memo } from 'react';
 import { Calendar, LoaderCircle, Terminal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
@@ -15,7 +15,7 @@ export interface GitCommitListProps {
   formatDate: (dateStr: string) => string;
 }
 
-export function GitCommitList({
+export const GitCommitList = memo(function GitCommitList({
   commits,
   selectedHash,
   loading,
@@ -100,4 +100,4 @@ export function GitCommitList({
       </div>
     </div>
   );
-}
+});

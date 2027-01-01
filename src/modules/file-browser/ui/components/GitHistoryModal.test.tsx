@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
-import GitHistoryModal from './GitHistoryModal';
+import GitHistoryModal, { formatCommitDate } from './GitHistoryModal';
+import { GitCommitList } from './GitCommitList';
 
 const mockToast = vi.fn();
 
@@ -256,5 +257,39 @@ describe('GitHistoryModal', () => {
       expect(screen.getByText('+second commit diff')).toBeDefined();
       expect(screen.queryByText('+stale first commit diff')).toBeNull();
     });
+  });
+
+  it('formats empty, invalid, and valid commit dates with the shared formatter', () => {
+    expect(formatCommitDate('')).toBe('No date');
+    expect(formatCommitDate('not-a-date')).toBe('Invalid Date');
+    expect(formatCommitDate('2026-04-26T12:00:00.000Z')).toContain('2026');
+  });
+
+  it('skips re-rendering GitCommitList when props are unchanged', () => {
+    const onSelectCommit = vi.fn();
+    const formatDate = vi.fn((dateStr: string) => dateStr);
+    const { rerender } = render(
+      <GitCommitList
+        commits={commits}
+        selectedHash={null}
+        loading={false}
+        onSelectCommit={onSelectCommit}
+        formatDate={formatDate}
+      />
+    );
+
+    expect(formatDate).toHaveBeenCalledTimes(commits.length);
+
+    rerender(
+      <GitCommitList
+        commits={commits}
+        selectedHash={null}
+        loading={false}
+        onSelectCommit={onSelectCommit}
+        formatDate={formatDate}
+      />
+    );
+
+    expect(formatDate).toHaveBeenCalledTimes(commits.length);
   });
 });
