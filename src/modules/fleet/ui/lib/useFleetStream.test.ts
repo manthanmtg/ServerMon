@@ -31,9 +31,14 @@ class FakeEventSource {
 
   /** Test helper: fire an event of a given type. */
   dispatch(type: string, data: unknown) {
+    this.dispatchRaw(type, JSON.stringify(data));
+  }
+
+  dispatchRaw(type: string, data: string) {
     const set = this.listeners.get(type);
-    if (!set) return;
-    for (const cb of set) cb({ data: JSON.stringify(data) });
+    if (!set) return false;
+    for (const cb of set) cb({ data });
+    return true;
   }
 
   /** Test helper: fire a plain event with no data payload. */
@@ -47,7 +52,7 @@ class FakeEventSource {
 describe('useFleetStream', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
-    vi.stubGlobal('EventSource', FakeEventSource as unknown as typeof EventSource);
+    vi.stubGlobal('EventSource', FakeEventSource);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -158,16 +163,8 @@ describe('useFleetStream', () => {
   it('swallows malformed JSON frames without calling onEvent', () => {
     const onEvent = vi.fn();
     renderHook(() => useFleetStream({ onEvent }));
-    // Manually dispatch a raw listener with bad data
-    const es = FakeEventSource.instances[0];
-    const listeners = (
-      es as unknown as {
-        listeners: Map<string, Set<Listener>>;
-      }
-    ).listeners.get('node.heartbeat');
-    expect(listeners).toBeDefined();
     act(() => {
-      for (const l of listeners!) l({ data: '{bad json' });
+      expect(FakeEventSource.instances[0].dispatchRaw('node.heartbeat', '{bad json')).toBe(true);
     });
     expect(onEvent).not.toHaveBeenCalled();
   });
