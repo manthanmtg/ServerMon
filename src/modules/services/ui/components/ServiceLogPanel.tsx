@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
@@ -65,7 +65,17 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
     staleTimeMs: 0,
     enabled: follow,
   });
-  const logs = data === undefined ? null : parseServiceLogEntries(data);
+  const logs = useMemo(() => (data === undefined ? null : parseServiceLogEntries(data)), [data]);
+  const output = useMemo(
+    () =>
+      (logs ?? [])
+        .map(
+          (entry) =>
+            `[${formatLogTimestamp(entry.timestamp)}] [${entry.priority.toUpperCase()}] [${entry.unit}] ${entry.message}`
+        )
+        .join('\n'),
+    [logs]
+  );
   const loadError = error ? 'Unable to load service logs.' : null;
 
   if (loadError && logs === null) {
@@ -96,13 +106,6 @@ export function ServiceLogPanel({ serviceName }: ServiceLogPanelProps) {
       </div>
     );
   }
-
-  const output = (logs ?? [])
-    .map(
-      (entry) =>
-        `[${formatLogTimestamp(entry.timestamp)}] [${entry.priority.toUpperCase()}] [${entry.unit}] ${entry.message}`
-    )
-    .join('\n');
 
   return (
     <div className="space-y-2">
