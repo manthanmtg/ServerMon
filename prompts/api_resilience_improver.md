@@ -38,6 +38,7 @@ Check for these common fragility gaps:
 - Fix **1–3 resilience issues** per run.
 - Add try/catch blocks, explicit timeout configuration, or basic retry wrappers.
 - Do not retry non-idempotent mutations unless the operation already has a safe idempotency key or equivalent guard.
+- **Respect the CLI release rule**: Check `CLAUDE.md` before changing `src/cli/`, `src/lib/cli/`, or shared modules imported by the CLI (for example `src/cli/client.ts` or `src/cli/login-helpers.ts`). Any change that alters the shipped CLI bundle requires bumping both versions and rebuilding and committing the bundle and checksum via `pnpm cli:build`.
 
 ### 4. No-Op Conditions
 
