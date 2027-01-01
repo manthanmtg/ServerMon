@@ -178,14 +178,14 @@
       "category": "performance",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 85,
+      "totalSelected": 86,
       "totalCompleted": 82,
       "totalNoop": 2,
-      "totalFailed": 2,
-      "lastSelectedAt": "2027-01-01T12:20:31.865Z",
-      "lastOutcome": "completed",
+      "totalFailed": 3,
+      "lastSelectedAt": "2027-01-01T21:06:44.581Z",
+      "lastOutcome": "failed",
       "updatedAt": "2026-12-30T05:01:55.000Z",
-      "lastCompletedAt": "2027-01-01T12:26:45.308Z"
+      "lastCompletedAt": "2027-01-01T21:07:24.150Z"
     },
     "project_guidelines_sync.md": {
       "id": "project-guidelines-sync",
@@ -274,13 +274,13 @@
       "category": "reliability",
       "enabled": true,
       "autonomousSafe": true,
-      "totalSelected": 71,
+      "totalSelected": 72,
       "totalCompleted": 71,
-      "totalNoop": 0,
+      "totalNoop": 1,
       "totalFailed": 0,
-      "lastCompletedAt": "2026-12-30T14:08:37.523Z",
-      "lastOutcome": "completed",
-      "lastSelectedAt": "2026-12-30T14:05:53.000Z",
+      "lastCompletedAt": "2027-01-01T21:06:44.581Z",
+      "lastOutcome": "noop",
+      "lastSelectedAt": "2027-01-01T21:05:40.117Z",
       "updatedAt": "2026-12-30T14:08:37.523Z"
     },
     "test_adder.md": {
@@ -366,5 +366,5 @@
     }
   },
   "stats": {},
-  "updatedAt": "2027-01-01T20:24:41.888Z"
+  "updatedAt": "2027-01-01T21:07:24.150Z"
 }
