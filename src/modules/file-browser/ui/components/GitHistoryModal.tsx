@@ -24,6 +24,25 @@ const TIME_RANGES = [
 ];
 
 const LIMIT_OPTIONS = [50, 100, 250, 500, 1000];
+const COMMIT_DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export function formatCommitDate(dateStr: string): string {
+  try {
+    if (!dateStr) return 'No date';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Invalid Date';
+    return COMMIT_DATE_FORMATTER.format(d);
+  } catch {
+    return 'Invalid Date';
+  }
+}
+
 const interactivePillClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 const FILE_BROWSER_REQUEST_TIMEOUT_MS = 8000;
@@ -165,23 +184,6 @@ export default function GitHistoryModal({ root, onClose }: Props) {
       diffRequestIdRef.current += 1;
     };
   }, [selectedHash, fetchDiff]);
-
-  const formatDate = (dateStr: string) => {
-    try {
-      if (!dateStr) return 'No date';
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return 'Invalid Date';
-      return d.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return 'Invalid Date';
-    }
-  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -346,7 +348,7 @@ export default function GitHistoryModal({ root, onClose }: Props) {
             selectedHash={selectedHash}
             loading={loading}
             onSelectCommit={handleSelectCommit}
-            formatDate={formatDate}
+            formatDate={formatCommitDate}
           />
 
           {selectedHash && (
@@ -360,7 +362,7 @@ export default function GitHistoryModal({ root, onClose }: Props) {
               onBack={() => setSelectedHash(null)}
               onCopyHash={copyToClipboard}
               onRetryDiff={fetchDiff}
-              formatDate={formatDate}
+              formatDate={formatCommitDate}
             />
           )}
         </div>
