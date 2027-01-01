@@ -1,22 +1,15 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
-import {
-  Check,
-  ChevronRight,
-  ChevronLeft,
-  ExternalLink,
-  Settings,
-  AlertTriangle,
-} from 'lucide-react';
+import { ChevronRight, ChevronLeft, ExternalLink, Settings, AlertTriangle } from 'lucide-react';
 import { HUB_SETUP_DISABLED_REASON } from '@/components/layout/navigation';
 import { isAbortError, safeJson } from '@/lib/fetch-utils';
+import { IngressStepIndicator, type IngressStep } from './IngressStepIndicator';
 
 interface ServerConfigResponse {
   agentInstalled?: boolean;
@@ -34,8 +27,6 @@ interface ServerConfigResponse {
 interface NginxConfigResponse {
   state?: NginxState | null;
 }
-
-type Step = 1 | 2 | 3 | 4;
 
 type TlsProvider = 'letsencrypt' | 'manual' | 'reverse_proxy';
 
@@ -119,7 +110,7 @@ function statusVariant(s: string): BadgeVariant {
 
 export function IngressSetupWizard() {
   const router = useRouter();
-  const [step, setStep] = useState<Step>(1);
+  const [step, setStep] = useState<IngressStep>(1);
   const [form, setForm] = useState<IngressForm>(INITIAL);
   const [frpResults, setFrpResults] = useState<PreflightResult[] | null>(null);
   const [nginxResults, setNginxResults] = useState<PreflightResult[] | null>(null);
@@ -321,8 +312,8 @@ export function IngressSetupWizard() {
     }
   };
 
-  const next = () => setStep((s) => Math.min(4, s + 1) as Step);
-  const back = () => setStep((s) => Math.max(1, s - 1) as Step);
+  const next = () => setStep((s) => Math.min(4, s + 1) as IngressStep);
+  const back = () => setStep((s) => Math.max(1, s - 1) as IngressStep);
 
   if (serverState && isConfigured && !showWizard) {
     return (
@@ -340,7 +331,7 @@ export function IngressSetupWizard() {
     <Card>
       <CardHeader>
         <CardTitle>Cloud ingress setup</CardTitle>
-        <StepIndicator step={step} />
+        <IngressStepIndicator step={step} />
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (
@@ -406,40 +397,6 @@ export function IngressSetupWizard() {
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function StepIndicator({ step }: { step: Step }) {
-  const labels = ['Hub URL', 'Nginx', 'TLS', 'DNS'];
-  return (
-    <ol className="flex flex-wrap gap-2 mt-2" aria-label="wizard steps">
-      {labels.map((l, i) => (
-        <li
-          key={l}
-          className="flex items-center gap-1 text-xs"
-          aria-current={i + 1 === step ? 'step' : undefined}
-        >
-          <motion.span
-            animate={{ scale: i + 1 === step ? 1.04 : 1 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.99 }}
-            className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] ${
-              i + 1 <= step
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-muted-foreground'
-            }`}
-          >
-            {i + 1 < step ? <Check className="h-3 w-3" /> : i + 1}
-          </motion.span>
-          <span
-            className={i + 1 === step ? 'font-medium text-foreground' : 'text-muted-foreground'}
-          >
-            {l}
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }
 

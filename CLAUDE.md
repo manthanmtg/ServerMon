@@ -452,6 +452,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/api/modules/orca/`, `src/lib/orca/` — administrator API, runtime setup, gateway and Fleet integration
 - `scripts/servermon-orca-control.sh`, `scripts/orca-service.sh`, `docs/orca.md` — host helpers and operating guide
 
+- `src/modules/fleet/ui/operations/IngressStepIndicator.tsx` — step progress presentation for the Fleet ingress setup wizard.
+
 ### AI & Automation
 
 - `src/modules/ai-agents/` — AI agent monitoring; `ui/AIAgentsPage.tsx` displays active sessions, tool catalog, and conversation history across multiple adapters (Claude Code, Codex, Gemini CLI, etc.); `ui/components/ToolModal.tsx` handles per-tool inspection, actions, console output, settings, and sessions
