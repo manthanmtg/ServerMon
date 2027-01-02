@@ -172,7 +172,7 @@ Step by step, the installer:
 
 | Step | What happens                                                                                                                |
 | ---- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`)                                                           |
+| 1    | Installs base packages (`curl`, `git`, `build-essential`, `lsof`, `liblzma-dev`, `pkg-config`, `snapd`, `sudo`, `python3`)  |
 | 2    | Uses system-wide Node.js 20.9+ when available; otherwise installs Node.js 20, plus pnpm if needed                           |
 | 3    | Installs MongoDB 7.0 and starts it (skipped with `--skip-mongo`)                                                            |
 | 4    | Prepares a timestamped release in `/opt/servermon-releases/`; installs dependencies and builds unless `--prebuilt` is set   |
