@@ -130,9 +130,10 @@ export function AccessPolicyEditor() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Access policies</CardTitle>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="min-w-0">Access policies</CardTitle>
         <Button
+          className="max-md:min-h-[44px]"
           onClick={() => {
             setForm(INITIAL_FORM);
             setShowForm((v) => !v);
@@ -233,28 +234,74 @@ export function AccessPolicyEditor() {
           <p className="text-sm text-muted-foreground">No access policies yet.</p>
         )}
         {policies && policies.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+          <div className="md:overflow-x-auto">
+            <table aria-label="Access policies" className="w-full text-sm max-md:block">
+              <caption className="sr-only">Access policies</caption>
+              <thead className="max-md:sr-only">
                 <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="py-2 pr-2 font-medium">Name</th>
-                  <th className="py-2 pr-2 font-medium">Mode</th>
-                  <th className="py-2 pr-2 font-medium">IPs</th>
-                  <th className="py-2 pr-2 font-medium">Roles</th>
-                  <th className="py-2 pr-2 font-medium"></th>
+                  <th scope="col" className="py-2 pr-2 font-medium">
+                    Name
+                  </th>
+                  <th scope="col" className="py-2 pr-2 font-medium">
+                    Mode
+                  </th>
+                  <th scope="col" className="py-2 pr-2 font-medium">
+                    IPs
+                  </th>
+                  <th scope="col" className="py-2 pr-2 font-medium">
+                    Roles
+                  </th>
+                  <th scope="col" className="py-2 pr-2 text-right font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                 {policies.map((p) => (
-                  <tr key={p._id} className="border-b border-border/50 last:border-none">
-                    <td className="py-2 pr-2">{p.name}</td>
-                    <td className="py-2 pr-2">
+                  <tr
+                    key={p._id}
+                    className="border-b border-border/50 last:border-none max-md:grid max-md:grid-cols-2 max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                  >
+                    <th
+                      scope="row"
+                      className="py-2 pr-2 text-left font-medium max-md:col-span-full max-md:row-start-1 max-md:break-words"
+                    >
+                      {p.name}
+                    </th>
+                    <td className="py-2 pr-2 max-md:col-span-full max-md:row-start-2 max-md:break-all">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        Mode
+                      </span>
                       <Badge variant="outline">{p.mode}</Badge>
                     </td>
-                    <td className="py-2 pr-2 text-xs">{(p.ipAllowlist ?? []).length}</td>
-                    <td className="py-2 pr-2 text-xs">{(p.allowedUserRoles ?? []).length}</td>
-                    <td className="py-2 pr-2 text-right space-x-1">
-                      <Button variant="outline" size="sm" onClick={() => edit(p)}>
+                    <td className="py-2 pr-2 text-xs max-md:col-start-1 max-md:row-start-3">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        IPs
+                      </span>
+                      {(p.ipAllowlist ?? []).length}
+                    </td>
+                    <td className="py-2 pr-2 text-xs max-md:col-start-2 max-md:row-start-3">
+                      <span
+                        aria-hidden="true"
+                        className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                      >
+                        Roles
+                      </span>
+                      {(p.allowedUserRoles ?? []).length}
+                    </td>
+                    <td className="py-2 pr-2 text-right space-x-1 max-md:col-span-full max-md:row-start-4 max-md:flex max-md:flex-wrap max-md:justify-end max-md:gap-2 max-md:space-x-0 max-md:pt-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => edit(p)}
+                        className="max-md:min-h-[44px] max-md:min-w-[44px]"
+                      >
                         Edit
                       </Button>
                       <Button
@@ -262,6 +309,7 @@ export function AccessPolicyEditor() {
                         size="sm"
                         onClick={() => remove(p._id)}
                         aria-label={`Delete policy ${p.name}`}
+                        className="max-md:min-h-[44px] max-md:min-w-[44px]"
                       >
                         Delete
                       </Button>
