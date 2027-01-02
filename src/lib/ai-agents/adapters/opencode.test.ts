@@ -351,6 +351,97 @@ describe('OpenCodeAdapter', () => {
       // Should not throw; may produce partial or empty conversation
       await expect(adapter.detect()).resolves.toBeDefined();
     });
+
+    it('filters out invalid session entries and non-array sqlite output', async () => {
+      mockDiscoverHomeDirs.mockReturnValue([{ username: 'user1', homeDir: '/home/user1' }]);
+      mockExistsSync.mockReturnValue(true);
+
+      mockExecFilePromise.mockImplementationOnce(async () => ({
+        stdout: JSON.stringify({ not: 'an array' }),
+      }));
+      const adapter = new OpenCodeAdapter();
+      await expect(adapter.detect()).resolves.toEqual([]);
+
+      mockExecFilePromise.mockImplementation(async (_file: string, args: string[]) => {
+        const cmd = args.join(' ');
+        if (cmd.includes('SELECT id, slug')) {
+          return {
+            stdout: JSON.stringify([
+              null,
+              {
+                id: 123,
+                slug: 'bad',
+                title: 'Bad',
+                directory: '/tmp',
+                time_created: 1,
+                time_updated: 2,
+              },
+              {
+                id: 'sess-valid',
+                slug: 'valid',
+                title: 'Valid',
+                directory: '/tmp',
+                time_created: TWENTY_MIN_AGO,
+                time_updated: TWENTY_MIN_AGO + 1000,
+              },
+            ]),
+          };
+        }
+        if (cmd.includes('SELECT m.time_created')) {
+          return {
+            stdout: JSON.stringify([
+              { time_created: 'bad-timestamp', msg_data: null, part_data: null },
+              {
+                time_created: NOW,
+                msg_data: JSON.stringify({
+                  role: 'invalid-role',
+                  model: { modelID: 'test-model' },
+                }),
+                part_data: JSON.stringify({ type: 'text', text: 'Normalized role' }),
+              },
+              {
+                time_created: NOW + 1000,
+                msg_data: JSON.stringify({ role: 'assistant' }),
+                part_data: JSON.stringify({
+                  type: 'step-finish',
+                  tokens: { input: 12, output: 'bad' },
+                }),
+              },
+              {
+                time_created: NOW + 2000,
+                msg_data: JSON.stringify({ role: 'assistant' }),
+                part_data: JSON.stringify({
+                  type: 'tool',
+                  tool_name: 'write_file',
+                  input: { path: '/tmp/out.ts' },
+                }),
+              },
+              {
+                time_created: NOW + 3000,
+                msg_data: JSON.stringify({ role: 'assistant' }),
+                part_data: JSON.stringify({
+                  type: 'tool',
+                  name: 'shell',
+                  input: { command: 'pnpm test' },
+                }),
+              },
+            ]),
+          };
+        }
+        return { stdout: 'localhost\n' };
+      });
+
+      const sessions = await adapter.detect();
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].id).toBe('opencode-user1-sess-valid');
+      expect(sessions[0].agent.model).toBe('test-model');
+      expect(sessions[0].conversation).toEqual([
+        { role: 'assistant', content: 'Normalized role', timestamp: new Date(NOW).toISOString() },
+      ]);
+      expect(sessions[0].usage).toEqual({ inputTokens: 12, outputTokens: 0, totalTokens: 12 });
+      expect(sessions[0].filesModified).toEqual(['/tmp/out.ts']);
+      expect(sessions[0].commandsExecuted).toEqual(['pnpm test']);
+    });
   });
 
   describe('agentType and displayName', () => {

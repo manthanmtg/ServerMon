@@ -29,6 +29,53 @@ interface DbSession {
   time_updated: number;
 }
 
+interface DbMessageRow {
+  time_created: number;
+  part_data?: string | null;
+  msg_data?: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isDbSession(value: unknown): value is DbSession {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.slug === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.directory === 'string' &&
+    typeof value.time_created === 'number' &&
+    Number.isFinite(value.time_created) &&
+    typeof value.time_updated === 'number' &&
+    Number.isFinite(value.time_updated)
+  );
+}
+
+function isDbMessageRow(value: unknown): value is DbMessageRow {
+  return (
+    isRecord(value) &&
+    typeof value.time_created === 'number' &&
+    Number.isFinite(value.time_created) &&
+    (value.part_data === undefined ||
+      value.part_data === null ||
+      typeof value.part_data === 'string') &&
+    (value.msg_data === undefined || value.msg_data === null || typeof value.msg_data === 'string')
+  );
+}
+
+function parseRole(value: unknown): ConversationEntry['role'] {
+  if (value === 'user' || value === 'assistant' || value === 'system') {
+    return value;
+  }
+  return 'assistant';
+}
+
+function parseFiniteNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
 export class OpenCodeAdapter implements AgentAdapter {
   readonly agentType: AgentType = 'opencode';
   readonly displayName = 'OpenCode';
@@ -51,7 +98,8 @@ export class OpenCodeAdapter implements AgentAdapter {
 
         if (!sessionOut.trim()) continue;
 
-        const dbSessions: DbSession[] = JSON.parse(sessionOut);
+        const parsedSessions: unknown = JSON.parse(sessionOut);
+        const dbSessions = Array.isArray(parsedSessions) ? parsedSessions.filter(isDbSession) : [];
 
         for (const dbSes of dbSessions) {
           try {
@@ -167,7 +215,8 @@ export class OpenCodeAdapter implements AgentAdapter {
       const { stdout: msgOut } = await execFilePromise('sqlite3', ['-json', dbPath, msgQuery]);
 
       if (msgOut.trim()) {
-        const rows = JSON.parse(msgOut);
+        const parsedRows: unknown = JSON.parse(msgOut);
+        const rows = Array.isArray(parsedRows) ? parsedRows.filter(isDbMessageRow) : [];
         const conversation: ConversationEntry[] = [];
         const timeline: ActionTimelineEntry[] = [];
         const logs: string[] = [];
@@ -175,18 +224,20 @@ export class OpenCodeAdapter implements AgentAdapter {
         const commandsExecuted = new Set<string>();
 
         for (const row of rows) {
-          let role: 'user' | 'assistant' | 'system' = 'system';
+          let role: ConversationEntry['role'] = 'system';
           const timestamp = new Date(row.time_created).toISOString();
 
           if (row.msg_data) {
             try {
-              const msgData = JSON.parse(row.msg_data);
-              role = msgData.role || 'assistant';
-              if (!data.model) {
-                if (typeof msgData.model === 'string') {
-                  data.model = msgData.model;
-                } else if (msgData.model?.modelID) {
-                  data.model = msgData.model.modelID;
+              const msgData: unknown = JSON.parse(row.msg_data);
+              if (isRecord(msgData)) {
+                role = parseRole(msgData.role);
+                if (!data.model) {
+                  if (typeof msgData.model === 'string') {
+                    data.model = msgData.model;
+                  } else if (isRecord(msgData.model) && typeof msgData.model.modelID === 'string') {
+                    data.model = msgData.model.modelID;
+                  }
                 }
               }
             } catch {
@@ -194,26 +245,36 @@ export class OpenCodeAdapter implements AgentAdapter {
             }
           }
 
+          if (!row.part_data) continue;
+
           try {
-            const partData = JSON.parse(row.part_data);
+            const partData: unknown = JSON.parse(row.part_data);
+            if (!isRecord(partData)) continue;
+
+            const partType = typeof partData.type === 'string' ? partData.type : undefined;
 
             // Add to logs
-            if (partData.type) {
-              logs.push(`[${timestamp}] ${partData.type}`);
+            if (partType) {
+              logs.push(`[${timestamp}] ${partType}`);
             }
 
-            if (partData.type === 'text' && partData.text) {
+            if (partType === 'text' && typeof partData.text === 'string' && partData.text) {
               conversation.push({
                 role,
                 content: partData.text,
                 timestamp,
               });
-            } else if (partData.type === 'step-finish' && partData.tokens) {
-              data.usage.inputTokens += partData.tokens.input || 0;
-              data.usage.outputTokens += partData.tokens.output || 0;
-            } else if (partData.type === 'tool') {
-              const toolName = partData.tool_name || partData.name;
-              const toolInput = partData.input || {};
+            } else if (partType === 'step-finish' && isRecord(partData.tokens)) {
+              data.usage.inputTokens += parseFiniteNumber(partData.tokens.input);
+              data.usage.outputTokens += parseFiniteNumber(partData.tokens.output);
+            } else if (partType === 'tool') {
+              const toolName =
+                typeof partData.tool_name === 'string'
+                  ? partData.tool_name
+                  : typeof partData.name === 'string'
+                    ? partData.name
+                    : 'unknown';
+              const toolInput = isRecord(partData.input) ? partData.input : {};
 
               timeline.push({
                 timestamp,
@@ -222,9 +283,13 @@ export class OpenCodeAdapter implements AgentAdapter {
               });
 
               if (toolName === 'write_file' || toolName === 'edit_file') {
-                if (toolInput.path) filesModified.add(toolInput.path);
+                if (typeof toolInput.path === 'string' && toolInput.path) {
+                  filesModified.add(toolInput.path);
+                }
               } else if (toolName === 'terminal' || toolName === 'shell') {
-                if (toolInput.command) commandsExecuted.add(toolInput.command);
+                if (typeof toolInput.command === 'string' && toolInput.command) {
+                  commandsExecuted.add(toolInput.command);
+                }
               }
             }
           } catch {
