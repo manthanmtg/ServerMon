@@ -55,6 +55,21 @@ describe('PortAvailabilityChecker', () => {
     expect(screen.queryByText('Port 80 is in use')).not.toBeInTheDocument();
   });
 
+  it('rejects fractional ports without checking a truncated value', async () => {
+    vi.useFakeTimers();
+    global.fetch = vi.fn();
+    render(<PortAvailabilityChecker />);
+    const input = screen.getByRole('spinbutton', { name: 'Port number' });
+    fireEvent.change(input, { target: { value: '80.5' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Check' })).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('times out a stalled check and allows a retry', async () => {
     vi.useFakeTimers();
     global.fetch = vi
@@ -121,7 +136,7 @@ describe('PortAvailabilityChecker', () => {
 
     fireEvent.change(input, { target: { value: '70000' } });
     const validationAlert = screen.getByRole('alert');
-    expect(validationAlert).toHaveTextContent('Port must be a number between 1 and 65535.');
+    expect(validationAlert).toHaveTextContent('Port must be a whole number between 1 and 65535.');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAttribute('aria-describedby', validationAlert.id);
 

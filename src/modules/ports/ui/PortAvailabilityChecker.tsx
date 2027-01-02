@@ -20,7 +20,7 @@ function isPortCheckResult(value: unknown, port: number): value is PortCheckResu
 
 function isValidPortValue(value: string): boolean {
   if (!value) return false;
-  const port = parseInt(value, 10);
+  const port = Number(value);
   return Number.isInteger(port) && port >= 1 && port <= 65535;
 }
 
@@ -93,7 +93,7 @@ export function PortAvailabilityChecker() {
       window.clearTimeout(pendingCheckRef.current);
       pendingCheckRef.current = null;
     }
-    const port = parseInt(checkPort, 10);
+    const port = Number(checkPort);
     void runCheck(port);
   };
 
@@ -112,7 +112,7 @@ export function PortAvailabilityChecker() {
     setCheckError(null);
     const timeoutId = window.setTimeout(() => {
       pendingCheckRef.current = null;
-      const port = parseInt(checkPort, 10);
+      const port = Number(checkPort);
       void runCheck(port);
     }, 400);
     pendingCheckRef.current = timeoutId;
@@ -195,7 +195,7 @@ export function PortAvailabilityChecker() {
               animate={{ opacity: 1 }}
               className="text-xs text-destructive"
             >
-              Port must be a number between 1 and 65535.
+              Port must be a whole number between 1 and 65535.
             </motion.p>
           )}
           {checkError && (
