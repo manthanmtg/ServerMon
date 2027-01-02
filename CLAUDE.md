@@ -206,6 +206,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `pnpm test:ui` — Vitest UI mode
 - `pnpm test:coverage` — Vitest coverage
 - `pnpm test:e2e` — Playwright end-to-end
+- `pnpm postinstall` — copy `pdfjs-dist` worker asset into `public/` via `scripts/copy-pdf-worker.ts`
 - `pnpm format` — Prettier write
 - `pnpm format:check` — Prettier check
 - `pnpm check` — release contract + lint + typecheck + build + test
@@ -218,7 +219,7 @@ Concise map of major directories, commands, and key files. Update this section w
 - `scripts/servermon`, `src/cli/` — ServerMon CLI, named client contexts, command output (`src/cli/terminal.ts` human-readable renderers and escaping), `servermon updates`, and `update-self` verified in-place upgrades
 - `src/cli/servermon-updates.ts`, `src/lib/cli/servermon-updates.ts` — CLI client and server adapter for local ServerMon app/agent updates and daily schedules
 - `src/cli/interactive-terminal.ts`, `src/app/api/cli/v1/terminal/`, `src/lib/cli/terminal-{auth,protocol,server}.ts`, `src/models/CliTerminalTicket.ts` — single-use tickets and interactive CLI shells for the app and Fleet. `src/lib/terminal-pty.ts` shares shell settings and environment filtering. Run `CLI_TERMINAL_DOCKER=1 pnpm exec vitest run src/cli/terminal.integration.test.ts` after building the CLI for a real PTY and MongoDB check.
-- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, AI Runner and database reads
+- `src/cli/tui/` — interactive Ink dashboard for authorized instance, fleet, Script Runner, AI Runner and database reads (`cli-modules.ts` unwraps shared CommonJS CLI helpers and status/language labels for ESM)
 - `public/` — static assets, including the committed CLI bundle and installer served by the app (`public/cli/`)
 
 ### CLI token permissions (mandatory)
@@ -307,6 +308,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/lib/session.ts`, `src/lib/session-core.ts`, `src/lib/auth-routes.ts` — JWT session management, cookie handling, and auth guard logic
 - `src/lib/themes.ts` — System-wide theme definitions and color palette logic
 - `src/lib/crons/service.ts` — internal job scheduling and management
+- `src/lib/modules/` — singleton module registry, lifecycle loader, and system event bus (`ModuleRegistry.ts`, `ModuleLoader.ts`, `EventBus.ts`) used by `src/app/api/modules/route.ts`
 - `src/lib/ai-agents/` — agent adapters (Claude Code, Codex, Gemini CLI) and session monitoring
 - `src/lib/ai-runner/` — automated task supervisor, watchdog, and worker orchestration
 - `src/lib/ai-runner/run-as-user.ts` — Run as user isolation and sudo-based execution logic
@@ -472,7 +474,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 
 ### Script Runner
 
-- `src/lib/script-runner/` — shared run queue, Linux worker, interval and calendar scheduling, storage accounting, and log and history pruning
+- `src/lib/script-runner/` — shared run queue, saved-script creation/patching (`scripts.ts` and `scripts.test.ts`), Linux worker, interval and calendar scheduling, storage accounting, and log and history pruning
 - `src/modules/script-runner/ui/RunList.tsx` — active and historical run list, pagination, and elapsed-time display
 - `src/models/ScriptRunner.ts` — saved scripts with schedule state, run snapshots, variables, variable groups, and worker settings
 - `src/app/scripts/`, `src/app/api/modules/script-runner/`, `src/modules/script-runner/`, and `src/workers/script-runner-worker.ts` — administrator-only script, schedule, run, variable, variable group, and settings endpoints, views, and worker entrypoint
