@@ -22,6 +22,13 @@ export interface MemoryBreakdownPanelProps {
   onRefresh: () => void;
 }
 
+export function computeBarPercent(value: number | undefined, total: number | undefined): number {
+  const safeTotal = total ?? 0;
+  if (safeTotal <= 0) return 0;
+  const raw = ((value ?? 0) / safeTotal) * 100;
+  return Math.min(100, Math.max(0, raw));
+}
+
 export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
   hasDetails,
   breakdownRows,
@@ -78,12 +85,14 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
           )}
           <div className="space-y-4">
             {breakdownRows.map((item) => {
-              const ratio = ((item.value || 0) / (item.total || 1)) * 100;
+              const ratio = computeBarPercent(item.value, item.total);
               return (
                 <div key={item.label} className="space-y-1.5">
                   <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                     <span>{item.label}</span>
-                    <span className="text-foreground">{formatBytes(item.value || 0)}</span>
+                    <span className="tabular-nums text-foreground">
+                      {formatBytes(item.value ?? 0)}
+                    </span>
                   </div>
                   <div className="h-2 rounded-full bg-accent/30 overflow-hidden">
                     <motion.div
@@ -105,10 +114,10 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
             {swapTotal > 0 ? (
               <div className="p-4 rounded-2xl bg-accent/20 border border-border/30">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-sm font-bold tracking-tight">
+                  <div className="text-sm font-bold tracking-tight tabular-nums">
                     {((swapUsed / swapTotal) * 100).toFixed(1)}%{' Used'}
                   </div>
-                  <div className="text-[11px] font-medium text-muted-foreground">
+                  <div className="text-[11px] font-medium text-muted-foreground tabular-nums">
                     {formatBytes(swapUsed)} / {formatBytes(swapTotal)}
                   </div>
                 </div>
@@ -116,7 +125,7 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{
-                      width: `${(swapUsed / swapTotal) * 100}%`,
+                      width: `${computeBarPercent(swapUsed, swapTotal)}%`,
                     }}
                     transition={{ duration: 1.2, ease: 'easeOut' }}
                     className="h-full rounded-full bg-warning"

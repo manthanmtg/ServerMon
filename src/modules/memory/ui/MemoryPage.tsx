@@ -87,19 +87,19 @@ export function deriveMemoryBreakdownRows(detailedStats: MemoryStats | null): Me
       label: 'Cached',
       value: detailedStats?.cached,
       total: detailedStats?.total,
-      color: 'bg-emerald-500',
+      color: 'bg-success',
     },
     {
       label: 'Buffers',
       value: detailedStats?.buffers,
       total: detailedStats?.total,
-      color: 'bg-amber-500',
+      color: 'bg-warning',
     },
     {
       label: 'Slab',
       value: detailedStats?.slab,
       total: detailedStats?.total,
-      color: 'bg-indigo-500',
+      color: 'bg-muted-foreground',
     },
   ];
 }

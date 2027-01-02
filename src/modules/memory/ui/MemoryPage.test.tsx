@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import MemoryPage, { deriveMemoryBreakdownRows, deriveMemoryStatCards } from './MemoryPage';
-import { MemoryBreakdownPanel } from './MemoryBreakdownPanel';
+import { MemoryBreakdownPanel, computeBarPercent } from './MemoryBreakdownPanel';
 import * as utils from '@/lib/utils';
 import { ToastProvider } from '@/components/ui/toast';
 
@@ -332,6 +332,20 @@ describe('MemoryPage', () => {
       ['Buffers', mockDetailedStats.buffers, mockDetailedStats.total],
       ['Slab', mockDetailedStats.slab, mockDetailedStats.total],
     ]);
+    expect(rows.map((row) => row.color)).toEqual([
+      'bg-primary',
+      'bg-success',
+      'bg-warning',
+      'bg-muted-foreground',
+    ]);
+  });
+
+  it('clamps breakdown and swap bar widths when usage exceeds total', () => {
+    expect(computeBarPercent(20, 10)).toBe(100);
+    expect(computeBarPercent(-5, 10)).toBe(0);
+    expect(computeBarPercent(5, 0)).toBe(0);
+    expect(computeBarPercent(undefined, 10)).toBe(0);
+    expect(computeBarPercent(25, 100)).toBe(25);
   });
 
   it('skips re-rendering MemoryBreakdownPanel when parent re-renders with identical props', () => {
