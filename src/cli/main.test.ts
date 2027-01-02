@@ -1776,6 +1776,8 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     expect(getTable.exit, getTable.stderr).toBe(0);
     expect(getTable.stdout).toContain('Ops');
     expect(getTable.stdout).toContain('Python');
+    expect(getTable.stdout).toContain('2026-12-27 12:34:56Z');
+    expect(getTable.stdout).not.toContain('2026-12-27T12:34:56.789Z');
 
     const updateTable = await cli(
       ['update', 'script-runner.scripts', scriptId, '--title', 'Renamed', '--format=table'],

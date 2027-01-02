@@ -629,7 +629,7 @@ export function renderScriptDetailHuman(data: unknown, columns?: number): string
       title: script.title,
       folder: script.folder?.trim() ? script.folder : '—',
       language: scriptLanguageLabels[script.language] ?? script.language,
-      updatedAt: script.updatedAt,
+      updatedAt: formatRunTimestamp(script.updatedAt),
     },
     columns
   );
