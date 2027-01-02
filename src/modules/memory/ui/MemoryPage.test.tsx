@@ -256,11 +256,37 @@ describe('MemoryPage', () => {
   it('fetches stats and processes on mount', async () => {
     await renderWithToast(<MemoryPage />);
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith('/api/modules/memory/stats');
+      expect(global.fetch).toHaveBeenCalledWith('/api/modules/memory/stats', {
+        signal: expect.any(AbortSignal),
+      });
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/modules/memory/processes')
+        expect.stringContaining('/api/modules/memory/processes'),
+        { signal: expect.any(AbortSignal) }
       );
     });
+  });
+
+  it('shows an error for a timed-out stats request while retaining processes', async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    global.fetch = vi.fn().mockImplementation((url: string, options: RequestInit) => {
+      if (url.includes('/stats')) {
+        return new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new Error('Timed out')));
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => mockTopProcs });
+    });
+
+    try {
+      await renderWithToast(<MemoryPage />);
+      await act(async () => controller.abort());
+      expect(screen.getByRole('alert')).toHaveTextContent('Unable to load memory details');
+      expect(screen.getByText('node')).toBeDefined();
+      expect(timeout).toHaveBeenCalledWith(8_000);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('shows "Critical System Load" when memory is above 85%', async () => {

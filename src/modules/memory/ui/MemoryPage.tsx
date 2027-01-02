@@ -116,18 +116,18 @@ export default function MemoryPage() {
   const fetchData = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const statsRequest = fetch('/api/modules/memory/stats').then(
-        async (response): Promise<MemoryStats> => {
-          if (!response.ok) throw new Error('Failed to fetch memory stats');
-          return memoryStatsSchema.parse(await response.json());
-        }
-      );
-      const processesRequest = fetch('/api/modules/memory/processes?limit=15').then(
-        async (response): Promise<MemoryProcess[]> => {
-          if (!response.ok) throw new Error('Failed to fetch memory processes');
-          return memoryProcessesSchema.parse(await response.json());
-        }
-      );
+      const statsRequest = fetch('/api/modules/memory/stats', {
+        signal: AbortSignal.timeout(8_000),
+      }).then(async (response): Promise<MemoryStats> => {
+        if (!response.ok) throw new Error('Failed to fetch memory stats');
+        return memoryStatsSchema.parse(await response.json());
+      });
+      const processesRequest = fetch('/api/modules/memory/processes?limit=15', {
+        signal: AbortSignal.timeout(8_000),
+      }).then(async (response): Promise<MemoryProcess[]> => {
+        if (!response.ok) throw new Error('Failed to fetch memory processes');
+        return memoryProcessesSchema.parse(await response.json());
+      });
       const [statsResult, processesResult] = await Promise.allSettled([
         statsRequest,
         processesRequest,
