@@ -401,9 +401,10 @@ export function AlertChannelManager() {
 
       {tab === 'channels' && (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Alert channels</CardTitle>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle className="min-w-0">Alert channels</CardTitle>
             <Button
+              className="max-md:min-h-[44px]"
               onClick={() => {
                 setForm(INITIAL_FORM);
                 setShowForm((v) => !v);
@@ -448,47 +449,97 @@ export function AlertChannelManager() {
               <p className="text-sm text-muted-foreground">No alert channels yet.</p>
             )}
             {channels && channels.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
+              <div className="md:overflow-x-auto">
+                <table aria-label="Alert channels" className="w-full text-sm max-md:block">
+                  <caption className="sr-only">Alert channels</caption>
+                  <thead className="max-md:sr-only">
                     <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-2 font-medium">Name</th>
-                      <th className="py-2 pr-2 font-medium">Slug</th>
-                      <th className="py-2 pr-2 font-medium">Kind</th>
-                      <th className="py-2 pr-2 font-medium">Enabled</th>
-                      <th className="py-2 pr-2 font-medium">Min severity</th>
-                      <th className="py-2 pr-2 font-medium"></th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Name
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Slug
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Kind
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Enabled
+                      </th>
+                      <th scope="col" className="py-2 pr-2 font-medium">
+                        Min severity
+                      </th>
+                      <th scope="col" className="py-2 pr-2 text-right font-medium">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-md:block max-md:divide-y max-md:divide-border/50">
                     {channels.map((c) => (
-                      <tr key={c._id} className="border-b border-border/50 last:border-none">
-                        <td className="py-2 pr-2">{c.name}</td>
-                        <td className="py-2 pr-2 text-xs text-muted-foreground">{c.slug}</td>
-                        <td className="py-2 pr-2">
+                      <tr
+                        key={c._id}
+                        className="border-b border-border/50 last:border-none max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2 max-md:border-b-0 max-md:py-3 max-md:first:pt-0 max-md:last:pb-0 max-md:[&>th]:min-w-0 max-md:[&>th]:p-0 max-md:[&>td]:min-w-0 max-md:[&>td]:p-0"
+                      >
+                        <th
+                          scope="row"
+                          className="py-2 pr-2 text-left font-normal max-md:col-start-1 max-md:row-start-1 max-md:font-medium max-md:break-words"
+                        >
+                          {c.name}
+                        </th>
+                        <td className="py-2 pr-2 text-xs text-muted-foreground max-md:col-span-full max-md:row-start-2 max-md:break-all">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Slug
+                          </span>
+                          {c.slug}
+                        </td>
+                        <td className="py-2 pr-2 max-md:col-start-1 max-md:row-start-3">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Kind
+                          </span>
                           <Badge variant="outline">{c.kind}</Badge>
                         </td>
-                        <td className="py-2 pr-2">
+                        <td className="py-2 pr-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end">
                           <Badge variant={c.enabled ? 'success' : 'secondary'}>
                             {c.enabled ? 'on' : 'off'}
                           </Badge>
                         </td>
-                        <td className="py-2 pr-2 text-xs">{c.minSeverity}</td>
-                        <td className="py-2 pr-2 text-right space-x-1">
+                        <td className="py-2 pr-2 text-xs max-md:col-start-2 max-md:row-start-3 max-md:justify-self-end max-md:text-right">
+                          <span
+                            aria-hidden="true"
+                            className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground md:hidden"
+                          >
+                            Min severity
+                          </span>
+                          {c.minSeverity}
+                        </td>
+                        <td className="py-2 pr-2 text-right space-x-1 max-md:col-span-full max-md:row-start-4 max-md:flex max-md:flex-wrap max-md:justify-end max-md:gap-2 max-md:space-x-0 max-md:pt-1">
                           <Button
                             variant="outline"
                             size="sm"
+                            className="max-md:min-h-[44px] max-md:min-w-[44px]"
                             onClick={() => sendTest(c._id)}
                             aria-label={`Send test to ${c.name}`}
                           >
                             Send test
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => edit(c)}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="max-md:min-h-[44px] max-md:min-w-[44px]"
+                            onClick={() => edit(c)}
+                          >
                             Edit
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="max-md:min-h-[44px] max-md:min-w-[44px]"
                             onClick={() => remove(c._id)}
                             aria-label={`Delete channel ${c.name}`}
                           >
