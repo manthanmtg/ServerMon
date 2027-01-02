@@ -38,6 +38,32 @@ describe('AlertChannelManager', () => {
       expect(screen.getByText('Ops Webhook')).toBeDefined();
     });
     expect(screen.getByText('webhook')).toBeDefined();
+
+    const table = screen.getByRole('table', { name: 'Alert channels' });
+    expect(table.className).toContain('max-md:block');
+
+    const headers = table.querySelectorAll('thead th');
+    expect(headers).toHaveLength(6);
+    headers.forEach((header) => {
+      expect(header.getAttribute('scope')).toBe('col');
+    });
+    expect(table.querySelector('thead')?.className).toContain('max-md:sr-only');
+    expect(headers[5]?.textContent).toBe('Actions');
+
+    const row = table.querySelector('tbody tr');
+    expect(row?.className).toContain('max-md:grid');
+    expect(row?.querySelector('th')?.getAttribute('scope')).toBe('row');
+    expect(row?.querySelectorAll('td')[0]?.className).toContain('max-md:break-all');
+    expect(screen.getByRole('button', { name: 'New channel' }).className).toContain(
+      'max-md:min-h-[44px]'
+    );
+    expect(screen.getByRole('button', { name: 'Send test to Ops Webhook' }).className).toContain(
+      'max-md:min-h-[44px]'
+    );
+    expect(screen.getByRole('button', { name: 'Edit' }).className).toContain('max-md:min-h-[44px]');
+    expect(screen.getByRole('button', { name: 'Delete channel Ops Webhook' }).className).toContain(
+      'max-md:min-h-[44px]'
+    );
   });
 
   it('submits new webhook channel via POST', async () => {
