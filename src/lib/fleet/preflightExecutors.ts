@@ -29,28 +29,28 @@ interface PreflightChildProcess extends NodeJS.EventEmitter {
   kill(signal?: NodeJS.Signals | number): unknown;
 }
 
-export interface DefaultExecutorsNet {
+interface DefaultExecutorsNet {
   createServer?: () => PreflightServer;
   createConnection?: (options: nodeNet.NetConnectOpts) => PreflightSocket;
 }
 
-export interface DefaultExecutorsDns {
+interface DefaultExecutorsDns {
   resolve4(host: string): Promise<string[]>;
 }
 
-export interface DefaultExecutorsOs {
+interface DefaultExecutorsOs {
   platform(): NodeJS.Platform;
 }
 
 type SpawnFn = (command: string, args: string[]) => PreflightChildProcess;
 
-export interface DefaultExecutorsFs {
+interface DefaultExecutorsFs {
   access(p: string, mode?: number): Promise<void>;
   statfs?: (p: string) => Promise<{ bavail: number; bsize: number }>;
   stat?(p: string): Promise<{ size: number }>;
 }
 
-export interface DefaultExecutorsOpts {
+interface DefaultExecutorsOpts {
   netImpl?: DefaultExecutorsNet;
   dnsImpl?: DefaultExecutorsDns;
   fsImpl?: DefaultExecutorsFs;
