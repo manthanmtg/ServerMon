@@ -157,6 +157,7 @@ export default function DockerPage() {
         setSelectedContainerId((currentId) => currentId || data.containers[0]?.id || null);
       }
     } catch (error: unknown) {
+      if (requestSequence !== snapshotRequestSequence.current) return;
       const isAbortError = error instanceof DOMException && error.name === 'AbortError';
       toast({
         title: 'Docker snapshot failed',
