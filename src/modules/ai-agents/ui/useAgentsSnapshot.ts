@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { AgentsSnapshot } from '../types';
 
-export interface UseAgentsSnapshotOptions {
+interface UseAgentsSnapshotOptions {
   pollIntervalMs: number;
   /** Called when a fetch fails with a non-abort error. */
   onError?: (err: unknown) => void;
 }
 
-export interface UseAgentsSnapshotResult {
+interface UseAgentsSnapshotResult {
   snapshot: AgentsSnapshot | null;
   loading: boolean;
   refreshing: boolean;
