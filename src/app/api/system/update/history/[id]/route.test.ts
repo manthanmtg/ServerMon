@@ -65,4 +65,45 @@ describe('GET /api/system/update/history/[id]', () => {
     const json = await res.json();
     expect(json.error).toBe('Failed to get update run details');
   });
+
+  it('does not query the service for an unauthenticated valid ID', async () => {
+    mockGetSession.mockResolvedValue(null);
+    const res = await GET(new NextRequest('http://localhost'), makeContext('123'));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+    expect(mockGetUpdateRunDetails).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when a valid ID has no matching run', async () => {
+    mockGetUpdateRunDetails.mockResolvedValue(null);
+    const res = await GET(new NextRequest('http://localhost'), makeContext('123'));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Update run not found' });
+    expect(mockGetUpdateRunDetails).toHaveBeenCalledWith('123');
+  });
+
+  it('normalizes a prefixed uppercase UUID before querying', async () => {
+    mockGetUpdateRunDetails.mockResolvedValue({ id: 'found' });
+    const res = await GET(
+      new NextRequest('http://localhost'),
+      makeContext(' servermon_update_ABCDEF12-3456-7890-ABCD-1234567890EF ')
+    );
+    expect(res.status).toBe(200);
+    expect(mockGetUpdateRunDetails).toHaveBeenCalledWith('abcdef12-3456-7890-abcd-1234567890ef');
+  });
+
+  it('rejects invalid IDs without querying the service', async () => {
+    const res = await GET(new NextRequest('http://localhost'), makeContext('../123'));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Update run not found' });
+    expect(mockGetUpdateRunDetails).not.toHaveBeenCalled();
+  });
+
+  it('returns a generic error if session lookup fails', async () => {
+    mockGetSession.mockRejectedValue(new Error('session store unavailable'));
+    const res = await GET(new NextRequest('http://localhost'), makeContext('123'));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to get update run details' });
+    expect(mockGetUpdateRunDetails).not.toHaveBeenCalled();
+  });
 });
