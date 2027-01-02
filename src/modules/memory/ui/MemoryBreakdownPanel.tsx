@@ -2,7 +2,7 @@
 
 import { memo } from 'react';
 import { AlertTriangle, RefreshCcw, Terminal } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { cn, formatBytes } from '@/lib/utils';
 
 export interface MemoryBreakdownRow {
@@ -38,6 +38,8 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
   detailsLoadFailed,
   onRefresh,
 }: MemoryBreakdownPanelProps) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <div className="p-6 rounded-3xl bg-card border border-border shadow-md">
       <div className="flex items-center justify-between mb-6">
@@ -52,7 +54,7 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
           disabled={isRefreshing}
           className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center p-2.5 rounded-xl bg-primary/5 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
         >
-          <RefreshCcw className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
+          <RefreshCcw className={cn('w-4 h-4', isRefreshing && !reduceMotion && 'animate-spin')} />
         </button>
       </div>
 
@@ -96,9 +98,9 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
                   </div>
                   <div className="h-2 rounded-full bg-accent/30 overflow-hidden">
                     <motion.div
-                      initial={{ width: 0 }}
+                      initial={reduceMotion ? false : { width: 0 }}
                       animate={{ width: `${ratio}%` }}
-                      transition={{ duration: 1, ease: 'easeOut' }}
+                      transition={{ duration: reduceMotion ? 0 : 1, ease: 'easeOut' }}
                       className={cn('h-full', item.color)}
                     />
                   </div>
@@ -123,11 +125,11 @@ export const MemoryBreakdownPanel = memo(function MemoryBreakdownPanel({
                 </div>
                 <div className="h-3 rounded-full bg-background overflow-hidden p-0.5 border border-border/50">
                   <motion.div
-                    initial={{ width: 0 }}
+                    initial={reduceMotion ? false : { width: 0 }}
                     animate={{
                       width: `${computeBarPercent(swapUsed, swapTotal)}%`,
                     }}
-                    transition={{ duration: 1.2, ease: 'easeOut' }}
+                    transition={{ duration: reduceMotion ? 0 : 1.2, ease: 'easeOut' }}
                     className="h-full rounded-full bg-warning"
                   />
                 </div>
