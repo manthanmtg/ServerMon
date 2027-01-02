@@ -1,8 +1,20 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { OperationLogViewer } from '@/components/operations/OperationLogViewer';
+
+const logTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+function formatLogTime(createdAt?: string): string {
+  if (!createdAt) return '--:--:--';
+  const date = new Date(createdAt);
+  return Number.isNaN(date.getTime()) ? date.toLocaleTimeString() : logTimeFormatter.format(date);
+}
 
 export interface AgentUpdateLogEvent {
   _id: string;
@@ -31,12 +43,16 @@ export const AgentUpdateLogsPanel = memo(function AgentUpdateLogsPanel({
       : lastEvent?.eventType === 'agent.update.failed'
         ? 'failed'
         : 'queued';
-  const output = logs
-    .map((event) => {
-      const time = event.createdAt ? new Date(event.createdAt).toLocaleTimeString() : '--:--:--';
-      return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
-    })
-    .join('\n');
+  const output = useMemo(
+    () =>
+      logs
+        .map((event) => {
+          const time = formatLogTime(event.createdAt);
+          return `[${time}] [${event.level.toUpperCase()}] ${event.eventType}\n${event.message}`;
+        })
+        .join('\n'),
+    [logs]
+  );
 
   return (
     <div className="rounded-lg border border-border bg-muted/20">
