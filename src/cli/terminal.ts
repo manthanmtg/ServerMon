@@ -170,7 +170,7 @@ const scriptRunLaunchSchema = z.object({
     .loose(),
 });
 
-const scriptRunStatusLabels: Record<string, string> = {
+export const scriptRunStatusLabels: Record<string, string> = {
   queued: 'Queued',
   running: 'Running',
   succeeded: 'Succeeded',
