@@ -45,7 +45,11 @@ export function MemoryStatusSummary({
         <div className="flex-1 min-w-0">
           <h2 className="text-sm font-semibold truncate">Current Pressure</h2>
           <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-            {isHighPressure ? 'Critical System Load' : 'System Healthy'}
+            {memoryPressure === undefined
+              ? 'Pressure unavailable'
+              : isHighPressure
+                ? 'Critical System Load'
+                : 'System Healthy'}
           </p>
         </div>
         <div className="text-right">
