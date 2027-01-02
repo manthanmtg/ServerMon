@@ -66,7 +66,7 @@ export function openSealed(context: string, value: string): unknown {
 }
 export const nameFor = (id: string, kind: 'db' | 'explorer' | 'network' = 'db') =>
   'sm-' + kind + '-' + id;
-export const instanceId = (db: IManagedDatabase) => db._id.toString();
+export const instanceId = (db: Pick<IManagedDatabase, '_id'>) => db._id.toString();
 export function engineInput(db: IManagedDatabase, fresh = false): EngineInput {
   const id = instanceId(db);
   requireState(db.credentials && db.owner, 'Legacy instance requires manual migration');
@@ -134,8 +134,10 @@ export async function inspectDataRoot(root: string) {
   }
 }
 
+type DatabasePathTarget = Pick<IManagedDatabase, '_id' | 'dataPath' | 'dataRoot' | 'dataRootPin'>;
+
 async function checkCustomDirectory(
-  db: IManagedDatabase,
+  db: Pick<IManagedDatabase, '_id' | 'dataRootPin'>,
   root: string,
   folder: string,
   create: boolean
@@ -172,7 +174,7 @@ async function checkCustomDirectory(
   }
 }
 
-export async function checkPath(db: IManagedDatabase, create = false) {
+export async function checkPath(db: DatabasePathTarget, create = false) {
   const root = db.dataRoot ?? path.resolve(getDatabasesRoot());
   const folder = path.dirname(db.dataPath);
   requireState(
