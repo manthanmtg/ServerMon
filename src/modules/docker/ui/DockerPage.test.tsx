@@ -615,6 +615,30 @@ describe('DockerPage', () => {
     expect(within(containersTable).queryByText('stale-container')).toBeNull();
   });
 
+  it('ignores a stale refresh failure after a newer refresh succeeds', async () => {
+    const staleResponse = deferred<Response>();
+    let requests = 0;
+    vi.mocked(global.fetch).mockImplementation(() => {
+      requests += 1;
+      if (requests === 2) return staleResponse.promise;
+      return Promise.resolve({ ok: true, json: async () => mockSnapshot } as Response);
+    });
+
+    await renderPage();
+    await screen.findByTestId('docker-containers-table');
+    const refreshButton = screen.getByRole('button', { name: 'Refresh now' });
+    fireEvent.click(refreshButton);
+    fireEvent.click(refreshButton);
+    await act(async () => {
+      staleResponse.resolve({
+        ok: false,
+        json: async () => ({ error: 'Old request failed' }),
+      } as Response);
+    });
+    expect(screen.queryByText('Old request failed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Docker snapshot failed')).not.toBeInTheDocument();
+  });
+
   it('terminal presets change command', async () => {
     await renderPage();
     switchView('Terminal');
