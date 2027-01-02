@@ -48,6 +48,10 @@ export function LogStreamView({
         : logEntries.filter(({ level }) => level === logLevelFilter),
     [logEntries, logLevelFilter]
   );
+  const formattedData = useMemo(
+    () => entries.map((entry) => (entry.data ? JSON.stringify(entry.data, null, 2) : null)),
+    [entries]
+  );
   const tail = useTailViewport(entries);
   const { viewportRef, following } = tail;
   const anchor = useRef<{ id: string; offset: number } | null>(null);
@@ -169,7 +173,7 @@ export function LogStreamView({
             No log entries match this level.
           </p>
         )}
-        {entries.map((entry) => (
+        {entries.map((entry, index) => (
           <details
             key={entry.id}
             data-log-id={entry.id}
@@ -201,7 +205,7 @@ export function LogStreamView({
               </p>
               {entry.data && (
                 <pre className="rounded-xl border border-border bg-muted/35 p-3 font-mono whitespace-pre-wrap wrap-anywhere">
-                  {JSON.stringify(entry.data, null, 2)}
+                  {formattedData[index]}
                 </pre>
               )}
             </div>
