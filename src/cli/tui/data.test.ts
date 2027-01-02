@@ -127,7 +127,7 @@ describe('TUI data', () => {
     const run = {
       id: 'c16587f2-d387-4a94-a773-2d44ebe53828',
       title: 'Health check',
-      status: 'succeeded',
+      status: 'timed_out',
       language: 'bash',
       createdAt: '2026-12-08T01:00:00Z',
       startedAt: null,
@@ -163,13 +163,23 @@ describe('TUI data', () => {
     });
     await expect(
       readPage(credentials, 'scripts', 'runs', { count: 12 }, signal)
-    ).resolves.toMatchObject({ rows: [{ id: run.id, state: 'succeeded' }] });
+    ).resolves.toMatchObject({ rows: [{ id: run.id, state: 'timed_out' }] });
     expect(fetch).toHaveBeenLastCalledWith(
       credentials.server + '/api/cli/v1/resources/script-runner.runs/list',
       expect.anything()
     );
-    await expect(readRecord(credentials, 'scripts', 'runs', run.id, signal)).resolves.toMatchObject(
-      { title: run.title, fields: expect.any(Array) }
-    );
+    await expect(readRecord(credentials, 'scripts', 'runs', run.id, signal)).resolves.toEqual({
+      title: run.title,
+      fields: [
+        ['ID', run.id],
+        ['Status', 'Timed out'],
+        ['Language', 'Bash'],
+        ['Created', '2026-12-08 01:00Z'],
+        ['Started', '—'],
+        ['Finished', '—'],
+        ['Exit code', '0'],
+        ['Stop requested', '—'],
+      ],
+    });
   });
 });

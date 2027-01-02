@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CliCatalog } from '../client';
 import type { Credentials } from '../contexts';
-import { CliError, cliRequest, scriptLanguageLabels } from './cli-modules';
+import { CliError, cliRequest, scriptLanguageLabels, scriptRunStatusLabels } from './cli-modules';
 
 export const viewLabels = {
   overview: 'Overview',
@@ -371,8 +371,8 @@ export async function readRecord(
         title: entry.title,
         fields: [
           ['ID', entry.id],
-          ['Status', entry.status],
-          ['Language', entry.language],
+          ['Status', scriptRunStatusLabels[entry.status] ?? entry.status],
+          ['Language', scriptLanguageLabels[entry.language] ?? entry.language],
           ['Created', formatTime(entry.createdAt)],
           ['Started', formatTime(entry.startedAt)],
           ['Finished', formatTime(entry.finishedAt)],
