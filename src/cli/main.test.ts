@@ -1832,6 +1832,37 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       fields: ['servermon run apps rollback web --release 20261208-101500-abc123 -y'],
     });
 
+    const missingGetSlug = await cli(['get', 'apps', '--format=json']);
+    expect(missingGetSlug.exit).toBe(2);
+    expect(JSON.parse(missingGetSlug.stderr).error).toMatchObject({
+      code: 'INVALID_INPUT',
+      fields: ['servermon get apps SLUG', 'servermon list apps'],
+    });
+
+    const deployAlias = await cli(['deploy', 'app', '--format=json']);
+    expect(deployAlias.exit).toBe(2);
+    expect(JSON.parse(deployAlias.stderr).error.fields).toContain(
+      'servermon run apps deploy SLUG -y'
+    );
+
+    const rollbackAlias = await cli(['rollback', 'app', '--format=json']);
+    expect(rollbackAlias.exit).toBe(2);
+    expect(JSON.parse(rollbackAlias.stderr).error.fields).toContain(
+      'servermon run apps rollback SLUG --release RELEASE_ID -y'
+    );
+
+    const appListPayload = [
+      {
+        slug: 'web',
+        name: 'Web',
+        status: 'running',
+        domain: 'web.example.com',
+        port: 3000,
+        tlsEnabled: true,
+        sourceType: 'git',
+        lastDeployedAt: '2026-12-08T10:16:00.000Z',
+      },
+    ];
     const appPayload = {
       slug: 'web',
       name: 'Web',
@@ -1867,6 +1898,7 @@ describe('servermon executable', { timeout: 30_000 }, () => {
       createdAt: '2026-12-14T17:00:00.000Z',
     };
     const origin = await instance('apps-rollback-render-test', token, (url) => {
+      if (url === '/api/cli/v1/resources/apps/list') return appListPayload;
       if (url === '/api/cli/v1/resources/apps/get') return appPayload;
       if (url === '/api/cli/v1/resources/apps/rollback') return { operation: operationPayload };
       if (url === '/api/cli/v1/resources/apps.operations/get') return operationPayload;
@@ -1874,8 +1906,23 @@ describe('servermon executable', { timeout: 30_000 }, () => {
     });
     const env = { SERVERMON_SERVER: origin, SERVERMON_TOKEN: token };
 
+    const appListTable = await cli(['list', 'apps', '--format=table'], '', env);
+    expect(appListTable.exit, appListTable.stderr).toBe(0);
+    expect(appListTable.stdout).toContain('Running');
+    expect(appListTable.stdout).toContain('Enabled');
+    expect(appListTable.stdout).toContain('Git');
+    expect(appListTable.stdout).toContain('2026-12-08 10:16:00Z');
+    expect(appListTable.stdout).not.toContain('2026-12-08T10:16:00.000Z');
+
+    const appListJson = await cli(['list', 'apps', '--format=json'], '', env);
+    expect(appListJson.exit, appListJson.stderr).toBe(0);
+    expect(JSON.parse(appListJson.stdout).data).toEqual(appListPayload);
+
     const appTable = await cli(['get', 'apps', 'web', '--format=table'], '', env);
     expect(appTable.exit, appTable.stderr).toBe(0);
+    expect(appTable.stdout).toContain('2026-12-08 10:16:00Z');
+    expect(appTable.stdout).toContain('2026-12-08 10:15:00Z');
+    expect(appTable.stdout).not.toContain('2026-12-08T10:16:00.000Z');
     expect(appTable.stdout).toContain('Releases (2):');
     expect(appTable.stdout).toContain('20261207-090000-bbb222');
     expect(appTable.stdout).toContain('Superseded');

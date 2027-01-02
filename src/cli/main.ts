@@ -36,6 +36,7 @@ import {
   escapeMultilineText,
   escapeText,
   renderAppDetailHuman,
+  renderAppListHuman,
   renderAppOperationHuman,
   renderAuthStatusHuman,
   renderCronJobHuman,
@@ -459,6 +460,14 @@ async function execute(args: CliArgs, machine: boolean) {
             'servermon list python-environments',
           ]);
         }
+      } else if (resource === 'apps' && action === 'get') {
+        checkOptions(args, ['input']);
+        if (!identifier && args.values.input === undefined) {
+          throw new CliError('INVALID_INPUT', 'Provide the app slug.', [
+            'servermon get apps SLUG',
+            'servermon list apps',
+          ]);
+        }
       } else if (resource === 'apps.operations' && action === 'get') {
         checkOptions(args, ['input']);
         if (!identifier && args.values.input === undefined) {
@@ -835,6 +844,15 @@ async function main(argv: string[]) {
           : null;
       process.stdout.write(
         renderEndpointSummaryHuman(result.data) +
+          (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
+      );
+    } else if (args.positionals[0] === 'list' && args.positionals[1] === 'apps') {
+      const cursor =
+        'nextCursor' in result.meta && typeof result.meta.nextCursor === 'string'
+          ? result.meta.nextCursor
+          : null;
+      process.stdout.write(
+        renderAppListHuman(result.data) +
           (cursor ? '\nNext cursor: ' + escapeText(cursor) + '\n' : '')
       );
     } else if (args.positionals[0] === 'get' && args.positionals[1] === 'apps') {

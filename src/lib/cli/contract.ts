@@ -19,7 +19,7 @@ import { CLI_PERMISSIONS, type CliPermission } from './token-settings';
 export const CLI_API_VERSION = 1;
 export const CLI_API_PATH = '/api/cli/v1';
 /** Client release version — pinned against package.json by the release test. */
-export const CLI_CLIENT_VERSION = '0.1.63';
+export const CLI_CLIENT_VERSION = '0.1.64';
 export const CLI_INPUT_LIMIT = 128 * 1024;
 export const CLI_TOKEN_PATTERN = /^servermon_pat_[A-Za-z0-9_-]{43}$/;
 
@@ -1046,6 +1046,26 @@ export const CLI_STATIC_COMMANDS: readonly StaticCliCommand[] = [
   {
     usage: 'servermon run fleet.nodes enable-database-hosting SLUG --yes',
     terms: ['database hosting', 'enable database hosting'],
+  },
+  {
+    usage: 'servermon list apps',
+    terms: ['app', 'apps', 'managed apps', 'list apps', 'deployed apps'],
+  },
+  {
+    usage: 'servermon get apps SLUG',
+    terms: ['get app', 'show app', 'app details', 'inspect app', 'app releases'],
+  },
+  {
+    usage: 'servermon run apps deploy SLUG -y',
+    terms: ['deploy app', 'deploy apps', 'redeploy app', 'app deploy'],
+  },
+  {
+    usage: 'servermon run apps rollback SLUG --release RELEASE_ID -y',
+    terms: ['rollback app', 'rollback apps', 'revert app', 'app rollback'],
+  },
+  {
+    usage: 'servermon run apps delete SLUG -y',
+    terms: ['delete app', 'remove app', 'app delete'],
   },
   {
     usage: 'servermon get apps.operations ID',

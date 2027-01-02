@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   renderAppDetailHuman,
+  renderAppListHuman,
   renderAppOperationHuman,
   renderAuthStatusHuman,
   renderCronJobHuman,
@@ -457,6 +458,53 @@ describe('CLI table rendering', () => {
     expect(fallback).toContain('unexpected');
   });
 
+  it('formats app lists cleanly across wide and narrow terminals', () => {
+    expect(renderAppListHuman([], 100)).toBe('(no apps)\n');
+    const apps = [
+      {
+        slug: 'web',
+        name: 'Storefront\u001b[31m',
+        status: 'running',
+        domain: 'web.example.com',
+        port: 3000,
+        tlsEnabled: true,
+        sourceType: 'git',
+        lastDeployedAt: '2026-12-08T10:16:00.000Z',
+      },
+      {
+        slug: 'worker',
+        name: 'Worker',
+        status: 'stopped',
+        domain: 'worker.example.com',
+        port: 3001,
+        tlsEnabled: false,
+        sourceType: 'local',
+        lastDeployedAt: null,
+      },
+    ];
+    const wide = renderAppListHuman(apps, 140);
+    expect(wide).toContain('SLUG');
+    expect(wide).toContain('Storefront');
+    expect(wide).toContain('Running');
+    expect(wide).toContain('Enabled');
+    expect(wide).toContain('Git');
+    expect(wide).toContain('2026-12-08 10:16:00Z');
+    expect(wide).toContain('Stopped');
+    expect(wide).toContain('Disabled');
+    expect(wide).toContain('Local');
+    expect(wide).not.toContain('\u001b');
+    expect(wide).not.toContain('2026-12-08T10:16:00.000Z');
+
+    const narrow = renderAppListHuman(apps, 80);
+    expect(narrow).toContain('FIELD');
+    expect(narrow).toContain('Running');
+    expect(narrow).toContain('2026-12-08 10:16:00Z');
+    expect(narrow).not.toContain('\u001b');
+
+    const fallback = renderAppListHuman({ unexpected: true }, 80);
+    expect(fallback).toContain('unexpected');
+  });
+
   it('formats app details and release history cleanly without raw JSON arrays', () => {
     const output = renderAppDetailHuman(
       {
@@ -489,11 +537,41 @@ describe('CLI table rendering', () => {
     expect(output).toContain('Running');
     expect(output).toContain('Enabled');
     expect(output).toContain('Git');
+    expect(output).toContain('2026-12-08 10:16:00Z');
+    expect(output).toContain('2026-12-08 10:15:00Z');
+    expect(output).toContain('2026-12-07 09:00:00Z');
+    expect(output).not.toContain('2026-12-08T10:16:00.000Z');
     expect(output).toContain('Releases (2):');
     expect(output).toContain('20261208-101500-ccc111');
     expect(output).toContain('Superseded');
     expect(output).not.toContain('\u001b');
     expect(output).not.toContain('[{"id":');
+
+    const narrowDetail = renderAppDetailHuman(
+      {
+        slug: 'web',
+        name: 'Storefront',
+        status: 'running',
+        domain: 'web.example.com',
+        port: 3000,
+        tlsEnabled: true,
+        sourceType: 'git',
+        lastDeployedAt: '2026-12-08T10:16:00.000Z',
+        currentReleaseId: '20261208-101500-ccc111',
+        releases: [
+          {
+            id: '20261208-101500-ccc111',
+            status: 'active',
+            createdAt: '2026-12-08T10:15:00.000Z',
+            activatedAt: '2026-12-08T10:16:00.000Z',
+          },
+        ],
+      },
+      60
+    );
+    expect(narrowDetail).toContain('FIELD');
+    expect(narrowDetail).toContain('2026-12-08 10:15:00Z');
+    expect(narrowDetail).toContain('Active');
 
     const empty = renderAppDetailHuman(
       {
