@@ -111,15 +111,14 @@ describe('POST /api/system/reboot', () => {
     expect(json.status).toBe('success');
   });
 
-  it('handles getSession failures and returns a server error', async () => {
+  it('handles getSession failures and returns a server error without leaking internal details', async () => {
     mockGetSession.mockRejectedValue(new Error('session backend unavailable'));
 
     const res = await POST();
     const json = await res.json();
 
     expect(res.status).toBe(500);
-    expect(json.error).toBe('Failed to issue reboot command');
-    expect(json.details).toBe('session backend unavailable');
+    expect(json).toEqual({ error: 'Failed to issue reboot command' });
     expect(mockLogger.error).toHaveBeenCalledWith('Reboot error: session backend unavailable');
   });
 });
