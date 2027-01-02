@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { WahaDeploymentStatus, WahaInstanceDTO } from '@/modules/waha/types';
-import { deployStatusBadge } from '../status-badges';
+import CreateInstanceReviewStep from './CreateInstanceReviewStep';
+import DeployProgressStep from './DeployProgressStep';
 
 interface CreateInstanceWizardProps {
   open: boolean;
@@ -67,8 +67,6 @@ export default function CreateInstanceWizard({
   // while the wizard was watching it, so polling must stop with a distinct
   // message instead of spinning to the cap.
   const [instanceDeleted, setInstanceDeleted] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
 
   const runIdRef = useRef(0);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,8 +91,6 @@ export default function CreateInstanceWizard({
     setDeployStatus('pending');
     setDeployError(null);
     setInstanceDeleted(false);
-    setCopied(false);
-    setCopyError(false);
   };
 
   useEffect(() => {
@@ -258,20 +254,6 @@ export default function CreateInstanceWizard({
     setStep('review');
   };
 
-  const copyKey = async () => {
-    if (!oneTimeKey) return;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(oneTimeKey);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-      setCopyError(true);
-    }
-  };
-
-  const badge = deployStatusBadge(deployStatus);
-
   const titles: Record<WizardStep, string> = {
     mode: 'Add a WAHA instance',
     identity: mode === 'deploy' ? 'Deploy new container' : 'Connect existing instance',
@@ -416,39 +398,14 @@ export default function CreateInstanceWizard({
       )}
 
       {step === 'review' && mode === 'deploy' && (
-        <div className="space-y-2 text-sm">
-          {errors.submit && (
-            <p role="alert" className="text-xs text-destructive">
-              {errors.submit}
-            </p>
-          )}
-          {errors.fields &&
-            Object.entries(errors.fields).map(([field, messages]) => (
-              <p key={field} role="alert" className="text-xs text-destructive">
-                {field}: {messages.join(', ')}
-              </p>
-            ))}
-          <div className="flex justify-between border-b border-border pb-2">
-            <span className="text-muted-foreground">Mode</span>
-            <span>Deploy new container</span>
-          </div>
-          <div className="flex justify-between border-b border-border pb-2">
-            <span className="text-muted-foreground">Name</span>
-            <span>{name.trim()}</span>
-          </div>
-          <div className="flex justify-between border-b border-border pb-2">
-            <span className="text-muted-foreground">Host port</span>
-            <span className="font-mono">{port}</span>
-          </div>
-          <div className="flex justify-between border-b border-border pb-2">
-            <span className="text-muted-foreground">Bind address</span>
-            <span className="font-mono">{bindAll ? '0.0.0.0' : '127.0.0.1'}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Image</span>
-            <span className="font-mono">{imageTag.trim() || DEFAULT_IMAGE}</span>
-          </div>
-        </div>
+        <CreateInstanceReviewStep
+          name={name.trim()}
+          port={port}
+          bindAll={bindAll}
+          image={imageTag.trim() || DEFAULT_IMAGE}
+          submitError={errors.submit}
+          fieldErrors={errors.fields}
+        />
       )}
 
       {step === 'review' && mode === 'connect' && (
@@ -458,44 +415,13 @@ export default function CreateInstanceWizard({
       )}
 
       {step === 'progress' && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            {instanceDeleted ? (
-              <Badge variant="destructive">Instance was deleted</Badge>
-            ) : (
-              <Badge variant={badge.variant}>{badge.label}</Badge>
-            )}
-            {instanceId && (
-              <span className="text-xs text-muted-foreground font-mono">{instanceId}</span>
-            )}
-          </div>
-          {deployError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground"
-            >
-              {deployError}
-            </p>
-          )}
-          {oneTimeKey && (
-            <div className="rounded-lg border border-border bg-muted/50 p-3">
-              <p className="text-xs font-medium text-foreground">
-                One-time API key — copy it now, it won&apos;t be shown again
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 flex-1 break-all font-mono text-xs text-foreground">
-                  {oneTimeKey}
-                </code>
-                <Button size="sm" variant="outline" onClick={() => void copyKey()}>
-                  {copied ? 'Copied' : copyError ? 'Copy failed' : 'Copy key'}
-                </Button>
-              </div>
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Polling the deployment status. This usually takes under a minute.
-          </p>
-        </div>
+        <DeployProgressStep
+          instanceId={instanceId}
+          oneTimeKey={oneTimeKey}
+          deployStatus={deployStatus}
+          deployError={deployError}
+          instanceDeleted={instanceDeleted}
+        />
       )}
     </Dialog>
   );
