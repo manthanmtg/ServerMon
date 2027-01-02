@@ -415,6 +415,61 @@ describe('ai-runner/logs', () => {
     });
   });
 
+  describe('additional log file boundaries', () => {
+    it('returns the active path and session when the log cannot be read', async () => {
+      process.env.AI_RUNNER_LOG_PATH = '/tmp/missing.ndjson';
+      process.env.AI_RUNNER_LOG_SESSION_ID = 'active-session';
+      vi.mocked(readFile).mockRejectedValue(new Error('missing'));
+
+      expect(await readAIRunnerLogEntries()).toEqual({
+        entries: [],
+        filePath: '/tmp/missing.ndjson',
+        sessionId: 'active-session',
+      });
+    });
+
+    it('does not read the file when the slice offset equals its size', async () => {
+      vi.mocked(stat).mockResolvedValue({ size: 3 } as unknown as Awaited<ReturnType<typeof stat>>);
+      expect(await readAIRunnerLogSlice(3)).toEqual({ text: '', nextOffset: 3 });
+      expect(readFile).not.toHaveBeenCalled();
+    });
+
+    it('returns byte offsets for multibyte log content', async () => {
+      const content = Buffer.from('aéz');
+      vi.mocked(stat).mockResolvedValue({ size: content.length } as unknown as Awaited<
+        ReturnType<typeof stat>
+      >);
+      vi.mocked(readFile).mockResolvedValue(
+        content as unknown as Awaited<ReturnType<typeof readFile>>
+      );
+      expect(await readAIRunnerLogSlice(1)).toEqual({ text: 'éz', nextOffset: 4 });
+    });
+
+    it('continues starting a session when removing an old log fails', async () => {
+      vi.mocked(randomUUID).mockReturnValue(newSessionId);
+      vi.mocked(readdir).mockResolvedValue(['servermon-ai-runner-old.ndjson'] as unknown as Awaited<
+        ReturnType<typeof readdir>
+      >);
+      vi.mocked(rm).mockRejectedValue(new Error('permission denied'));
+      vi.mocked(writeFile).mockResolvedValue(undefined);
+      const path = await resetAIRunnerLogSession();
+      expect(writeFile).toHaveBeenCalledWith(path, '', 'utf8');
+      expect(appendFile).toHaveBeenCalledWith(
+        path,
+        expect.stringContaining('session.started'),
+        'utf8'
+      );
+    });
+
+    it('propagates failure to create a new session log', async () => {
+      vi.mocked(randomUUID).mockReturnValue(newSessionId);
+      vi.mocked(readdir).mockResolvedValue([]);
+      vi.mocked(writeFile).mockRejectedValue(new Error('disk full'));
+      await expect(resetAIRunnerLogSession()).rejects.toThrow('disk full');
+      expect(appendFile).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getAIRunnerLogSize', () => {
     it('should return file size', async () => {
       vi.mocked(stat).mockResolvedValue({ size: 1234 } as unknown as Awaited<
