@@ -251,7 +251,7 @@ export async function readPage(
         rows: parseReply(z.array(script), response.data).map((entry) => ({
           id: entry.id,
           title: entry.title,
-          state: entry.language,
+          state: scriptLanguageLabels[entry.language] ?? entry.language,
           detail: entry.folder?.trim() || '—',
         })),
       };

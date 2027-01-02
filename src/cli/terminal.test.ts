@@ -154,7 +154,8 @@ describe('CLI table rendering', () => {
     expect(detail).toContain(scriptId);
     expect(detail).toContain('Ops');
     expect(detail).toContain('Node.js');
-    expect(detail).toContain('2026-12-27T12:34:56.789Z');
+    expect(detail).toContain('2026-12-27 12:34:56Z');
+    expect(detail).not.toContain('2026-12-27T12:34:56.789Z');
 
     const updated = renderScriptMutationHuman({ id: scriptId, updated: true }, 80);
     expect(updated).toContain('Updated');

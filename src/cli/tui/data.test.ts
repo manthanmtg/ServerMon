@@ -145,7 +145,7 @@ describe('TUI data', () => {
     const signal = new AbortController().signal;
     await expect(
       readPage(credentials, 'scripts', 'scripts', { count: 12 }, signal)
-    ).resolves.toMatchObject({ rows: [{ id: script.id, state: 'node', detail: '—' }] });
+    ).resolves.toMatchObject({ rows: [{ id: script.id, state: 'Node.js', detail: '—' }] });
     expect(fetch).toHaveBeenLastCalledWith(
       credentials.server + '/api/cli/v1/resources/script-runner.scripts/list',
       expect.objectContaining({ body: '{"limit":12}' })
