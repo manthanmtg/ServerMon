@@ -341,6 +341,7 @@ function setupFetch(entries = [makeEntry('index.ts'), makeEntry('src', true)]) {
 
 // ── Import after mocks ────────────────────────────────────────────────────────
 import FileBrowserPage, { FileBrowserHeaderShortcuts } from './FileBrowserPage';
+import { fetchJson } from './FileBrowserHeaderShortcuts';
 
 // ── Render helpers ────────────────────────────────────────────────────────────
 
@@ -874,5 +875,152 @@ describe('FileBrowserHeaderShortcuts', () => {
     await waitFor(() => {
       expect(screen.getByText('Var')).toBeDefined();
     });
+  });
+
+  it('falls back to default shortcuts when the settings payload is malformed', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ settings: { shortcuts: 'invalid' } }),
+    });
+
+    await renderHeaderShortcuts();
+
+    await waitFor(() => {
+      expect(screen.getByText('Root')).toBeDefined();
+    });
+  });
+
+  it('ignores a stale settings response when an updated event arrives first', async () => {
+    let resolveFetch: (res: Response) => void = () => {};
+    global.fetch = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    await renderHeaderShortcuts();
+
+    const updatedSettings = {
+      shortcuts: [{ id: 'etc', label: 'Etc', path: '/etc' }],
+      defaultPath: '/etc',
+      editorMaxBytes: 1048576,
+      previewMaxBytes: 524288,
+    };
+
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent('file-browser-shortcuts-updated', { detail: updatedSettings })
+      );
+    });
+
+    expect(screen.getByText('Etc')).toBeDefined();
+
+    await act(async () => {
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            settings: {
+              shortcuts: [{ id: 'stale', label: 'Stale', path: '/stale' }],
+              defaultPath: '/',
+              editorMaxBytes: 1048576,
+              previewMaxBytes: 524288,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    });
+
+    expect(screen.getByText('Etc')).toBeDefined();
+    expect(screen.queryByText('Stale')).toBeNull();
+  });
+
+  it('retries a transient 503 GET response and succeeds', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ settings: mockSettings }),
+      });
+    global.fetch = fetchMock;
+
+    await renderHeaderShortcuts();
+
+    await waitFor(() => {
+      expect(screen.getByText('Home')).toBeDefined();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts the in-flight settings request on unmount', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    global.fetch = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    });
+
+    const { unmount } = renderHeaderShortcuts();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+});
+
+describe('fetchJson', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('includes HTTP status when an error response is not valid JSON', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    });
+
+    await expect(fetchJson('/api/modules/file-browser')).rejects.toThrow(
+      'Request failed (HTTP 500)'
+    );
+  });
+
+  it('rejects when a successful response contains invalid JSON', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected end of JSON input');
+      },
+    });
+
+    await expect(fetchJson('/api/modules/file-browser')).rejects.toThrow(
+      'Server returned an invalid JSON response'
+    );
+  });
+
+  it('does not retry non-idempotent POST requests on 503', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: 'Service unavailable' }),
+    });
+    global.fetch = fetchMock;
+
+    await expect(
+      fetchJson('/api/modules/file-browser', { method: 'POST', body: '{}' })
+    ).rejects.toThrow('Service unavailable');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
