@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { generateTOTPSecret, generateQRCode } from '@/lib/auth-utils';
+import { createLogger } from '@/lib/logger';
 import { z } from 'zod';
+
+const logger = createLogger('api:setup:init');
 
 const initRequestSchema = z.object({
   username: z.string().trim().min(3).max(64),
@@ -35,9 +38,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ secret, qrCode });
   } catch (error: unknown) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    logger.error('Setup init failed:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

@@ -3,6 +3,9 @@ import { z } from 'zod';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { hashPassword, verifyTOTPToken } from '@/lib/auth-utils';
+import { createLogger } from '@/lib/logger';
+
+const logger = createLogger('api:setup:complete');
 
 const SetupCompleteSchema = z.object({
   username: z.string().min(1),
@@ -52,9 +55,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, userId: admin._id });
   } catch (error: unknown) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    logger.error('Setup completion failed:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

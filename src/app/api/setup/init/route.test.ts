@@ -67,9 +67,10 @@ describe('POST /api/setup/init', () => {
     expect(json.qrCode).toBe('data:image/png;base64,...');
   });
 
-  it('returns 500 on unexpected error', async () => {
+  it('returns 500 without leaking internal error details on unexpected error', async () => {
     mockCountDocuments.mockRejectedValue(new Error('db error'));
     const res = await POST(makeRequest({ username: 'admin' }));
     expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Internal server error' });
   });
 });
