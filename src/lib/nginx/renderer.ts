@@ -20,6 +20,16 @@ const DOMAIN_RE =
   /^(\*\.)?[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const HOST_RE = /^[A-Za-z0-9_.:-]+$/;
 const HEADER_NAME_RE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+const CERT_PATH_RE = /^\/[A-Za-z0-9_./+-]+$/;
+const UNQUOTED_HEADER_VALUE_RE = /^[A-Za-z0-9._:/-]+$/;
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 export function validateManagedFileName(fileName: string): string {
   const trimmed = fileName.trim();
@@ -45,16 +55,36 @@ function validateUpstreamHost(host: string): string {
   return trimmed;
 }
 
+function validateCertificatePath(rawPath: string, label: string): string {
+  const trimmed = rawPath.trim();
+  if (!CERT_PATH_RE.test(trimmed) || trimmed.endsWith('/') || trimmed.split('/').includes('..')) {
+    throw new Error(`Invalid TLS ${label}`);
+  }
+  return trimmed;
+}
+
+function formatHeaderValue(name: string, rawValue: string): string | null {
+  const raw = String(rawValue);
+  if (hasControlChars(raw)) {
+    throw new Error(`Invalid response header value: ${name}`);
+  }
+  const value = raw.trim();
+  if (!value) return null;
+  if (UNQUOTED_HEADER_VALUE_RE.test(value)) {
+    return value;
+  }
+  const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `"${escaped}"`;
+}
+
 function addHeaders(lines: string[], headers: Record<string, string>): void {
   for (const [name, rawValue] of Object.entries(headers)) {
     if (!HEADER_NAME_RE.test(name)) {
       throw new Error(`Invalid response header name: ${name}`);
     }
-    const value = String(rawValue)
-      .replace(/[\r\n]/g, ' ')
-      .trim();
-    if (!value) continue;
-    lines.push(`  add_header ${name} ${value};`);
+    const formatted = formatHeaderValue(name, rawValue);
+    if (!formatted) continue;
+    lines.push(`  add_header ${name} ${formatted};`);
   }
 }
 
@@ -68,6 +98,14 @@ export function renderManagedServerBlock(input: ManagedServerBlockInput): string
   if (input.tlsMode === 'existing' && (!input.certificatePath || !input.certificateKeyPath)) {
     throw new Error('Existing TLS mode requires certificate and key paths');
   }
+  const certificatePath =
+    input.tlsMode === 'existing'
+      ? validateCertificatePath(input.certificatePath ?? '', 'certificate path')
+      : undefined;
+  const certificateKeyPath =
+    input.tlsMode === 'existing'
+      ? validateCertificatePath(input.certificateKeyPath ?? '', 'certificate key path')
+      : undefined;
 
   const lines: string[] = [];
 
@@ -84,8 +122,8 @@ export function renderManagedServerBlock(input: ManagedServerBlockInput): string
   lines.push(input.tlsMode === 'none' ? '  listen 80;' : '  listen 443 ssl;');
   lines.push(`  server_name ${domain};`);
   if (input.tlsMode === 'existing') {
-    lines.push(`  ssl_certificate ${input.certificatePath};`);
-    lines.push(`  ssl_certificate_key ${input.certificateKeyPath};`);
+    lines.push(`  ssl_certificate ${certificatePath};`);
+    lines.push(`  ssl_certificate_key ${certificateKeyPath};`);
   }
   lines.push(`  client_max_body_size ${Math.trunc(input.maxBodyMb)}m;`);
   addHeaders(lines, input.headers);
