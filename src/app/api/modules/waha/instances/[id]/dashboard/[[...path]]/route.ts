@@ -52,6 +52,15 @@ const REQUEST_STRIPPED_HEADERS = new Set([
   'accept-encoding',
 ]);
 
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 async function loadInstance(id: string): Promise<IWahaInstance | null> {
   await connectDB();
   // apiKey is select:false in the schema; the proxy needs the raw key to inject
@@ -84,7 +93,7 @@ async function proxyDashboardRequest(
       return NextResponse.json({ error: 'WAHA instance not found' }, { status: 404 });
     }
     const base = instance.baseUrl.replace(/\/+$/, '');
-    const proxyBasePath = `/api/modules/waha/instances/${id}/dashboard`;
+    const proxyBasePath = `/api/modules/waha/instances/${encodeURIComponent(id)}/dashboard`;
     const zeroPath = path.length === 0;
 
     // Primary path: WAHA's Next.js dashboard references /_next assets with
@@ -122,6 +131,7 @@ async function proxyDashboardRequest(
     upstream.headers.forEach((value, key) => {
       if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) headers.set(key, value);
     });
+    headers.set('x-content-type-options', 'nosniff');
     // Round-trip mapping: a proxy sub-path segment P maps to upstream
     // /dashboard/P. So the browser URL for an upstream location is
     // proxyBasePath + (pathname relative to the upstream /dashboard root) —
@@ -157,10 +167,8 @@ async function proxyDashboardRequest(
         return NextResponse.json({ error: 'WAHA dashboard response too large' }, { status: 502 });
       }
       const html = await upstream.text();
-      const baseInjected = html.replace(
-        /<head([^>]*)>/i,
-        `<head$1><base href="${proxyBasePath}/">`
-      );
+      const baseTag = `<base href="${escapeHtmlAttribute(`${proxyBasePath}/`)}">`;
+      const baseInjected = html.replace(/<head([^>]*)>/i, (head) => `${head}${baseTag}`);
       let injected = baseInjected;
       if (zeroPath) {
         // Inject after <body> when present so the banner renders; otherwise
