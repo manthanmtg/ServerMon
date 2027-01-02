@@ -11,14 +11,16 @@ interface ServiceLogPanelProps {
   serviceName: string;
 }
 
+const logTimestampFormatter = new Intl.DateTimeFormat([], {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  month: 'short',
+  day: 'numeric',
+});
+
 function formatLogTimestamp(timestamp: string): string {
-  return new Date(timestamp).toLocaleString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    month: 'short',
-    day: 'numeric',
-  });
+  return logTimestampFormatter.format(new Date(timestamp));
 }
 
 const serviceLogPriorities = new Set<ServiceLogEntry['priority']>([
