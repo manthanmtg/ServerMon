@@ -1,14 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Download, Search, Play, ArrowUpRight } from 'lucide-react';
-import {
-  instance,
-  serviceConfig,
-  compatibility,
-  type Instance,
-  type Inventory,
-  type JobInput,
-} from '@/lib/llm/contract';
+import { Download, Search, ArrowUpRight } from 'lucide-react';
+import { instance, serviceConfig, type Instance } from '@/lib/llm/contract';
 import {
   Badge,
   Button,
@@ -17,15 +10,14 @@ import {
   Modal,
   Numbers,
   MobileOptions,
-  Panel,
   Select,
-  bytes,
   labels,
-  time,
   useLLM,
   type Answer,
 } from './shared';
 import { Host, Jobs } from './Overview';
+import { ModelCard } from './ModelCard';
+import { ModelActionModal, type ModelAction } from './ModelActionModal';
 export function Registration({ value, close }: { value?: Instance; close: () => void }) {
   const { d, run, busy, go } = useLLM();
   const [form, set] = useState(
@@ -260,7 +252,7 @@ export function Models() {
     [search, find] = useState(target.model || ''),
     [limit, more] = useState(12),
     [sort, order] = useState('name');
-  const [action, open] = useState<{ i: Instance; op: JobInput['op']; m?: Inventory }>();
+  const [action, open] = useState<ModelAction>();
   const modelEntries = useMemo(
     () =>
       d.instances.flatMap((i) =>
@@ -358,97 +350,20 @@ export function Models() {
         </Empty>
       )}
       <div className="ll-grid">
-        {rows.slice(0, limit).map(({ i, m }) => {
-          const fit = compatibility(m, i);
-          return (
-            <Panel
-              key={i._id + m.name}
-              title={m.name}
-              aside={
-                <Badge good={m.loaded}>
-                  {m.remote ? 'Cloud blocked' : m.loaded ? 'Loaded' : 'On disk'}
-                </Badge>
-              }
-            >
-              <p>
-                {i.name} · {m.family} · {m.parameters} · {m.quant} · {bytes(m.size)}
-              </p>
-              <div className="ll-actions">
-                {m.capabilities.map((c) => (
-                  <Badge key={c}>{c}</Badge>
-                ))}
-                <small>{fit.fit}</small>
-              </div>
-              <details>
-                <summary>Details and sizing</summary>
-                <div className="ll-stack">
-                  <pre>{m.digest}</pre>
-                  <p>
-                    Modified {time(m.modified)} · Context {m.context ?? '—'} supported /{' '}
-                    {m.configured ?? i.context} {m.configured ? 'loaded' : 'policy'} · VRAM{' '}
-                    {bytes(m.vram)} · Expires {m.expires ? time(m.expires) : '—'}
-                  </p>
-                  <p>
-                    Approx. {bytes(fit.estimate)} with 10% overhead and 128 KiB per context token.
-                    Cache size varies by architecture. CPU offload can slow generation. Disk totals
-                    may share layers. {fit.disk}
-                  </p>
-                </div>
-              </details>
-              {!m.remote && (
-                <div className="ll-actions">
-                  {operator && (
-                    <>
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() =>
-                          m.loaded
-                            ? open({ i, m, op: 'unload' })
-                            : run('job', { op: 'load', instanceId: i._id, model: m.name })
-                        }
-                      >
-                        {m.loaded ? 'Unload' : 'Load'}
-                      </Button>
-                      {m.capabilities.includes('completion') && (
-                        <Button
-                          variant="outline"
-                          onClick={() => go('Playground', { instanceId: i._id, model: m.name })}
-                        >
-                          <Play size={14} />
-                          Try
-                        </Button>
-                      )}
-                      {(['pull', 'copy', 'create', 'delete'] as const).map((op) => (
-                        <Button
-                          key={op}
-                          variant="outline"
-                          className={
-                            op === 'delete' ? 'text-destructive hover:text-destructive' : undefined
-                          }
-                          onClick={() => open({ i, m, op })}
-                        >
-                          {op === 'pull'
-                            ? 'Update'
-                            : op === 'create'
-                              ? 'Customize'
-                              : op === 'copy'
-                                ? 'Copy'
-                                : 'Delete'}
-                        </Button>
-                      ))}
-                    </>
-                  )}
-                  {admin && (
-                    <Button onClick={() => go('Endpoints', { instanceId: i._id, model: m.name })}>
-                      New endpoint
-                    </Button>
-                  )}
-                </div>
-              )}
-            </Panel>
-          );
-        })}
+        {rows.slice(0, limit).map(({ i, m }) => (
+          <ModelCard
+            key={i._id + m.name}
+            instance={i}
+            model={m}
+            operator={operator}
+            admin={admin}
+            busy={busy}
+            onOpenAction={(op) => open({ i, m, op })}
+            onLoad={() => run('job', { op: 'load', instanceId: i._id, model: m.name })}
+            onTry={() => go('Playground', { instanceId: i._id, model: m.name })}
+            onNewEndpoint={() => go('Endpoints', { instanceId: i._id, model: m.name })}
+          />
+        ))}
       </div>
       {rows.length > limit && (
         <Button variant="ghost" onClick={() => more(limit + 12)}>
@@ -457,78 +372,16 @@ export function Models() {
       )}
       {operator && <Jobs instanceId={id} />}
       {action && (
-        <Modal
-          title={action.op + ' · ' + (action.m?.name || 'Ollama model')}
-          close={() => open(undefined)}
-        >
-          <form
-            className="ll-stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              if (
-                await run('job', {
-                  instanceId: action.i._id,
-                  op: action.op,
-                  model: action.m?.name,
-                  confirmed: true,
-                  ...Object.fromEntries(f),
-                  temperature: Number(f.get('temperature') ?? 0.7),
-                })
-              )
-                open(undefined);
-            }}
-          >
-            {!action.m && (
-              <>
-                <Field name="Instance">
-                  <select name="instanceId" defaultValue={action.i._id}>
-                    {d.instances.map((i) => (
-                      <option key={i._id} value={i._id}>
-                        {i.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field name="Registry name and tag">
-                  <input name="model" required placeholder="model:tag" />
-                </Field>
-              </>
-            )}
-            {['copy', 'create'].includes(action.op) && (
-              <Field name="New local name">
-                <input name="destination" required />
-              </Field>
-            )}
-            {action.op === 'create' && (
-              <>
-                <Field name="System prompt">
-                  <textarea name="system" />
-                </Field>
-                <Field name="Temperature">
-                  <input
-                    name="temperature"
-                    type="number"
-                    step=".1"
-                    min={0}
-                    max={2}
-                    defaultValue={0.7}
-                  />
-                </Field>
-              </>
-            )}
-            {['delete', 'unload'].includes(action.op) && (
-              <p>
-                {d.active[action.i._id] ?? 0} tracked requests. External clients may also be using
-                this model.{' '}
-                {action.op === 'delete'
-                  ? 'This removes the local model tag.'
-                  : 'The next request may need a cold start.'}
-              </p>
-            )}
-            <Button loading={busy}>Confirm {action.op}</Button>
-          </form>
-        </Modal>
+        <ModelActionModal
+          action={action}
+          instances={d.instances}
+          activeRequests={d.active[action.i._id] ?? 0}
+          busy={busy}
+          onClose={() => open(undefined)}
+          onSubmit={async (payload) => {
+            if (await run('job', payload)) open(undefined);
+          }}
+        />
       )}
     </>
   );
