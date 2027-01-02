@@ -35,7 +35,7 @@ Pick one module from `src/modules/` and improve existing behavior — cleaner co
 
 ### 4. Verify
 
-- Run `pnpm format:check`, then `pnpm check` to cover the release contract, lint, types, build, and tests.
+- Format only files modified by this run with `pnpm exec prettier --write <changed-file>`, then run `pnpm format:check` and `pnpm check` to cover formatting, the release contract, lint, types, build, and tests (`pnpm check` does not run Prettier).
 - Add or update focused Vitest tests only when the selected slice changes core logic or behavior. Leave broader coverage gaps for `test_coverage_adder.md` or an `issues_to_look/` note.
 
 ## Scope Guardrail
