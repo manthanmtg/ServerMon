@@ -4,12 +4,13 @@ import { mkdtemp, realpath, mkdir, rm, symlink, rename, writeFile } from 'node:f
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Types } from 'mongoose';
 import { dataRootSchema } from '@/modules/databases/storage';
-import type { IManagedDatabase } from '@/models/ManagedDatabase';
 import { checkPath, inspectDataRoot } from './runtime';
 import { getDatabaseDataPath } from './templates';
 
 const id = 'a'.repeat(24);
+const objectId = new Types.ObjectId(id);
 describe('database storage selection', () => {
   let dir: string;
   let root: string;
@@ -27,11 +28,11 @@ describe('database storage selection', () => {
   });
   async function instance() {
     return {
-      _id: id,
+      _id: objectId,
       dataPath: getDatabaseDataPath(id, root),
       dataRoot: root,
       dataRootPin: await inspectDataRoot(root),
-    } as unknown as IManagedDatabase;
+    };
   }
   it('normalizes a trailing slash and rejects traversal, nested instances, system and Docker mount syntax', () => {
     expect(dataRootSchema.parse('/data/')).toBe('/data');
@@ -54,7 +55,7 @@ describe('database storage selection', () => {
   });
   it('keeps the default storage layout for existing instances without a custom root', async () => {
     const dataPath = getDatabaseDataPath(id);
-    const db = { _id: id, dataPath } as unknown as IManagedDatabase;
+    const db = { _id: objectId, dataPath };
     await checkPath(db, true);
     expect(existsSync(path.join(dir, 'default', id, 'data'))).toBe(true);
   });
@@ -82,7 +83,7 @@ describe('database storage selection', () => {
     const db = await instance();
     await checkPath(db, true);
     await checkPath(db);
-    await expect(checkPath({ ...db, dataPath: root } as IManagedDatabase)).rejects.toThrow(
+    await expect(checkPath({ ...db, dataPath: root })).rejects.toThrow(
       'Unexpected database directory'
     );
     await writeFile(path.join(root, id, '.servermon-instance'), 'b'.repeat(64));
