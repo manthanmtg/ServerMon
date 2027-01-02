@@ -100,7 +100,7 @@ export function ScriptMobileNavigation({
           className={cn(
             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
             workerOnline
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+              ? 'border-success/30 bg-success/10 text-success'
               : 'border-border bg-muted/50 text-muted-foreground'
           )}
         >
