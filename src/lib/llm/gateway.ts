@@ -6,6 +6,27 @@ import { record, quota, store } from './store';
 import { acquire } from './queue';
 import { Fault, errorResponse, failure, readJson } from './errors';
 
+type NativeToolCall = NonNullable<NonNullable<Frame['message']>['tool_calls']>[number];
+
+interface OpenAIToolCall {
+  index: number;
+  type: 'function';
+  id: string;
+  function: { name: string; arguments: string };
+}
+
+type EmbeddingFrame = Frame & { embeddings: number[][] };
+
+function isEmbeddingFrame(value: unknown): value is EmbeddingFrame {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'embeddings' in value &&
+    Array.isArray(value.embeddings) &&
+    value.embeddings.every((row) => Array.isArray(row) && row.every((n) => typeof n === 'number'))
+  );
+}
+
 function usage(f: Frame) {
   if (f.prompt_eval_count == null) return;
   return {
@@ -25,14 +46,15 @@ function chunks(alias: string, id: string, stream: boolean, native: boolean) {
     thinking = '',
     index = 0,
     first = true;
-  const calls = [] as unknown[];
+  const nativeCalls: NativeToolCall[] = [];
+  const openAiCalls: OpenAIToolCall[] = [];
   return (frame: Frame, metrics?: Stats) => {
     const m = frame.message;
     if (native) {
       if (!stream) {
         content += m?.content ?? '';
         thinking += m?.thinking ?? '';
-        calls.push(...(m?.tool_calls ?? []));
+        nativeCalls.push(...(m?.tool_calls ?? []));
       }
       return {
         ...frame,
@@ -43,14 +65,14 @@ function chunks(alias: string, id: string, stream: boolean, native: boolean) {
                 role: 'assistant',
                 content,
                 thinking: thinking || undefined,
-                tool_calls: calls.length ? calls : undefined,
+                tool_calls: nativeCalls.length ? nativeCalls : undefined,
               },
             }
           : {}),
         ...(metrics ? { servermon: metrics } : {}),
       };
     }
-    const tools = m?.tool_calls?.map((t) => ({
+    const tools: OpenAIToolCall[] | undefined = m?.tool_calls?.map((t) => ({
       index,
       type: 'function',
       id: 'call_' + id + '_' + index++,
@@ -59,13 +81,13 @@ function chunks(alias: string, id: string, stream: boolean, native: boolean) {
     if (!stream) {
       content += m?.content ?? '';
       thinking += m?.thinking ?? '';
-      calls.push(...(tools ?? []));
+      openAiCalls.push(...(tools ?? []));
     }
     const msg = {
       role: first || !stream ? 'assistant' : undefined,
       content: stream ? m?.content : content,
       reasoning_content: stream ? m?.thinking : thinking || undefined,
-      tool_calls: stream ? tools : calls.length ? calls : undefined,
+      tool_calls: stream ? tools : openAiCalls.length ? openAiCalls : undefined,
     };
     first = false;
     return {
@@ -87,8 +109,10 @@ function chunks(alias: string, id: string, stream: boolean, native: boolean) {
     };
   };
 }
+type ChunkOutput = ReturnType<ReturnType<typeof chunks>>;
+
 function outputStream(
-  source: AsyncGenerator<unknown>,
+  source: AsyncGenerator<ChunkOutput>,
   native: boolean,
   cancel: () => void,
   signal: AbortSignal
@@ -196,8 +220,8 @@ export async function inference(
       await provider(i).infer(embedding ? 'embed' : 'chat', request.payload, stop, id)
     );
     if (embedding) {
-      const data = await res.json();
-      if (!Array.isArray(data.embeddings)) throw new Fault('Invalid embeddings', 502);
+      const data: unknown = await res.json();
+      if (!isEmbeddingFrame(data)) throw new Fault('Invalid embeddings', 502);
       Object.assign(metrics, stats(data));
       await finish(200);
       return Response.json(
@@ -206,7 +230,7 @@ export async function inference(
           : {
               object: 'list',
               model: e.alias,
-              data: data.embeddings.map((values: number[], index: number) => ({
+              data: data.embeddings.map((values, index) => ({
                 object: 'embedding',
                 index,
                 embedding: request.base64
