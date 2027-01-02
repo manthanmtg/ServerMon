@@ -506,7 +506,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/modules/hardware/ui/HardwareInfo.tsx` — hardware overview card and row presentation components
 - `src/modules/security/`, `src/lib/security/` — WebAuthn passkey management, security settings, and auth audit logs
 - `src/modules/certificates/`, `src/lib/certificates/` — SSL/TLS certificate monitoring, expiry alerts, and PEM parsing
-- `src/modules/ports/`, `src/lib/ports/` — Host port scanning, service detection, and open port monitoring (`ui/ListeningPortsTable.tsx`, `ui/FirewallRulesCard.tsx`)
+- `src/modules/ports/`, `src/lib/ports/` — Host port scanning, service detection, and open port monitoring (`ui/PortAvailabilityChecker.tsx`, `ui/ListeningPortsTable.tsx`, `ui/FirewallRulesCard.tsx`)
 - `src/modules/memory/`, `src/lib/memory/` — Real-time memory pressure monitoring, swap usage, and OOM risk detection (`ui/MemoryPage.tsx`, `ui/MemoryStatusSummary.tsx`, `ui/MemoryBreakdownPanel.tsx`, `ui/MemoryTopProcessesTable.tsx`)
 - `src/modules/guide/`, `src/modules/guide-registry.ts` — Interactive project walkthroughs and module documentation overlays
 
