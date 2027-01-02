@@ -863,7 +863,9 @@ it('uses mobile bottom navigation, URL view sync, and a full-height run console 
   window.history.replaceState(null, '', '/scripts');
 
   render(<ScriptRunnerPage />);
-  await screen.findByText('Worker online');
+  const workerBadge = await screen.findByText('Worker online');
+  expect(workerBadge).toHaveClass('border-success/30', 'bg-success/10', 'text-success');
+  expect(workerBadge.className).not.toContain('emerald-500');
 
   const mobileNav = screen.getByRole('navigation', { name: 'Script Runner mobile' });
   expect(within(mobileNav).getByRole('button', { name: 'Workspace' })).toBeInTheDocument();
