@@ -2,6 +2,7 @@ import { DatabaseNetwork } from './DatabaseNetwork';
 import { EndpointConnections } from './EndpointConnections';
 import { useEffect, useState, type Ref } from 'react';
 import { Button } from '@/components/ui/button';
+import { isAbortError, resilientFetch, safeJson } from '@/lib/fetch-utils';
 import type { ManagedDatabaseDTO } from '../types';
 import type { BackupSummary } from '@/lib/databases/backup';
 const field = 'min-h-11 rounded-md border border-border bg-background px-3 w-full';
@@ -9,6 +10,13 @@ const row = 'grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3';
 const date = (value?: string) => (value ? new Date(value).toLocaleString() : '—');
 const bytes = (value?: number) =>
   value === undefined ? '—' : (value / 1048576).toFixed(1) + ' MiB';
+const DETAILS_TIMEOUT_MS = 10_000;
+
+interface DatabaseDetailsResponse {
+  ca?: string | null;
+  backups?: BackupSummary[] | null;
+  error?: string;
+}
 
 const sections = ['Health', 'Network & TLS', 'Users', 'Recovery', 'Lifecycle'] as const;
 export type DatabaseSection = (typeof sections)[number];
@@ -40,28 +48,64 @@ export function DatabaseControls({
   busy: boolean;
   run: (id: string, body: Record<string, unknown>) => Promise<void>;
 }) {
-  const [backups, setBackups] = useState<BackupSummary[]>([]);
-  const [ca, setCa] = useState('');
-  const [error, setError] = useState('');
+  const shouldLoadDetails = Boolean(db.revision || db.managedBy?.name);
+  const detailsKey = `${target}\0${db.id}`;
+  const [details, setDetails] = useState<{
+    key: string;
+    backups: BackupSummary[];
+    ca: string;
+    error: string;
+  } | null>(null);
+  const activeDetails = shouldLoadDetails && details?.key === detailsKey ? details : null;
+  const backups = activeDetails?.backups ?? [];
+  const ca = activeDetails?.ca ?? '';
+  const error = activeDetails?.error ?? '';
   useEffect(() => {
-    if (!db.revision && !db.managedBy?.name) return;
+    if (!shouldLoadDetails) return;
     let live = true;
-    fetch('/api/modules/databases/' + db.id + '?nodeId=' + target, { cache: 'no-store' })
+    const controller = new AbortController();
+    const url = `/api/modules/databases/${encodeURIComponent(db.id)}?nodeId=${encodeURIComponent(target)}`;
+    resilientFetch(url, {
+      cache: 'no-store',
+      signal: controller.signal,
+      timeout: DETAILS_TIMEOUT_MS,
+    })
       .then(async (res) => {
-        const data = await res.json();
-        if (!live) return;
-        if (!res.ok) throw new Error(data.error);
-        setCa(data.ca ?? '');
-        setBackups(data.backups ?? []);
-        setError(data.backups === null ? 'Backup storage unavailable' : '');
+        const data = await safeJson<DatabaseDetailsResponse>(res);
+        if (!live || controller.signal.aborted) return;
+        if (!res.ok || !data || typeof data !== 'object') {
+          throw new Error(typeof data?.error === 'string' ? data.error : 'Invalid response');
+        }
+        setDetails({
+          key: detailsKey,
+          ca: typeof data.ca === 'string' ? data.ca : '',
+          backups: Array.isArray(data.backups) ? data.backups : [],
+          error: data.backups === null ? 'Backup storage unavailable' : '',
+        });
       })
-      .catch(() => {
-        if (live) setError('Could not load recovery and certificate details');
+      .catch((err: unknown) => {
+        if (!live || controller.signal.aborted || isAbortError(err)) return;
+        setDetails({
+          key: detailsKey,
+          ca: '',
+          backups: [],
+          error: 'Could not load recovery and certificate details',
+        });
       });
     return () => {
       live = false;
+      controller.abort();
     };
-  }, [target, db.id, db.revision, db.managedBy?.name, db.lastBackupAt, db.operation?.updatedAt]);
+  }, [
+    shouldLoadDetails,
+    detailsKey,
+    target,
+    db.id,
+    db.revision,
+    db.managedBy?.name,
+    db.lastBackupAt,
+    db.operation?.updatedAt,
+  ]);
   const op = (action: string, values: Record<string, unknown> = {}) =>
     run(db.id, { ...values, action });
   const status = db.observed;
