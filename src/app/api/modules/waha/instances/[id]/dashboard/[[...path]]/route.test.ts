@@ -324,4 +324,45 @@ describe('dashboard route', () => {
     expect(json.error).toBe('Failed to proxy WAHA dashboard');
     expect(JSON.stringify(json)).not.toContain('CastError');
   });
+
+  it('escapes and encodes instance IDs in the injected base href and redirect location', async () => {
+    const rawId = 'inst"1<script>$&';
+    const encodedId = encodeURIComponent(rawId);
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('<html><head></head><body>ok</body></html>', {
+        status: 200,
+        headers: {
+          'content-type': 'text/html',
+          location: 'http://127.0.0.1:3000/dashboard/next',
+        },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: rawId, path: ['a'] }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('location')).toBe(
+      `/api/modules/waha/instances/${encodedId}/dashboard/next`
+    );
+    const text = await res.text();
+    expect(text).toContain(`<base href="/api/modules/waha/instances/${encodedId}/dashboard/">`);
+    expect(text).not.toContain('<script>');
+  });
+
+  it('sets x-content-type-options nosniff on non-HTML proxied responses', async () => {
+    findByIdResolves(makeInstance());
+    mockFetch.mockResolvedValue(
+      new Response('plain text', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      })
+    );
+    const res = await GET(new Request('http://localhost/x'), {
+      params: Promise.resolve({ id: 'inst-1', path: ['note.txt'] }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
 });
