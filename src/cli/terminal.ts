@@ -325,7 +325,7 @@ const endpointLogsSchema = z.object({
   ),
 });
 
-const appDetailSchema = z
+const appSummarySchema = z
   .object({
     slug: z.string(),
     name: z.string(),
@@ -335,6 +335,11 @@ const appDetailSchema = z
     tlsEnabled: z.boolean(),
     sourceType: z.string(),
     lastDeployedAt: z.string().nullable().optional(),
+  })
+  .loose();
+
+const appDetailSchema = appSummarySchema
+  .extend({
     currentReleaseId: z.string().nullable().optional(),
     releases: z.array(
       z
@@ -915,9 +920,32 @@ export function renderEndpointLogsHuman(
   return `${summary}\n${body}`;
 }
 
-export function renderAppDetailHuman(data: unknown, columns?: number): string {
+export function renderAppListHuman(data: unknown, columns = process.stdout.columns ?? 100): string {
+  const width = Math.max(columns, 24);
+  const parsed = z.array(appSummarySchema).safeParse(data);
+  if (!parsed.success) return renderResult(data, width);
+  if (!parsed.data.length) return '(no apps)\n';
+  const rows = parsed.data.map((app) => ({
+    slug: app.slug,
+    name: app.name,
+    status: appStatusLabels[app.status] ?? app.status,
+    domain: app.domain,
+    port: app.port,
+    tls: app.tlsEnabled ? 'Enabled' : 'Disabled',
+    source: appSourceLabels[app.sourceType] ?? app.sourceType,
+    lastDeployedAt: app.lastDeployedAt ? formatRunTimestamp(app.lastDeployedAt) : '—',
+  }));
+  if (width < 120) return rows.map((row) => fields(row, width)).join('\n\n') + '\n';
+  return renderResult(rows, width);
+}
+
+export function renderAppDetailHuman(
+  data: unknown,
+  columns = process.stdout.columns ?? 100
+): string {
+  const width = Math.max(columns, 24);
   const parsed = appDetailSchema.safeParse(data);
-  if (!parsed.success) return renderResult(data, columns);
+  if (!parsed.success) return renderResult(data, width);
   const app = parsed.data;
   const summary = renderResult(
     {
@@ -929,18 +957,22 @@ export function renderAppDetailHuman(data: unknown, columns?: number): string {
       tls: app.tlsEnabled ? 'Enabled' : 'Disabled',
       source: appSourceLabels[app.sourceType] ?? app.sourceType,
       currentRelease: app.currentReleaseId ?? '—',
-      lastDeployedAt: app.lastDeployedAt ?? '—',
+      lastDeployedAt: app.lastDeployedAt ? formatRunTimestamp(app.lastDeployedAt) : '—',
     },
-    columns
+    width
   );
   if (!app.releases.length) return `${summary}Releases:\n(no releases)\n`;
   const rows = app.releases.map((release) => ({
     id: release.id,
     status: appReleaseStatusLabels[release.status] ?? release.status,
-    createdAt: release.createdAt ?? '—',
-    activatedAt: release.activatedAt ?? '—',
+    createdAt: release.createdAt ? formatRunTimestamp(release.createdAt) : '—',
+    activatedAt: release.activatedAt ? formatRunTimestamp(release.activatedAt) : '—',
   }));
-  return `${summary}Releases (${app.releases.length}):\n${renderResult(rows, columns)}`;
+  const renderedReleases =
+    width < 96
+      ? rows.map((row) => fields(row, width)).join('\n\n') + '\n'
+      : renderResult(rows, width);
+  return `${summary}Releases (${app.releases.length}):\n${renderedReleases}`;
 }
 
 export function renderAppOperationHuman(data: unknown, columns?: number): string {
