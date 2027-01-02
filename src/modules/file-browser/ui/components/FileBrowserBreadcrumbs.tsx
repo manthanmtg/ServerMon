@@ -19,11 +19,15 @@ export function FileBrowserBreadcrumbs({ segments, onNavigate }: Props) {
   const visibleSegments = shouldCollapse ? [segments[0], ...segments.slice(-2)] : segments;
 
   return (
-    <div className="flex items-center gap-0.5 md:gap-1 text-[11px] md:text-xs text-muted-foreground min-w-0 overflow-hidden">
+    <nav
+      aria-label="File path"
+      className="flex items-center gap-0.5 md:gap-1 text-[11px] md:text-xs text-muted-foreground min-w-0 overflow-hidden"
+    >
       {shouldCollapse && (
         <>
           <button
             className="flex items-center gap-1.5 rounded-md px-1.5 py-1 md:px-2 transition-colors hover:bg-accent hover:text-foreground shrink-0"
+            aria-label={segments[0].label}
             onClick={() => onNavigate(segments[0].path)}
           >
             <Home className="w-3.5 h-3.5" />
@@ -70,6 +74,6 @@ export function FileBrowserBreadcrumbs({ segments, onNavigate }: Props) {
             )}
           </React.Fragment>
         ))}
-    </div>
+    </nav>
   );
 }
