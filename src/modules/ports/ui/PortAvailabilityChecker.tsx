@@ -158,7 +158,7 @@ export function PortAvailabilityChecker() {
               onKeyDown={(e) => e.key === 'Enter' && handleCheckPort()}
               whileFocus={{ scale: 1.01 }}
               transition={{ duration: 0.12 }}
-              className="flex-1 h-10 px-3 bg-secondary border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:ring-2 focus:ring-primary/40 focus:border-primary"
+              className="min-w-0 flex-1 h-11 sm:h-10 px-3 bg-secondary border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground outline-none transition focus:ring-2 focus:ring-primary/40 focus:border-primary"
             />
             <motion.button
               type="button"
@@ -168,7 +168,7 @@ export function PortAvailabilityChecker() {
               whileHover={{ y: -1, scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               className={cn(
-                'relative h-10 px-4 rounded-lg text-sm font-medium transition-all disabled:opacity-50',
+                'relative h-11 sm:h-10 px-4 rounded-lg text-sm font-medium transition-all disabled:opacity-50',
                 'inline-flex items-center justify-center min-w-20 text-primary-foreground',
                 'bg-primary hover:bg-primary/90',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
