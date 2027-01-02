@@ -531,6 +531,26 @@ servermon --context prod run ai-runner.bundle export --format json |
   servermon --context prod run ai-runner.bundle preview --input -
 ```
 
+To import, save that same wrapped input as `bundle-import.json` and review the preview first.
+For each conflict you want to overwrite, add its exact `resource` and `key` from the JSON
+preview to a `decisions` array, for example:
+
+```json
+"decisions": [{ "resource": "profiles", "key": "codex", "overwrite": true }]
+```
+
+Place `decisions` alongside `bundle` and `selectedResources` in the input object. Conflicts
+without an `overwrite: true` decision are skipped; new resources are created. Resolve any
+missing references before importing: an invalid preview prevents all import changes. Then run:
+
+```sh
+servermon --context prod run ai-runner.bundle import --input bundle-import.json -y
+```
+
+Export requires Execute, preview requires Read, and import requires Write. The input file
+contains the exported configuration, including profile environment values, so keep it private
+and remove it when finished.
+
 ## Permission contract (RWX)
 
 Every CLI action declares exactly one of three global permissions.
