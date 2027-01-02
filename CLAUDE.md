@@ -339,6 +339,7 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/app/fleet/` — fleet UI pages: dashboard, node detail `[slug]`, onboarding, setup, routes (incl. `[id]` detail), logs, server, nginx, updates, backups, diagnostics, templates, policies, emergency, import, endpoint-runner, alerts
 - `src/modules/fleet/` — module definition + UI components (`ui/dashboard/`, `ui/onboarding/`, `ui/details/`, `ui/operations/`); `ui/details/` houses `NodeStatusPanel` (with extracted `AgentUpdateLogsPanel.tsx` and `NodeRebootBanner.tsx`), `NodeServerMonPanel` (install/update logs, with extracted `ServerMonInstallForm.tsx` and `ServerMonInstallLogsPanel.tsx`), and `ProxyRuleTable.tsx` with extracted `ProxyRuleRow.tsx` and `ProxySuggestionsPanel.tsx`; `ui/details/exposeService/` houses the 6-step Expose Remote Service wizard (`ExposeServiceWizard`, `StepIdentity`, `StepTarget`, `StepAccess`, `StepPreview`, `StepDns`, `StepCreate`, `schema.ts`, `index.ts` barrel); `ui/details/terminal/` houses node-specific terminal; `ui/operations/rotate/` holds `RotateTokenFlow` and `RotateAllTokensFlow` for `EmergencyControls`; `ui/operations/AlertChannelManager.tsx` manages alerts with `AlertChannelForm.tsx` and `AlertSubscriptionsCard.tsx`
 - `src/modules/fleet/ui/operations/ResourceGuardSettings.tsx` — resource policy settings used by the Fleet policies page, with responsive policy cards and colocated tests
+- `src/modules/fleet/ui/operations/IngressStepIndicator.tsx` — step progress presentation for the Fleet ingress setup wizard.
 - `module_ideas/fleet_management.md` — full product spec (phases 1-5)
 
 ### Disk Module
@@ -431,6 +432,8 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/modules/waha/`, `src/app/waha/` — WAHA (WhatsApp HTTP API) instance management: registry
   (connect existing or guided Docker deploy), session management with QR pairing, health and
   container enrichment, and dashboard access via redirect/proxy
+- `src/modules/waha/ui/components/CreateInstanceReviewStep.tsx`, `DeployProgressStep.tsx` — review
+  summary and deployment progress steps extracted from `CreateInstanceWizard.tsx`
 - `src/lib/waha/` — pure WAHA REST client (mockable via `SERVERMON_WAHA_MOCK`), docker
   enrichment, deploy orchestration, and registry service
 - `src/models/WahaInstance.ts` — persisted instances with managed-deployment metadata
@@ -451,8 +454,6 @@ at `/api/cli/install-info`, then check an older client with `servermon update-se
 - `src/modules/orca/`, `src/app/orca/` — workspace, setup, Fleet view and dashboard widget; `ui/OrcaNavigation.tsx` renders view tabs and refresh controls, `ui/OrcaBrowserAccess.tsx` presents browser pairing, `ui/OrcaPairedDevices.tsx` lists and revokes paired devices, and `ui/OrcaRuntimeHealth.tsx` shows and copies runtime diagnostics
 - `src/app/api/modules/orca/`, `src/lib/orca/` — administrator API, runtime setup, gateway and Fleet integration
 - `scripts/servermon-orca-control.sh`, `scripts/orca-service.sh`, `docs/orca.md` — host helpers and operating guide
-
-- `src/modules/fleet/ui/operations/IngressStepIndicator.tsx` — step progress presentation for the Fleet ingress setup wizard.
 
 ### AI & Automation
 
