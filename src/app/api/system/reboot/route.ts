@@ -24,9 +24,6 @@ export async function POST() {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     logger.error(`Reboot error: ${message}`);
-    return NextResponse.json(
-      { error: 'Failed to issue reboot command', details: message },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to issue reboot command' }, { status: 500 });
   }
 }
